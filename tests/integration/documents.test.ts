@@ -2437,6 +2437,7 @@ const oldListKeys = [
 const metadataKeys = [
   ...oldListKeys,
   'eventName',
+  'mailSentAt',
   // UI-BKP-05: the event pill's status and the offer deadline badge.
   'eventStatus',
   'offerStatus',
@@ -3863,6 +3864,7 @@ test('the offer status route keeps auth, CSRF, projection and error contracts', 
     expect(Object.keys(projectedRow).sort()).toEqual(
       [
         ...oldListKeys,
+        'mailSentAt',
         'offerStatus',
         'validUntil',
         'offerExpired',
@@ -4938,6 +4940,7 @@ test('the offer status route accepts the acceptance details and refuses bad ones
     expect(Object.keys(plainRow).sort()).toEqual(
       [
         ...oldListKeys,
+        'mailSentAt',
         'offerStatus',
         'validUntil',
         'offerExpired',
@@ -6413,6 +6416,7 @@ test('the offer projection names the source of a confirmation', async () => {
   expect(Object.keys(byId(confirmation.id)).sort()).toEqual(
     [
       ...oldListKeys,
+      'mailSentAt',
       'offerStatus',
       'validUntil',
       'offerExpired',
@@ -7165,6 +7169,7 @@ test('the offer projection names the source of an invoice', async () => {
   expect(Object.keys(byId(invoice.id)).sort()).toEqual(
     [
       ...oldListKeys,
+      'mailSentAt',
       'offerStatus',
       'validUntil',
       'offerExpired',

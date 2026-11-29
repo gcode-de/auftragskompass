@@ -933,3 +933,19 @@ Angebotsserie alternativ abgerechnet werden.
 Angebots oder der Auftragsbestätigung entgegen. Versionskonflikte,
 zurückgezogene Quellen und parallele Abrechnungswege werden abgewiesen.
 Die Rechnungsnummer wird beim Finalisieren vergeben.
+
+### Versand per E-Mail
+
+Ein PDF-Beleg erhält den Vermerk „Versendet“, sobald der Mailserver eine
+Nachricht mit diesem Anhang angenommen hat. Das gilt für das Hauptdokument
+und für zusätzliche PDF-Belege, auch in frei verfassten Mails. Der erste
+bestätigte Versand bleibt sichtbar. Bei einem offenen Angebot setzt er
+zusätzlich den Angebotsstatus auf „Versendet“, sodass die Annahme erfasst
+werden kann. Bestehende Annahmen und Rückzüge haben Vorrang.
+
+In der Eventakte und in der Dokumentenübersicht zeigt der Versandvermerk
+einen eigenen Zustand neben den Angaben zur Finalisierung oder Zahlung.
+Die Listenprojektionen `include=offer` und `include=metadata` geben die
+Zeit des ersten bestätigten Versands als `mailSentAt` aus. Bei einem
+Beleg ohne Versandbeleg ist das Feld `null`. Migration 0092 ergänzt
+bereits nachweislich versendete Dokumentanhänge aus der Outbox.

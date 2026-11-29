@@ -18,6 +18,7 @@ import {
 } from './LibraryFiles.js';
 import { exactMinorUnits } from './FilesPanel.js';
 import { parseHundredths } from './decimal.js';
+import { useAutoRefresh } from './auto-refresh.js';
 
 type DocumentRow = {
   id: string;
@@ -29,6 +30,7 @@ type DocumentRow = {
   state: 'draft' | 'final' | 'withdrawn';
   issuedAt: string;
   finalizedAt: string | null;
+  mailSentAt?: string | null;
   netMinor: number;
   taxMinor: number;
   grossMinor: number;
@@ -478,6 +480,8 @@ export function EventDocuments({
   onEditingChange,
   onEditorProtectedChange,
   onMailScheduled,
+  filesActive = true,
+  dispatchRevision = 0,
   composeRequest = null,
   openDocumentId = null,
 
@@ -497,6 +501,8 @@ export function EventDocuments({
   onEditorProtectedChange?: (protectedEditor: boolean) => void;
   // MAIL-STATUS-01: a send order exists; the mail list follows its outcome.
   onMailScheduled?: () => void;
+  filesActive?: boolean;
+  dispatchRevision?: number;
   // UI-PARITY-02: the event's E-Mails area asks for a new free mail; the
   // trigger gets the focus back when the dialog closes.
   composeRequest?: { id: number; trigger: HTMLElement } | null;
@@ -1048,6 +1054,41 @@ export function EventDocuments({
       .catch(() => setInitialLoadFailed(true))
       .finally(() => setLoading(false));
   }, [eventId]);
+  async function refreshDispatch() {
+    if (loading || mutating.current || editorDirty || editorBusy) return;
+    try {
+      const reply = await fetch(
+        '/api/v1/documents?eventId=' +
+          encodeURIComponent(eventId) +
+          '&include=offer',
+      );
+      if (!reply.ok) return;
+      const rows = await validDocuments(reply, eventId);
+      if (mutating.current) return;
+      const dispatched = new Map(
+        rows.filter((row) => row.mailSentAt).map((row) => [row.id, row]),
+      );
+      if (!dispatched.size) return;
+      setDocuments((current) =>
+        current.map((entry) => {
+          const fresh = dispatched.get(entry.id);
+          return fresh && fresh.version >= entry.version ? fresh : entry;
+        }),
+      );
+    } catch {
+      // Keep the last confirmed list when the background read is unavailable.
+    }
+  }
+  useEffect(() => {
+    if (filesActive) void refreshDispatch();
+  }, [filesActive, dispatchRevision]);
+  useAutoRefresh(
+    () => {
+      if (filesActive) void refreshDispatch();
+    },
+    () => mutating.current || editorDirty || editorBusy,
+  );
+
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!contactId || createUncertain || mutating.current || recordRemoving)
@@ -3360,9 +3401,25 @@ export function EventDocuments({
                   )}
                 </p>
               )}
+            {entry.mailSentAt && entry.offerStatus !== 'sent' && (
+              <p className="document-meta">
+                Versendet am{' '}
+                <time dateTime={entry.mailSentAt}>
+                  {stamp(entry.mailSentAt)}
+                </time>
+              </p>
+            )}
             {entry.kind === 'offer' && entry.state === 'final' && (
               <p className="document-offer-status">
-                <span>{offerStatusLabels[entry.offerStatus ?? 'unset']}</span>
+                <span
+                  title={
+                    entry.offerStatus === 'sent' && entry.mailSentAt
+                      ? stamp(entry.mailSentAt)
+                      : undefined
+                  }
+                >
+                  {offerStatusLabels[entry.offerStatus ?? 'unset']}
+                </span>
                 {entry.validUntil && (
                   <>
                     {' · Gültig bis '}

@@ -466,6 +466,7 @@ export const documents = pgTable('documents', {
   state: text('state').notNull().default('draft'),
   issuedAt: timestamp('issued_at', { withTimezone: true }).notNull(),
   finalizedAt: timestamp('finalized_at', { withTimezone: true }),
+  mailSentAt: timestamp('mail_sent_at', { withTimezone: true }),
   subject: text('subject'),
   introText: text('intro_text'),
   outroText: text('outro_text'),

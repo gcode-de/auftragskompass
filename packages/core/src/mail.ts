@@ -2425,13 +2425,36 @@ async function finalizeMailOutboxAttempt(
           AND m.tenant_id=o.tenant_id AND m.id=o.message_id`,
       [job.tenantId, job.id],
     );
-    // Only the worker that really closed the job records the delivery.
-    if (closed.rowCount)
+    if (closed.rowCount) {
       await client.query(
         `INSERT INTO audit_events (tenant_id, actor_id, action, record_id)
          VALUES ($1, NULL, 'mail.sent', $2)`,
         [job.tenantId, job.id],
       );
+      // Only attached PDFs count. Lock the document rows in a consistent order
+      // when two different mails include some of the same documents.
+      await client.query(
+        `WITH attached AS MATERIALIZED (
+           SELECT d.id, (d.kind='offer' AND d.state='final' AND d.offer_status IS NULL) AS mark_offer
+             FROM mail_attachments a
+             JOIN documents d ON d.tenant_id=a.tenant_id AND d.id=a.document_id AND d.pdf_hash=a.pdf_hash
+            WHERE a.tenant_id=$1 AND a.message_id=$2
+              AND d.state<>'draft' AND d.mail_sent_at IS NULL
+            ORDER BY d.id FOR UPDATE OF d
+         ), marked AS (
+           UPDATE documents d
+              SET mail_sent_at=now(),
+                  offer_status=CASE WHEN a.mark_offer THEN 'sent' ELSE d.offer_status END,
+                  status_changed_at=CASE WHEN a.mark_offer THEN now() ELSE d.status_changed_at END,
+                  version=CASE WHEN a.mark_offer THEN d.version+1 ELSE d.version END
+             FROM attached a WHERE d.tenant_id=$1 AND d.id=a.id
+           RETURNING d.id
+         )
+         INSERT INTO audit_events (tenant_id, actor_id, action, record_id)
+         SELECT $1, NULL, 'document.sent', id FROM marked`,
+        [job.tenantId, job.messageId],
+      );
+    }
     return;
   }
   if (outcome.state === 'failed')

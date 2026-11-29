@@ -429,6 +429,7 @@ export type DocumentListRow = {
   version: number;
 };
 export type DocumentMetadataRow = DocumentListRow & {
+  mailSentAt: Date | null;
   /** Tenant-scoped event name; null while unlinked or for a foreign id. */
   eventName: string | null;
   /** UI-BKP-05: the linked event's status code for the pill dot; null like the name. */
@@ -452,6 +453,7 @@ export type DocumentMetadataRow = DocumentListRow & {
   overdue: boolean | null;
 };
 export type DocumentOfferRow = DocumentListRow & {
+  mailSentAt: Date | null;
   /** NULL is the honest value for a row without any status claim. */
   offerStatus: OfferStatus | null;
   /** Tenant-local plain date the printed PDF shows, fixed at finalization. */
@@ -922,6 +924,7 @@ export function documentRepository(
 
   const {
     blankInvoiceRequestId,
+    mailSentAt,
     predecessorDocumentId,
     ...documentReadColumns
   } = getTableColumns(documents);
@@ -2023,6 +2026,7 @@ export function documentRepository(
         const offers = await db
           .select({
             ...columns,
+            mailSentAt,
             offerStatus: sql<string | null>`documents.offer_status`.as(
               'offer_status',
             ),
@@ -2295,6 +2299,7 @@ export function documentRepository(
       const rows = await db
         .select({
           ...columns,
+          mailSentAt,
           pdfHash: documents.pdfHash,
           eventName: sql<string | null>`${events.name}`.as('event_name'),
           eventStatus: sql<string | null>`${events.status}`.as('event_status'),
@@ -3668,6 +3673,9 @@ export function registerDocumentRoutes(
   // BKP019.0: the offer axis, shared by the single-document answer and the
   // opt-in list projection, so both always describe the same values.
   // BKP019.a adds the acceptance record to the same shared shape.
+  const mailSentAtField = {
+    anyOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }],
+  };
   const offerFields = {
     offerStatus: {
       anyOf: [{ type: 'string', enum: [...offerStatuses] }, { type: 'null' }],
@@ -4338,6 +4346,7 @@ export function registerDocumentRoutes(
     additionalProperties: false,
     required: [
       ...listRow.required,
+      'mailSentAt',
       ...Object.keys(offerFields),
       ...Object.keys(predecessorFields),
       ...Object.keys(correctionFields),
@@ -4348,6 +4357,7 @@ export function registerDocumentRoutes(
     ],
     properties: {
       ...listRow.properties,
+      mailSentAt: mailSentAtField,
       ...offerFields,
       ...predecessorFields,
       ...correctionFields,
@@ -4424,6 +4434,7 @@ export function registerDocumentRoutes(
                   required: [
                     ...listRow.required,
                     'eventName',
+                    'mailSentAt',
                     'eventStatus',
                     'offerStatus',
                     'validUntil',
@@ -4439,6 +4450,7 @@ export function registerDocumentRoutes(
                   properties: {
                     ...listRow.properties,
                     eventName: nullableText,
+                    mailSentAt: mailSentAtField,
                     eventStatus: nullableText,
                     offerStatus: offerFields.offerStatus,
                     validUntil: offerFields.validUntil,

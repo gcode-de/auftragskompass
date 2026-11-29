@@ -132,6 +132,7 @@ type FileRow = {
   // An older answer without them reads as "no status, no deadline".
   eventStatus?: string | null;
   offerStatus?: string | null;
+  mailSentAt?: string | null;
   validUntil?: string | null;
   offerExpired?: boolean;
   grossMinor: number;
@@ -904,6 +905,12 @@ export function FilesPanel({
                           <span className="files-state">
                             {stateLabels[row.state]}
                           </span>
+                          {row.mailSentAt && (
+                            <>
+                              {' '}
+                              <span className="files-state">Versendet</span>
+                            </>
+                          )}
                         </td>
                         {/* UI-BKP-10: like Bookitup the document opens in
                             its event's "Dateien" - a draft in its editor. */}

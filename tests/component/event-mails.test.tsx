@@ -57,8 +57,18 @@ test('a scheduled mail is followed until the worker settles it', async () => {
     Response.json(answers.shift() ?? []),
   );
   vi.stubGlobal('fetch', fetcher);
-  render(<EventMails eventId={eventId} csrfToken="csrf" active revision={0} />);
+  const onSent = vi.fn();
+  render(
+    <EventMails
+      eventId={eventId}
+      csrfToken="csrf"
+      active
+      revision={0}
+      onSent={onSent}
+    />,
+  );
   expect(await screen.findByText('In der Warteschlange')).toBeTruthy();
+  expect(onSent).not.toHaveBeenCalled();
   expect(String(fetcher.mock.calls[0]![0])).toBe(
     '/api/v1/mail/messages?eventId=' + eventId,
   );
@@ -75,6 +85,7 @@ test('a scheduled mail is followed until the worker settles it', async () => {
     await vi.advanceTimersByTimeAsync(9000);
   });
   expect(fetcher.mock.calls.length).toBe(calls);
+  expect(onSent).toHaveBeenCalledTimes(1);
 });
 
 test('a failure turning up while the list is open is announced with its cause', async () => {

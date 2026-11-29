@@ -42,6 +42,7 @@ import { registerCalendarFeedRoutes } from '../../packages/core/src/calendar-fee
 import {
   registerMailRoutes,
   mailRepository,
+  runMailOutboxPass,
 } from '../../packages/core/src/mail.js';
 import {
   registerMailTemplateRoutes,
@@ -751,6 +752,39 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
         )
       ).rows[0]!.body_html,
     ).toBe('<p>Fiktive Grüße</p>');
+
+    const offerSection = page.getByRole('region', {
+      name: 'Angebote',
+      exact: true,
+    });
+    await expect(
+      offerSection.getByText('Noch nicht versendet', { exact: true }),
+    ).toBeVisible();
+    const finalDialog = await openDialog();
+    await finalDialog
+      .getByLabel('Betreff')
+      .fill('Fiktiver bestätigter Versand');
+    await finalDialog
+      .getByRole('button', { name: 'Senden', exact: true })
+      .click();
+    await expect(finalDialog).toBeHidden();
+    await expect(
+      offerSection.getByText('Noch nicht versendet', { exact: true }),
+    ).toBeVisible();
+    // Use the real worker with a synthetic SMTP acceptance. No provider is contacted.
+    const sender = {
+      createSender: () => ({ send: async () => 'sent' as const }),
+      key: mailKey,
+      store: storage,
+    };
+    for (let pass = 0; pass < 3; pass += 1)
+      if (!(await runMailOutboxPass(pool, undefined, sender))) break;
+    await expect(
+      offerSection.getByText('Versendet', { exact: true }),
+    ).toBeVisible({ timeout: 12000 });
+    await expect(
+      offerSection.getByRole('button', { name: /Angebot .* annehmen/ }),
+    ).toBeVisible();
   } finally {
     await context.close();
     await app.close();
