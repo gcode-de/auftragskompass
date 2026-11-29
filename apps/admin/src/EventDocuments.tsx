@@ -895,11 +895,11 @@ export function EventDocuments({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mailSendId, busy]);
-  const existingConfirmationSources = new Set(
+  const offersWithOrderOrInvoice = new Set(
     documents
       .filter(
         (entry) =>
-          entry.kind === 'order_confirmation' &&
+          (entry.kind === 'order_confirmation' || entry.kind === 'invoice') &&
           entry.eventId === eventId &&
           entry.sourceDocumentId,
       )
@@ -923,11 +923,11 @@ export function EventDocuments({
     }
   }
   // The iterator visits IDs added during traversal and the set breaks cycles.
-  for (const id of existingConfirmationSources) {
+  for (const id of offersWithOrderOrInvoice) {
     const predecessor = predecessorByOffer.get(id);
     const successor = successorByOffer.get(id);
-    if (predecessor) existingConfirmationSources.add(predecessor);
-    if (successor) existingConfirmationSources.add(successor);
+    if (predecessor) offersWithOrderOrInvoice.add(predecessor);
+    if (successor) offersWithOrderOrInvoice.add(successor);
   }
   const confirmationSources = documents.filter(
     (entry) =>
@@ -935,7 +935,7 @@ export function EventDocuments({
       entry.eventId === eventId &&
       entry.state === 'final' &&
       entry.offerStatus === 'accepted' &&
-      !existingConfirmationSources.has(entry.id),
+      !offersWithOrderOrInvoice.has(entry.id),
   );
   const depositSources = documents.filter((entry) => {
     if (
@@ -960,6 +960,17 @@ export function EventDocuments({
   const invoiceSources = depositSources.filter(
     (entry) => !invoicedConfirmations.has(entry.id),
   );
+  const standardInvoiceSources = [
+    ...invoiceSources,
+    ...documents.filter(
+      (entry) =>
+        eventOfferIds.has(entry.id) &&
+        entry.state === 'final' &&
+        entry.offerStatus !== 'withdrawn' &&
+        entry.contactId &&
+        !offersWithOrderOrInvoice.has(entry.id),
+    ),
+  ];
   // DOC-CREATE-02-Rest: only a finalized claim is corrected. A deposit stays in
   // the list because a wrong advance is reduced by a correction - exactly the
   // remedy the finalization hint names - and the endpoint accepts it too. A
@@ -973,9 +984,11 @@ export function EventDocuments({
         entry.kind === 'deposit_invoice'),
   );
   const currentSources =
-    createKind === 'invoice' || createKind === 'final_invoice'
-      ? invoiceSources
-      : depositSources;
+    createKind === 'invoice'
+      ? standardInvoiceSources
+      : createKind === 'final_invoice'
+        ? invoiceSources
+        : depositSources;
   useEffect(() => {
     if (
       createKind === 'order_confirmation' &&
@@ -1570,8 +1583,7 @@ export function EventDocuments({
       setBusy('');
     }
   }
-  // BKP019.c1: a finalized confirmation is invoiced as one explicit step.
-  // Nothing is retyped: the positions come from the confirmation, and the
+  // The positions come from the finalized source, and the
   // invoice is a draft that is finalised with its own number later.
   async function createInvoice(id: string, version: number) {
     if (
@@ -1600,11 +1612,13 @@ export function EventDocuments({
         const result = (await reply.json()) as { error: string };
         setMessage(
           result.error === 'duplicate'
-            ? 'Für diese Auftragsbestätigung gibt es bereits eine Rechnung.'
+            ? eventOfferIds.has(id)
+              ? 'Für das Angebot gibt es bereits eine Rechnung oder Auftragsbestätigung.'
+              : 'Für diese Auftragsbestätigung gibt es bereits eine Rechnung.'
             : result.error === 'order_withdrawn'
               ? 'Der Auftrag wurde zurückgezogen. Eine Rechnung ist nicht möglich.'
               : result.error === 'invalid_kind'
-                ? 'Nur eine finalisierte Auftragsbestätigung lässt sich abrechnen.'
+                ? 'Bitte ein finalisiertes Angebot oder eine finalisierte Auftragsbestätigung wählen.'
                 : result.error === 'invalid_state' ||
                     result.error === 'conflict'
                   ? 'Der Stand wurde geändert. Bitte Liste aktualisieren, dann erneut wählen.'
@@ -3188,7 +3202,8 @@ export function EventDocuments({
               entry.sourceNumber && (
                 <p className="document-meta">
                   <span>
-                    {entry.kind === 'invoice' ||
+                    {(entry.kind === 'invoice' &&
+                      !eventOfferIds.has(entry.sourceDocumentId ?? '')) ||
                     entry.kind === 'deposit_invoice'
                       ? 'Aus Auftragsbestätigung '
                       : entry.kind === 'correction'
@@ -3203,7 +3218,8 @@ export function EventDocuments({
                       target="_blank"
                       rel="noreferrer"
                       aria-label={
-                        (entry.kind === 'invoice' ||
+                        ((entry.kind === 'invoice' &&
+                          !eventOfferIds.has(entry.sourceDocumentId ?? '')) ||
                         entry.kind === 'deposit_invoice'
                           ? 'Auftragsbestätigung '
                           : entry.kind === 'correction'
@@ -3733,7 +3749,9 @@ export function EventDocuments({
                     Auftragsbestätigung erstellen
                   </button>
                 )}
-              {invoiceSources.some((source) => source.id === entry.id) && (
+              {standardInvoiceSources.some(
+                (source) => source.id === entry.id,
+              ) && (
                 <button
                   type="button"
                   className="secondary-action"
@@ -4745,7 +4763,9 @@ export function EventDocuments({
                             setDepositSourceId(
                               (kind === 'deposit_invoice'
                                 ? depositSources
-                                : invoiceSources)[0]?.id ?? '',
+                                : kind === 'invoice'
+                                  ? standardInvoiceSources
+                                  : invoiceSources)[0]?.id ?? '',
                             );
                           if (kind === 'correction') {
                             setCorrectionDirection('credit');
@@ -5011,7 +5031,9 @@ export function EventDocuments({
                     ) : (
                       <>
                         <label>
-                          Auftragsbestätigung
+                          {createKind === 'invoice'
+                            ? 'Quellbeleg'
+                            : 'Auftragsbestätigung'}
                           <select
                             value={depositSourceId}
                             required
@@ -5022,17 +5044,26 @@ export function EventDocuments({
                             {currentSources.length ? (
                               currentSources.map((entry) => (
                                 <option key={entry.id} value={entry.id}>
-                                  {'Auftragsbestätigung ' +
+                                  {kindName(entry) +
+                                    ' ' +
                                     (entry.number ?? 'Entwurf')}
                                 </option>
                               ))
                             ) : (
                               <option value="">
-                                Keine geeignete Auftragsbestätigung vorhanden
+                                {createKind === 'invoice'
+                                  ? 'Kein geeigneter Quellbeleg vorhanden'
+                                  : 'Keine geeignete Auftragsbestätigung vorhanden'}
                               </option>
                             )}
                           </select>
                         </label>
+                        {createKind === 'invoice' && (
+                          <p className="document-hint">
+                            Die Positionen werden in einen bearbeitbaren
+                            Rechnungsentwurf übernommen.
+                          </p>
+                        )}
                         {createKind === 'deposit_invoice' && (
                           <p className="document-hint">
                             Die Positionen werden in den Entwurf kopiert. Kürzen

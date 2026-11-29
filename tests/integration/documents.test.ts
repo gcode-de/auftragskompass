@@ -6652,7 +6652,45 @@ test('the invoice copies every position, price, tax and discount of the confirma
   expect(invoice.grossMinor).toBe(invoice.netMinor + invoice.taxMinor);
 });
 
-test('the invoice needs a finalized confirmation as its source', async () => {
+test('a finalized offer supplies an invoice draft exactly once and keeps the original unchanged', async () => {
+  const offer = await confirmedOffer(randomUUID());
+  const original = await storedDocument(offer.scope, offer.offerId);
+  const [first, second] = await Promise.allSettled([
+    offer.repo.createInvoice(offer.actor, offer.offerId, offer.version),
+    offer.repo.createInvoice(offer.actor, offer.offerId, offer.version),
+  ]);
+  const [created, refused] =
+    first.status === 'fulfilled' ? [first, second] : [second, first];
+  expect(created.status).toBe('fulfilled');
+  if (created.status !== 'fulfilled') throw new Error('No draft created');
+  expect(refused).toMatchObject({
+    status: 'rejected',
+    reason: { reason: 'duplicate' },
+  });
+  const invoice = created.value;
+  expect(await storedLines(offer.scope, invoice.id)).toEqual(
+    await storedLines(offer.scope, offer.offerId),
+  );
+  expect(await storedDocument(offer.scope, invoice.id)).toMatchObject({
+    kind: 'invoice',
+    state: 'draft',
+    number: null,
+    source_document_id: offer.offerId,
+    gross_minor: original.gross_minor,
+    net_minor: original.net_minor,
+    tax_minor: original.tax_minor,
+  });
+  expect(await storedDocument(offer.scope, offer.offerId)).toEqual(original);
+  await expect(
+    offer.repo.createOrderConfirmation(
+      offer.actor,
+      offer.offerId,
+      offer.version,
+    ),
+  ).rejects.toMatchObject({ reason: 'duplicate' });
+});
+
+test('the invoice requires a finalized source and preserves an existing billing path', async () => {
   const context = await confirmationContext(randomUUID()),
     offer = await confirmedOffer(randomUUID());
   // A draft confirmation is not billable: its content can still move.
@@ -6668,10 +6706,10 @@ test('the invoice needs a finalized confirmation as its source', async () => {
       draftConfirmation.version,
     ),
   ).rejects.toMatchObject({ reason: 'invalid_state' });
-  // An offer is invoiced through a confirmation, never directly.
+  // An offer with an existing confirmation keeps that billing path.
   await expect(
     offer.repo.createInvoice(offer.actor, offer.offerId, offer.version),
-  ).rejects.toMatchObject({ reason: 'invalid_kind' });
+  ).rejects.toMatchObject({ reason: 'duplicate' });
   // No chain either: an invoice is not the source of another invoice.
   const order = await invoicedOrder(randomUUID()),
     invoice = await order.repo.createInvoice(

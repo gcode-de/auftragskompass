@@ -603,8 +603,18 @@ function setup(
           headers: init!.headers as Record<string, string>,
         });
         if (options.invoice) return options.invoice();
-        state.documents = [acceptedOffer, finalizedConfirmation, invoiceDraft];
-        return Response.json(invoiceDraft, { status: 201 });
+        const fromOffer = url.endsWith('/' + acceptedOffer.id + '/invoice');
+        const created = fromOffer
+          ? {
+              ...invoiceDraft,
+              sourceDocumentId: acceptedOffer.id,
+              sourceNumber: acceptedOffer.number,
+            }
+          : invoiceDraft;
+        state.documents = fromOffer
+          ? [acceptedOffer, created]
+          : [acceptedOffer, finalizedConfirmation, created];
+        return Response.json(created, { status: 201 });
       }
       // BKP019.c2: the correction is created from a finalized invoice.
       if (url.endsWith('/correction')) {
@@ -2374,7 +2384,41 @@ test('a confirmation row names its source offer and its own kind', async () => {
 
 // BKP019.c1: the invoice is copied from a finalized confirmation. The step asks
 // once, writes nothing before the confirmation and retypes no position.
-test('only a finalized confirmation offers the invoice action', async () => {
+test('a finalized offer opens the invoice dialog with its own positions as source', async () => {
+  const { calls } = setup({ documents: [acceptedOffer] });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 Rechnung erstellen',
+    }),
+  );
+  const dialog = screen.getByRole('dialog', { name: 'Rechnung anlegen' });
+  expect(within(dialog).getByLabelText('Quellbeleg')).toHaveProperty(
+    'value',
+    acceptedOffer.id,
+  );
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Rechnung anlegen' }),
+  );
+  await screen.findByText('Rechnung als Entwurf angelegt.');
+  expect(calls.find((call) => call.url.endsWith('/invoice'))).toMatchObject({
+    url: '/api/v1/documents/' + acceptedOffer.id + '/invoice',
+    body: { version: acceptedOffer.version },
+  });
+  const invoices = await screen.findByRole('region', { name: 'Rechnungen' });
+  expect(
+    within(invoices).getByRole('link', {
+      name: 'Angebot AN-2030-0001 als PDF öffnen',
+    }),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole('button', {
+      name: 'Angebot AN-2030-0001 Rechnung erstellen',
+    }),
+  ).toBeNull();
+});
+
+test('drafts, withdrawn offers and offers with a confirmation hide the direct invoice action', async () => {
   setup({ documents: [finalizedConfirmation] });
   render(<EventDocuments {...props} />);
   const orders = await screen.findByRole('region', {
@@ -2389,10 +2433,14 @@ test('only a finalized confirmation offers the invoice action', async () => {
   // Nothing writes before the operator confirms the step.
   expect(row.querySelector('form')).toBeNull();
   cleanup();
-  for (const entry of [confirmationDraft, acceptedOffer, finalized]) {
-    setup({ documents: [entry] });
+  for (const documents of [
+    [confirmationDraft],
+    [{ ...acceptedOffer, offerStatus: 'withdrawn' as const }],
+    [acceptedOffer, confirmationDraft],
+  ]) {
+    setup({ documents });
     const other = render(<EventDocuments {...props} />);
-    await screen.findByText(/Angelegt am|Finalisiert am/);
+    await screen.findAllByText(/Angelegt am|Finalisiert am/);
     expect(
       screen.queryByRole('button', { name: /Rechnung erstellen/ }),
     ).toBeNull();
@@ -2718,8 +2766,7 @@ test('invoice picker offers eligible confirmations and blocks after an unclear r
   });
   const dialog = screen.getByRole('dialog', { name: 'Rechnung anlegen' });
   expect(
-    (within(dialog).getByLabelText('Auftragsbestätigung') as HTMLSelectElement)
-      .value,
+    (within(dialog).getByLabelText('Quellbeleg') as HTMLSelectElement).value,
   ).toBe(finalizedConfirmation.id);
   fireEvent.click(
     within(dialog).getByRole('button', { name: 'Rechnung anlegen' }),
@@ -2811,9 +2858,7 @@ test('invoice picker excludes invoiced, withdrawn, draft and foreign-event confi
   fireEvent.change(screen.getByLabelText('Dokumentenart'), {
     target: { value: 'invoice' },
   });
-  const source = screen.getByLabelText(
-    'Auftragsbestätigung',
-  ) as HTMLSelectElement;
+  const source = screen.getByLabelText('Quellbeleg') as HTMLSelectElement;
   expect(Array.from(source.options).map((option) => option.value)).toEqual([
     'available',
   ]);
@@ -3000,7 +3045,7 @@ test('an invoice refused for another reason names it instead of guessing', async
   for (const [error, message] of [
     [
       'invalid_kind',
-      'Nur eine finalisierte Auftragsbestätigung lässt sich abrechnen.',
+      'Bitte ein finalisiertes Angebot oder eine finalisierte Auftragsbestätigung wählen.',
     ],
     [
       'conflict',
