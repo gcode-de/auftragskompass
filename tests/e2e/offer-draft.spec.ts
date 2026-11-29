@@ -1987,8 +1987,8 @@ async function offerDraftScenario(browser: Browser) {
       blankOffersAfterReload
         .locator('.document-list > li')
         .filter({ hasText: '119,00 €' })
-        .getByRole('link', {
-          name: `Angebot ${blankFinalized.number} als PDF öffnen`,
+        .getByRole('button', {
+          name: `Angebot ${blankFinalized.number} bereitstellen`,
         }),
     ).toBeVisible();
     let finalPdfBytes: Buffer | undefined;
@@ -2009,8 +2009,8 @@ async function offerDraftScenario(browser: Browser) {
           `/api/v1/documents/${blankCreated.id}/pdf`,
       );
     await blankOffersAfterReload
-      .getByRole('link', {
-        name: `Angebot ${blankFinalized.number} als PDF öffnen`,
+      .getByRole('button', {
+        name: `Angebot ${blankFinalized.number} bereitstellen`,
       })
       .click();
     const finalPdfResponse = await finalPdfResponsePromise;
@@ -2019,6 +2019,10 @@ async function offerDraftScenario(browser: Browser) {
       'application/pdf',
     );
     expect(finalPdfBytes?.subarray(0, 5).toString()).toBe('%PDF-');
+    await page
+      .getByRole('dialog', { name: 'Dokument bereitstellen' })
+      .getByRole('button', { name: 'Schließen' })
+      .click();
     expect(
       (
         await pool.query<{ next_value: number }>(

@@ -588,6 +588,11 @@ Inhaltsabstand, auch beim Ein- oder Ausklappen der Navigation.
 
 Nach Bookitups Bereitstellen-Spalte (Screenshots vom 31.10./02.11.2026, Bildbeobachtung): die Zeilenaktion „Bereitstellen“ eines finalen Dokuments öffnet einen Formulardialog mit einer Aktionsspalte: Vorschau öffnen · An Buchhaltung senden · E-Mail an Kunden · Herunterladen, alle `secondary-action` mit 44px, Links im gleichen Knopfkleid. Hinweise (Vorschau im neuen Tab inklusive Drucken, fehlende Buchhaltungsadresse, Online-Freigabe nicht verfügbar) stehen in `muted` direkt an der Aktion. Seit UI-PARITY-06 steht das eingefrorene PDF als beschriftetes `iframe` („Vorschau <Art> <Nummer>“, Rahmen `--border`, Höhe `min(70dvh, 48rem)`, mobil `60dvh`) links, die Aktionsspalte ab `48rem` mit `15rem` rechts daneben, darunter einspaltig; der Dialog wächst dafür auf `min(100%, 64rem)`. „In neuem Tab öffnen“ bleibt als erste Aktion für Drucken und Browser ohne PDF-Anzeige. Nur diese PDF-Route darf vom eigenen Ursprung gerahmt werden.
 
+Die Zeile in der Eventakte bietet „Bereitstellen“ für PDF und Versand. Der
+Dialog schließt per Außenklick, Escape oder „Schließen“ und gibt den Fokus an
+die Zeile zurück. Belegreferenzen in anderen Dokumenten öffnen weiterhin das
+zugehörige PDF.
+
 ### Logbuch als Zeitleiste (UI-PARITY-05, 25.11.2026)
 
 Nach Bookitups Logbuch: neuester Eintrag zuerst, je Eintrag der Text und darunter das Datum in `muted` (`0.85rem`, `tabular-nums`). Links eine neutrale Kreismarke (`0.65rem`, 2px `quiet-ink`, Fläche `surface`) auf einer 2px-Linie in `border`, die beim letzten Eintrag endet. Keine Statusfarben in der Zeitleiste.

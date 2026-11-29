@@ -93,6 +93,11 @@
       Abnahme im Browser mit kompakter und ausgeklappter Navigation sowie bei
       Bereichswechseln zwischen Dokumenten, Mails und Kontakten.
 
+- [x] **DOCUMENT-DELIVERY-DIALOG-01 — PDF und Versand im Bereitstellen-Dialog bündeln (UI-PARITY-03).**
+      PDF und E-Mail aus der Aktionszeile der Event-Dokumente entfernen.
+      Der Bereitstellen-Dialog schließt per Außenklick und gibt den Fokus zurück.
+      Abnahme mit PDF-Öffnen und Kundenmail im Dialog sowie Außenklick im Browser.
+
 ## Priorisierte Dokumentarbeiten (Nutzauftrag 20.11.2026, verbindliche Reihenfolge)
 
 **Nachsteuerung 21.11.2026 (hat Vorrang, Nutzer-Feature-Wünsche):** zuerst

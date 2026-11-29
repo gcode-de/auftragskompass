@@ -121,7 +121,11 @@ export const ModalDialog = forwardRef<HTMLDialogElement, ModalDialogProps>(
             event.clientX <= box.right &&
             event.clientY >= box.top &&
             event.clientY <= box.bottom;
-          if (!inside) onDismiss();
+          if (!inside) {
+            // The native press must not clear the focus restored on dismissal.
+            event.preventDefault();
+            onDismiss();
+          }
         }}
       >
         {children}

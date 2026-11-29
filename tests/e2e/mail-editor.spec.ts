@@ -413,10 +413,16 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
       .click();
 
     const sendAction = page.getByRole('button', {
-      name: `Angebot ${number} per E-Mail senden`,
+      name: `Angebot ${number} bereitstellen`,
     });
-    await expect(sendAction).toBeVisible();
+    await expect(sendAction).toBeFocused();
     await sendAction.click();
+    const bounds = (await deliver.boundingBox())!;
+    await page.mouse.click(bounds.x - 8, bounds.y + bounds.height / 2);
+    await expect(deliver).toBeHidden();
+    await expect(sendAction).toBeFocused();
+    await sendAction.click();
+    await deliver.getByRole('button', { name: 'E-Mail an Kunden' }).click();
     const dialog = page.getByRole('dialog', {
       name: 'Dokument per E-Mail senden',
     });
@@ -671,6 +677,7 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
         .click();
     const openDialog = async () => {
       await sendAction.click();
+      await deliver.getByRole('button', { name: 'E-Mail an Kunden' }).click();
       const cycleDialog = page.getByRole('dialog', {
         name: 'Dokument per E-Mail senden',
       });
