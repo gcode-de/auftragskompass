@@ -8,6 +8,7 @@ import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
 import {
   DocumentPdfError,
+  documentFooterGrid,
   renderDocumentPdf,
   type PdfRenderer,
 } from './document-pdf.js';
@@ -35,6 +36,7 @@ export class DocumentLayoutError extends Error {
       | 'not_found'
       | 'conflict'
       | 'invalid_tax_number'
+      | 'invalid_bank_account'
       | 'invalid_logo'
       | 'logo_too_large'
       | 'missing_reference'
@@ -87,6 +89,7 @@ export type DocumentLayoutInput = {
   footerLeft?: string;
   footerCenter?: string;
   footerRight?: string;
+  bankAccount?: string;
   /**
    * DOC-RG04-01: the tax number or VAT ID this business prints - one field,
    * because the law asks for one of the two. `undefined` keeps the stored value,
@@ -456,12 +459,20 @@ ${discountTaxRows}${
       }    </table>
 `
     : '';
-  const footer = [
+  const bankAccount = layout.bankAccount?.trim(),
+    footer = [
       layout.footerLeft,
       layout.footerCenter,
       layout.footerRight,
+      ...(bankAccount ? [bankAccount] : []),
     ].map((column) => (column ?? '').replace(/\r\n/g, '\n').trim()),
     hasFooter = footer.some(Boolean),
+    // Keep the no-footer rendering byte-identical when this layout is absent.
+    footerStyles = hasFooter
+      ? `      .document-footer { ${documentFooterGrid} margin-top: 6mm; font-size: 8pt; overflow-wrap: anywhere; }\n`
+      : `      .document-footer { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2mm; margin-top: 6mm; font-size: 8pt; overflow-wrap: anywhere; }
+      .document-footer div:nth-child(2) { text-align: center; }
+`,
     pageNumbers =
       layout.showPageNumbers && !hasFooter
         ? `      @page {
@@ -507,9 +518,7 @@ ${input.lines.length > serviceLines.length ? `      .positions .position-info td
       .totals-main { width: 100%; }
 ${hasOptional ? '      .totals-note { caption-side: bottom; text-align: left; padding-top: 1.5mm; }\n' : ''}      .totals-main tr:not(:last-child) td:first-child { text-align: right; }
       .totals-main td:last-child { width: 23%; }
-      .document-footer { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2mm; margin-top: 6mm; font-size: 8pt; overflow-wrap: anywhere; }
-      .document-footer div:nth-child(2) { text-align: center; }
-      @media print {
+${footerStyles}      @media print {
         body { margin: 0; }
         .document-footer { display: none; }
       }
@@ -564,7 +573,7 @@ ${
     // escapes the text and turns a real line break into a `<br>` - no new CSS
     // rule, because the shared `<style>` block must stay identical for every
     // document that has no account.
-    layout.invoiceDates?.bankAccount
+    !bankAccount && layout.invoiceDates?.bankAccount
       ? `    <p>Bankverbindung: ${lines(layout.invoiceDates.bankAccount)}</p>\n`
       : ''
   }    <div class="title">
@@ -617,6 +626,20 @@ ${hasFooter ? `    <footer class="document-footer" data-page-numbers="${layout.s
 `;
 }
 
+const footerText = {
+  type: 'string',
+  maxLength: 198,
+  pattern:
+    '^(?:[^\\x00-\\x1f\\x7f-\\x9f]{0,48}\\r?\\n){0,3}[^\\x00-\\x1f\\x7f-\\x9f]{0,48}(?![\\s\\S])',
+};
+
+function bankAccountOfLayout(value: string | undefined, previous = '') {
+  if (value === undefined) return previous;
+  if (!new RegExp(footerText.pattern, 'u').test(value))
+    throw new DocumentLayoutError('invalid_bank_account');
+  return value.trim();
+}
+
 export function documentLayoutRepository(
   pool: Pool,
   tenantId: string,
@@ -656,6 +679,7 @@ export function documentLayoutRepository(
           footerLeft: input.footerLeft?.trim() ?? old?.footerLeft ?? '',
           footerCenter: input.footerCenter?.trim() ?? old?.footerCenter ?? '',
           footerRight: input.footerRight?.trim() ?? old?.footerRight ?? '',
+          bankAccount: bankAccountOfLayout(input.bankAccount, old?.bankAccount),
           // DOC-RG04-01: undefined keeps the stored number, null and blank text
           // clear it. The column is nullable, so the honest "no number" is NULL.
           taxNumber:
@@ -889,16 +913,7 @@ export function registerDocumentLayoutRoutes(
     showPageNumbers: { type: 'boolean' },
     showPositionNumbers: { type: 'boolean' },
   };
-  const footerText = {
-      type: 'string',
-      maxLength: 198,
-      pattern:
-        '^(?:[^\\x00-\\x1f\\x7f-\\x9f]{0,48}\\r?\\n){0,3}[^\\x00-\\x1f\\x7f-\\x9f]{0,48}(?![\\s\\S])',
-    },
-    // DOC-RG04-01: optional, so it never joins `fields` (the required list). Free
-    // text like the printed account: bounded, with real line breaks as the only
-    // control characters.
-    taxNumberText = {
+  const taxNumberText = {
       anyOf: [
         {
           type: 'string',
@@ -914,6 +929,7 @@ export function registerDocumentLayoutRoutes(
       footerLeft: footerText,
       footerCenter: footerText,
       footerRight: footerText,
+      bankAccount: footerText,
       taxNumber: taxNumberText,
     };
   const version = { type: 'integer', minimum: 1 };

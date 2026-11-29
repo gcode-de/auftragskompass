@@ -88,6 +88,7 @@ test('the Chromium adapter repeats escaped footers and reserves room independent
       vi.stubGlobal('document', {
         querySelector: () => ({
           outerHTML,
+          childElementCount: showPageNumbers ? 4 : 3,
           getAttribute: () => String(showPageNumbers),
         }),
       });
@@ -104,7 +105,7 @@ test('the Chromium adapter repeats escaped footers and reserves room independent
       expect(options.footerTemplate.includes('class="pageNumber"')).toBe(
         showPageNumbers,
       );
-      expect(options.margin.bottom).toBe('50mm');
+      expect(options.margin.bottom).toBe(showPageNumbers ? '60mm' : '50mm');
     }
     expect(close).toHaveBeenCalledTimes(3);
   } finally {

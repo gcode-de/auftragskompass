@@ -77,6 +77,14 @@
       Belege ohne Anhang, fehlgeschlagene und unklare Aufträge prüfen.
       Commit `feat: mark mailed documents as sent after delivery acceptance`.
 
+## Geschäftsfußzeile für Belege
+
+- [x] **DOCUMENT-BANK-FOOTER-01 — Zentrale Bankverbindung in der PDF-Fußzeile (BKP018).**
+      Bankverbindung im Dokumentlayout pflegen und aus dem Belegeditor entfernen.
+      Drei oder vier gleich breite PDF-Spalten zwischen den Seitenrändern.
+      Abnahme mit privaten Bookitup-Originalen und fiktiven Mehrseiten-PDFs.
+      Commit `feat: configure bank details in the document footer`.
+
 ## Priorisierte Dokumentarbeiten (Nutzauftrag 20.11.2026, verbindliche Reihenfolge)
 
 **Nachsteuerung 21.11.2026 (hat Vorrang, Nutzer-Feature-Wünsche):** zuerst

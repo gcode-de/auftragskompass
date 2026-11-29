@@ -1743,6 +1743,7 @@ export function documentRepository(
         footerLeft: layout.footerLeft,
         footerCenter: layout.footerCenter,
         footerRight: layout.footerRight,
+        ...(layout.bankAccount ? { bankAccount: layout.bankAccount } : {}),
         // DOC-RG04-01: the printed tax number travels with the layout. Absent
         // keeps the snapshot of every layout without one byte-identical.
         ...(layout.taxNumber ? { taxNumber: layout.taxNumber } : {}),

@@ -143,6 +143,10 @@ test('the footer draft validates each column and can be previewed and saved', as
   fireEvent.change(screen.getByLabelText('Rechte Spalte'), {
     target: { value: '' },
   });
+  const bankAccount = 'Synthetic Bank\nIBAN DE00 0000';
+  fireEvent.change(screen.getByLabelText('Bankverbindung'), {
+    target: { value: bankAccount },
+  });
   fireEvent.click(screen.getByRole('button', { name: 'Vorschau erstellen' }));
   await screen.findByText('PDF-Vorschau erstellt.');
   fireEvent.click(
@@ -154,8 +158,13 @@ test('the footer draft validates each column and can be previewed and saved', as
       .filter((call) => call.options?.method)
       .map((call) => JSON.parse(String(call.options?.body))),
   ).toEqual([
-    expect.objectContaining({ footerLeft, footerRight: '' }),
-    expect.objectContaining({ footerLeft, footerRight: '', version: 3 }),
+    expect.objectContaining({ footerLeft, footerRight: '', bankAccount }),
+    expect.objectContaining({
+      footerLeft,
+      footerRight: '',
+      bankAccount,
+      version: 3,
+    }),
   ]);
 });
 

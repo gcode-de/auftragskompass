@@ -525,6 +525,13 @@ zugängliche Status bleibt damit auch bei geschlossenem Menü sichtbar. Keine ne
 Farbe, kein Dialog, kein Remount. Der Vorlageneditor behält die Icon-Form
 desselben Bausteins; beide teilen einen Zustand und senden nie zwei Anfragen.
 
+### Bankverbindung im Dokumentlayout
+
+Die Geschäftsfußzeile nutzt dieselben mehrzeiligen Felder für Textspalten und
+Bankverbindung. Im PDF sitzen die linksbündigen Blöcke in drei oder vier gleich
+breiten Spalten. Der PDF-Druck reserviert bei vier Spalten zusätzlichen Platz
+für den Zeilenumbruch.
+
 ### Dokumentanlage-Dialog (DOC-UX-03, DOC-CREATE-02)
 
 „Rechnung erstellen“ öffnet bei einem finalen Angebot denselben Dialog wie

@@ -279,7 +279,9 @@ test('document layout setup, preview, conflict recovery, and persistence work in
     await layout.getByLabel('Positionsnummern anzeigen').check();
     await layout.getByText('Geschäftsfußzeile', { exact: true }).click();
     const footerLeft = 'Fictional Studio\nExample City';
+    const bankAccount = 'Fictional Bank\nIBAN DE00 0000';
     await layout.getByLabel('Linke Spalte').fill(footerLeft);
+    await layout.getByLabel('Bankverbindung').fill(bankAccount);
     await layout
       .getByRole('button', { name: 'Dokumentlayout speichern', exact: true })
       .click();
@@ -298,6 +300,7 @@ test('document layout setup, preview, conflict recovery, and persistence work in
       senderPostalCode: '12345',
       senderCity: 'Example City',
       footerLeft,
+      bankAccount,
       version: 1,
     });
     const logoButton = layout.getByRole('button', {
@@ -530,6 +533,7 @@ test('document layout setup, preview, conflict recovery, and persistence work in
     await layout.getByText('Darstellung', { exact: true }).click();
     await layout.getByText('Geschäftsfußzeile', { exact: true }).click();
     await expect(layout.getByLabel('Linke Spalte')).toHaveValue(footerLeft);
+    await expect(layout.getByLabel('Bankverbindung')).toHaveValue(bankAccount);
     const widths = [320, 390, 768, 1280];
     for (const theme of ['light', 'dark'] as const) {
       const currentTheme = await page
@@ -695,7 +699,9 @@ test('document layout setup, preview, conflict recovery, and persistence work in
     expect(renderedHtml).toContain(
       `data:image/jpeg;base64,${jpeg.toString('base64')}`,
     );
-    expect(renderedHtml).toContain('Fictional Studio<br>Example City');
+    expect(renderedHtml).toContain(
+      '<div>Fictional Studio<br>Example City</div><div></div><div></div><div>Fictional Bank<br>IBAN DE00 0000</div>',
+    );
     expect(Number(response.headers()['content-length'])).toBe(
       renderedPdfLength,
     );

@@ -792,6 +792,53 @@ async function storedBank(scope: string, id: string) {
 const fictionalAccount =
   'Fiktive Bank\nIBAN DE00 0000 0000 0000 0000 00\nBIC TESTDEFFXXX';
 
+test('a shared account is printed on offers and invoices, with no changes to finalized artifacts', async () => {
+  const s = await scenario();
+  const layouts = documentLayoutRepository(pool, s.scope, memoryStore());
+  const old = (await layouts.get())!;
+  const bankAccount = 'Shared Fictional Bank\nIBAN DE00 1234';
+  const layout = await layouts.save(
+    s.actor,
+    { ...old, fontFamily: 'sans', bankAccount },
+    old.version,
+  );
+  expect(layout.bankAccount).toBe(bankAccount);
+  const chain = await invoiceDraft(s);
+  for (const html of s.rendered)
+    expect(html).toContain(
+      '<div>Shared Fictional Bank<br>IBAN DE00 1234</div>',
+    );
+  const invoice = await s.repo.updateDraftContent(
+    s.actor,
+    chain.invoice.id,
+    draftContent(chain.invoice.version, {
+      bankAccount: 'Legacy Fictional Bank',
+    }),
+  );
+  expect(invoice.bankAccount).toBe('Legacy Fictional Bank');
+  const finalized = await s.repo.finalize(s.actor, invoice.id);
+  const printed = s.rendered.at(-1)!;
+  expect(printed).toContain(
+    '<div>Shared Fictional Bank<br>IBAN DE00 1234</div>',
+  );
+  expect(printed).not.toContain('Legacy Fictional Bank');
+  await expect(
+    layouts.save(
+      s.actor,
+      { ...layout, fontFamily: 'sans', bankAccount: 'F'.repeat(49) },
+      layout.version,
+    ),
+  ).rejects.toMatchObject({ reason: 'invalid_bank_account' });
+  const cleared = await layouts.save(
+    s.actor,
+    { ...layout, fontFamily: 'sans', bankAccount: '' },
+    layout.version,
+  );
+  expect(cleared.bankAccount).toBe('');
+  expect((await s.repo.get(finalized.id))?.pdfHash).toBe(finalized.pdfHash);
+  expect(s.rendered.at(-1)).toBe(printed);
+});
+
 test('an invoice draft keeps a multiline bank account and prints it once finalized', async () => {
   const s = await scenario(),
     chain = await invoiceDraft(s);
