@@ -1816,13 +1816,6 @@ async function signInScenario(
     const corrections = page.getByRole('region', {
       name: 'Rechnungskorrekturen',
     });
-    await expect(corrections.getByRole('listitem')).toHaveCount(1);
-    // The correction names the invoice it corrects, as a real link.
-    await expect(
-      corrections.getByRole('link', {
-        name: 'Beleg ' + invoiceNumber + ' als PDF öffnen',
-      }),
-    ).toHaveAttribute('href', '/api/v1/documents/' + invoice.id + '/pdf');
     const correction = (
       await pool.query<{
         id: string;
@@ -1846,11 +1839,6 @@ async function signInScenario(
     // frozen - a wrong position is not only fixable through the API.
     const editedCorrectionDescription =
       'Fiktive Korrekturposition nach Rücksprache, vor der Finalisierung korrigiert.';
-    await corrections
-      .getByRole('button', {
-        name: 'Rechnungskorrektur Entwurf bearbeiten',
-      })
-      .click();
     const correctionEditor = page.getByRole('region', {
       name: 'Rechnungskorrektur bearbeiten',
     });
@@ -1890,6 +1878,13 @@ async function signInScenario(
       .getByRole('button', { name: 'Bearbeitung schließen' })
       .click();
     await expect(correctionEditor).toHaveCount(0);
+    await expect(corrections.getByRole('listitem')).toHaveCount(1);
+    // The correction names the invoice it corrects, as a real link.
+    await expect(
+      corrections.getByRole('link', {
+        name: 'Beleg ' + invoiceNumber + ' als PDF öffnen',
+      }),
+    ).toHaveAttribute('href', '/api/v1/documents/' + invoice.id + '/pdf');
     // Finalizing uses the correction's own number range.
     await corrections
       .getByRole('button', {
@@ -1979,7 +1974,7 @@ async function signInScenario(
     await expect(
       page.getByText('Rechnungskorrektur als Entwurf angelegt.'),
     ).toBeVisible();
-    await corrections
+    await page
       .getByRole('button', {
         name: 'Rechnungskorrektur Entwurf finalisieren',
       })
@@ -1998,6 +1993,9 @@ async function signInScenario(
         )
       ).rows[0]!.count,
     ).toBe(1);
+    await correctionEditor
+      .getByRole('button', { name: 'Bearbeitung schließen' })
+      .click();
     // BKP019.c3.1: the same finalized confirmation is also billed in advance. The
     // advance owns the AZ number range, names its confirmation and stays its own
     // claim - it is paid and corrected on its own, and the invoice above keeps
@@ -2192,6 +2190,10 @@ async function signInScenario(
     await expect(
       page.getByText('Rechnungskorrektur als Entwurf angelegt.'),
     ).toBeVisible();
+    await page
+      .getByRole('region', { name: 'Rechnungskorrektur bearbeiten' })
+      .getByRole('button', { name: 'Bearbeitung schließen' })
+      .click();
     await expect(
       corrections.getByRole('link', {
         name: 'Beleg ' + depositNumber + ' als PDF öffnen',

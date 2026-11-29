@@ -98,6 +98,12 @@
       Der Bereitstellen-Dialog schließt per Außenklick und gibt den Fokus zurück.
       Abnahme mit PDF-Öffnen und Kundenmail im Dialog sowie Außenklick im Browser.
 
+- [x] **DOCUMENT-FINAL-EDIT-01 — Finalisierte Dokumente mit Bestätigung bearbeiten (BKP019).**
+      Bookitup-Warnung vor dem Überarbeitungsentwurf eines fertigen Angebots.
+      Bestätigte Rechnungskorrekturen aus der jeweiligen Belegzeile im Editor
+      öffnen. Abnahme mit Abbruch ohne Schreibzugriff, unverändertem Original
+      und einem bearbeitbaren Nachfolgeentwurf.
+
 ## Priorisierte Dokumentarbeiten (Nutzauftrag 20.11.2026, verbindliche Reihenfolge)
 
 **Nachsteuerung 21.11.2026 (hat Vorrang, Nutzer-Feature-Wünsche):** zuerst

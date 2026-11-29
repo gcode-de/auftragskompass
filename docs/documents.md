@@ -7,6 +7,18 @@ beim Finalisieren mit einer Nummer aus dem Nummernkreis unveränderlich
 festgeschrieben. Angebotsentwürfe lassen sich in der Eventakte bearbeiten und
 vorab als PDF ansehen; finale PDFs können heruntergeladen werden.
 
+## Finalisierte Dokumente bearbeiten
+
+„Bearbeiten“ bei einem fertigen Angebot zeigt vor der Anlage eines
+Überarbeitungsentwurfs eine Bestätigung. Der Entwurf übernimmt die Positionen,
+Texte und den Gesamtrabatt und verweist auf das Original. Wiederholung
+öffnet denselben Nachfolgeentwurf.
+
+Für fertige Rechnungen, Anzahlungsrechnungen und Auftragsbestätigungen öffnet
+„Korrigieren“ nach Wahl von Gutschrift oder Lastschrift den verknüpften
+Korrekturentwurf im Editor. Die ausgestellten Belege behalten Nummer, PDF
+und gespeicherten Stand.
+
 ## Lebenszyklus
 
 | Zustand     | Bedeutung                                                  | Nummer               | Snapshot/PDF                   |

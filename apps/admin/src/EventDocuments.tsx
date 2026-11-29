@@ -531,6 +531,7 @@ export function EventDocuments({
     [reloadWarning, setReloadWarning] = useState(false),
     [createUncertain, setCreateUncertain] = useState(false),
     [confirmWithdrawId, setConfirmWithdrawId] = useState(''),
+    [revisionSourceId, setRevisionSourceId] = useState(''),
     // DOC-CREATE-02-Rest: the finalized confirmation whose final invoice is
     // preselected in the shared creation dialog, and the claim a correction is
     // preselected from. Both only carry the selection, never the write.
@@ -1318,6 +1319,10 @@ export function EventDocuments({
       else await createDepositInvoice(source.id, source.version);
     }
   }
+  function cancelOfferRevision(sourceId: string) {
+    setRevisionSourceId('');
+    document.getElementById('revise-document-' + sourceId)?.focus();
+  }
   async function reviseOffer(source: DocumentRow) {
     if (mutating.current || recordRemoving || editorBusy || editorDirty) return;
     mutating.current = true;
@@ -1399,7 +1404,7 @@ export function EventDocuments({
       }
       if (!revision) {
         setMessage(
-          'Der Status der Überarbeitung ist unklar. Bitte am selben Angebot erneut auf „Überarbeiten“ klicken.',
+          'Der Status der Überarbeitung ist unklar. Bitte am selben Angebot erneut auf „Bearbeiten“ klicken.',
         );
       } else if (revision.state === 'draft') {
         setMessage('Überarbeitung als Entwurf geöffnet.');
@@ -1924,6 +1929,12 @@ export function EventDocuments({
         ]);
         setMessage('Rechnungskorrektur als Entwurf angelegt.');
         setCreateDialogOpen(false);
+        const triggerId = createDialogTrigger.current?.id;
+        if (triggerId?.startsWith('correct-document-')) {
+          editorTrigger.current = triggerId;
+          setEditorDirty(false);
+          setEditorId(created.id);
+        }
       } else {
         setCreateUncertain(true);
         setMessage(
@@ -3553,6 +3564,7 @@ export function EventDocuments({
                   claim and the direction preselected. */}
               {correctionSources.some((source) => source.id === entry.id) && (
                 <button
+                  id={'correct-document-' + entry.id}
                   type="button"
                   className="secondary-action"
                   disabled={
@@ -3619,12 +3631,48 @@ export function EventDocuments({
                         kindName(entry) +
                         ' ' +
                         (entry.number ?? '') +
-                        ' überarbeiten'
+                        ' bearbeiten'
                       }
-                      onClick={() => void reviseOffer(entry)}
+                      aria-haspopup="dialog"
+                      onClick={() => setRevisionSourceId(entry.id)}
                     >
-                      Überarbeiten
+                      Bearbeiten
                     </button>
+                    {revisionSourceId === entry.id && (
+                      <ModalDialog
+                        className="form-dialog"
+                        aria-labelledby={'revise-heading-' + entry.id}
+                        aria-describedby={'revise-description-' + entry.id}
+                        onDismiss={() => cancelOfferRevision(entry.id)}
+                      >
+                        <h4 id={'revise-heading-' + entry.id}>
+                          Dokument bereits fertig
+                        </h4>
+                        <p id={'revise-description-' + entry.id}>
+                          Die Bearbeitung öffnet einen neuen Entwurf. Das
+                          bisherige Angebot bleibt als Original erhalten.
+                        </p>
+                        <div className="form-dialog-footer">
+                          <button
+                            className="secondary-action"
+                            type="button"
+                            onClick={() => cancelOfferRevision(entry.id)}
+                          >
+                            Abbrechen
+                          </button>
+                          <button
+                            className="primary-action"
+                            type="button"
+                            onClick={() => {
+                              setRevisionSourceId('');
+                              void reviseOffer(entry);
+                            }}
+                          >
+                            Trotzdem bearbeiten
+                          </button>
+                        </div>
+                      </ModalDialog>
+                    )}
                     {(entry.offerStatus ?? null) === null && (
                       <button
                         type="button"
