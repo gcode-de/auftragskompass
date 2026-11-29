@@ -89,6 +89,39 @@ async function open(page: Page) {
   await page.goto('/#documents');
 }
 
+test('desktop document filters leave room for the table as navigation changes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await open(page);
+  const documents = page.getByRole('region', {
+    name: 'Dokumente',
+    exact: true,
+  });
+  const filters = documents.getByRole('complementary', {
+    name: 'Dokumentfilter',
+  });
+  const table = documents.getByRole('table');
+  async function expectSeparateColumns() {
+    await expect(table).toBeVisible();
+    const column = (await filters.boundingBox())!;
+    const results = (await table.boundingBox())!;
+    expect(results.x).toBeGreaterThanOrEqual(column.x + column.width);
+  }
+  await expectSeparateColumns();
+  await page.getByRole('button', { name: 'Navigation ausklappen' }).click();
+  await expectSeparateColumns();
+  await page.getByRole('link', { name: 'Events', exact: true }).first().click();
+  await expect(filters).toBeHidden();
+  await page
+    .getByRole('link', { name: 'Dokumente', exact: true })
+    .first()
+    .click();
+  await expectSeparateColumns();
+  await page.getByRole('button', { name: 'Navigation einklappen' }).click();
+  await expectSeparateColumns();
+});
+
 test('the document overview reads like Bookitup in both themes', async ({
   page,
 }) => {

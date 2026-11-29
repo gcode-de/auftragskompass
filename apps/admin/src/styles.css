@@ -5547,24 +5547,27 @@ a.offer-draft-preview {
   }
 }
 @media (min-width: 1280px) {
-  .app-shell:has(.workspace-page:not([hidden]) .files-layout > .files-context) {
-    padding-left: calc(var(--rail-width) + 17.125rem + 2rem);
+  /* Reserve the space from the active route, independently of when the
+     browser lays out the fixed filter column. */
+  main.app-shell:has(> .workspace[data-route='documents']) {
+    --document-filter-width: 17.125rem;
+    padding-left: calc(var(--rail-width) + var(--document-filter-width) + 2rem);
   }
-  .app-shell .files-layout > .files-context {
+  .documents-workspace .files-layout > .files-context {
     position: fixed;
     inset: 0 auto 0 var(--rail-width);
     z-index: var(--layer-sticky);
-    width: 17.125rem;
+    width: var(--document-filter-width);
     padding: 1.5rem 1rem 2rem;
     overflow-y: auto;
     overscroll-behavior: contain;
     border-right: 1px solid var(--border);
     background: var(--surface);
   }
-  .files-layout:has(> .files-context) {
+  .documents-workspace .files-layout:has(> .files-context) {
     grid-template-columns: minmax(0, 1fr);
   }
-  .files-layout:has(> .files-context) > .files-results {
+  .documents-workspace .files-layout:has(> .files-context) > .files-results {
     grid-column: 1;
   }
 }

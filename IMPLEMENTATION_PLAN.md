@@ -85,6 +85,13 @@
       Abnahme mit privaten Bookitup-Originalen und fiktiven Mehrseiten-PDFs.
       Commit `feat: configure bank details in the document footer`.
 
+## Bedienung finalisierter Dokumente
+
+- [x] **DOCUMENT-FILTER-LAYOUT-01 — Dokumentfilter und Tabelle auf dem Desktop ausrichten (UI-BKP-08).**
+      Die Filterspalte steht neben der Navigation. Die Tabelle beginnt rechts
+      davon bei direktem Einstieg und bei Bereichs- oder Navigationswechsel.
+      Abnahme im Browser mit kompakter und ausgeklappter Navigation.
+
 ## Priorisierte Dokumentarbeiten (Nutzauftrag 20.11.2026, verbindliche Reihenfolge)
 
 **Nachsteuerung 21.11.2026 (hat Vorrang, Nutzer-Feature-Wünsche):** zuerst
