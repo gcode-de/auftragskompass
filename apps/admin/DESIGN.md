@@ -527,6 +527,10 @@ desselben Bausteins; beide teilen einen Zustand und senden nie zwei Anfragen.
 
 ### Dokumentanlage-Dialog (DOC-UX-03, DOC-CREATE-02)
 
+„Rechnung erstellen“ öffnet bei einem finalen Angebot denselben Dialog wie
+bei einer Auftragsbestätigung. Der Quellbeleg ist vorausgewählt. Die neue
+Rechnung zeigt das Angebot als verlinkten Ursprung.
+
 Alle Erstellungswege eines Dokuments laufen über genau einen Auswahldialog in
 der Event-Dokumentansicht: Angebot (Vorlage/Blanko), Auftragsbestätigung,
 Anzahlungsrechnung, Rechnung, Schlussrechnung und Rechnungskorrektur

@@ -1101,6 +1101,34 @@ export function documentRepository(
 
   // BKP019.0 columns are read as reviewed SQL: `date` is cast to text, so the
   // driver can never turn a tenant-local day into a guessing `Date`.
+  // Every revision of an offer takes the same billing path under the tenant lock.
+  async function offerHasOrderOrInvoice(
+    tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+    id: string,
+  ) {
+    const result = await tx.execute(sql`
+      WITH RECURSIVE predecessors AS (
+        SELECT id, predecessor_document_id FROM documents
+         WHERE tenant_id = ${tenantId} AND id = ${id}
+        UNION
+        SELECT d.id, d.predecessor_document_id FROM documents d
+          JOIN predecessors p ON p.predecessor_document_id = d.id
+         WHERE d.tenant_id = ${tenantId}
+      ), revisions AS (
+        SELECT id FROM predecessors
+        UNION
+        SELECT d.id FROM documents d
+          JOIN revisions r ON d.predecessor_document_id = r.id
+         WHERE d.tenant_id = ${tenantId}
+      )
+      SELECT 1 FROM documents d
+        JOIN revisions r ON r.id = d.source_document_id
+       WHERE d.tenant_id = ${tenantId} AND d.kind IN ('order_confirmation', 'invoice')
+       LIMIT 1
+    `);
+    return result.rows.length > 0;
+  }
+
   // BKP019.a adds the acceptance record; the joined file is tenant-scoped, so a
   // foreign id could never surface a name here.
   // BKP019.b adds the source of a confirmation; the joined document is
@@ -2570,27 +2598,7 @@ export function documentRepository(
           if (!lines.length) throw new DocumentError('empty_lines');
           // All revisions share one order. The tenant lock covers both
           // directions of the chain and concurrent confirmation attempts.
-          const priorConfirmation = await tx.execute(sql`
-            WITH RECURSIVE predecessors AS (
-              SELECT id, predecessor_document_id FROM documents
-               WHERE tenant_id = ${tenantId} AND id = ${offerId}
-              UNION
-              SELECT d.id, d.predecessor_document_id FROM documents d
-                JOIN predecessors p ON p.predecessor_document_id = d.id
-               WHERE d.tenant_id = ${tenantId}
-            ), revisions AS (
-              SELECT id FROM predecessors
-              UNION
-              SELECT d.id FROM documents d
-                JOIN revisions r ON d.predecessor_document_id = r.id
-               WHERE d.tenant_id = ${tenantId}
-            )
-            SELECT 1 FROM documents d
-              JOIN revisions r ON r.id = d.source_document_id
-             WHERE d.tenant_id = ${tenantId} AND d.kind = 'order_confirmation'
-             LIMIT 1
-          `);
-          if (priorConfirmation.rows.length)
+          if (await offerHasOrderOrInvoice(tx, offerId))
             throw new DocumentError('duplicate');
           // Sums are recomputed from the copied gross prices, so they cannot
           // drift from the positions that are actually printed.
@@ -2647,21 +2655,10 @@ export function documentRepository(
       }
       return (await readOne(db, id))!;
     },
-    // BKP019.c1: a finalized confirmation becomes an invoice draft without a
-    // single retyped position. The copy is its own document with the invoice
-    // number range, so the confirmation and the offer it came from keep their
-    // numbers, their bytes and their status untouched.
-    // The order of the checks is the contract, not an accident:
-    //   1. missing row        -> not_found (a foreign tenant's row is missing)
-    //   2. wrong kind         -> invalid_kind (only a confirmation is billable)
-    //   3. withdrawn order    -> order_withdrawn (also a withdrawn source state)
-    //   4. not final yet      -> invalid_state (a draft can still move)
-    //   5. stale version      -> conflict (nothing copied, nothing written)
-    //   6. unusable source    -> missing_reference / empty_lines
-    //   7. duplicate          -> duplicate, decided by the partial unique index
+    // Copy a finalized source into an independent, editable invoice draft.
     async createInvoice(
       actorId: string,
-      confirmationId: string,
+      sourceId: string,
       expectedVersion: number,
     ) {
       const id = randomUUID();
@@ -2671,29 +2668,38 @@ export function documentRepository(
           await requireAdministrator(tx, tenantId, actorId);
           // The confirmation row is locked, so a simultaneous withdrawal can
           // never slip between the order check and the copy.
-          const [confirmation] = await tx
+          const [document] = await tx
             .select()
             .from(documents)
-            .where(and(scope, eq(documents.id, confirmationId)))
+            .where(and(scope, eq(documents.id, sourceId)))
             .for('update');
-          if (!confirmation) throw new DocumentError('not_found');
-          if (confirmation.kind !== 'order_confirmation')
+          if (!document) throw new DocumentError('not_found');
+          if (
+            document.kind !== 'order_confirmation' &&
+            document.kind !== 'offer'
+          )
             throw new DocumentError('invalid_kind');
           // A withdrawn order is not billable. The confirmation stays final and
           // readable - only the order behind it is gone.
-          if (confirmation.state === 'withdrawn')
+          if (document.state === 'withdrawn')
             throw new DocumentError('order_withdrawn');
-          if (confirmation.state !== 'final')
+          if (document.state !== 'final')
             throw new DocumentError('invalid_state');
-          if (confirmation.version !== expectedVersion)
+          if (document.version !== expectedVersion)
             throw new DocumentError('conflict');
-          await assertReference(tx, 'event', confirmation.eventId);
+          await assertReference(tx, 'event', document.eventId);
           // The confirmation keeps no status of its own; the order it was copied
           // from does. A withdrawn offer withdraws the order, so it is refused
           // here even though the confirmation itself says `final`. The status is
           // read as reviewed SQL for the same reason the link is written that
           // way: `schema.ts` stays unchanged.
-          const source = await offerStateOf(tx, confirmationId);
+          const source = await offerStateOf(tx, sourceId);
+          if (document.kind === 'offer') {
+            if (source.offerStatus === 'withdrawn')
+              throw new DocumentError('order_withdrawn');
+            if (await offerHasOrderOrInvoice(tx, sourceId))
+              throw new DocumentError('duplicate');
+          }
           if (source.sourceDocumentId) {
             const executor = database(tx) as unknown as {
               execute: (query: ReturnType<typeof sql>) => Promise<unknown>;
@@ -2703,22 +2709,22 @@ export function documentRepository(
                 JOIN documents o
                   ON o.tenant_id = c.tenant_id
                  AND o.id = c.source_document_id
-               WHERE c.tenant_id = ${tenantId} AND c.id = ${confirmationId}
+               WHERE c.tenant_id = ${tenantId} AND c.id = ${sourceId}
                  AND o.offer_status = 'withdrawn'`)) as { rows: unknown[] };
             if (withdrawnSource.rows.length)
               throw new DocumentError('order_withdrawn');
           }
           // An invoice lives in the event file, and a template-less document
           // needs both references; an unfinalized source cannot supply them.
-          if (!confirmation.eventId || !confirmation.contactId)
+          if (!document.eventId || !document.contactId)
             throw new DocumentError('missing_reference');
           if (
-            confirmation.introText === null ||
-            confirmation.outroText === null ||
-            confirmation.validityDays === null
+            document.introText === null ||
+            document.outroText === null ||
+            document.validityDays === null
           )
             throw new DocumentError('missing_reference');
-          const lines = await readLines(tx, confirmationId);
+          const lines = await readLines(tx, sourceId);
           if (!lines.length) throw new DocumentError('empty_lines');
           // Sums are recomputed from the copied gross prices, so they cannot
           // drift from the positions that are actually printed.
@@ -2739,15 +2745,15 @@ export function documentRepository(
                total_discount_kind, total_discount_value, total_discount_note)
             VALUES (
               ${tenantId}, ${id}::uuid, 'invoice', NULL,
-              ${confirmation.eventId}::uuid, ${confirmation.contactId}::uuid,
+              ${document.eventId}::uuid, ${document.contactId}::uuid,
               NULL, 'draft', ${at}, NULL,
-              ${'Rechnung für {{contact}}'}, ${confirmation.introText},
-              ${confirmation.outroText}, ${confirmation.validityDays},
+              ${'Rechnung für {{contact}}'}, ${document.introText},
+              ${document.outroText}, ${document.validityDays},
               NULL, NULL, ${totals.netMinor}, ${totals.taxMinor},
-              ${totals.grossMinor}, 1, ${confirmationId}::uuid,
-              ${confirmation.totalDiscountKind},
-              ${confirmation.totalDiscountValue},
-              ${confirmation.totalDiscountNote})`);
+              ${totals.grossMinor}, 1, ${sourceId}::uuid,
+              ${document.totalDiscountKind},
+              ${document.totalDiscountValue},
+              ${document.totalDiscountNote})`);
           await insertLines(tx, id, lines);
           await appendAudit(tx, tenantId, 'document.created', actorId, id);
         });
@@ -4534,9 +4540,7 @@ export function registerDocumentRoutes(
       }
     },
   );
-  // BKP019.c1: the invoice is copied from a finalized confirmation. Same auth,
-  // CSRF, tenant lock, version guard and audit path as every other document
-  // write; only the source is a confirmation instead of a template.
+  // Versioned creation from a finalized offer or order confirmation.
   app.post<{ Params: { id: string }; Body: { version: number } }>(
     '/api/v1/documents/:id/invoice',
     {

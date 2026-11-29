@@ -65,6 +65,13 @@
       versandsicherer Wiederholung und mobiler Ordnernavigation.
       Commit `feat: add the mail workspace and draft lifecycle`.
 
+## Rechnung aus Angebot und Dokumentversand (29.11.2026)
+
+- [x] **OFFER-INVOICE-01 — Rechnung aus einem Angebot erstellen (BKP019.c).**
+      Finale Angebote in einen verknüpften Rechnungsentwurf kopieren.
+      Die Angebotsserie kann direkt oder über eine Auftragsbestätigung abgerechnet werden.
+      Commit `feat: create invoice drafts from offers`.
+
 ## Priorisierte Dokumentarbeiten (Nutzauftrag 20.11.2026, verbindliche Reihenfolge)
 
 **Nachsteuerung 21.11.2026 (hat Vorrang, Nutzer-Feature-Wünsche):** zuerst

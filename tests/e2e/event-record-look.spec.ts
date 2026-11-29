@@ -28,9 +28,45 @@ const event = {
   cancellationReasonId: null,
 };
 
-async function openRecord(page: Page) {
+async function openRecord(page: Page, withOffer = false) {
+  const offerId = '11111111-2222-4111-8111-111111111111';
+  const offer = {
+    id: offerId,
+    eventId: id,
+    contactId,
+    number: 'AN-2031-0001',
+    kind: 'offer',
+    state: 'final',
+    version: 4,
+    finalizedAt: '2031-02-03T10:00:00Z',
+    issuedAt: '2031-02-01T10:00:00Z',
+    grossMinor: 12500,
+    netMinor: 10504,
+    taxMinor: 1996,
+    offerStatus: 'accepted',
+  };
+  const invoice = {
+    ...offer,
+    id: '11111111-2222-4111-8111-111111111112',
+    number: null,
+    kind: 'invoice',
+    state: 'draft',
+    version: 1,
+    finalizedAt: null,
+    offerStatus: null,
+    sourceDocumentId: offer.id,
+    sourceNumber: offer.number,
+  };
+  let invoiced = false;
   await page.route('**/api/**', (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === '/api/v1/documents' && withOffer)
+      return route.fulfill({ json: invoiced ? [offer, invoice] : [offer] });
+    if (path === '/api/v1/documents/' + offerId + '/invoice' && withOffer) {
+      expect(route.request().postDataJSON()).toEqual({ version: 4 });
+      invoiced = true;
+      return route.fulfill({ status: 201, json: invoice });
+    }
     if (path === `/api/v1/events/${id}`)
       return route.fulfill({
         json: {
@@ -562,4 +598,31 @@ test('the event mails read in two panes like Bookitup', async ({ page }) => {
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+});
+
+test('a finalized offer can be invoiced from the mobile event record', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openRecord(page, true);
+  const files = page
+    .getByRole('navigation', { name: 'Bereiche des Events' })
+    .getByRole('button', { name: 'Dateien', exact: true });
+  await files.click();
+  await page
+    .getByRole('button', { name: 'Angebot AN-2031-0001 Rechnung erstellen' })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Rechnung anlegen' });
+  await expect(dialog.getByLabel('Quellbeleg')).toHaveValue(
+    '11111111-2222-4111-8111-111111111111',
+  );
+  await dialog.screenshot({
+    path: info.outputPath('invoice-from-offer-mobile.png'),
+  });
+  await dialog.getByRole('button', { name: 'Rechnung anlegen' }).click();
+  await expect(
+    page
+      .getByRole('region', { name: 'Rechnungen' })
+      .getByRole('link', { name: 'Angebot AN-2031-0001 als PDF öffnen' }),
+  ).toBeVisible();
 });

@@ -920,3 +920,16 @@ Finalisieren kein `valid_until`, zeigt in der Übersicht kein Fristetikett und
 gilt nie als abgelaufen. Dokumentvorlagen können 0 als Vorgabe setzen.
 Migration 0083 erweitert dafür die CHECK-Regeln von `documents` und
 `document_templates`.
+
+### Rechnung direkt aus einem Angebot
+
+In der Eventakte unter „Dateien“ öffnet „Rechnung erstellen“ aus einem
+finalisierten Angebot einen Rechnungsentwurf. Die Positionen, Preise,
+Steuern und Rabatte werden übernommen. Angebot und Rechnung bleiben
+verknüpft. Über die bestehende Auftragsbestätigung kann dieselbe
+Angebotsserie alternativ abgerechnet werden.
+
+`POST /api/v1/documents/:id/invoice` nimmt die aktuelle `version` des
+Angebots oder der Auftragsbestätigung entgegen. Versionskonflikte,
+zurückgezogene Quellen und parallele Abrechnungswege werden abgewiesen.
+Die Rechnungsnummer wird beim Finalisieren vergeben.
