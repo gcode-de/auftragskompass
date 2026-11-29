@@ -838,12 +838,57 @@ test('only finalized, sent and accepted offers can open a revision', async () =>
   });
   render(<EventDocuments {...props} />);
   await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 überarbeiten',
+    name: 'Angebot AN-2030-0001 bearbeiten',
   });
-  expect(screen.getAllByRole('button', { name: /überarbeiten$/ })).toHaveLength(
-    3,
+  expect(
+    screen.getAllByRole('button', {
+      name: /Angebot AN-2030-000[123] bearbeiten$/,
+    }),
+  ).toHaveLength(3);
+});
+
+test('the finalized offer asks for confirmation before creating a revision', async () => {
+  const { calls } = setup({ documents: [acceptedOffer] });
+  render(<EventDocuments {...props} />);
+  const edit = await screen.findByRole('button', {
+    name: 'Angebot AN-2030-0001 bearbeiten',
+  });
+  fireEvent.click(edit);
+  const warning = await screen.findByRole('dialog', {
+    name: 'Dokument bereits fertig',
+  });
+  expect(calls.filter((call) => call.url.endsWith('/revision'))).toHaveLength(
+    0,
+  );
+  fireEvent.click(within(warning).getByRole('button', { name: 'Abbrechen' }));
+  expect(document.activeElement).toBe(edit);
+  expect(calls.filter((call) => call.url.endsWith('/revision'))).toHaveLength(
+    0,
+  );
+
+  fireEvent.click(edit);
+  fireEvent.click(
+    within(
+      await screen.findByRole('dialog', {
+        name: 'Dokument bereits fertig',
+      }),
+    ).getByRole('button', { name: 'Trotzdem bearbeiten' }),
+  );
+  await screen.findByRole('region', { name: 'Angebot bearbeiten' });
+  expect(calls.filter((call) => call.url.endsWith('/revision'))).toHaveLength(
+    1,
   );
 });
+
+async function confirmOfferRevision(trigger: HTMLElement) {
+  fireEvent.click(trigger);
+  const warning = await screen.findByRole('dialog', {
+    name: 'Dokument bereits fertig',
+  });
+  fireEvent.click(
+    within(warning).getByRole('button', { name: 'Trotzdem bearbeiten' }),
+  );
+}
 
 test('an unclear revision refreshes and can retry with the same predecessor, preserving the accepted offer', async () => {
   const revision = vi
@@ -858,14 +903,14 @@ test('an unclear revision refreshes and can retry with the same predecessor, pre
   });
   render(<EventDocuments {...props} />);
   const action = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 überarbeiten',
+    name: 'Angebot AN-2030-0001 bearbeiten',
   });
-  fireEvent.click(action);
+  await confirmOfferRevision(action);
   await screen.findByText(/Status der Überarbeitung ist unklar/);
   expect(
     calls.filter((call) => call.url.startsWith('/api/v1/documents?eventId=')),
   ).toHaveLength(2);
-  fireEvent.click(action);
+  await confirmOfferRevision(action);
   await screen.findByRole('region', { name: 'Angebot bearbeiten' });
   const link = await screen.findByRole('link', {
     name: 'Vorgängerangebot AN-2030-0001 als PDF öffnen',
@@ -888,7 +933,7 @@ test('an unclear revision refreshes and can retry with the same predecessor, pre
     screen.getByRole('button', { name: 'Dateien – Bearbeitung schließen' }),
   );
   expect(document.activeElement).toBe(
-    screen.getByRole('button', { name: 'Angebot AN-2030-0001 überarbeiten' }),
+    screen.getByRole('button', { name: 'Angebot AN-2030-0001 bearbeiten' }),
   );
   expect(screen.getByText('Angenommen')).toBeTruthy();
   expect(
@@ -906,9 +951,9 @@ test('a legacy offer without stored details explains why a revision is unavailab
       Response.json({ error: 'missing_reference' }, { status: 422 }),
   });
   render(<EventDocuments {...props} />);
-  fireEvent.click(
+  await confirmOfferRevision(
     await screen.findByRole('button', {
-      name: 'Angebot AN-2030-0001 überarbeiten',
+      name: 'Angebot AN-2030-0001 bearbeiten',
     }),
   );
   await screen.findByText(
@@ -932,9 +977,9 @@ test('a stale revision request refreshes the source without opening an editor', 
     revision: () => Response.json({ error: 'conflict' }, { status: 409 }),
   });
   render(<EventDocuments {...props} />);
-  fireEvent.click(
+  await confirmOfferRevision(
     await screen.findByRole('button', {
-      name: 'Angebot AN-2030-0001 überarbeiten',
+      name: 'Angebot AN-2030-0001 bearbeiten',
     }),
   );
   await screen.findByText(
@@ -968,9 +1013,9 @@ test('a mismatched revision response is ignored and the linked draft is recovere
       ),
   });
   render(<EventDocuments {...props} />);
-  fireEvent.click(
+  await confirmOfferRevision(
     await screen.findByRole('button', {
-      name: 'Angebot AN-2030-0001 überarbeiten',
+      name: 'Angebot AN-2030-0001 bearbeiten',
     }),
   );
   await screen.findByDisplayValue(offerWording.subject);
@@ -1006,9 +1051,9 @@ test('a finalized revision replay stays in the list with its current offer statu
     revision: () => Response.json(finalRevision, { status: 201 }),
   });
   render(<EventDocuments {...props} />);
-  fireEvent.click(
+  await confirmOfferRevision(
     await screen.findByRole('button', {
-      name: 'Angebot AN-2030-0001 überarbeiten',
+      name: 'Angebot AN-2030-0001 bearbeiten',
     }),
   );
   await screen.findByText('Die Überarbeitung wurde bereits finalisiert.');
@@ -4338,9 +4383,16 @@ test('the correction dialog asks for a source and a direction', async () => {
     body: { version: 2, direction: 'debit' },
     headers: { 'x-csrf-token': 'fictional-csrf' },
   });
+  const editor = await screen.findByRole('region', {
+    name: 'Rechnungskorrektur bearbeiten',
+  });
+  expect(within(editor).getByLabelText('Betreff')).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Dateien – Bearbeitung schließen' }),
+  );
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(document.activeElement).toBe(
-    within(row).getByRole('button', {
+    screen.getByRole('button', {
       name: 'Rechnung RE-2030-0001 korrigieren',
     }),
   );
@@ -4355,6 +4407,37 @@ test('the correction dialog asks for a source and a direction', async () => {
       .getByRole('link', { name: 'Beleg RE-2030-0001 als PDF öffnen' })
       .getAttribute('href'),
   ).toBe('/api/v1/documents/doc-re-1/pdf');
+});
+
+test('a correction created from the general picker remains in the document list', async () => {
+  setup({ documents: [invoiceFinal] });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Dokument anlegen' }),
+  );
+  fireEvent.change(screen.getByLabelText('Dokumentenart'), {
+    target: { value: 'correction' },
+  });
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Rechnungskorrektur anlegen',
+  });
+  fireEvent.change(within(dialog).getByLabelText('Quellbeleg'), {
+    target: { value: invoiceFinal.id },
+  });
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Korrektur anlegen' }),
+  );
+  const corrections = await screen.findByRole('region', {
+    name: 'Rechnungskorrekturen',
+  });
+  expect(
+    within(corrections).getByRole('button', {
+      name: 'Rechnungskorrektur Entwurf bearbeiten',
+    }),
+  ).toBeTruthy();
+  expect(
+    screen.queryByRole('region', { name: 'Rechnungskorrektur bearbeiten' }),
+  ).toBeNull();
 });
 
 // DOC-CREATE-02-Rest: a finalized order confirmation is a correction source of

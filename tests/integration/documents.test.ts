@@ -5587,6 +5587,9 @@ test('a concurrent offer revision preserves the accepted original and its follow
   const saved = await repo.updateDraftContent(actor, draft.id, {
     ...confirmationTexts,
     version: draft.version,
+    totalDiscountKind: 'percent',
+    totalDiscountValue: 1_000,
+    totalDiscountNote: 'Fictional revision discount',
     lines: [
       {
         ...confirmationLines[0]!,
@@ -5651,6 +5654,9 @@ test('a concurrent offer revision preserves the accepted original and its follow
     snapshotHash: null,
     pdfHash: null,
     grossMinor: original.grossMinor,
+    totalDiscountKind: 'percent',
+    totalDiscountValue: 1_000,
+    totalDiscountNote: 'Fictional revision discount',
     predecessorDocumentId: original.id,
     predecessorNumber: original.number,
     eventId: context.event,

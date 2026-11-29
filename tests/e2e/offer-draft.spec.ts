@@ -2148,7 +2148,7 @@ async function offerDraftScenario(browser: Browser) {
       ).rows,
     ).toEqual([{ state: 'draft', number: null, template_id: null }]);
     const revise = blankOffersAfterReload.getByRole('button', {
-      name: `Angebot ${blankFinalized.number} überarbeiten`,
+      name: `Angebot ${blankFinalized.number} bearbeiten`,
     });
     let revisionCalls = 0;
     await page.route(
@@ -2162,6 +2162,34 @@ async function offerDraftScenario(browser: Browser) {
       },
     );
     await revise.press('Enter');
+    const revisionWarning = page.getByRole('dialog', {
+      name: 'Dokument bereits fertig',
+    });
+    await expect(revisionWarning).toBeVisible();
+    const cancelButton = revisionWarning.getByRole('button', {
+      name: 'Abbrechen',
+    });
+    const confirmButton = revisionWarning.getByRole('button', {
+      name: 'Trotzdem bearbeiten',
+    });
+    const cancelBox = (await cancelButton.boundingBox())!;
+    const confirmBox = (await confirmButton.boundingBox())!;
+    expect(
+      Math.max(
+        confirmBox.x - cancelBox.x - cancelBox.width,
+        confirmBox.y - cancelBox.y - cancelBox.height,
+      ),
+    ).toBeGreaterThanOrEqual(6);
+    await revisionWarning.screenshot({
+      path: test.info().outputPath('finalized-offer-warning.png'),
+    });
+    expect(revisionCalls).toBe(0);
+    await cancelButton.click();
+    await expect(revise).toBeFocused();
+    expect(revisionCalls).toBe(0);
+    await revise.press('Enter');
+    await confirmButton.click();
+
     await expect(editor.getByLabel('Betreff')).toHaveValue(
       'Fictional standalone offer',
     );
@@ -2195,7 +2223,11 @@ async function offerDraftScenario(browser: Browser) {
       .getByRole('button', { name: 'Bearbeitung schließen' })
       .press('Enter');
     await expect(revise).toBeFocused();
-    await revise.click();
+    const reopenRevision = async () => {
+      await revise.click();
+      await confirmButton.click();
+    };
+    await reopenRevision();
     await expect(editor.getByLabel('Betreff')).toHaveValue(
       'Fictional standalone offer',
     );
@@ -2208,7 +2240,7 @@ async function offerDraftScenario(browser: Browser) {
     // unclear answer is never repeated blindly: the product list is read and
     // shown first, and only a missing product unlocks another attempt.
     await page.setViewportSize({ width: 1280, height: 900 });
-    await revise.click();
+    await reopenRevision();
     await expect(editor.getByLabel('Betreff')).toHaveValue(
       'Fictional standalone offer',
     );
