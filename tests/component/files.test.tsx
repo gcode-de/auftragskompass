@@ -1164,3 +1164,16 @@ test('a document name links into its event with the document named', async () =>
     .filter((cell) => !cell.querySelector('a'));
   expect(rowsWithoutLink).toHaveLength(1);
 });
+
+test('the document index displays dispatch as additional information', async () => {
+  vi.stubGlobal(
+    'fetch',
+    pageFetcher({
+      '*': [{ ...finalRow, mailSentAt: '2031-05-02T11:00:00.000Z' }],
+    }),
+  );
+  render(<FilesPanel />);
+  const row = await screen.findByRole('row', { name: /RE-2031-0001/ });
+  expect(within(row).getByText('Versendet')).toBeTruthy();
+  expect(within(row).getByText('Finalisiert')).toBeTruthy();
+});

@@ -188,6 +188,7 @@ export function EventDetails({
   const [editingDocument, setEditingDocument] = useState(false);
   // MAIL-STATUS-01: raised by every send order so the mail list reloads.
   const [mailRevision, setMailRevision] = useState(0);
+  const [dispatchRevision, setDispatchRevision] = useState(0);
   // UI-PARITY-02: "Neue Mail schreiben" in the E-Mails area opens the
   // compose dialog the documents own.
   const [composeRequest, setComposeRequest] = useState<{
@@ -1406,6 +1407,8 @@ export function EventDetails({
               </p>
               <EventDocuments
                 key={'documents:' + data.event.id}
+                filesActive={area === 'files'}
+                dispatchRevision={dispatchRevision}
                 eventId={data.event.id}
                 contactId={data.event.primaryContactId}
                 contactName={
@@ -1469,8 +1472,9 @@ export function EventDetails({
                 key={'mails:' + data.event.id}
                 eventId={data.event.id}
                 csrfToken={csrfToken}
-                active={area === 'mails'}
+                active={area === 'mails' || mailRevision > 0}
                 revision={mailRevision}
+                onSent={() => setDispatchRevision((value) => value + 1)}
               />
             </div>
           </div>

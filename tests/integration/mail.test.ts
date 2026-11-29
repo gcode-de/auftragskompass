@@ -3399,3 +3399,122 @@ test('saving a document mail draft retains frozen attachments without an outbox 
     { document_id: finalDocumentId, send_state: 'none', outbox_id: null },
   ]);
 });
+
+test('only SMTP-accepted document attachments get a sent mark, including extra PDFs', async () => {
+  await pool.query('DELETE FROM mail_outbox');
+  const templateId = await seedTemplate(tenantId);
+  const seed = (kind: 'invoice' | 'offer', number: string) =>
+    seedDocument({
+      tenant: tenantId,
+      templateId,
+      kind,
+      number,
+      state: 'final',
+      pdfHash,
+      eventId,
+      contactId,
+    });
+  const invoice = await seed('invoice', 'RE-2030-9450');
+  const offer = await seed('offer', 'AN-2030-9450');
+  const omitted = await seed('invoice', 'RE-2030-9451');
+  const withdrawn = await seed('offer', 'AN-2030-9451');
+  await pool.query(
+    "UPDATE documents SET offer_status='withdrawn', status_changed_at=now() WHERE tenant_id=$1 AND id=$2",
+    [tenantId, withdrawn],
+  );
+  const repo = mailRepository(pool, tenantId, encryptionKey, {
+    store: mailStore,
+  });
+  const { headers } = await signedIn();
+  const { documentRepository, registerDocumentRoutes } =
+    await import('../../packages/core/src/documents.js');
+  const queryApp = Fastify();
+  await registerAuth(queryApp, pool, config);
+  const documentOptions = {
+    store: mailStore,
+    origin: config.origin,
+    render: async () => syntheticPdf,
+  };
+  registerDocumentRoutes(queryApp, pool, tenantId, documentOptions);
+  try {
+    const dispatch = async (id: string, projection = 'offer') => {
+      const result = await queryApp.inject({
+        url: '/api/v1/documents?eventId=' + eventId + '&include=' + projection,
+        headers,
+      });
+      expect(result.statusCode).toBe(200);
+      return result.json().find((row: { id: string }) => row.id === id);
+    };
+    const order = await repo.scheduleDocumentSend(actorId, {
+      ...documentRequest,
+      requestId: 'fictional-sent-status',
+      documentId: omitted,
+      attachDocument: false,
+      documentIds: [invoice, offer, withdrawn],
+    });
+    expect((await dispatch(invoice)).mailSentAt).toBeNull();
+    const failed = stubSender({ failed: 'provider_rejected' });
+    await runMailOutboxPass(pool, () => {}, {
+      createSender: failed.createSender,
+      key: encryptionKey,
+      store: mailStore,
+    });
+    expect((await dispatch(invoice)).mailSentAt).toBeNull();
+    await pool.query(
+      'UPDATE mail_outbox SET next_attempt_at=now() WHERE tenant_id=$1 AND id=$2',
+      [tenantId, order.job.id],
+    );
+    const sent = stubSender('sent');
+    await runMailOutboxPass(pool, () => {}, {
+      createSender: sent.createSender,
+      key: encryptionKey,
+      store: mailStore,
+    });
+    const timestamp = (await repo.get(order.messageId)).sentAt;
+    expect(timestamp).toEqual(expect.any(String));
+    expect((await dispatch(invoice, 'metadata')).mailSentAt).toBe(timestamp);
+    expect(await dispatch(offer)).toMatchObject({
+      mailSentAt: timestamp,
+      offerStatus: 'sent',
+      version: 2,
+    });
+    expect(await dispatch(withdrawn)).toMatchObject({
+      mailSentAt: timestamp,
+      offerStatus: 'withdrawn',
+      version: 1,
+    });
+    expect((await dispatch(omitted)).mailSentAt).toBeNull();
+    const docs = documentRepository(pool, tenantId, documentOptions);
+    const accepted = await docs.changeOfferStatus(actorId, offer, {
+      status: 'accepted',
+      version: 2,
+      channel: 'email',
+    });
+    expect(accepted.offerStatus).toBe('accepted');
+    await repo.scheduleCompose(actorId, {
+      requestId: randomUUID(),
+      to: 'synthetic@example.invalid',
+      subject: 'Synthetic repeat',
+      eventId,
+      documentIds: [offer],
+    });
+    await runMailOutboxPass(pool, () => {}, {
+      createSender: sent.createSender,
+      key: encryptionKey,
+      store: mailStore,
+    });
+    expect(await dispatch(offer)).toMatchObject({
+      mailSentAt: timestamp,
+      offerStatus: 'accepted',
+      version: 3,
+    });
+    expect(
+      await pool.query(
+        "SELECT 1 FROM audit_events WHERE tenant_id=$1 AND record_id=$2 AND action='document.sent'",
+        [tenantId, offer],
+      ),
+    ).toMatchObject({ rowCount: 1 });
+  } finally {
+    await queryApp.close();
+  }
+});

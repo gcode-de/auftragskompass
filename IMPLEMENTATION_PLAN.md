@@ -72,6 +72,11 @@
       Die Angebotsserie kann direkt oder über eine Auftragsbestätigung abgerechnet werden.
       Commit `feat: create invoice drafts from offers`.
 
+- [x] **DOCUMENT-MAIL-SENT-01 — Dokumentversand aus dem bestätigten Mailauftrag.**
+      Versendete PDF-Anhänge und Angebotsstatus nach der SMTP-Annahme markieren.
+      Belege ohne Anhang, fehlgeschlagene und unklare Aufträge prüfen.
+      Commit `feat: mark mailed documents as sent after delivery acceptance`.
+
 ## Priorisierte Dokumentarbeiten (Nutzauftrag 20.11.2026, verbindliche Reihenfolge)
 
 **Nachsteuerung 21.11.2026 (hat Vorrang, Nutzer-Feature-Wünsche):** zuerst

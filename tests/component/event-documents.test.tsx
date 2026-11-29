@@ -7702,3 +7702,32 @@ test.each(['compose', 'document-send'])(
     ).toMatchObject({ saveAsDraft: true });
   },
 );
+
+test('the document list refreshes when the worker confirms a dispatch', async () => {
+  const invoice = {
+    ...invoiceFinal,
+    id: '71000000-1111-4111-8111-111111111111',
+  };
+  const offer = {
+    ...acceptedOffer,
+    id: '72000000-1111-4111-8111-111111111111',
+  };
+  const { state } = setup({ documents: [invoice, offer] });
+  const { rerender } = render(
+    <EventDocuments {...props} dispatchRevision={0} />,
+  );
+  const invoices = await screen.findByRole('region', { name: 'Rechnungen' });
+  expect(within(invoices).queryByText(/Versendet/)).toBeNull();
+  const mailSentAt = '2030-01-01T10:15:00.000Z';
+  const sentOffer = {
+    ...offer,
+    offerStatus: 'sent' as const,
+    mailSentAt,
+  };
+  const sentInvoice = { ...invoice, mailSentAt };
+  state.documents = [sentInvoice, sentOffer];
+  rerender(<EventDocuments {...props} dispatchRevision={1} />);
+  await within(invoices).findByText(/Versendet am/);
+  const offers = screen.getByRole('region', { name: 'Angebote' });
+  expect(within(offers).getAllByText(/^Versendet$/)).toHaveLength(1);
+});

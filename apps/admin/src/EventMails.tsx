@@ -101,12 +101,14 @@ export function EventMails({
   csrfToken,
   active,
   revision,
+  onSent,
 }: {
   eventId: string;
   csrfToken: string;
   active: boolean;
   // Raised by the send dialogs so a new order shows up at once.
   revision: number;
+  onSent?: () => void;
 }) {
   const sequence = useRef(0),
     polls = useRef(0),
@@ -164,6 +166,13 @@ export function EventMails({
             `Mail „${name}“: ${stateLabels[row.sendState]}. Die Ursache steht in der Liste.`,
           );
       }
+      if (
+        next.some(
+          (row) =>
+            row.sendState === 'sent' && previous.current.get(row.id) !== 'sent',
+        )
+      )
+        onSent?.();
       previous.current = new Map(next.map((row) => [row.id, row.sendState]));
       setRows(next);
       setFailed(false);
