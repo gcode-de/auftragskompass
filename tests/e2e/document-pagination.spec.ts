@@ -19,13 +19,14 @@ function renderSample(
   linesCount: number,
   showPageNumbers: boolean,
   withFooter = false,
-  { showPositionNumbers = true, longPosition = false } = {},
+  { showPositionNumbers = true, longPosition = false, bankAccount = '' } = {},
 ) {
   return renderDocumentHtml({
     layout: {
       ...layout,
       showPageNumbers,
       showPositionNumbers,
+      bankAccount,
       ...(withFooter
         ? {
             footerLeft:
@@ -130,6 +131,52 @@ test('Chromium renders conditional native page counters in generated PDFs', asyn
   const disabled = await render(disabledHtml);
   expect(disabled.subarray(0, 5).toString('ascii')).toBe('%PDF-');
   await attachPdf('pagination-disabled-multipage.pdf', disabled);
+});
+
+test('Chromium distributes three and four footer columns evenly within the content width', async ({
+  page,
+}, info) => {
+  const render = chromiumPdfRenderer({
+    executablePath: chromium.executablePath(),
+  });
+  for (const bankAccount of [
+    '',
+    'Fictional Bank\nIBAN DE00 0000 0000\nBIC TESTDEFFXXX',
+  ]) {
+    const html = renderSample(bankAccount ? 140 : 1, true, true, {
+      bankAccount,
+    });
+    await page.setViewportSize({ width: 794, height: 1123 });
+    await page.setContent(html);
+    const footer = page.locator('.document-footer');
+    const columns = await footer
+      .locator(':scope > div')
+      .evaluateAll((elements) =>
+        elements.map((element) => {
+          const { x, width, right } = element.getBoundingClientRect();
+          return {
+            x,
+            width,
+            right,
+            align: getComputedStyle(element).textAlign,
+          };
+        }),
+      );
+    expect(columns).toHaveLength(bankAccount ? 4 : 3);
+    const bounds = (await footer.boundingBox())!;
+    expect(columns[0]!.x).toBeCloseTo(bounds.x, 1);
+    expect(columns.at(-1)!.right).toBeCloseTo(bounds.x + bounds.width, 1);
+    for (const column of columns) {
+      expect(column.width).toBeCloseTo(columns[0]!.width, 1);
+      expect(column.align).toBe('start');
+    }
+    const pdf = await render(html);
+    expect(pdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+    const filename = `footer-${columns.length}-columns.pdf`;
+    const path = info.outputPath(filename);
+    await writeFile(path, pdf);
+    await info.attach(filename, { path, contentType: 'application/pdf' });
+  }
 });
 
 for (const showPositionNumbers of [true, false]) {

@@ -295,3 +295,15 @@ zeigt Zeilenend-Papierkorb). (2) Gut belegter nächster Kandidat: die
 getestete Rechenkern, wird von der Admin-Oberfläche bisher nicht importiert;
 keine zweite Mathematik erfinden). (3) Kopf/Breiten/Typografie/Abstände der
 beiden Editoren bleiben im direkten Gegenüber unbelegt.
+
+
+## Geschäftsfußzeile in Bookitup-Originalbelegen
+
+Lesende Stichprobe aus jeweils drei archivierten Angebots- und Rechnungs-PDFs.
+Der A4-Fuß enthält drei linksbündige Absender-, Kontakt- und Steuerblöcke. Die
+geprüften Rechnungen haben rechts einen vierten Block mit Bank, IBAN und BIC.
+Bei den geprüften Angeboten ist dieser Block leer. AuftragsKompass übernimmt
+die Leserichtung und setzt die zentrale Bankverbindung auf Wunsch auch auf
+Angeboten. Die Spalten teilen sich innerhalb des Satzspiegels die Breite zu
+gleichen Teilen. Die Stichprobe enthält keine Aussage zur Live-Einstellung
+von Bookitup. Rohbelege und Originalwerte bleiben im privaten Export.

@@ -39,6 +39,7 @@ type LayoutInput = {
   footerLeft?: string | undefined;
   footerCenter?: string | undefined;
   footerRight?: string | undefined;
+  bankAccount?: string | undefined;
   taxNumber?: string | undefined;
 };
 type LayoutRow = LayoutInput & {
@@ -63,6 +64,7 @@ const footerColumns = {
   footerLeft: 'Linke Spalte',
   footerCenter: 'Mittlere Spalte',
   footerRight: 'Rechte Spalte',
+  bankAccount: 'Bankverbindung',
 } as const;
 const footerFields = Object.keys(
   footerColumns,
@@ -171,6 +173,7 @@ function inputFrom(row: LayoutInput): LayoutInput {
     footerLeft: row.footerLeft?.trim() || undefined,
     footerCenter: row.footerCenter?.trim() || undefined,
     footerRight: row.footerRight?.trim() || undefined,
+    bankAccount: row.bankAccount?.trim() || undefined,
     // DOC-RG04-01: present only when set. A draft without a number sends no key
     // at all, so "undefined keeps the stored value" holds and an untouched form
     // sends the same body as before this slice.
@@ -968,7 +971,8 @@ export function DocumentLayoutPanel({
               <fieldset disabled={disabled} aria-label="Geschäftsfußzeile">
                 <p id="document-footer-help">
                   Bis zu vier Zeilen mit je 48 Zeichen pro Spalte. Leere Spalten
-                  bleiben frei.
+                  bleiben frei. Die Bankverbindung erscheint auf allen Belegen
+                  als vierte Spalte.
                 </p>
                 <div className="document-layout-fields">
                   {footerFields.map((field) => (

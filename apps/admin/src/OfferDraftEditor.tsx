@@ -37,9 +37,6 @@ type DraftValues = {
   // form values for every kind, so one dirty comparison covers the whole editor.
   serviceDate: string;
   paymentTermDays: string;
-  // RG-07b: the printed account, free text and possibly multi-line. Field of the
-  // same invoice family, and part of the same dirty comparison.
-  bankAccount: string;
   // DOC-PRODUCT-01.5: one discount for the whole document. An empty kind is the
   // deliberate "no discount" choice; both values are kept apart so a switch
   // never converts or reinterprets one of them.
@@ -114,8 +111,6 @@ type DraftDetail = {
   serviceDate?: string | null;
   paymentTermDays?: number | null;
   dueDate?: string | null;
-  // RG-07b: the free-text account, loaded and rewritten with the same payload.
-  bankAccount?: string | null;
   /**
    * DOC-PRODUCT-01.5: the one document discount. Absent on every answer without
    * one, so an old payload keeps exactly its old shape.
@@ -156,12 +151,11 @@ type Props = {
       | 'serviceDate'
       | 'paymentTermDays'
       | 'dueDate'
-      | 'bankAccount'
     > & { hasPricedLines: boolean },
   ) => void;
 };
 
-// RG-07/07b: what the editor loads from a document or a template. The invoice
+// RG-07: what the editor loads from a document or a template. The invoice
 // fields are optional because a template and an older payload never carry them.
 type DraftContentValues = {
   subject: string;
@@ -170,7 +164,6 @@ type DraftContentValues = {
   validityDays: number;
   serviceDate?: string | null;
   paymentTermDays?: number | null;
-  bankAccount?: string | null;
   totalDiscountKind?: 'percent' | 'amount' | null;
   totalDiscountValue?: number | null;
   totalDiscountNote?: string | null;
@@ -193,7 +186,6 @@ function valuesOf(values: DraftContentValues): DraftValues {
       values.paymentTermDays === null || values.paymentTermDays === undefined
         ? ''
         : String(values.paymentTermDays),
-    bankAccount: values.bankAccount ?? '',
     // DOC-PRODUCT-01.5: the stored value belongs to the stored kind alone; the
     // other field starts neutral instead of mirroring it.
     totalDiscountKind,
@@ -809,9 +801,6 @@ export function OfferDraftEditor({
   const showsDates = showsInvoiceDates(kind),
     serviceDay = values?.serviceDate.trim() ?? '',
     paymentTerm = values?.paymentTermDays.trim() ?? '',
-    // RG-07b: the account is printed word for word, so the editor keeps the
-    // typed text (the server trims and bounds it once, on save).
-    bankAccountText = values?.bankAccount ?? '',
     validServiceDay =
       !showsDates || !serviceDay || /^\d{4}-\d{2}-\d{2}$/.test(serviceDay),
     validPaymentTerm =
@@ -862,9 +851,7 @@ export function OfferDraftEditor({
         const loaded: unknown = await reply.json();
         if (!isDetail(loaded) || loaded.id !== documentId)
           throw new Error('detail');
-        // RG-07b: the stored invoice fields travel into the form as well - a
-        // reload shows what is saved instead of an empty field whose next save
-        // would clear a value nobody wanted to touch.
+        // Reload the invoice fields before editing so the next save keeps them.
         let next: DraftContentValues | null = hasSavedContent(loaded)
           ? {
               subject: loaded.subject,
@@ -873,7 +860,6 @@ export function OfferDraftEditor({
               validityDays: loaded.validityDays,
               serviceDate: loaded.serviceDate ?? null,
               paymentTermDays: loaded.paymentTermDays ?? null,
-              bankAccount: loaded.bankAccount ?? null,
               // DOC-PRODUCT-01.5: the stored discount travels with the same
               // payload; a missing one is the deliberate "no discount".
               totalDiscountKind: loaded.totalDiscountKind ?? null,
@@ -927,7 +913,6 @@ export function OfferDraftEditor({
           serviceDate: loaded.serviceDate ?? null,
           paymentTermDays: loaded.paymentTermDays ?? null,
           dueDate: loaded.dueDate ?? null,
-          bankAccount: loaded.bankAccount ?? null,
         });
         setMessage(fromLegacy ? '' : 'Entwurf geladen.');
         if (focusEditor) setFocusInitialEditor(true);
@@ -1357,9 +1342,6 @@ export function OfferDraftEditor({
           ? {
               serviceDate: serviceDay || null,
               paymentTermDays: paymentTerm === '' ? null : Number(paymentTerm),
-              // RG-07b: a blank field clears the account, an omitted one keeps
-              // it - the editor always names the field it shows.
-              bankAccount: bankAccountText.trim() ? bankAccountText : null,
             }
           : {}),
         lines: lineValues.map(lineDraft),
@@ -1436,7 +1418,6 @@ export function OfferDraftEditor({
         serviceDate: saved.serviceDate ?? null,
         paymentTermDays: saved.paymentTermDays ?? null,
         dueDate: saved.dueDate ?? null,
-        bankAccount: saved.bankAccount ?? null,
       });
       setMessage('Änderungen gespeichert.');
     } catch {
@@ -1593,24 +1574,6 @@ export function OfferDraftEditor({
                       Das Fälligkeitsdatum wird beim Finalisieren aus
                       Rechnungsdatum und Zahlungsziel berechnet und danach nicht
                       mehr geändert. 0 Tage bedeutet „sofort fällig“.
-                    </p>
-                    {/* RG-07b: the account is printed as typed and is not checked
-                      as a bank account - this slice can show one, not judge one. */}
-                    <label>
-                      Bankverbindung (optional)
-                      <textarea
-                        value={values?.bankAccount ?? ''}
-                        maxLength={500}
-                        rows={3}
-                        disabled={!values || loading || busy}
-                        onChange={(event) =>
-                          change('bankAccount', event.target.value)
-                        }
-                      />
-                    </label>
-                    <p className="document-hint">
-                      Die Bankverbindung wird wörtlich gedruckt, Zeilenumbrüche
-                      bleiben erhalten. Sie wird nicht als IBAN geprüft.
                     </p>
                   </>
                 )}

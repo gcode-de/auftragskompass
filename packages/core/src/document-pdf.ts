@@ -36,6 +36,9 @@ export async function renderDocumentPdf(
   return { bytes, hash: contentHash(bytes), byteLength: bytes.byteLength };
 }
 
+export const documentFooterGrid =
+  'display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2mm;';
+
 export type ChromiumOptions = {
   executablePath: string;
   timeoutMs?: number;
@@ -66,6 +69,7 @@ export function chromiumPdfRenderer(options: ChromiumOptions): PdfRenderer {
           html: element.outerHTML,
           fontFamily: style.fontFamily,
           color: style.color,
+          columnCount: element.childElementCount,
           showPageNumbers: element.getAttribute('data-page-numbers') === 'true',
         };
       });
@@ -76,7 +80,12 @@ export function chromiumPdfRenderer(options: ChromiumOptions): PdfRenderer {
         margin: {
           top: '18mm',
           right: '20mm',
-          bottom: footer ? '50mm' : '18mm',
+          // Four narrower columns can wrap more lines in the repeated footer.
+          bottom: footer
+            ? footer.columnCount === 4
+              ? '60mm'
+              : '50mm'
+            : '18mm',
           left: '20mm',
         },
         ...(footer
@@ -85,10 +94,9 @@ export function chromiumPdfRenderer(options: ChromiumOptions): PdfRenderer {
               headerTemplate: '<div></div>',
               footerTemplate: `<style>
                 #footer { padding: 0 !important; }
-                .print-footer { width: 100%; margin: 0 20mm 3mm; color: ${footer.color}; font-family: ${footer.fontFamily}; font-size: 8pt; line-height: 1.1; }
-                .document-footer { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2mm; overflow-wrap: anywhere; }
-                .document-footer div:nth-child(2), .page-count { text-align: center; }
-                .page-count { margin-top: 2mm; }
+                .print-footer { width: 100%; box-sizing: border-box; padding: 0 20mm 3mm; color: ${footer.color}; font-family: ${footer.fontFamily}; font-size: 8pt; line-height: 1.1; }
+                .document-footer { ${documentFooterGrid} overflow-wrap: anywhere; }
+                .page-count { text-align: center; margin-top: 2mm; }
                 </style>
                 <div class="print-footer">
                   ${footer.html}

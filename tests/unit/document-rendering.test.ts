@@ -450,6 +450,23 @@ describe('renderDocumentHtml', () => {
     expect(html).not.toContain('</style><script>');
     expect(html).not.toContain('counter(page)');
   });
+  test('bank details are the escaped fourth footer column, ahead of a legacy invoice account', () => {
+    const configuredLayout = {
+      ...layout,
+      footerLeft: 'Synthetic sender',
+      footerCenter: 'Synthetic contact',
+      footerRight: 'Synthetic taxes',
+      bankAccount: 'Fictional <Bank>\nIBAN DE00 0000',
+      invoiceDates: { bankAccount: 'Old fictional account' },
+    };
+    const html = renderDocumentHtml({ ...base, layout: configuredLayout });
+    const footer = html.match(/<footer[^>]*>(.*?)<\/footer>/s)?.[1];
+    expect(footer).toBe(
+      '<div>Synthetic sender</div><div>Synthetic contact</div><div>Synthetic taxes</div><div>Fictional &lt;Bank&gt;<br>IBAN DE00 0000</div>',
+    );
+    expect(html).not.toContain('Old fictional account');
+  });
+
   test('refuses to render when a referenced placeholder has no value', () => {
     expect(() =>
       renderDocumentHtml({ ...base, values: { contact: 'Fictional' } }),

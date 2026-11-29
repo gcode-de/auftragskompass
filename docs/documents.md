@@ -296,13 +296,18 @@ berücksichtigt den registrierten Änderungszustand; dies ist keine Behauptung,
 dass sämtliche historischen Navigationswege der gesamten App bereits schützen.
 
 Die Vorschau verwendet die aktuellen, auch ungespeicherten Layoutfelder.
-„Geschäftsfußzeile“ enthält drei optionale Klartextspalten. Jede Spalte hat
-Platz für bis zu vier Zeilen mit je 48 Zeichen. Die PDF-Geschäftsfußzeile
-erscheint auf jeder Seite. Aktivierte Seitenzahlen stehen darunter mittig.
-Die optionalen API-Felder heißen `footerLeft`, `footerCenter` und `footerRight`.
-Wird eines beim Speichern ausgelassen, bleibt sein bisheriger Inhalt erhalten.
-Ein leerer Wert leert die Spalte. Migration `0056_document_footer.sql` legt
-bei bestehenden Layouts leere Werte an. Neue PDFs und ihre Vorschauen zeigen
+Unter **Einstellungen → Dokument-Layout → Geschäftsfußzeile** lassen sich
+drei Klartextspalten und eine optionale **Bankverbindung** pflegen. Jede
+Spalte erlaubt bis zu vier Zeilen mit je 48 Zeichen. Ist eine Bankverbindung
+hinterlegt, erscheint sie in der vierten Spalte auf allen neu erzeugten
+Geschäftsbelegen. Drei und vier Spalten sind jeweils gleich breit und
+linksbündig innerhalb der Seitenränder. Die PDF-Fußzeile erscheint auf jeder
+Seite. Aktivierte Seitenzahlen stehen darunter mittig.
+
+Die optionalen API-Felder heißen `footerLeft`, `footerCenter`, `footerRight`
+und `bankAccount`. Ein ausgelassenes Feld behält seinen gespeicherten Wert.
+Ein leerer Wert leert die jeweilige Spalte. Die Migrationen `0056` und `0093`
+ergänzen die Layoutfelder mit leeren Standardwerten. Neue PDFs und ihre Vorschauen zeigen
 tatsächliche Rabatte an der jeweiligen Position. Bereits finale PDFs werden
 weiterhin aus dem gespeicherten Artefakt ausgeliefert.
 `POST /api/v1/document-layout/preview` akzeptiert keine Versions-/Tenant-/Logo-
@@ -489,11 +494,10 @@ unveränderlich; gedruckt werden sie nur, wenn sie gesetzt sind (ohne Werte
 verändert sich am Beleg kein Byte). Leistungsdaten in der Zukunft sind nicht
 erlaubt – ein Leistungsdatum beschreibt eine Tatsache der Vergangenheit.
 
-Zusätzlich tragen die Belege optional eine **Bankverbindung** (Freitext bis
-500 Zeichen, mehrzeilig): sie wird wörtlich gedruckt – ohne Platzhalter und
-ohne IBAN- oder Bankprüfung (keine Banklogik erfunden) –, im Entwurf
-änderbar und nach der Finalisierung unveränderlich. Zeilenumbrüche bleiben
-im Druck sichtbar.
+Die Bankverbindung wird im Dokumentlayout gepflegt. Ein in einem älteren
+Rechnungsentwurf gespeicherter Einzelwert bleibt als Rückfall verfügbar, bis
+eine zentrale Bankverbindung gesetzt wird. Zeilenumbrüche werden im PDF
+beibehalten.
 
 Eine Rechnung gilt als **„Überfällig“**, sobald ihr Fälligkeitsdatum in der
 Mandantenzeitzone überschritten ist und noch ein offener Betrag besteht –
