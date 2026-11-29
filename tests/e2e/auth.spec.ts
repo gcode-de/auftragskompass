@@ -1516,8 +1516,8 @@ async function signInScenario(
       orders.getByText(confirmedNumber, { exact: true }),
     ).toBeVisible();
     await expect(
-      orders.getByRole('link', {
-        name: 'Auftragsbestätigung ' + confirmedNumber + ' als PDF öffnen',
+      orders.getByRole('button', {
+        name: 'Auftragsbestätigung ' + confirmedNumber + ' bereitstellen',
       }),
     ).toBeVisible();
     await expect(
@@ -1700,8 +1700,8 @@ async function signInScenario(
       invoices.getByText(invoiceNumber, { exact: true }),
     ).toBeVisible();
     await expect(
-      invoices.getByRole('link', {
-        name: 'Rechnung ' + invoiceNumber + ' als PDF öffnen',
+      invoices.getByRole('button', {
+        name: 'Rechnung ' + invoiceNumber + ' bereitstellen',
       }),
     ).toBeVisible();
     const invoicePdf = await page.request.get(
@@ -1908,8 +1908,8 @@ async function signInScenario(
       corrections.getByText(correctionNumber, { exact: true }),
     ).toBeVisible();
     await expect(
-      corrections.getByRole('link', {
-        name: 'Rechnungskorrektur ' + correctionNumber + ' als PDF öffnen',
+      corrections.getByRole('button', {
+        name: 'Rechnungskorrektur ' + correctionNumber + ' bereitstellen',
       }),
     ).toBeVisible();
     const correctionPdf = await page.request.get(
@@ -2119,8 +2119,8 @@ async function signInScenario(
     ).rows[0]!.number;
     expect(depositNumber).toMatch(/^AZ-\d{4}-\d{4}$/);
     await expect(
-      deposits.getByRole('link', {
-        name: 'Anzahlungsrechnung ' + depositNumber + ' als PDF öffnen',
+      deposits.getByRole('button', {
+        name: 'Anzahlungsrechnung ' + depositNumber + ' bereitstellen',
       }),
     ).toBeVisible();
     const depositPdfBytes = await (
@@ -2264,8 +2264,8 @@ async function signInScenario(
       }),
     ).toHaveCount(0);
     await expect(
-      eventOffers.getByRole('link', {
-        name: 'Angebot ' + offer.number + ' als PDF öffnen',
+      eventOffers.getByRole('button', {
+        name: 'Angebot ' + offer.number + ' bereitstellen',
       }),
     ).toBeVisible();
     // Every status change kept the same bytes and the same deadline.

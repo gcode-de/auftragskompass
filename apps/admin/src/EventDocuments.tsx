@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { Temporal } from '@js-temporal/polyfill';
 import { OfferDraftEditor } from './OfferDraftEditor.js';
 import { MailBodyEditor } from './MailBodyEditor.js';
+import { ModalDialog } from './ModalDialog.js';
 import {
   maxBytes,
   mediaTypeOf,
@@ -648,9 +649,7 @@ export function EventDocuments({
     // MAIL-DOC-01: the dialog, its trigger and its first field. Closing returns
     // the focus to the row action instead of the top of the page.
     mailDialog = useRef<HTMLDialogElement>(null),
-    deliverDialog = useRef<HTMLDialogElement>(null),
     deliverTrigger = useRef<HTMLElement | null>(null),
-    deliverWasOpen = useRef(false),
     mailTrigger = useRef<HTMLElement | null>(null),
     mailDialogWasOpen = useRef(false),
     mailRecipient = useRef<HTMLInputElement>(null),
@@ -866,25 +865,6 @@ export function EventDocuments({
       active = false;
     };
   }, [mailSendId, composeOpen, deliverId]);
-  // UI-PARITY-03: the delivery view uses the same native dialog mechanics and
-  // hands the focus back to its row action.
-  useEffect(() => {
-    if (deliverId) {
-      const dialog = deliverDialog.current;
-      if (!dialog) return;
-      if (typeof dialog.showModal !== 'function')
-        dialog.setAttribute('open', '');
-      else if (!dialog.open) dialog.showModal();
-      deliverWasOpen.current = true;
-      return;
-    }
-    if (!deliverWasOpen.current) return;
-    deliverWasOpen.current = false;
-    const trigger = deliverTrigger.current;
-    deliverTrigger.current = null;
-    // A follow-up mail dialog takes the focus itself.
-    if (!mailSendId && trigger?.isConnected) trigger.focus();
-  }, [deliverId]);
   useEffect(() => {
     if (!mailSendId) return;
     function onKeyDown(event: KeyboardEvent) {
@@ -2645,10 +2625,23 @@ export function EventDocuments({
         setTemplateNotice('Die Vorlagen konnten nicht geladen werden.');
       });
   }
-  function openMailSend(entry: DocumentRow, trigger: HTMLElement) {
+  function closeDelivery() {
+    const trigger = deliverTrigger.current;
+    deliverTrigger.current = null;
+    setDeliverId('');
+    if (trigger?.isConnected) trigger.focus();
+  }
+  function openMailSend(
+    entry: DocumentRow,
+    recipient = contactEmail?.trim() ?? '',
+  ) {
+    const trigger = deliverTrigger.current;
+    if (!trigger) return;
+    deliverTrigger.current = null;
+    setDeliverId('');
     setMessage('');
     setMailSendId(entry.id);
-    setMailTo(contactEmail?.trim() ?? '');
+    setMailTo(recipient);
     setMailBody('');
     setMailBodyReplace((count) => count + 1);
     setForwardAccounting(false);
@@ -3199,6 +3192,12 @@ export function EventDocuments({
   }
 
   function rows(entries: DocumentRow[]) {
+    const mailUnavailable =
+      busy !== '' ||
+      recordRemoving ||
+      createUncertain ||
+      initialLoadFailed ||
+      reloadWarning;
     return (
       <ul className="document-list">
         {entries.map((entry) => (
@@ -3545,48 +3544,6 @@ export function EventDocuments({
                   }}
                 >
                   Bereitstellen
-                </button>
-              )}
-              {entry.state === 'final' && (
-                <a
-                  className="document-download"
-                  href={'/api/v1/documents/' + entry.id + '/pdf'}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={
-                    kindName(entry) +
-                    ' ' +
-                    (entry.number ?? '') +
-                    ' als PDF öffnen'
-                  }
-                >
-                  PDF öffnen
-                </a>
-              )}
-              {/* MAIL-DOC-01: only a finalized document has the frozen artefact a
-                  mail may carry. The action opens the dialog; it never sends from
-                  the click alone. */}
-              {entry.state === 'final' && (
-                <button
-                  type="button"
-                  className="secondary-action"
-                  disabled={
-                    busy !== '' ||
-                    recordRemoving ||
-                    createUncertain ||
-                    initialLoadFailed ||
-                    reloadWarning
-                  }
-                  aria-haspopup="dialog"
-                  aria-label={
-                    kindName(entry) +
-                    ' ' +
-                    (entry.number ?? '') +
-                    ' per E-Mail senden'
-                  }
-                  onClick={(event) => openMailSend(entry, event.currentTarget)}
-                >
-                  Per E-Mail senden
                 </button>
               )}
               {/* BKP019.c2: only a finalized claim is corrected, and only as an
@@ -4158,14 +4115,11 @@ export function EventDocuments({
                 </form>
               )}
             {deliverId === entry.id && (
-              <dialog
-                ref={deliverDialog}
+              <ModalDialog
                 className="form-dialog document-deliver-dialog"
                 aria-labelledby={'deliver-heading-' + entry.id}
-                onCancel={(event) => {
-                  event.preventDefault();
-                  setDeliverId('');
-                }}
+                dismissOnBackdrop
+                onDismiss={closeDelivery}
               >
                 <h4 id={'deliver-heading-' + entry.id}>
                   Dokument bereitstellen
@@ -4200,14 +4154,8 @@ export function EventDocuments({
                       <button
                         type="button"
                         className="secondary-action"
-                        disabled={!accountingRecipient}
-                        onClick={() => {
-                          // The row action opened this view, so it is set.
-                          const trigger = deliverTrigger.current!;
-                          setDeliverId('');
-                          openMailSend(entry, trigger);
-                          setMailTo(accountingRecipient);
-                        }}
+                        disabled={mailUnavailable || !accountingRecipient}
+                        onClick={() => openMailSend(entry, accountingRecipient)}
                       >
                         An Buchhaltung senden
                       </button>
@@ -4222,12 +4170,8 @@ export function EventDocuments({
                       <button
                         type="button"
                         className="secondary-action"
-                        onClick={() => {
-                          // The row action opened this view, so it is set.
-                          const trigger = deliverTrigger.current!;
-                          setDeliverId('');
-                          openMailSend(entry, trigger);
-                        }}
+                        disabled={mailUnavailable}
+                        onClick={() => openMailSend(entry)}
                       >
                         E-Mail an Kunden
                       </button>
@@ -4253,12 +4197,12 @@ export function EventDocuments({
                   <button
                     type="button"
                     className="tertiary-action"
-                    onClick={() => setDeliverId('')}
+                    onClick={closeDelivery}
                   >
                     Schließen
                   </button>
                 </div>
-              </dialog>
+              </ModalDialog>
             )}
             {/* MAIL-DOC-01: the compact dialog of exactly one finalized document.
                 It carries a recipient, an optional cover text and the frozen PDF

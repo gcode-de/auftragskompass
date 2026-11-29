@@ -76,6 +76,16 @@ test('only a press outside the box dismisses, and never while busy', () => {
   expect(container.querySelector('dialog')).toBeNull();
 });
 
+test('a backdrop press cancels native mouse focus before returning to the trigger', () => {
+  const { container } = render(<Host />);
+  const dialog = container.querySelector('dialog')!;
+  expect(fireEvent.mouseDown(dialog, { clientX: -10, clientY: -10 })).toBe(
+    false,
+  );
+  expect(container.querySelector('dialog')).toBeNull();
+  expect(document.activeElement?.id).toBe('trigger');
+});
+
 test('a modal on a hidden page leaves the top layer and returns with it', () => {
   const { container } = render(
     <section>

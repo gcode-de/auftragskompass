@@ -918,7 +918,7 @@ test('a legacy offer without stored details explains why a revision is unavailab
     screen.queryByRole('region', { name: 'Angebot bearbeiten' }),
   ).toBeNull();
   expect(
-    screen.getByRole('link', { name: 'Angebot AN-2030-0001 als PDF öffnen' }),
+    screen.getByRole('button', { name: 'Angebot AN-2030-0001 bereitstellen' }),
   ).toBeTruthy();
 });
 
@@ -1016,7 +1016,7 @@ test('a finalized revision replay stays in the list with its current offer statu
     screen.queryByRole('region', { name: 'Angebot bearbeiten' }),
   ).toBeNull();
   expect(
-    screen.getByRole('link', { name: 'Angebot AN-2030-0005 als PDF öffnen' }),
+    screen.getByRole('button', { name: 'Angebot AN-2030-0005 bereitstellen' }),
   ).toBeTruthy();
   expect(
     screen.getByRole('button', { name: 'Angebot AN-2030-0005 annehmen' }),
@@ -1058,8 +1058,8 @@ test.each(['ancestor', 'descendant'] as const)(
       ],
     });
     render(<EventDocuments {...props} />);
-    await screen.findByRole('link', {
-      name: 'Angebot AN-2030-0002 als PDF öffnen',
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0002 bereitstellen',
     });
     const offers = screen.getByRole('region', { name: 'Angebote' });
     expect(
@@ -1300,9 +1300,17 @@ test('finalizing shows the number and offers the pdf', async () => {
   expect(
     calls.some((call) => call.url === '/api/v1/documents/doc-1/finalize'),
   ).toBe(true);
-  const link = (await screen.findByRole('link', {
-    name: 'Angebot AN-2030-0001 als PDF öffnen',
-  })) as HTMLAnchorElement;
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
+    }),
+  );
+  const delivery = await screen.findByRole('dialog', {
+    name: 'Dokument bereitstellen',
+  });
+  const link = within(delivery).getByRole('link', {
+    name: 'In neuem Tab öffnen',
+  });
   expect(link.getAttribute('href')).toBe('/api/v1/documents/doc-2/pdf');
   expect(link.getAttribute('target')).toBe('_blank');
 });
@@ -1545,8 +1553,8 @@ test('a finalized offer shows its status, deadline and next steps', async () => 
   expect(within(row).getByText('09.11.2030')).toBeTruthy();
   expect(within(row).queryByText('Abgelaufen')).toBeNull();
   expect(
-    within(row).getByRole('link', {
-      name: 'Angebot AN-2030-0001 als PDF öffnen',
+    within(row).getByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
     }),
   ).toBeTruthy();
   expect(
@@ -1630,8 +1638,8 @@ test('a withdrawn offer keeps its PDF and offers no status action', async () => 
   ) as HTMLElement;
   // The posted PDF is archive, not content: it stays reachable.
   expect(
-    within(row).getByRole('link', {
-      name: 'Angebot AN-2030-0001 als PDF öffnen',
+    within(row).getByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
     }),
   ).toBeTruthy();
   for (const name of [
@@ -2375,8 +2383,8 @@ test('a confirmation row names its source offer and its own kind', async () => {
   expect(within(orders).getByText(/Aus Angebot/)).toBeTruthy();
   // Its own PDF action is labelled as a confirmation, not as an offer.
   expect(
-    within(orders).getByRole('link', {
-      name: 'Auftragsbestätigung AB-2030-0001 als PDF öffnen',
+    within(orders).getByRole('button', {
+      name: 'Auftragsbestätigung AB-2030-0001 bereitstellen',
     }),
   ).toBeTruthy();
   expect(within(orders).queryByText(/Gültig bis/)).toBeNull();
@@ -3706,8 +3714,8 @@ test('a finalized deposit shows its source, its payment state and the open gap',
     within(row).queryByRole('button', { name: /Entwurf bearbeiten/ }),
   ).toBeNull();
   expect(
-    within(row).getByRole('link', {
-      name: 'Anzahlungsrechnung AZ-2030-0001 als PDF öffnen',
+    within(row).getByRole('button', {
+      name: 'Anzahlungsrechnung AZ-2030-0001 bereitstellen',
     }),
   ).toBeTruthy();
   // BKP019.c3.2: the netting exists now. A deposit stays its own claim, and the
@@ -4090,8 +4098,8 @@ test('the final invoice row names its role, its source and the settled advances'
     }),
   ).toBeTruthy();
   expect(
-    within(row).getByRole('link', {
-      name: 'Schlussrechnung RE-2030-0002 als PDF öffnen',
+    within(row).getByRole('button', {
+      name: 'Schlussrechnung RE-2030-0002 bereitstellen',
     }),
   ).toBeTruthy();
 });
@@ -5106,8 +5114,8 @@ test('a blank offer finalized in another tab does not lock the draft list', asyn
     ]);
   fireEvent.click(screen.getByRole('button', { name: 'Entwurf anlegen' }));
 
-  await screen.findByRole('link', {
-    name: 'Angebot AN-2030-0009 als PDF öffnen',
+  await screen.findByRole('button', {
+    name: 'Angebot AN-2030-0009 bereitstellen',
   });
   expect(
     screen.queryByRole('heading', { name: 'Angebot bearbeiten' }),
@@ -5587,8 +5595,14 @@ test('a refused overpayment is explained and never retried', async () => {
 // MAIL-DOC-01: exactly one deliberately chosen, finalized document can be sent
 // as an attachment. The dialog carries a recipient, an optional cover text and
 // nothing else - no attachment picker, no library file, no second order.
-function openMailSend(trigger: HTMLElement) {
+async function openMailSend(trigger: HTMLElement) {
   fireEvent.click(trigger);
+  const delivery = await screen.findByRole('dialog', {
+    name: 'Dokument bereitstellen',
+  });
+  fireEvent.click(
+    within(delivery).getByRole('button', { name: 'E-Mail an Kunden' }),
+  );
   return screen.findByRole('dialog', { name: 'Dokument per E-Mail senden' });
 }
 
@@ -5611,7 +5625,7 @@ function dropFiles(target: HTMLElement, files: File[]) {
   }
 }
 
-test('only a finalized document offers the mail action', async () => {
+test('only a finalized document can open the delivery dialog', async () => {
   setup({
     documents: [
       draft,
@@ -5622,11 +5636,11 @@ test('only a finalized document offers the mail action', async () => {
   render(<EventDocuments {...props} />);
   expect(
     await screen.findByRole('button', {
-      name: 'Angebot AN-2030-0001 per E-Mail senden',
+      name: 'Angebot AN-2030-0001 bereitstellen',
     }),
   ).toBeTruthy();
   expect(
-    screen.getAllByRole('button', { name: /per E-Mail senden$/ }),
+    screen.getAllByRole('button', { name: /bereitstellen$/ }),
   ).toHaveLength(1);
 });
 
@@ -5639,7 +5653,7 @@ test('the mail dialog prefills the contact address and keeps it correctable', as
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   const recipient = within(dialog).getByLabelText(
@@ -5679,7 +5693,7 @@ test('a contact without an e-mail leaves the field empty instead of inventing on
   const { calls } = setup({ documents: [finalized] });
   render(<EventDocuments {...props} contactEmail={null} />);
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   const recipient = within(dialog).getByLabelText(
@@ -5706,7 +5720,7 @@ test('Escape and Abbrechen close the mail dialog without an order and return foc
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   await openMailSend(trigger);
   fireEvent.keyDown(window, { key: 'Escape' });
@@ -5737,7 +5751,7 @@ test('a double click sends one order, and an unclear outcome blocks until the li
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   const send = within(dialog).getByRole('button', { name: 'Senden' });
@@ -5782,7 +5796,7 @@ test('the mail editor exposes accessible formatting and a described placeholder 
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   const editor = within(dialog).getByRole('textbox', {
@@ -5858,7 +5872,7 @@ test('the mail editor toolbar is an icon toolbar with the expanded tool set', as
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   // Every tool is an icon button: an accessible name plus a hidden stroke
@@ -5917,7 +5931,7 @@ test('the mail preview shows the resolved content and honest missing values with
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   fireEvent.click(
@@ -5964,7 +5978,7 @@ test('a refused preview keeps the dialog usable and names the problem', async ()
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   fireEvent.click(
@@ -5989,7 +6003,7 @@ test('an unknown refusal code is quoted and claims no order', async () => {
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   fireEvent.click(within(dialog).getByRole('button', { name: 'Senden' }));
@@ -6018,7 +6032,7 @@ test('an unexpected failure is named as an internal error in preview and send', 
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   fireEvent.click(
@@ -6045,7 +6059,7 @@ test('a refused subject names the subject as the next step', async () => {
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   fireEvent.click(within(dialog).getByRole('button', { name: 'Senden' }));
@@ -6070,7 +6084,7 @@ test('a missing permission is named as such, not as an input problem', async () 
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   fireEvent.click(
@@ -6089,7 +6103,7 @@ test('the mail editor toolbar toggles every format and the link row edits a targ
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   // Every format button names its action and exposes its state.
@@ -6167,7 +6181,7 @@ test('a failed or value-less preview is reported honestly without losing the dia
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   fireEvent.click(
@@ -6198,7 +6212,7 @@ test('an invalid body refusal names the content problem and keeps the draft', as
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   fireEvent.click(
@@ -6249,7 +6263,7 @@ test('applying a template fills subject and body and guards dirty drafts', async
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   const subject = within(dialog).getByLabelText('Betreff') as HTMLInputElement;
@@ -6336,7 +6350,7 @@ test('a removed standard attachment does not travel and the rest stays', async (
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   fireEvent.change(within(dialog).getByLabelText('Aus Vorlage'), {
@@ -6386,7 +6400,7 @@ test('the attachment list names every source and each removal asks first', async
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   // The document itself is named from the start; declining the confirmation
@@ -6447,7 +6461,7 @@ test('dropping files on the text area uploads them into the attachment list', as
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   const editor = within(dialog).getByRole('textbox', {
@@ -6489,7 +6503,7 @@ test('several dropped files are uploaded one after another', async () => {
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   const editor = within(dialog).getByRole('textbox', {
@@ -6522,7 +6536,7 @@ test('an unsupported file type is refused with its name and never uploaded', asy
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   const editor = within(dialog).getByRole('textbox', {
@@ -6548,7 +6562,7 @@ test('an oversized file is refused with its name and never uploaded', async () =
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   const editor = within(dialog).getByRole('textbox', {
@@ -6581,7 +6595,7 @@ test('a failed upload reports the unclear state by name', async () => {
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   const editor = within(dialog).getByRole('textbox', {
@@ -6611,7 +6625,7 @@ test('the file input uploads chosen files like a drop', async () => {
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   const input = within(dialog).getByLabelText('Datei zum Anhängen wählen');
@@ -6920,7 +6934,7 @@ test('the mail dialog forwards to accounting and app users under its switches', 
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   // The switches name their targets honestly.
@@ -6997,7 +7011,7 @@ test('a failed forwarding list load leaves both dialogs usable', async () => {
     />,
   );
   const trigger = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 per E-Mail senden',
+    name: 'Angebot AN-2030-0001 bereitstellen',
   });
   const dialog = await openMailSend(trigger);
   // The switch exists without a named address; no user list appears.
@@ -7265,7 +7279,7 @@ test('the document mail preselects the standard signature and can send none', as
   );
   const dialog = await openMailSend(
     await screen.findByRole('button', {
-      name: 'Angebot AN-2030-0001 per E-Mail senden',
+      name: 'Angebot AN-2030-0001 bereitstellen',
     }),
   );
   const choice = await within(dialog).findByLabelText('Signatur');
@@ -7371,6 +7385,16 @@ test('a final document is delivered from one view with preview and actions', asy
   const trigger = await screen.findByRole('button', {
     name: 'Angebot AN-2030-0001 bereitstellen',
   });
+  expect(
+    screen.queryByRole('link', {
+      name: 'Angebot AN-2030-0001 als PDF öffnen',
+    }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole('button', {
+      name: 'Angebot AN-2030-0001 per E-Mail senden',
+    }),
+  ).toBeNull();
   fireEvent.click(trigger);
   const view = await screen.findByRole('dialog', {
     name: 'Dokument bereitstellen',
@@ -7447,7 +7471,10 @@ test('the customer mail and closing return to the document row', async () => {
     within(view).getByRole('button', { name: 'An Buchhaltung senden' }),
   ).toHaveProperty('disabled', true);
   expect(within(view).getByText(/Buchhaltungs-Mail hinterlegen/)).toBeTruthy();
-  fireEvent.click(within(view).getByRole('button', { name: 'Schließen' }));
+  fireEvent.mouseDown(view, { clientX: -1, clientY: -1 });
+  expect(
+    screen.queryByRole('dialog', { name: 'Dokument bereitstellen' }),
+  ).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(trigger));
   fireEvent.click(trigger);
   view = await screen.findByRole('dialog', { name: 'Dokument bereitstellen' });
@@ -7612,7 +7639,7 @@ test.each(['compose', 'document-send'])(
     } else {
       dialog = await openMailSend(
         await screen.findByRole('button', {
-          name: 'Angebot AN-2030-0001 per E-Mail senden',
+          name: 'Angebot AN-2030-0001 bereitstellen',
         }),
       );
     }
