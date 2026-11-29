@@ -90,7 +90,8 @@
 - [x] **DOCUMENT-FILTER-LAYOUT-01 — Dokumentfilter und Tabelle auf dem Desktop ausrichten (UI-BKP-08).**
       Die Filterspalte steht neben der Navigation. Die Tabelle beginnt rechts
       davon bei direktem Einstieg und bei Bereichs- oder Navigationswechsel.
-      Abnahme im Browser mit kompakter und ausgeklappter Navigation.
+      Abnahme im Browser mit kompakter und ausgeklappter Navigation sowie bei
+      Bereichswechseln zwischen Dokumenten, Mails und Kontakten.
 
 ## Priorisierte Dokumentarbeiten (Nutzauftrag 20.11.2026, verbindliche Reihenfolge)
 

@@ -581,7 +581,7 @@ Die Eventakte folgt Bookitups Aktengliederung (Screenshots vom 31.10. und 24.11.
 ### Filterspalte der Dokumentübersicht
 
 Ab 1280 px reserviert die aktive Dokumentroute den Platz für den festen
-Filter neben der Navigation. Ein gemeinsamer Breitenwert steuert Filter und
+Filter direkt am Arbeitsbereich, neben der Navigation. Ein gemeinsamer Breitenwert steuert Filter und
 Inhaltsabstand, auch beim Ein- oder Ausklappen der Navigation.
 
 ### Dokument bereitstellen (UI-PARITY-03, 25.11.2026)

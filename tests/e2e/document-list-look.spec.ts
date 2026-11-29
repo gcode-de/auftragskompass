@@ -63,6 +63,10 @@ async function open(page: Page) {
   await page.route('**/api/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/v1/documents') return route.fulfill({ json: rows });
+    if (path === '/api/v1/website-inquiries')
+      return route.fulfill({
+        json: { items: [], total: 0, offset: 0, limit: 25 },
+      });
     if (path === '/api/v1/events')
       return route.fulfill({ json: { events: [], timeZone: 'Europe/Berlin' } });
     if (path === '/api/v1/documents/receivables')
@@ -120,6 +124,53 @@ test('desktop document filters leave room for the table as navigation changes', 
   await expectSeparateColumns();
   await page.getByRole('button', { name: 'Navigation einklappen' }).click();
   await expectSeparateColumns();
+});
+
+test('switching between documents and mail reapplies the active workspace inset', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await open(page);
+
+  const workspace = page.locator('.workspace');
+  const documents = page.getByRole('region', {
+    name: 'Dokumente',
+    exact: true,
+  });
+  const filters = documents.getByRole('complementary', {
+    name: 'Dokumentfilter',
+  });
+  const table = documents.getByRole('table');
+  const inbox = page.getByRole('region', { name: 'Postfach', exact: true });
+  const toolbar = page.locator('.workspace-toolbar');
+  const follow = async (name: string) =>
+    page.getByRole('link', { name, exact: true }).first().click();
+
+  async function expectDocumentInset() {
+    await expect(workspace).toHaveCSS('padding-inline-start', '274px');
+    await expect(table).toBeVisible();
+    const column = (await filters.boundingBox())!;
+    const results = (await table.boundingBox())!;
+    expect(results.x).toBeGreaterThanOrEqual(column.x + column.width);
+  }
+
+  await expectDocumentInset();
+  await follow('Mails');
+  await expect(inbox).toBeVisible();
+  await expect(workspace).toHaveCSS('padding-inline-start', '0px');
+  const mailLeft = (await toolbar.boundingBox())!.x;
+  await expect(filters).toBeHidden();
+
+  await follow('Dokumente');
+  await expectDocumentInset();
+  await follow('Kontakte');
+  await follow('Dokumente');
+  await expectDocumentInset();
+  await follow('Kontakte');
+  await follow('Mails');
+  await expect(inbox).toBeVisible();
+  await expect(workspace).toHaveCSS('padding-inline-start', '0px');
+  expect((await toolbar.boundingBox())!.x).toBe(mailLeft);
 });
 
 test('the document overview reads like Bookitup in both themes', async ({

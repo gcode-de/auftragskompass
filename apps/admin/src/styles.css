@@ -5547,11 +5547,11 @@ a.offer-draft-preview {
   }
 }
 @media (min-width: 1280px) {
-  /* Reserve the space from the active route, independently of when the
-     browser lays out the fixed filter column. */
-  main.app-shell:has(> .workspace[data-route='documents']) {
+  /* The active workspace owns the inset; an ancestor's layout does not
+     have to be invalidated when switching to or from the fixed sidebar. */
+  .workspace[data-route='documents'] {
     --document-filter-width: 17.125rem;
-    padding-left: calc(var(--rail-width) + var(--document-filter-width) + 2rem);
+    padding-inline-start: var(--document-filter-width);
   }
   .documents-workspace .files-layout > .files-context {
     position: fixed;
@@ -5564,10 +5564,10 @@ a.offer-draft-preview {
     border-right: 1px solid var(--border);
     background: var(--surface);
   }
-  .documents-workspace .files-layout:has(> .files-context) {
+  .documents-workspace .files-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .documents-workspace .files-layout:has(> .files-context) > .files-results {
+  .documents-workspace .files-layout > .files-results {
     grid-column: 1;
   }
 }
