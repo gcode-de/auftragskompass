@@ -77,6 +77,7 @@ import {
   openMinorOf,
   orderPaidMinorOf,
   paidMinorOf,
+  paymentBalance,
   payableMinorSql,
   paymentState,
   paymentStates,
@@ -109,6 +110,7 @@ export class DocumentError extends Error {
       | 'credit_exceeds_invoice'
       // The finalized advances exceed the order or the final invoice's gross.
       | 'deposits_exceed_order'
+      | 'invoice_has_financial_records'
       | 'duplicate',
   ) {
     super('Document rejected');
@@ -1554,6 +1556,7 @@ export function documentRepository(
     document: NonNullable<Awaited<ReturnType<typeof readOne>>>,
     documentNumber: string,
     issuedAt: Date,
+    revisedAt?: Date,
   ) {
     const tx = database(connection),
       [template] = document.templateId
@@ -1682,7 +1685,16 @@ export function documentRepository(
       typeof validityDays !== 'number'
     )
       throw new DocumentError('missing_reference');
-    const content = { subject, introText, outroText };
+    const content = {
+      subject,
+      introText: revisedAt
+        ? 'Überarbeitete Fassung vom ' +
+          formatDocumentDate(revisedAt, tenant.timezone) +
+          '\n\n' +
+          introText
+        : introText,
+      outroText,
+    };
     const validUntil =
       // 0 days is an offer without a validity period: no deadline at all.
       document.kind === 'offer' && validityDays > 0
@@ -1822,6 +1834,114 @@ export function documentRepository(
     if (!row) throw new DocumentError('not_found');
   }
 
+  async function publishInvoiceRevision(
+    tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+    actorId: string,
+    sourceId: string,
+    draft: NonNullable<Awaited<ReturnType<typeof readOne>>>,
+  ) {
+    const [delivery] = await tx
+      .select({ mailSentAt })
+      .from(documents)
+      .where(and(scope, eq(documents.id, sourceId)))
+      .for('update');
+    const original = await readOne(tx, sourceId);
+    if (!original?.number || !original.pdfHash || original.state !== 'final')
+      throw new DocumentError('invalid_state');
+    const before = payableMinorOf(
+      original.grossMinor,
+      totalDiscountOfDocument(original),
+    );
+    const after = payableMinorOf(
+      draft.grossMinor,
+      totalDiscountOfDocument(draft),
+    );
+    const { applied, sourceDocumentId } = await settlementOf(tx, sourceId);
+    if ((applied ?? 0) > after)
+      throw new DocumentError('deposits_exceed_order');
+    if (before !== after) {
+      const { claimMinor, paidMinor } = await paymentBalance(
+        tx,
+        tenantId,
+        sourceId,
+      );
+      if (claimMinor - before + after < paidMinor)
+        throw new DocumentError('invoice_has_financial_records');
+      if (original.kind === 'deposit_invoice' && sourceDocumentId) {
+        const settled = await tx.execute<{ exists: boolean }>(sql`
+          SELECT EXISTS (
+            SELECT 1 FROM documents WHERE tenant_id = ${tenantId} AND state = 'final'
+              AND invoice_role = 'final' AND source_document_id = ${sourceDocumentId}
+          )`);
+        if (settled.rows[0]!.exists)
+          throw new DocumentError('invoice_has_financial_records');
+      }
+    }
+    const at = now();
+    try {
+      const snapshot = await snapshotFor(
+        tx,
+        { ...draft, id: sourceId },
+        original.number,
+        original.issuedAt,
+        at,
+      );
+      const pdf = await renderDocumentPdf(snapshot.html, dependencies.render);
+      await storeDocumentPdf(dependencies.store, pdf);
+      const [latest] = await tx
+        .select({ revision: invoiceAmendments.revision })
+        .from(invoiceAmendments)
+        .where(
+          and(
+            eq(invoiceAmendments.tenantId, tenantId),
+            eq(invoiceAmendments.documentId, sourceId),
+          ),
+        )
+        .orderBy(desc(invoiceAmendments.revision))
+        .limit(1);
+      await tx.insert(invoiceAmendments).values({
+        tenantId,
+        documentId: sourceId,
+        revision: (latest?.revision ?? 0) + 1,
+        requestId: draft.id,
+        actorId,
+        createdAt: at,
+        changes: {
+          previous: { ...original, mailSentAt: delivery?.mailSentAt ?? null },
+        },
+        pdfHash: original.pdfHash,
+        fullInvoice: true,
+      });
+      await tx.execute(sql`
+        UPDATE documents d SET
+          subject = r.subject, intro_text = r.intro_text, outro_text = r.outro_text,
+          validity_days = r.validity_days, service_date = r.service_date,
+          payment_term_days = r.payment_term_days, bank_account = r.bank_account,
+          total_discount_kind = r.total_discount_kind, total_discount_value = r.total_discount_value,
+          total_discount_note = r.total_discount_note, due_date = ${snapshot.dueDate}::date,
+          net_minor = ${snapshot.netMinor}, tax_minor = ${snapshot.taxMinor}, gross_minor = ${snapshot.grossMinor},
+          snapshot_hash = ${snapshot.hash}, pdf_hash = ${pdf.hash}, finalized_at = ${at},
+          mail_sent_at = CASE WHEN d.pdf_hash = ${pdf.hash} THEN d.mail_sent_at END, version = d.version + 1
+        FROM documents r
+        WHERE d.tenant_id = ${tenantId} AND d.id = ${sourceId}
+          AND r.tenant_id = d.tenant_id AND r.id = ${draft.id}`);
+      await tx
+        .delete(documentLines)
+        .where(
+          and(
+            eq(documentLines.tenantId, tenantId),
+            eq(documentLines.documentId, sourceId),
+          ),
+        );
+      await insertLines(tx, sourceId, draft.lines);
+      await tx.delete(documents).where(and(scope, eq(documents.id, draft.id)));
+      await appendAudit(tx, tenantId, 'document.finalized', actorId, sourceId);
+    } catch (error) {
+      translate(error);
+    }
+    return (await readOne(tx, sourceId))!;
+  }
+
   async function createBlankDraft(
     actorId: string,
     input: BlankOfferInput,
@@ -1942,6 +2062,7 @@ export function documentRepository(
       };
       const where = and(
         scope,
+        sql`(documents.predecessor_document_id IS NULL OR documents.kind = 'offer')`,
         filters.eventId ? eq(documents.eventId, filters.eventId) : undefined,
         filters.kind ? eq(documents.kind, filters.kind) : undefined,
         filters.state ? eq(documents.state, filters.state) : undefined,
@@ -2426,10 +2547,11 @@ export function documentRepository(
       }
     },
     async listInvoiceAmendments(id: string) {
-      return db
+      const rows = await db
         .select({
           revision: invoiceAmendments.revision,
           createdAt: invoiceAmendments.createdAt,
+          fullInvoice: invoiceAmendments.fullInvoice,
         })
         .from(invoiceAmendments)
         .where(
@@ -2439,6 +2561,9 @@ export function documentRepository(
           ),
         )
         .orderBy(desc(invoiceAmendments.revision));
+      return rows.map(({ fullInvoice, ...row }) =>
+        fullInvoice ? { ...row, fullInvoice } : row,
+      );
     },
     async amendInvoice(
       actorId: string,
@@ -2576,6 +2701,7 @@ export function documentRepository(
         .select({
           number: documents.number,
           pdfHash: invoiceAmendments.pdfHash,
+          fullInvoice: invoiceAmendments.fullInvoice,
         })
         .from(invoiceAmendments)
         .innerJoin(
@@ -2595,7 +2721,10 @@ export function documentRepository(
       if (!amendment?.number) throw new DocumentError('not_found');
       try {
         return {
-          number: amendment.number + '-B' + revision,
+          number:
+            amendment.number +
+            (amendment.fullInvoice ? '-Archiv-' : '-B') +
+            revision,
           bytes: await readDocumentPdf(dependencies.store, amendment.pdfHash),
         };
       } catch (error) {
@@ -2753,6 +2882,50 @@ export function documentRepository(
           predecessorDocumentId: offer.id,
           predecessorNumber: offer.number,
         };
+      });
+    },
+    async createInvoiceRevision(
+      actorId: string,
+      sourceId: string,
+      expectedVersion: number,
+    ) {
+      return db.transaction(async (tx) => {
+        await lockTenant(tx, tenantId);
+        await requireAdministrator(tx, tenantId, actorId);
+        const [source] = await tx
+          .select()
+          .from(documents)
+          .where(and(scope, eq(documents.id, sourceId)))
+          .for('update');
+        if (!source) throw new DocumentError('not_found');
+        if (source.kind !== 'invoice' && source.kind !== 'deposit_invoice')
+          throw new DocumentError('invalid_kind');
+        if (source.state !== 'final' || !source.number || !source.pdfHash)
+          throw new DocumentError('invalid_state');
+        if (source.version !== expectedVersion)
+          throw new DocumentError('conflict');
+        const [existing] = await tx
+          .select({ id: documents.id })
+          .from(documents)
+          .where(and(scope, eq(predecessorDocumentId, sourceId)));
+        if (existing) return (await readOne(tx, existing.id))!;
+
+        const id = randomUUID();
+        await tx.execute(sql`
+          INSERT INTO documents (
+            tenant_id, id, kind, template_id, event_id, contact_id, predecessor_document_id,
+            issued_at, subject, intro_text, outro_text, validity_days, service_date,
+            payment_term_days, bank_account, total_discount_kind, total_discount_value,
+            total_discount_note, net_minor, tax_minor, gross_minor, source_document_id
+          ) SELECT tenant_id, ${id}, kind, template_id, event_id, contact_id, id,
+            issued_at, subject, intro_text, outro_text, validity_days, service_date,
+            payment_term_days, bank_account, total_discount_kind, total_discount_value,
+            total_discount_note, net_minor, tax_minor, gross_minor,
+            CASE WHEN kind = 'deposit_invoice' THEN source_document_id END
+          FROM documents WHERE tenant_id = ${tenantId} AND id = ${sourceId}`);
+        await insertLines(tx, id, await readLines(tx, sourceId));
+        await appendAudit(tx, tenantId, 'document.created', actorId, id);
+        return (await readOne(tx, id))!;
       });
     },
     // BKP019.b: an accepted offer becomes a confirmation draft without a single
@@ -3485,7 +3658,19 @@ export function documentRepository(
         if (document.state !== 'draft')
           throw new DocumentError('invalid_state');
         try {
-          const snapshot = await snapshotFor(tx, document, 'VORSCHAU', now());
+          const [draft] = await tx
+            .select({ predecessor: predecessorDocumentId })
+            .from(documents)
+            .where(and(scope, eq(documents.id, id)));
+          const sourceId = isInvoiceKind(document.kind)
+            ? draft?.predecessor
+            : null;
+          const snapshot = await snapshotFor(
+            tx,
+            sourceId ? { ...document, id: sourceId } : document,
+            'VORSCHAU',
+            sourceId ? document.issuedAt : now(),
+          );
           return await renderDocumentPdf(snapshot.html, dependencies.render);
         } catch (error) {
           translate(error);
@@ -3501,7 +3686,20 @@ export function documentRepository(
           .from(documents)
           .where(and(scope, eq(documents.id, id)))
           .for('update');
-        if (!document) throw new DocumentError('not_found');
+        if (!document) {
+          const [published] = await tx
+            .select({ id: invoiceAmendments.documentId })
+            .from(invoiceAmendments)
+            .where(
+              and(
+                eq(invoiceAmendments.tenantId, tenantId),
+                eq(invoiceAmendments.requestId, id),
+                eq(invoiceAmendments.fullInvoice, true),
+              ),
+            );
+          if (!published) throw new DocumentError('not_found');
+          return (await readOne(tx, published.id))!;
+        }
         if (
           expectedVersion !== undefined &&
           document.version !== expectedVersion
@@ -3516,6 +3714,13 @@ export function documentRepository(
         if (!completeDocument) throw new DocumentError('not_found');
         if (!completeDocument.lines.some((line) => line.kind !== 'info'))
           throw new DocumentError('empty_lines');
+        if (isInvoiceKind(document.kind) && document.predecessorDocumentId)
+          return publishInvoiceRevision(
+            tx,
+            actorId,
+            document.predecessorDocumentId,
+            completeDocument,
+          );
         // BKP019.c2: a credit note is bounded by what is still open on its
         // source. The check runs under the tenant lock and only here, so a draft
         // stays editable and two partial credits can coexist.
@@ -4188,8 +4393,11 @@ export function registerDocumentRoutes(
       if (error.reason === 'credit_exceeds_invoice')
         return reply.code(409).send({ error: 'credit_exceeds_invoice' });
       // BKP019.c3.2b: the settlement would exceed the order it settles.
-      if (error.reason === 'deposits_exceed_order')
-        return reply.code(409).send({ error: 'deposits_exceed_order' });
+      if (
+        error.reason === 'deposits_exceed_order' ||
+        error.reason === 'invoice_has_financial_records'
+      )
+        return reply.code(409).send({ error: error.reason });
       if (error.reason === 'duplicate')
         return reply.code(409).send({ error: 'duplicate' });
       if (error.reason === 'artifact_failed')
@@ -4904,8 +5112,36 @@ export function registerDocumentRoutes(
     properties: {
       revision: { type: 'integer', minimum: 1 },
       createdAt: { type: 'string', format: 'date-time' },
+      fullInvoice: { type: 'boolean' },
     },
   };
+  app.post<{ Params: { id: string }; Body: { version: number } }>(
+    '/api/v1/documents/:id/invoice-revision',
+    {
+      schema: {
+        params,
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['version'],
+          properties: { version: { type: 'integer', minimum: 1 } },
+        },
+        response: { 201: row },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const draft = await repo.createInvoiceRevision(
+          request.authSession!.userId,
+          request.params.id,
+          request.body.version,
+        );
+        return reply.code(201).send(draft);
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
   const amendmentsPath = '/api/v1/documents/:id/amendments';
   app.get<{ Params: { id: string } }>(
     amendmentsPath,
@@ -5014,6 +5250,7 @@ export function registerDocumentRoutes(
         const { number, bytes } = await repo.pdf(request.params.id);
         return reply
           .type('application/pdf')
+          .header('Cache-Control', 'no-store')
           .header(
             'Content-Disposition',
             `inline; filename="${number.replace(/[^A-Za-z0-9._-]/g, '_')}.pdf"`,

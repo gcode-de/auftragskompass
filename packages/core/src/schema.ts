@@ -491,7 +491,8 @@ export const invoiceAmendments = pgTable('invoice_amendments', {
   requestId: uuid('request_id').notNull(),
   actorId: uuid('actor_id').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-  changes: jsonb('changes').$type<Record<string, string>>().notNull(),
+  changes: jsonb('changes').$type<Record<string, unknown>>().notNull(),
+  fullInvoice: boolean('full_invoice').notNull().default(false),
   pdfHash: text('pdf_hash').notNull(),
 });
 export const documentLines = pgTable('document_lines', {

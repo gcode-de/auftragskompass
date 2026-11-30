@@ -5716,7 +5716,7 @@ test('a concurrent offer revision preserves the accepted original and its follow
     ),
   ).rejects.toMatchObject({
     code: '23514',
-    constraint: 'documents_revision_offer_check',
+    constraint: 'documents_revision_predecessor_check',
   });
   const foreignDraft = await documentRepository(
     pool,
@@ -10429,6 +10429,272 @@ async function solidSettlementRouteContext() {
   registerDocumentRoutes(app, pool, order.scope, order.run.deps);
   return { ...order, app, config };
 }
+
+test('finalized invoices can be revised in the full editor under the same number', async () => {
+  const order = await solidSettlementRouteContext();
+  try {
+    const draft = await order.repo.createInvoice(
+      order.actor,
+      order.confirmation.id,
+      order.confirmation.version,
+    );
+    const original = await order.repo.finalize(
+      order.actor,
+      draft.id,
+      draft.version,
+    );
+    const oldPdf = await order.repo.pdf(original.id);
+    const nextNumber = await invoiceSequence(order.scope);
+    await pool.query(
+      'UPDATE documents SET mail_sent_at = now() WHERE tenant_id = $1 AND id = $2',
+      [order.scope, original.id],
+    );
+    const url = '/api/v1/documents/' + original.id + '/invoice-revision';
+    const cookies = { '__Host-ak-session': 'synthetic-final-invoice' };
+    const post = (version: number, secured = true) =>
+      order.app.inject({
+        url,
+        method: 'POST',
+        cookies,
+        payload: { version },
+        ...(secured
+          ? {
+              headers: {
+                origin: order.config.origin,
+                'x-csrf-token': digest('csrf:synthetic-final-invoice'),
+              },
+            }
+          : {}),
+      });
+    expect((await post(original.version, false)).statusCode).toBe(403);
+    expect((await post(original.version + 1)).statusCode).toBe(409);
+    await expect(
+      order.repo.createInvoiceRevision(
+        order.actor,
+        order.confirmation.id,
+        order.confirmation.version,
+      ),
+    ).rejects.toMatchObject({ reason: 'invalid_kind' });
+    await expect(
+      order.repo.createInvoiceRevision(
+        otherActorId,
+        original.id,
+        original.version,
+      ),
+    ).rejects.toThrow('forbidden');
+    await expect(
+      documentRepository(
+        pool,
+        otherTenantId,
+        order.run.deps,
+      ).createInvoiceRevision(otherActorId, original.id, original.version),
+    ).rejects.toMatchObject({ reason: 'not_found' });
+    const [opened, retry] = await Promise.all([
+      post(original.version),
+      post(original.version),
+    ]);
+    expect(opened.statusCode, opened.body).toBe(201);
+    expect(retry.json()).toEqual(opened.json());
+    const editing = opened.json<typeof original>();
+    expect(editing.state).toBe('draft');
+    await expect(
+      order.repo.createInvoiceRevision(
+        order.actor,
+        editing.id,
+        editing.version,
+      ),
+    ).rejects.toMatchObject({ reason: 'invalid_state' });
+    expect(editing.lines).toEqual(
+      original.lines.map((line) => ({ ...line, id: expect.any(String) })),
+    );
+    const revised = await order.repo.updateDraftContent(
+      order.actor,
+      editing.id,
+      {
+        version: editing.version,
+        subject: 'Fiktive Rechnung mit Rabatt',
+        introText: '',
+        outroText: '',
+        validityDays: 0,
+        totalDiscountKind: 'percent',
+        totalDiscountValue: 1000,
+        lines: [
+          {
+            description: 'Fiktive Position',
+            quantity: 2,
+            unit: 'Stück',
+            unitPriceMinor: 5000,
+            taxBasisPoints: 1900,
+            discountBasisPoints: 0,
+          },
+        ],
+      },
+    );
+    expect(await order.repo.pdf(original.id)).toEqual(oldPdf);
+    expect(await order.repo.list({ kind: 'invoice' })).toHaveLength(1);
+    await expect(
+      order.repo.finalize(order.actor, revised.id, editing.version),
+    ).rejects.toMatchObject({ reason: 'conflict' });
+    expect(
+      (await order.repo.preview(revised.id)).bytes.subarray(0, 5).toString(),
+    ).toBe('%PDF-');
+    const failingRepo = documentRepository(pool, order.scope, {
+      ...order.run.deps,
+      render: async () => {
+        throw new Error('Synthetic rendering failure');
+      },
+    });
+    await expect(
+      failingRepo.finalize(order.actor, revised.id, revised.version),
+    ).rejects.toMatchObject({ reason: 'artifact_failed' });
+    expect(await order.repo.listInvoiceAmendments(original.id)).toEqual([]);
+    expect(await order.repo.pdf(original.id)).toEqual(oldPdf);
+    const published = await order.repo.finalize(
+      order.actor,
+      revised.id,
+      revised.version,
+    );
+    expect(published).toMatchObject({
+      id: original.id,
+      number: original.number,
+      grossMinor: 10000,
+      totalDiscountValue: 1000,
+    });
+    expect(await order.repo.pdf(original.id)).not.toEqual(oldPdf);
+    expect(
+      await order.repo.finalize(order.actor, revised.id, revised.version),
+    ).toEqual(published);
+    expect(await order.repo.invoiceAmendmentPdf(original.id, 1)).toMatchObject({
+      bytes: oldPdf.bytes,
+    });
+    expect(await order.repo.listInvoiceAmendments(original.id)).toMatchObject([
+      { revision: 1, fullInvoice: true },
+    ]);
+    expect(
+      await order.repo.list({ kind: 'invoice', include: 'offer' }),
+    ).toMatchObject([{ id: original.id, openMinor: 9000, mailSentAt: null }]);
+    expect(order.run.rendered.at(-1)).toContain('Überarbeitete Fassung vom');
+    expect(await invoiceSequence(order.scope)).toBe(nextNumber);
+    expect(await invoiceCount(order.scope)).toBe(1);
+
+    const payments = documentPaymentRepository(pool, order.scope);
+    await payments.record(order.actor, original.id, {
+      amountMinor: 8500,
+      receivedOn: '2020-02-29',
+      method: 'cash',
+    });
+    const second = await order.repo.createInvoiceRevision(
+      order.actor,
+      original.id,
+      published.version,
+    );
+    const underpaid = await order.repo.updateDraftContent(
+      order.actor,
+      second.id,
+      {
+        version: second.version,
+        subject: 'Fiktiv',
+        introText: '',
+        outroText: '',
+        validityDays: 0,
+        totalDiscountKind: 'percent',
+        totalDiscountValue: 2000,
+      },
+    );
+    await expect(
+      order.repo.finalize(order.actor, underpaid.id, underpaid.version),
+    ).rejects.toMatchObject({ reason: 'invoice_has_financial_records' });
+    const payable = await order.repo.updateDraftContent(
+      order.actor,
+      second.id,
+      {
+        version: underpaid.version,
+        subject: 'Fiktiv',
+        introText: '',
+        outroText: '',
+        validityDays: 0,
+        totalDiscountKind: 'percent',
+        totalDiscountValue: 1500,
+      },
+    );
+    await order.repo.finalize(order.actor, payable.id, payable.version);
+    expect(
+      await order.repo.list({ kind: 'invoice', include: 'offer' }),
+    ).toMatchObject([{ id: original.id, openMinor: 0, paymentState: 'paid' }]);
+  } finally {
+    await order.app.close();
+  }
+});
+
+test('invoice revisions retain the already published advance deduction', async () => {
+  const order = await settlementOrder(randomUUID());
+  await settlementRanges(order);
+  const deposit = await finalizedDeposit(order, 2000);
+  const depositRevision = await order.repo.createInvoiceRevision(
+    order.actor,
+    deposit.id,
+    deposit.version,
+  );
+  const reviseAmount = (
+    revision: { id: string; version: number },
+    amount: number,
+  ) =>
+    order.repo.updateDraftContent(order.actor, revision.id, {
+      ...confirmationTexts,
+      version: revision.version,
+      lines: settlementDepositLine(amount),
+    });
+  const editedDeposit = await reviseAmount(depositRevision, 2500);
+  const publishedDeposit = await order.repo.finalize(
+    order.actor,
+    editedDeposit.id,
+    editedDeposit.version,
+  );
+  expect(publishedDeposit).toMatchObject({
+    id: deposit.id,
+    number: deposit.number,
+    grossMinor: 2500,
+  });
+  const draft = await order.repo.createFinalInvoice(
+    order.actor,
+    order.confirmation.id,
+    order.confirmation.version,
+  );
+  const final = await order.repo.finalize(order.actor, draft.id, draft.version);
+  const finalRevision = await order.repo.createInvoiceRevision(
+    order.actor,
+    final.id,
+    final.version,
+  );
+  const belowDeduction = await reviseAmount(finalRevision, 2000);
+  await expect(
+    order.repo.finalize(order.actor, belowDeduction.id, belowDeduction.version),
+  ).rejects.toMatchObject({ reason: 'deposits_exceed_order' });
+  const settledRevision = await order.repo.createInvoiceRevision(
+    order.actor,
+    deposit.id,
+    publishedDeposit.version,
+  );
+  const editedSettlement = await reviseAmount(settledRevision, 3000);
+  await expect(
+    order.repo.finalize(
+      order.actor,
+      editedSettlement.id,
+      editedSettlement.version,
+    ),
+  ).rejects.toMatchObject({ reason: 'invoice_has_financial_records' });
+  const aboveDeduction = await reviseAmount(belowDeduction, 8000);
+  await order.repo.finalize(
+    order.actor,
+    aboveDeduction.id,
+    aboveDeduction.version,
+  );
+  expect(
+    await order.repo.list({ include: 'offer', kind: 'invoice' }),
+  ).toMatchObject([
+    { id: final.id, depositAppliedMinor: 2500, openMinor: 5500 },
+  ]);
+});
 
 test('invoice details can be amended without replacing the finalized invoice', async () => {
   const order = await solidSettlementRouteContext();

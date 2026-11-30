@@ -1770,39 +1770,63 @@ async function signInScenario(
     }
     const originalInvoice = await invoicePdf.body();
     const editInvoice = invoices.getByRole('button', {
-      name: 'Rechnung ' + invoiceNumber + ' Rechnungsangaben bearbeiten',
+      name: 'Rechnung ' + invoiceNumber + ' bearbeiten',
     });
     await editInvoice.click();
-    const editDetails = page.getByRole('dialog', {
-      name: 'Rechnungsangaben bearbeiten',
+    const revisionWarning = page.getByRole('dialog', {
+      name: 'Rechnung bereits finalisiert',
     });
-    await editDetails.screenshot({
-      path: test.info().outputPath('invoice-amendment-dialog.png'),
+    await revisionWarning.screenshot({
+      path: test.info().outputPath('invoice-revision-warning.png'),
     });
-    await editDetails
-      .getByLabel('Rechnungsempfänger und Anschrift')
-      .fill('Fiktiver Empfänger\nBeispielstraße 1\n12345 Beispielstadt');
-    await editDetails
-      .getByLabel('Bankverbindung')
-      .fill('Fiktive Bank\nIBAN XX00 0000');
-    await editDetails
-      .getByRole('button', { name: 'Berichtigung erstellen' })
+    await revisionWarning
+      .getByRole('button', { name: 'Trotzdem bearbeiten' })
       .click();
-    const amendment = editDetails.getByRole('link', {
-      name: 'Berichtigung 1 als PDF öffnen',
+    await expect(
+      invoiceEditor.getByLabel('Art des Gesamtrabatts'),
+    ).toBeVisible();
+    await expect(invoiceEditor.getByLabel('Menge').first()).toBeVisible();
+    await invoiceEditor
+      .getByLabel('Betreff')
+      .fill('Fiktive Rechnung überarbeitet');
+    await invoiceEditor
+      .getByRole('button', { name: 'Änderungen speichern' })
+      .click();
+    await expect(
+      invoiceEditor.getByText('Änderungen gespeichert.'),
+    ).toBeVisible();
+    const pdfUrl = origin + '/api/v1/documents/' + invoice.id + '/pdf';
+    expect(
+      (await (await page.request.get(pdfUrl)).body()).equals(originalInvoice),
+    ).toBe(true);
+    await page
+      .getByRole('button', { name: 'Überarbeitung finalisieren' })
+      .click();
+    await expect(
+      page.getByText('Rechnung ' + invoiceNumber + ' überarbeitet.'),
+    ).toBeVisible();
+    await expect(editInvoice).toBeFocused();
+    expect(await invoiceCount()).toBe(1);
+    expect(
+      (await (await page.request.get(pdfUrl)).body()).equals(originalInvoice),
+    ).toBe(false);
+    await editInvoice.click();
+    await revisionWarning
+      .getByRole('button', { name: 'Frühere Fassungen' })
+      .click();
+    const invoiceHistory = page.getByRole('dialog', {
+      name: 'Frühere Fassungen',
     });
-    await expect(amendment).toBeVisible();
-    const amendmentPdf = await page.request.get(
-      origin + (await amendment.getAttribute('href')),
+    const archived = invoiceHistory.getByRole('link', {
+      name: 'Archivierte Rechnungsfassung 1 öffnen',
+    });
+    await expect(archived).toBeVisible();
+    const archivedPdf = await page.request.get(
+      origin + (await archived.getAttribute('href')),
     );
-    expect(amendmentPdf.status()).toBe(200);
-    expect(amendmentPdf.headers()['content-type']).toContain('application/pdf');
-    expect((await amendmentPdf.body()).subarray(0, 5).toString()).toBe('%PDF-');
-    const downloadedAgain = await page.request.get(
-      origin + '/api/v1/documents/' + invoice.id + '/pdf',
-    );
-    expect((await downloadedAgain.body()).equals(originalInvoice)).toBe(true);
-    await editDetails.getByRole('button', { name: 'Schließen' }).click();
+    expect(archivedPdf.status()).toBe(200);
+    expect((await archivedPdf.body()).equals(originalInvoice)).toBe(true);
+    await invoiceHistory.getByRole('button', { name: 'Schließen' }).click();
     await expect(editInvoice).toBeFocused();
 
     await audit('event-auftragsbestaetigung');
