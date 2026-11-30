@@ -218,6 +218,7 @@ export function EventPanel({
     saving = useRef(false),
     removedMutation = useRef(false),
     editor = useRef<HTMLDetailsElement>(null),
+    editForm = useRef<HTMLFormElement>(null),
     createTrigger = useRef<HTMLButtonElement>(null),
     createReturnFocus = useRef<HTMLElement | null>(null),
     editReturnFocus = useRef<HTMLElement | null>(null),
@@ -672,10 +673,8 @@ export function EventPanel({
   useEffect(() => {
     if (draft) {
       editor.current!.open = true;
-      document.getElementById('event-editor')?.scrollIntoView?.();
-      document
-        .querySelector<HTMLInputElement>('#event-editor input[name="name"]')
-        ?.focus({ preventScroll: true });
+      editForm.current?.scrollIntoView?.();
+      editForm.current?.focus({ preventScroll: true });
     }
   }, [draft]);
   function openCreate(initial: EventRow | null = null) {
@@ -1459,6 +1458,8 @@ export function EventPanel({
               <summary>Event bearbeiten</summary>
               <form
                 id="event-editor"
+                ref={editForm}
+                tabIndex={-1}
                 key={`${draft?.id ?? 'new'}:${draft?.version ?? 0}:${editing}`}
                 // The draft stays mounted while the contact form is shown.
                 hidden={view === 'contact'}

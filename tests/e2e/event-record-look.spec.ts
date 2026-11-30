@@ -479,6 +479,49 @@ test.describe('mobile event record with touch input', () => {
   });
 });
 
+test('editing an event from the list leaves its name unfocused', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openRecord(page);
+  await page.goto('/#events');
+
+  const eventLink = page.getByRole('link', {
+    name: /Öffnen:.*Fiktive Sommerhochzeit/,
+  });
+  await eventLink.focus();
+  const linkOutlineOffset = await eventLink.evaluate(
+    (link) => getComputedStyle(link).outlineOffset,
+  );
+  await page
+    .getByRole('button', { name: /Weitere Aktionen: Fiktive Sommerhochzeit/ })
+    .click();
+  const edit = page.getByRole('button', {
+    name: /Event bearbeiten: Fiktive Sommerhochzeit/,
+  });
+  const duplicate = page.getByRole('button', {
+    name: /Event duplizieren: Fiktive Sommerhochzeit/,
+  });
+  const duplicateBox = (await duplicate.boundingBox())!;
+  expect(
+    (await edit.boundingBox())!.y - duplicateBox.y - duplicateBox.height,
+  ).toBeGreaterThanOrEqual(4);
+  await edit.click();
+
+  const name = page.getByRole('textbox', { name: 'Eventname' });
+  await expect(name).toBeVisible();
+  await expect(name).not.toBeFocused();
+  await expect(page.locator('#event-editor')).toBeFocused();
+  await expect(page.locator('#event-editor')).toHaveCSS(
+    'outline-style',
+    'none',
+  );
+  await page.keyboard.press('Tab');
+  await expect(name).toBeFocused();
+  await expect(name).toHaveCSS('outline-offset', '-2px');
+  expect(linkOutlineOffset).toBe('-3px');
+});
+
 test('the list clears old deep links and opens the top of a simpler mobile event record', async ({
   page,
 }) => {
@@ -513,6 +556,7 @@ test('the list clears old deep links and opens the top of a simpler mobile event
   );
   await expect(back).toBeFocused();
   await expect(back).toHaveCSS('outline-offset', '-2px');
+  await expect(back).toHaveCSS('line-height', '18px');
   const [arrow, label] = await Promise.all([
     back.locator('svg').boundingBox(),
     back.getByText('Zurück').boundingBox(),

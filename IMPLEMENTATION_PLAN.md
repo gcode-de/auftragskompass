@@ -140,6 +140,11 @@
       Überarbeitete Rechnungen mit dem normalen PDF-Text erzeugen. Abnahme
       mit unveränderter Rechnungsnummer, Archiv und aktualisiertem Einleitungstext.
 
+- [x] **EVENT-FOCUS-CLEARANCE-01 — Fokus beim Öffnen und Bearbeiten eines Events korrigieren (BKP013).**
+      Eventname in beiden Einstiegen ohne automatischen Fokus. Zurück-Pfeil und
+      Beschriftung auf einer Zeile ausrichten. Fokus sichtbar im jeweiligen
+      Bedienelement halten. Abnahme in Chromium und mobilem WebKit.
+
 ## Priorisierte Dokumentarbeiten (Nutzauftrag 20.11.2026, verbindliche Reihenfolge)
 
 **Nachsteuerung 21.11.2026 (hat Vorrang, Nutzer-Feature-Wünsche):** zuerst
