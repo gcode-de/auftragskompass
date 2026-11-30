@@ -19,16 +19,15 @@ function parts(date: string) {
     day: Number(date.slice(8, 10)),
   };
 }
-function format(
-  date: string,
-  options: Intl.DateTimeFormatOptions,
-  locale = 'de-DE',
-) {
+function utcDate(date: string) {
   const { year, month, day } = parts(date);
-  return new Intl.DateTimeFormat(locale, {
-    ...options,
-    timeZone: 'UTC',
-  }).format(new Date(Date.UTC(year, month - 1, day)));
+  return new Date(Date.UTC(year, month - 1, day));
+}
+function dateFormatter(options: Intl.DateTimeFormatOptions) {
+  return new Intl.DateTimeFormat('de-DE', { ...options, timeZone: 'UTC' });
+}
+function format(date: string, options: Intl.DateTimeFormatOptions) {
+  return dateFormatter(options).format(utcDate(date));
 }
 export function plainDateText(date: string) {
   return format(date, { day: 'numeric', month: 'long', year: 'numeric' });
@@ -55,14 +54,14 @@ export function calendarWeekdayMonthLabel(date: string) {
     format(date, { month: 'long', year: 'numeric' })
   );
 }
-// BKP014.1: the event card shows the day number as the dominant figure and a
-// short weekday/month beside it. Both come from the same plain-date formatter,
-// so there is no second date arithmetic in the admin.
+// BKP014.1: these two formats are used for every dated event card.
+const weekdayShort = dateFormatter({ weekday: 'short' });
+const monthShort = dateFormatter({ month: 'short' });
 export function calendarWeekdayShort(date: string) {
-  return format(date, { weekday: 'short' }).replace(/\.$/, '');
+  return weekdayShort.format(utcDate(date)).replace(/\.$/, '');
 }
 export function calendarMonthShort(date: string) {
-  return format(date, { month: 'short' }).replace(/\.$/, '');
+  return monthShort.format(utcDate(date)).replace(/\.$/, '');
 }
 export function calendarRangeText(from: string, to: string) {
   if (from === to) return plainDateText(from);
