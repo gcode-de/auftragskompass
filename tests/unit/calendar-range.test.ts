@@ -1,8 +1,10 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import {
   calendarDayLabel,
   calendarDayNumber,
+  calendarMonthShort,
   calendarWeekdayMonthLabel,
+  calendarWeekdayShort,
   calendarHeading,
   eventSpanText,
   calendarRangeText,
@@ -23,6 +25,19 @@ test('a month cell shows the day number and names the full day', () => {
   expect(calendarWeekdayMonthLabel('2030-11-03')).toBe(
     'Sonntag, November 2030',
   );
+});
+
+test('event cards reuse date formatters while labels follow their own dates', () => {
+  const constructors = vi.spyOn(Intl, 'DateTimeFormat');
+  try {
+    expect(calendarWeekdayShort('2030-11-03')).toBe('So');
+    expect(calendarMonthShort('2030-11-03')).toBe('Nov');
+    expect(calendarWeekdayShort('2031-01-01')).toBe('Mi');
+    expect(calendarMonthShort('2031-01-01')).toBe('Jan');
+    expect(constructors).not.toHaveBeenCalled();
+  } finally {
+    constructors.mockRestore();
+  }
 });
 
 test('calendar keeps month as default unless the URL asks for another view', () => {

@@ -117,6 +117,11 @@
       Nummer und Betragsbuchungen bleiben nachvollziehbar. Abnahme mit PDF,
       Mandantenschutz, Wiederholung und parallelen Speicherungen.
 
+- [x] **EVENT-LIST-DATE-FORMAT-01 — Datumsformatierer für die Eventliste wiederverwenden (E005.17).**
+      Kurze Tages- und Monatsnamen mit denselben UTC-Formatierern für alle
+      Eventkarten bilden. Abnahme mit dem unveränderten Chromium-Test für 500
+      Einträge und einem Test zur Wiederverwendung der Formatierer.
+
 ## Priorisierte Dokumentarbeiten (Nutzauftrag 20.11.2026, verbindliche Reihenfolge)
 
 **Nachsteuerung 21.11.2026 (hat Vorrang, Nutzer-Feature-Wünsche):** zuerst
