@@ -4289,6 +4289,11 @@ a.offer-draft-preview {
   border-color: var(--selected-ink);
 }
 @media (max-width: 600px) {
+  .event-record {
+    --record-nav-bottom-padding: calc(
+      max(0.5rem, env(safe-area-inset-bottom, 0px)) + 5px
+    );
+  }
   .record-navigation {
     position: fixed;
     z-index: var(--layer-sticky);
@@ -4298,7 +4303,7 @@ a.offer-draft-preview {
     bottom: 0;
     border-radius: 0;
     margin: 0;
-    padding: 0.5rem 0.5rem max(0.5rem, env(safe-area-inset-bottom));
+    padding: 0.5rem 0.5rem var(--record-nav-bottom-padding);
     display: grid;
     /* BKP013.1, UI-PARITY-02: the four work areas stay on one row so no area
        is hidden behind a sideways scroll; labels may wrap instead of overflowing. */
@@ -6243,7 +6248,7 @@ input[type='checkbox'].switch:disabled {
 }
 @media (max-width: 600px) {
   .event-record .snackbar {
-    bottom: calc(3.75rem + max(1rem, env(safe-area-inset-bottom)));
+    bottom: calc(4.25rem + var(--record-nav-bottom-padding));
   }
 }
 
