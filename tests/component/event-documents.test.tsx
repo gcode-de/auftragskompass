@@ -7622,7 +7622,7 @@ test('a requested free mail opens inline in the reading pane slot', async () => 
     name: 'Neue Mail schreiben',
   });
   expect(slot.contains(compose)).toBe(true);
-  expect(compose.hasAttribute('aria-modal')).toBe(false);
+  expect(compose.getAttribute('aria-modal')).toBe('false');
   expect(compose.className).toContain('mail-compose-inline');
   expect(show).toHaveBeenCalled();
   expect(showModal).not.toHaveBeenCalled();

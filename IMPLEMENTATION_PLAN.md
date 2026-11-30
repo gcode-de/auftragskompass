@@ -145,6 +145,10 @@
       Beschriftung auf einer Zeile ausrichten. Fokus sichtbar im jeweiligen
       Bedienelement halten. Abnahme in Chromium und mobilem WebKit.
 
+- [x] **EVENT-MAIL-SCROLL-01 — Beim Schreiben einer Event-Mail weiterscrollen (BKP021).**
+      Die Seite lässt sich bei geöffnetem Editor bis zu den Aktionen scrollen.
+      Abnahme mit kleinem Viewport und fokussiertem Nachrichtenfeld.
+
 ## Priorisierte Dokumentarbeiten (Nutzauftrag 20.11.2026, verbindliche Reihenfolge)
 
 **Nachsteuerung 21.11.2026 (hat Vorrang, Nutzer-Feature-Wünsche):** zuerst
