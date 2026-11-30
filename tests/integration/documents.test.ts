@@ -10569,7 +10569,9 @@ test('finalized invoices can be revised in the full editor under the same number
     expect(
       await order.repo.list({ kind: 'invoice', include: 'offer' }),
     ).toMatchObject([{ id: original.id, openMinor: 9000, mailSentAt: null }]);
-    expect(order.run.rendered.at(-1)).toContain('Überarbeitete Fassung vom');
+    expect(order.run.rendered.at(-1)).not.toContain(
+      'Überarbeitete Fassung vom',
+    );
     expect(await invoiceSequence(order.scope)).toBe(nextNumber);
     expect(await invoiceCount(order.scope)).toBe(1);
 

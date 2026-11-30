@@ -33,8 +33,8 @@ den bisherigen Positionen, Preisen, Steuern, Rabatten, Texten und Fristen. Der
 Entwurf kann gespeichert und erneut geöffnet werden. Bis zur Veröffentlichung
 bleibt die bisherige Rechnung aktiv. „Überarbeitung finalisieren“ setzt die
 neue Fassung unter derselben Rechnungsnummer und demselben Ausstellungsdatum
-als aktuelles PDF ein. Das PDF weist die Überarbeitung aus. Die App sendet es
-auf ausdrücklichen Aufruf von „Bereitstellen“.
+als aktuelles PDF ein. Die Angaben zur Überarbeitung stehen im Archiv.
+Die App sendet das PDF auf ausdrücklichen Aufruf von „Bereitstellen“.
 
 Die bisherigen PDF-Fassungen und bereits erstellte Berichtigungs-PDFs stehen
 über „Bearbeiten“ → „Frühere Fassungen“ zur Verfügung. Bereits versendete

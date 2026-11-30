@@ -1556,7 +1556,6 @@ export function documentRepository(
     document: NonNullable<Awaited<ReturnType<typeof readOne>>>,
     documentNumber: string,
     issuedAt: Date,
-    revisedAt?: Date,
   ) {
     const tx = database(connection),
       [template] = document.templateId
@@ -1685,16 +1684,7 @@ export function documentRepository(
       typeof validityDays !== 'number'
     )
       throw new DocumentError('missing_reference');
-    const content = {
-      subject,
-      introText: revisedAt
-        ? 'Überarbeitete Fassung vom ' +
-          formatDocumentDate(revisedAt, tenant.timezone) +
-          '\n\n' +
-          introText
-        : introText,
-      outroText,
-    };
+    const content = { subject, introText, outroText };
     const validUntil =
       // 0 days is an offer without a validity period: no deadline at all.
       document.kind === 'offer' && validityDays > 0
@@ -1885,7 +1875,6 @@ export function documentRepository(
         { ...draft, id: sourceId },
         original.number,
         original.issuedAt,
-        at,
       );
       const pdf = await renderDocumentPdf(snapshot.html, dependencies.render);
       await storeDocumentPdf(dependencies.store, pdf);
