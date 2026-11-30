@@ -15,6 +15,7 @@ import {
 import {
   assertTemplateText,
   DocumentTemplateError,
+  type DocumentKind,
 } from './document-templates.js';
 import { contentHash } from './document-pdf.js';
 
@@ -54,6 +55,7 @@ export function assertTransition(from: DocumentState, to: DocumentState): void {
 
 export type SnapshotInput = {
   layout: DocumentLayoutInput;
+  kind: DocumentKind;
   template: { subject: string; introText: string; outroText: string };
   documentNumber: string;
   issuedAt: Date;
@@ -129,6 +131,7 @@ export function buildDocumentSnapshot(input: SnapshotInput): DocumentSnapshot {
               }
             : {}),
         },
+        kind: input.kind,
         documentNumber: input.documentNumber,
         issuedAt: input.issuedAt,
         ...(input.validUntil ? { validUntil: input.validUntil } : {}),

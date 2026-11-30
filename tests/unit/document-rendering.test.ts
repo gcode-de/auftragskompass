@@ -205,6 +205,26 @@ describe('renderDocumentHtml', () => {
     );
     expect(html).not.toContain('width: 17%');
   });
+  test.each([
+    ['invoice', 'Rechnung'],
+    ['offer', 'Angebot'],
+    ['order_confirmation', 'Auftragsbestätigung'],
+    ['deposit_invoice', 'Anzahlungsrechnung'],
+    ['correction', 'Rechnungskorrektur'],
+  ] as const)(
+    'uses the document kind and number as the %s title',
+    (kind, label) => {
+      const html = renderDocumentHtml({
+        ...base,
+        kind,
+        documentNumber: 'TEST-<1>',
+      });
+      expect(html).toContain(`<h1>${label} Nr. TEST-&lt;1&gt;</h1>`);
+      expect(html).not.toContain('<p>Nummer');
+      expect(html).not.toContain('Angebot für Fictional Customer');
+      expect(html).toContain('<time>Datum 26.10.2030</time>');
+    },
+  );
   test('renders multiline position info with its service and preserves tax and numbering', () => {
     const html = renderDocumentHtml({
       ...base,
@@ -570,6 +590,8 @@ describe('renderDocumentHtml', () => {
     test('leaves the final payable line to a settlement or correction block', () => {
       const settled = renderDocumentHtml({
         ...discounted,
+        kind: 'invoice',
+        documentNumber: 'RE-2030-0002',
         layout: {
           ...discounted.layout,
           depositReference: {
@@ -581,6 +603,7 @@ describe('renderDocumentHtml', () => {
           },
         },
       });
+      expect(settled).toContain('<h1>Schlussrechnung Nr. RE-2030-0002</h1>');
       expect(settled).toContain(
         '<tr><td>Gesamtrabatt</td><td>-19,00 €</td></tr>',
       );
@@ -627,14 +650,14 @@ describe('renderDocumentHtml', () => {
       render = (values: DocumentRenderInput['values']) =>
         renderDocumentHtml({ ...plain, values });
 
-    test('prints name, day and place in that order under the heading', () => {
+    test('prints the day and the event context under the heading', () => {
       const html = render({
         event: 'Fiktive Hochzeit',
         date: '14.11.2030',
         location: 'Fiktiver Saal',
       });
       expect(lineOf(html)).toBe(
-        'für das Event Fiktive Hochzeit am 14.11.2030 in Fiktiver Saal',
+        'für das Event am 14.11.2030 (Fiktive Hochzeit - Fiktiver Saal)',
       );
       // Below the heading and above the intro, never inside the title line.
       expect(html.indexOf('für das Event')).toBeGreaterThan(
@@ -650,22 +673,22 @@ describe('renderDocumentHtml', () => {
         'für das Event am 14.11.2030',
       );
       expect(lineOf(render({ event: 'Fiktive Hochzeit' }))).toBe(
-        'für das Event Fiktive Hochzeit',
+        'für das Event (Fiktive Hochzeit)',
       );
       expect(lineOf(render({ location: 'Fiktiver Saal' }))).toBe(
-        'für das Event in Fiktiver Saal',
+        'für das Event (Fiktiver Saal)',
       );
       expect(
         lineOf(render({ event: 'Fiktive Hochzeit', date: '14.11.2030' })),
-      ).toBe('für das Event Fiktive Hochzeit am 14.11.2030');
+      ).toBe('für das Event am 14.11.2030 (Fiktive Hochzeit)');
       expect(
         lineOf(
           render({ event: 'Fiktive Hochzeit', location: 'Fiktiver Saal' }),
         ),
-      ).toBe('für das Event Fiktive Hochzeit in Fiktiver Saal');
+      ).toBe('für das Event (Fiktive Hochzeit - Fiktiver Saal)');
       expect(
         lineOf(render({ date: '14.11.2030', location: 'Fiktiver Saal' })),
-      ).toBe('für das Event am 14.11.2030 in Fiktiver Saal');
+      ).toBe('für das Event am 14.11.2030 (Fiktiver Saal)');
     });
 
     test('trims and escapes every part like any other printed text', () => {
@@ -675,7 +698,7 @@ describe('renderDocumentHtml', () => {
         location: '\n Saal & 1 \n',
       });
       expect(lineOf(html)).toBe(
-        'für das Event &lt;Fiktive&gt; &amp; &quot;Hochzeit&quot; am 14.11.2030 in Saal &amp; 1',
+        'für das Event am 14.11.2030 (&lt;Fiktive&gt; &amp; &quot;Hochzeit&quot; - Saal &amp; 1)',
       );
       expect(html).not.toContain('<Fiktive>');
     });

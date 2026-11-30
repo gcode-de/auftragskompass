@@ -20,6 +20,7 @@ const layout = {
 };
 const input = (): SnapshotInput => ({
   layout,
+  kind: 'offer',
   template: {
     subject: 'Angebot für {{contact}}',
     introText: 'Hallo {{contact}}',

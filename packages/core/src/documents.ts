@@ -1756,6 +1756,7 @@ export function documentRepository(
       tenant.timezone,
     );
     const snapshot = buildDocumentSnapshot({
+      kind: document.kind as DocumentKind,
       layout: {
         senderName: layout.senderName,
         senderStreet: layout.senderStreet,

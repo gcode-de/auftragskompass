@@ -6,6 +6,13 @@ Inhalte und Positionen als Snapshot und werden
 beim Finalisieren mit einer Nummer aus dem Nummernkreis als PDF festgeschrieben. Angebotsentwürfe lassen sich in der Eventakte bearbeiten und
 vorab als PDF ansehen; finale PDFs können heruntergeladen werden.
 
+## Kopfzeile im PDF
+
+Der Titel besteht aus Belegart und Nummer, beispielsweise „Rechnung Nr.
+RE-2030-0001“. Die nächste Zeile nennt den Termin und bei vorhandenen Angaben
+den Eventtitel und den Ort, beispielsweise „für das Event am 14.11.2030
+(Fiktive Hochzeit - Beispielsaal)“. Fehlt ein Teil, wird er ausgelassen.
+
 ## Finalisierte Dokumente bearbeiten
 
 „Bearbeiten“ bei einem fertigen Angebot zeigt vor der Anlage eines
