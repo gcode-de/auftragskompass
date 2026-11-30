@@ -390,11 +390,49 @@ test('company and location suggestions prefill editable addresses in Chromium', 
   );
 });
 
-test.describe('address suggestions with touch input', () => {
+test.describe('mobile event record with touch input', () => {
   test.use({
     hasTouch: true,
     isMobile: true,
     viewport: { width: 390, height: 844 },
+  });
+
+  test('the lower event menu keeps its touch targets above the gesture area', async ({
+    page,
+    browserName,
+  }) => {
+    await openRecord(page);
+    const menu = page.getByRole('navigation', { name: 'Bereiche des Events' });
+    const buttons = menu.getByRole('button');
+    await expect(buttons).toHaveCount(4);
+    await page.screenshot({ path: test.info().outputPath('event-menu.png') });
+    await expect(menu).toHaveCSS('padding-bottom', '13px');
+
+    // Chromium can supply the inset of a device with a home indicator.
+    const safeArea = browserName === 'chromium' ? 34 : 0;
+    if (safeArea) {
+      const session = await page.context().newCDPSession(page);
+      await session.send('Emulation.setSafeAreaInsetsOverride', {
+        insets: { bottom: safeArea },
+      });
+      await expect(menu).toHaveCSS('padding-bottom', '39px');
+    }
+    const viewport = page.viewportSize()!;
+    const menuBox = (await menu.boundingBox())!;
+    expect(menuBox.y + menuBox.height).toBeCloseTo(viewport.height, 0);
+    for (const button of await buttons.all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(viewport.height - box.y - box.height).toBeGreaterThanOrEqual(
+        Math.max(8, safeArea) + 5,
+      );
+    }
+    await page.screenshot({
+      path: test.info().outputPath('event-menu-safe.png'),
+    });
+    const files = menu.getByRole('button', { name: 'Dateien' });
+    await files.tap();
+    await expect(files).toHaveAttribute('aria-current', 'location');
   });
 
   test('a tap fills both new address forms', async ({ page }) => {

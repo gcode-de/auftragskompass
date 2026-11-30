@@ -122,6 +122,10 @@
       Eventkarten bilden. Abnahme mit dem unveränderten Chromium-Test für 500
       Einträge und einem Test zur Wiederverwendung der Formatierer.
 
+- [x] **EVENT-NAV-SAFE-AREA-01 — Mobiler Eventnavigation mehr Abstand zum Gestenbereich geben (BKP013).**
+      Die Tippflächen der festen Bereichsleiste um fünf Pixel anheben.
+      Abnahme mit und ohne unteren Sicherheitsabstand und mit echtem Antippen.
+
 ## Priorisierte Dokumentarbeiten (Nutzauftrag 20.11.2026, verbindliche Reihenfolge)
 
 **Nachsteuerung 21.11.2026 (hat Vorrang, Nutzer-Feature-Wünsche):** zuerst
