@@ -149,6 +149,11 @@
       Die Seite lässt sich bei geöffnetem Editor bis zu den Aktionen scrollen.
       Abnahme mit kleinem Viewport und fokussiertem Nachrichtenfeld.
 
+- [x] **INQUIRY-EMAIL-DETAILS-01 — Anfrage-Mail beim Versand mit Telegram-Angaben ergänzen (BKP021).**
+      Verfügbarkeit, andere Events, bekannte Kontakte und Antwortlinks mit denselben
+      Daten wie Telegram. Nach erfolgter Zuordnung direkt zur Eventakte und zum
+      App-Editor verlinken. Abnahme mit synthetischem SMTP und Telegram.
+
 ## Priorisierte Dokumentarbeiten (Nutzauftrag 20.11.2026, verbindliche Reihenfolge)
 
 **Nachsteuerung 21.11.2026 (hat Vorrang, Nutzer-Feature-Wünsche):** zuerst

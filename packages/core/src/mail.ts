@@ -8,6 +8,10 @@ import { appendAudit } from './audit.js';
 import { encryptTelegramToken, decryptTelegramToken } from './telegram.js';
 import { readDocumentPdf } from './document-artifacts.js';
 import {
+  inquiryEmailKeyPrefix,
+  renderQueuedInquiryEmail,
+} from './inquiry-email-content.js';
+import {
   assertMailPlaceholders,
   escapeMailHtmlText,
   mailBodyTextFromHtml,
@@ -347,7 +351,6 @@ export type MailDocumentSendResult = {
 };
 /** The storage limit is the same one an artefact may have on disk. */
 export const maxMailAttachmentBytes = 10 * 1024 * 1024;
-/** MAIL-021-B: the outbox needs an adapter factory and the key, nothing else. */
 export type MailOutboxConfig = {
   /** Builds one adapter per account; absent means no provider is configured. */
   createSender?: (account: MailSenderAccount) => MailSender;
@@ -355,6 +358,8 @@ export type MailOutboxConfig = {
   key?: Uint8Array | null;
   /** MAIL-DOC-01: content-addressed store the attachment bytes come from. */
   store?: StorageAdapter | null;
+  /** Admin origin for the website-inquiry notification links. */
+  noticeOrigin?: string;
 };
 /** MAIL-EDITOR-01: the repository may resolve {{documentLink}}. */
 export type MailRepositoryOptions = {
@@ -511,7 +516,11 @@ export async function resolveForwardCc(
 function idempotencyKeyOf(value: unknown): string {
   if (typeof value !== 'string') throw new MailError('idempotency_conflict');
   const trimmed = value.trim();
-  if (!trimmed || trimmed.length > 200)
+  if (
+    !trimmed ||
+    trimmed.length > 200 ||
+    trimmed.startsWith(inquiryEmailKeyPrefix)
+  )
     throw new MailError('idempotency_conflict');
   return trimmed;
 }
@@ -2186,6 +2195,7 @@ type MailAttempt =
     };
 
 type AttemptRow = {
+  idempotency_key: string;
   subject: string;
   body_text: string;
   body_html: string | null;
@@ -2227,9 +2237,10 @@ async function prepareMailAttempt(
   job: ClaimedMailOutboxJob,
   key: Uint8Array | null,
   store: StorageAdapter | null,
+  noticeOrigin: string,
 ): Promise<MailAttempt> {
   const { rows } = await client.query<AttemptRow>(
-    `SELECT m.subject, m.body_text, m.body_html, m.from_address, m.to_addresses,
+    `SELECT o.idempotency_key, m.subject, m.body_text, m.body_html, m.from_address, m.to_addresses,
             m.cc_addresses, m.bcc_addresses, m.message_id,
             a.enabled, a.smtp_host, a.smtp_port, a.smtp_security, a.from_name,
             a.from_address AS account_from_address, a.username,
@@ -2360,6 +2371,25 @@ async function prepareMailAttempt(
       });
     } catch {
       return { problem: 'attachment_unavailable' };
+    }
+  }
+  // The local receipt precedes event creation. Refresh the notification at
+  // dispatch, as Telegram does, and keep the original snapshot as a fallback.
+  if (noticeOrigin && row.idempotency_key.startsWith(inquiryEmailKeyPrefix)) {
+    const notice = await renderQueuedInquiryEmail(
+      client,
+      job.tenantId,
+      row.idempotency_key,
+      noticeOrigin,
+    ).catch(() => null);
+    if (notice) {
+      await client.query(
+        `UPDATE mail_messages SET body_text=$3, body_html=$4
+          WHERE tenant_id=$1 AND id=$2 AND send_state='sending'`,
+        [job.tenantId, job.messageId, notice.text, notice.html],
+      );
+      row.body_text = notice.text;
+      row.body_html = notice.html;
     }
   }
   return {
@@ -2527,7 +2557,7 @@ export async function runMailOutboxPass(
       if (failure) reportError(failure);
       return true;
     };
-    const { createSender, key, store } = config;
+    const { createSender, key, store, noticeOrigin = '' } = config;
     // Without an adapter nothing can leave the machine: the job says so.
     if (!createSender)
       return conclude(
@@ -2543,6 +2573,7 @@ export async function runMailOutboxPass(
         claimed,
         key ?? null,
         store ?? null,
+        noticeOrigin,
       );
     } catch {
       // The attempt never began. The job keeps its lease and is retried after

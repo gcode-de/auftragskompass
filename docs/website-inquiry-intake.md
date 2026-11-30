@@ -158,6 +158,19 @@ dauerhafte Originalablage. Der Gateway-Eingang bleibt danach absichtlich
 unquittiert. Netzwerktransport, persistente Quittierungs-Outbox und sichtbare
 Bearbeitung ausstehender Eingänge bleiben nächste Schritte vor Freischaltung.
 
+## Benachrichtigungen bei neuen Anfragen
+
+Telegram und E-Mail verwenden dieselben Angaben zu freien Ressourcen, anderen
+Events am Tag und bekannten Kontakten. Sobald ein Event zur Anfrage existiert,
+verlinkt der Versand direkt zur Eventakte und zur Antwort in der App. Vor der
+Zuordnung führen die vorhandenen Links zur Tagesansicht und zum Mailprogramm.
+Die E-Mail enthält an denselben Stellen Klartext-URLs und anklickbare HTML-Links.
+
+Der Mail-Auftrag entsteht beim ersten lokalen Eingang. Der Worker aktualisiert
+den Text vor dem Versand mit der konfigurierten App-Adresse (`AK_AUTH_ORIGIN`).
+Kann er die Zusatzangaben nicht neu laden, versendet er den beim Eingang
+gespeicherten Text. Wiederholte Eingänge erzeugen keinen zweiten Auftrag.
+
 ## Automatische Option statt manueller Anfrage (H032)
 
 Seit H032 wandelt der Worker gesicherte Eingänge selbstständig in eine

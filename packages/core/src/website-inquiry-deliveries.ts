@@ -3,7 +3,10 @@ import { and, eq, sql } from 'drizzle-orm';
 import { database, type Connection } from './database.js';
 import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { websiteInquiryDeliveries } from './schema.js';
-import { inquiryEmailKey, renderWebsiteInquiryEmail } from './inquiry-email.js';
+import {
+  inquiryEmailKey,
+  renderWebsiteInquiryEmail,
+} from './inquiry-email-content.js';
 import { inquiryNoticeExtras } from './inquiry-notice.js';
 import {
   isWebsiteInquiry,
@@ -106,9 +109,9 @@ export async function stageWebsiteInquiry(
             ), created AS (
               INSERT INTO mail_messages
                 (tenant_id,id,account_id,direction,folder,send_state,subject,
-                 body_text,from_address,to_addresses)
+                 body_text,body_html,from_address,to_addresses)
               SELECT ${tenantId},${randomUUID()}::uuid,c.account_id,'out','drafts',
-                     'scheduled',${mail.subject},${mail.text},c.username,c.recipients
+                     'scheduled',${mail.subject},${mail.text},${mail.html},c.username,c.recipients
                 FROM chosen c
                WHERE NOT EXISTS (SELECT 1 FROM mail_outbox o
                                   WHERE o.tenant_id=${tenantId}
