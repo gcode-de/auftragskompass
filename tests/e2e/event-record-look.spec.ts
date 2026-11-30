@@ -457,6 +457,38 @@ test('the list clears old deep links and opens the top of a simpler mobile event
   const record = page.getByRole('region', { name: 'Event-Details' });
   const back = record.getByRole('button', { name: 'Zurück', exact: true });
   await expect(back).toBeInViewport();
+  const title = record.getByRole('heading', { name: /Fiktive Sommerhochzeit/ });
+  await expect(record).toBeFocused();
+  await expect(record).toHaveCSS('outline-style', 'none');
+  const toolbar = (await page.locator('.workspace-toolbar').boundingBox())!;
+  expect((await back.boundingBox())!.y).toBeGreaterThanOrEqual(
+    toolbar.y + toolbar.height,
+  );
+  await expect(title).not.toBeFocused();
+  await page.screenshot({ path: test.info().outputPath('event-on-open.png') });
+  // WebKit on macOS uses Option-Tab for links and buttons by default.
+  await page.keyboard.press(
+    test.info().project.use.browserName === 'webkit' &&
+      process.platform === 'darwin'
+      ? 'Alt+Tab'
+      : 'Tab',
+  );
+  await expect(back).toBeFocused();
+  await expect(back).toHaveCSS('outline-offset', '-2px');
+  const [arrow, label] = await Promise.all([
+    back.locator('svg').boundingBox(),
+    back.getByText('Zurück').boundingBox(),
+  ]);
+  expect(label!.x - arrow!.x - arrow!.width).toBeGreaterThanOrEqual(6);
+  expect(
+    Math.abs(arrow!.y + arrow!.height / 2 - label!.y - label!.height / 2),
+  ).toBeLessThanOrEqual(1);
+  await record.getByLabel('Terminbeginn').focus();
+  await expect(record.getByLabel('Terminbeginn')).toHaveCSS(
+    'outline-offset',
+    '-2px',
+  );
+
   await expect(
     record.getByRole('button', { name: 'Details', exact: true }),
   ).toHaveAttribute('aria-current', 'location');
@@ -499,6 +531,7 @@ test('the list clears old deep links and opens the top of a simpler mobile event
   const note = record.getByLabel('Neue Notiz');
   await expect(note).toHaveAttribute('rows', '1');
   await note.focus();
+  await expect(note).toHaveCSS('outline-offset', '-2px');
   await expect(note).toHaveAttribute('rows', '4');
   await note.fill('Fiktive Notiz');
   await record.getByRole('button', { name: 'Notiz speichern' }).click();

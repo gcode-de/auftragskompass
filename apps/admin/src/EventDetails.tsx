@@ -1,3 +1,4 @@
+import { BackButton } from './BackButton.js';
 import { Snackbar } from './Snackbar.js';
 import { WebsiteInquiry } from './WebsiteInquiry.js';
 import { ResourceAssignments } from './ResourceAssignments.js';
@@ -530,7 +531,7 @@ export function EventDetails({
   useEffect(() => {
     if (data) {
       record.current?.scrollIntoView?.({ block: 'start' });
-      heading.current?.focus({ preventScroll: true });
+      record.current?.focus({ preventScroll: true });
     }
   }, [data?.event.id]);
   // Switching the work area moves the keyboard focus into the chosen area.
@@ -799,12 +800,11 @@ export function EventDetails({
     <section
       ref={record}
       className="event-record"
+      tabIndex={-1}
       aria-label="Event-Details"
       aria-busy={loading}
     >
-      <button
-        className="tertiary-action"
-        type="button"
+      <BackButton
         onClick={() => {
           if (
             hasRecordChanges() &&
@@ -815,24 +815,7 @@ export function EventDetails({
             return;
           onClose();
         }}
-      >
-        <svg
-          viewBox="0 0 24 24"
-          width="18"
-          height="18"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          aria-hidden="true"
-        >
-          <path
-            d="M19 12H5m7-7-7 7 7 7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-        Zurück
-      </button>
+      />
       <Snackbar message={message} />
       {statusUncertain && (
         <button type="button" onClick={() => void reconcileStatus()}>
@@ -909,9 +892,7 @@ export function EventDetails({
                   <span className="event-record-time">{schedule}</span>
                 )}
               </p>
-              <h2 ref={heading} tabIndex={-1}>
-                Event: {data.event.name}
-              </h2>
+              <h2 ref={heading}>Event: {data.event.name}</h2>
               <p className="event-record-facts">
                 <span className="event-status">
                   <span className="event-status-mark" aria-hidden="true" />
