@@ -649,6 +649,31 @@ test('the list clears old deep links and opens the top of a simpler mobile event
   ).toHaveAttribute('aria-current', 'page');
 });
 
+test('a short mobile viewport can scroll through an open event mail', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 520 });
+  await openRecord(page);
+  await page.getByRole('button', { name: 'E-Mails', exact: true }).click();
+  await page.getByRole('button', { name: 'Neue Mail schreiben' }).click();
+  const compose = page.getByRole('dialog', { name: 'Neue Mail schreiben' });
+  await expect(compose).toBeVisible();
+
+  const body = compose.getByRole('textbox', { name: 'Text (optional)' });
+  await body.click();
+  const before = await page.evaluate(() => window.scrollY);
+  await page.mouse.wheel(0, 1000);
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(before);
+  await expect(
+    compose.getByRole('button', { name: 'Abbrechen' }),
+  ).toBeInViewport();
+  await page.screenshot({
+    path: test.info().outputPath('event-mail-actions.png'),
+  });
+});
+
 test('the event mails read in two panes like Bookitup', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openRecord(page);
@@ -689,7 +714,7 @@ test('the event mails read in two panes like Bookitup', async ({ page }) => {
   await expect(reader).toBeHidden();
   const composeBox = (await compose.boundingBox())!;
   expect(composeBox.x).toBeGreaterThan(list.x + list.width);
-  expect(await compose.getAttribute('aria-modal')).toBeNull();
+  await expect(compose).toHaveAttribute('aria-modal', 'false');
   expect(
     (
       await new AxeBuilder({ page })

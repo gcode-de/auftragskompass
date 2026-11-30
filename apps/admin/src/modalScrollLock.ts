@@ -1,17 +1,9 @@
 import { useEffect } from 'react';
 
-// UI-SCROLL-01: an open modal dialog must never let the page behind it
-// scroll. One observer owns the lock: while any open modal dialog is in the
-// document - a native <dialog open> or a [role="dialog"] element - body
-// scrolling is off. No per-dialog wiring, so no dialog can be missed, and
-// stacked dialogs (a picker inside a form dialog) need no counting: the
-// lock lives exactly as long as at least one such element exists.
-//
-// The selector matches only what this app treats as modal: native dialogs
-// carry `open` only while shown, and every [role="dialog"] element of the
-// admin is conditionally rendered while it is open (all of them also carry
-// aria-modal="true").
-const openDialogs = 'dialog[open], [role="dialog"]';
+// Keep the background still for modals, including stacked pickers. An inline
+// native dialog (the event mail composer) explicitly marks itself non-modal.
+const openDialogs =
+  'dialog[open]:not([aria-modal="false"]), [role="dialog"][aria-modal="true"]';
 
 let installs = 0;
 let observer: MutationObserver | null = null;
@@ -37,7 +29,7 @@ export function installModalScrollLock(): () => void {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['open', 'role'],
+      attributeFilter: ['open', 'role', 'aria-modal'],
     });
     syncLock();
   }

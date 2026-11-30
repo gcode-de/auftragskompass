@@ -4620,6 +4620,7 @@ export function EventDocuments({
         createPortal(
           <dialog
             ref={composeDialog}
+            aria-modal={composeSlot ? false : undefined}
             className={
               'form-dialog mail-compose-dialog' +
               (composeSlot ? ' mail-compose-inline' : '')

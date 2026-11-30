@@ -45,6 +45,17 @@ describe('modal scroll lock', () => {
     await waitFor(() => expect(document.body.style.overflow).toBe(''));
   });
 
+  test('an inline dialog keeps the page scrollable before and after a modal', async () => {
+    install();
+    const inline = openNativeDialog();
+    inline.setAttribute('aria-modal', 'false');
+    await waitFor(() => expect(document.body.style.overflow).toBe(''));
+    const modal = openRoleDialog();
+    await waitFor(() => expect(document.body.style.overflow).toBe('hidden'));
+    modal.remove();
+    await waitFor(() => expect(document.body.style.overflow).toBe(''));
+  });
+
   test('an open role="dialog" element locks the same way', async () => {
     install();
     const div = openRoleDialog();

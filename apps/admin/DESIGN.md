@@ -582,6 +582,9 @@ Bis 600 px bleibt der Hintergrund der Bereichsleiste am Bildschirmrand. Die
 44 px hohen Tippflächen sitzen 5 px über dem normalen Innenabstand bzw. dem
 unteren Sicherheitsabstand des Geräts. Kurzmeldungen stehen darüber.
 
+Der eingebettete Mail-Editor scrollt mit der Eventakte. Ein modaler Dialog
+darüber sperrt das Scrollen im Hintergrund, bis er geschlossen wird.
+
 ### Fokus beim Öffnen eines Events
 
 Beim Öffnen der Eventakte übernimmt die Eventregion den Fokus ohne Rahmen.
