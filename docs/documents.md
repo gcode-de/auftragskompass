@@ -19,6 +19,26 @@ Für fertige Rechnungen, Anzahlungsrechnungen und Auftragsbestätigungen öffnet
 Korrekturentwurf im Editor. Die ausgestellten Belege behalten Nummer, PDF
 und gespeicherten Stand.
 
+### Rechnungsangaben berichtigen
+
+In der Eventakte öffnet „Rechnungsangaben bearbeiten“ bei einer fertigen
+Rechnung oder Anzahlung ein Formular für Empfänger und Anschrift,
+Leistungsdatum, Bankverbindung, Betreff oder Rechnungstext. Mit
+„Berichtigung erstellen“ entsteht ein eigenes PDF, eindeutig gekennzeichnet
+mit der Nummer und dem Ausstellungsdatum der Ursprungsrechnung sowie einer
+fortlaufenden Berichtigungsnummer. Frühere Fassungen bleiben im Dialog
+abrufbar. Beträge werden über Gutschrift oder Nachberechnung korrigiert.
+
+`GET /api/v1/documents/:id/amendments` listet die Berichtigungen.
+`POST` auf dieselbe URL veröffentlicht ein PDF mit den angegebenen
+Feldänderungen und einer stabilen `requestId`. Eine Wiederholung mit
+derselben ID und denselben Angaben liefert dieselbe Berichtigung, bei
+abweichenden Angaben antwortet der Server mit einem Konflikt.
+`GET /api/v1/documents/:id/amendments/:revision/pdf` öffnet das archivierte
+PDF. Migration 0094 speichert die Fassungen und ihre PDF-Referenzen
+unveränderlich. Die ursprüngliche Rechnung behält ihren PDF-Link und ihre
+Betragsbuchungen.
+
 ## Lebenszyklus
 
 | Zustand     | Bedeutung                                                  | Nummer               | Snapshot/PDF                   |

@@ -484,6 +484,16 @@ export const documents = pgTable('documents', {
   totalDiscountNote: text('total_discount_note'),
   version: integer('version').notNull().default(1),
 });
+export const invoiceAmendments = pgTable('invoice_amendments', {
+  tenantId: uuid('tenant_id').notNull(),
+  documentId: uuid('document_id').notNull(),
+  revision: integer('revision').notNull(),
+  requestId: uuid('request_id').notNull(),
+  actorId: uuid('actor_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  changes: jsonb('changes').$type<Record<string, string>>().notNull(),
+  pdfHash: text('pdf_hash').notNull(),
+});
 export const documentLines = pgTable('document_lines', {
   tenantId: uuid('tenant_id').notNull(),
   documentId: uuid('document_id').notNull(),

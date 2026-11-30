@@ -10430,6 +10430,144 @@ async function solidSettlementRouteContext() {
   return { ...order, app, config };
 }
 
+test('invoice details can be amended without replacing the finalized invoice', async () => {
+  const order = await solidSettlementRouteContext();
+  const created = await order.repo.createInvoice(
+    order.actor,
+    order.confirmation.id,
+    order.confirmation.version,
+  );
+  const url = '/api/v1/documents/' + created.id + '/amendments';
+  const cookies = { '__Host-ak-session': 'synthetic-final-invoice' };
+  const headers = {
+    origin: order.config.origin,
+    'x-csrf-token': digest('csrf:synthetic-final-invoice'),
+  };
+  const post = (payload: object, secured = true) =>
+    order.app.inject({
+      method: 'POST',
+      url,
+      payload,
+      cookies,
+      ...(secured ? { headers } : {}),
+    });
+  const payload = {
+    requestId: randomUUID(),
+    recipient: 'Fiktiver Empfänger\n&lt; statt HTML >',
+    serviceDate: '2030-10-24',
+    bankAccount: 'Fiktive Bank\nIBAN XX00 0000',
+    invoiceText: 'Fiktive Berichtigung zur Leistungsbeschreibung',
+  };
+  try {
+    expect((await post(payload, false)).statusCode).toBe(403);
+    expect((await post(payload)).statusCode).toBe(409);
+
+    const foreign = documentRepository(pool, otherTenantId, order.run.deps);
+    await expect(
+      foreign.amendInvoice(otherActorId, created.id, payload),
+    ).rejects.toMatchObject({
+      reason: 'not_found',
+    });
+    await expect(
+      order.repo.amendInvoice(otherActorId, created.id, payload),
+    ).rejects.toThrow('forbidden');
+    await expect(
+      order.repo.amendInvoice(order.actor, order.confirmation.id, payload),
+    ).rejects.toMatchObject({
+      reason: 'invalid_kind',
+    });
+    const invoice = await order.repo.finalize(
+      order.actor,
+      created.id,
+      created.version,
+    );
+    const original = await order.repo.pdf(invoice.id);
+
+    expect((await post({ ...payload, grossMinor: 999 })).statusCode).toBe(400);
+    expect(
+      (await post({ requestId: randomUUID(), recipient: '  ' })).statusCode,
+    ).toBe(422);
+    expect(
+      (await post({ ...payload, serviceDate: '2040-01-01' })).statusCode,
+    ).toBe(422);
+    expect(
+      (await post({ ...payload, recipient: 'Fiktiver\u0085Empfänger' }))
+        .statusCode,
+    ).toBe(422);
+
+    const render = order.run.deps.render;
+    try {
+      order.run.deps.render = async () => {
+        throw new Error('Synthetic PDF failure');
+      };
+      expect(
+        (await post({ ...payload, requestId: randomUUID() })).statusCode,
+      ).toBe(500);
+    } finally {
+      order.run.deps.render = render;
+    }
+    const [reply, duplicate] = await Promise.all([
+      post(payload),
+      post(payload),
+    ]);
+    expect(reply.statusCode, reply.body).toBe(201);
+    expect(duplicate.json()).toEqual(reply.json());
+    expect(reply.json()).toMatchObject({ revision: 1 });
+    expect(await foreign.listInvoiceAmendments(invoice.id)).toEqual([]);
+    await expect(
+      foreign.invoiceAmendmentPdf(invoice.id, 1),
+    ).rejects.toMatchObject({
+      reason: 'not_found',
+    });
+    await expect(
+      pool.query(
+        'UPDATE invoice_amendments SET changes = $1 WHERE tenant_id = $2 AND document_id = $3',
+        [
+          { invoiceText: 'Fiktiver Überschreibversuch' },
+          order.scope,
+          invoice.id,
+        ],
+      ),
+    ).rejects.toMatchObject({ code: '23514' });
+    expect(
+      (await post({ ...payload, recipient: 'Andere Eingabe' })).statusCode,
+    ).toBe(409);
+    const next = await post({
+      requestId: randomUUID(),
+      invoiceText: 'Zweite fiktive Berichtigung',
+    });
+    expect(next.statusCode, next.body).toBe(201);
+    expect(next.json()).toMatchObject({ revision: 2 });
+
+    const listing = await order.app.inject({ url, cookies });
+    expect(listing.json()).toEqual([next.json(), reply.json()]);
+    const pdf = await order.app.inject({ url: url + '/1/pdf', cookies });
+    expect(pdf.statusCode).toBe(200);
+    expect(pdf.headers['content-type']).toBe('application/pdf');
+    expect(pdf.headers['content-disposition']).toContain(
+      invoice.number + '-B1.pdf',
+    );
+    expect(pdf.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+    const secondPdf = await order.app.inject({ url: url + '/2/pdf', cookies });
+    expect(secondPdf.rawPayload.equals(pdf.rawPayload)).toBe(false);
+    expect(
+      (await order.app.inject({ url: url + '/3/pdf', cookies })).statusCode,
+    ).toBe(404);
+    expect(order.run.rendered.at(-2)).toContain('Berichtigung zur Rechnung');
+    expect(order.run.rendered.at(-2)).toContain(
+      'Fiktiver Empfänger<br>&amp;lt; statt HTML &gt;',
+    );
+    expect(order.run.rendered.at(-2)).toContain('24.10.2030');
+    expect(order.run.rendered.at(-2)).not.toContain('Zu zahlender Betrag');
+
+    expect(await order.repo.get(invoice.id)).toEqual(invoice);
+    expect(await order.repo.pdf(invoice.id)).toEqual(original);
+    expect(await invoiceCount(order.scope)).toBe(1);
+  } finally {
+    await order.app.close();
+  }
+});
+
 test('the final invoice route validates auth, body and the duplicate', async () => {
   const order = await solidSettlementRouteContext(),
     url = '/api/v1/documents/' + order.confirmation.id + '/final-invoice',

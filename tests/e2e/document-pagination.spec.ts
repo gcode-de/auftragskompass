@@ -242,3 +242,57 @@ for (const showPositionNumbers of [true, false]) {
     });
   });
 }
+
+test('Chromium renders a printable invoice amendment without monetary positions', async ({
+  page,
+}, info) => {
+  const html = renderDocumentHtml({
+    layout: {
+      ...layout,
+      footerLeft: 'Fiktiver Absender',
+      footerCenter: 'Fiktiver Kontakt',
+      footerRight: 'Fiktive Steuernummer',
+    },
+    documentNumber: 'RE-2030-0001-B1',
+    issuedAt: new Date('2030-10-26T10:00:00Z'),
+    timeZone: 'Europe/Berlin',
+    recipientName: 'Empfänger laut Ursprungsrechnung',
+    recipientAddress: '',
+    subject: 'Rechnungsberichtigung',
+    introText: 'Dieses Dokument berichtigt die unten aufgeführten Angaben.',
+    outroText: '',
+    lines: [],
+    values: {},
+    details: [
+      {
+        label: 'Berichtigung zur Rechnung',
+        value: 'RE-2030-0001 vom 20.10.2030',
+      },
+      {
+        label: 'Rechnungsempfänger und Anschrift',
+        value: 'Fiktiver Kunde\nBeispielstraße 1\n12345 Beispielstadt',
+      },
+      { label: 'Bankverbindung', value: 'Fiktive Bank\nIBAN XX00 0000' },
+      { label: 'Rechnungstext', value: 'Fiktive Angabe <ohne HTML>' },
+    ],
+  });
+  await page.setContent(html);
+  await expect(
+    page.getByRole('heading', { name: 'Rechnungsberichtigung' }),
+  ).toBeVisible();
+  await expect(page.getByText('RE-2030-0001 vom 20.10.2030')).toBeVisible();
+  await expect(page.getByText('Fiktive Angabe <ohne HTML>')).toHaveCount(1);
+  await expect(page.getByRole('table')).toHaveCount(0);
+
+  const render = chromiumPdfRenderer({
+    executablePath: chromium.executablePath(),
+  });
+  const pdf = await render(html);
+  expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+  const path = info.outputPath('invoice-amendment.pdf');
+  await writeFile(path, pdf);
+  await info.attach('invoice-amendment', {
+    path,
+    contentType: 'application/pdf',
+  });
+});
