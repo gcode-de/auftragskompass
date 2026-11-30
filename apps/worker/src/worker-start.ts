@@ -48,6 +48,7 @@ export type WorkerRuntimeDependencies = {
     report: (failure: MailOutboxFailure) => void,
     key: Uint8Array | null,
     store: StorageAdapter | null,
+    noticeOrigin: string,
   ): Loop;
   // Returned loops stop in reverse: the drain first, then sync, expiry, pool.
   startExpiry(pool: Pool, report: () => void): Loop & { stop(): Promise<void> };
@@ -88,11 +89,12 @@ export const workerRuntimeDependencies: WorkerRuntimeDependencies = {
   },
   startExpiry: (pool, report) => startReservationExpiry(pool, report),
   // The same key file seals the mail secrets; no adapter means no send.
-  startMail: (pool, report, key, store) =>
+  startMail: (pool, report, key, store, noticeOrigin) =>
     startMailOutbox(pool, report, 5000, {
       createSender: smtpMailSender,
       key,
       store,
+      noticeOrigin,
     }),
   loadOptionConfig: (env) => loadWebsiteOptionConfig(env),
   optionDrainActive: (env) => loadWebsiteOptionDrainActivation(env),
@@ -170,6 +172,7 @@ export async function startWorkerRuntime(
         },
         telegramKey,
         localStorageAdapter({ root: config.documentStorage }),
+        env.AK_AUTH_ORIGIN ?? '',
       )
     : null;
   const telegram = telegramKey

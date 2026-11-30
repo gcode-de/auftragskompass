@@ -4,38 +4,11 @@ import { sql } from 'drizzle-orm';
 import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { database } from './database.js';
 import { mailAddressList, MailError } from './mail.js';
-import { renderWebsiteInquiryTelegramMessage } from './telegram-message.js';
-import type { InquiryNoticeExtras } from './inquiry-notice.js';
-import { isWebsiteInquiry } from './website-inquiries.js';
-
-// MAIL-NOTIFY-01: the second, independent notification of a received website
-// inquiry. It reuses the MAIL-021 core (message row + outbox order) and never
-// touches the Telegram queue.
-export const inquiryEmailSubject = 'Neue Website-Anfrage';
-
-/** One inquiry, one order: the same entry can never queue a second mail. */
-export function inquiryEmailKey(inquiryId: string): string {
-  return `inquiry-notification:${inquiryId}`;
-}
-
-// The body is the bounded Telegram field summary plus the opaque inquiry id as
-// the only reference. Nothing beyond that measure is added, and no token,
-// address link or secret is part of it.
-export function renderWebsiteInquiryEmail(
-  input: unknown,
-  extras?: InquiryNoticeExtras | null,
-): {
-  subject: string;
-  text: string;
-} {
-  const summary = renderWebsiteInquiryTelegramMessage(input, extras);
-  return {
-    subject: inquiryEmailSubject,
-    text: isWebsiteInquiry(input)
-      ? `${summary}\nAnfrage-ID: ${input.id}`
-      : summary,
-  };
-}
+export {
+  inquiryEmailKey,
+  inquiryEmailSubject,
+  renderWebsiteInquiryEmail,
+} from './inquiry-email-content.js';
 
 export type InquiryEmailSettings = {
   enabled: boolean;

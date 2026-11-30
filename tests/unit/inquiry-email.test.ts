@@ -45,7 +45,27 @@ test('falls back to a neutral notice for unknown input, without a reference', ()
   expect(renderWebsiteInquiryEmail({ fixture: 'fictional' })).toEqual({
     subject: 'Neue Website-Anfrage',
     text: 'Neue Website-Anfrage ist im AuftragsKompass eingegangen. Details sind in der App verfügbar.',
+    html: '<p>Neue Website-Anfrage ist im AuftragsKompass eingegangen. Details sind in der App verfügbar.</p>',
   });
+});
+
+test('escapes form content and links only to the generated notice targets', () => {
+  const input = value();
+  input.submission.fields.comment =
+    '<b>Fiktiv</b>\nhttps://untrusted.example.invalid/';
+  const mail = renderWebsiteInquiryEmail(input, {
+    freeUnits: [],
+    eventLink: {
+      href: 'https://admin.example.invalid/?from=2030-11-14&to=2030-11-14#events',
+      exact: false,
+    },
+    replyLink: null,
+  });
+  expect(mail.html).toContain(
+    '<a href="https://admin.example.invalid/?from=2030-11-14&amp;to=2030-11-14#events">Events am 14.11.2030</a>',
+  );
+  expect(mail.html).toContain('&lt;b&gt;Fiktiv&lt;/b&gt;');
+  expect(mail.html).not.toContain('href="https://untrusted.example.invalid/');
 });
 
 test('bounds a long body exactly like the Telegram message', () => {

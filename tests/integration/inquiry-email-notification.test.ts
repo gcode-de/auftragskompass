@@ -26,6 +26,7 @@ import {
 } from '../../packages/core/src/gateway-message.js';
 import { inquiryFormV1 } from '../../packages/core/src/inquiry-form.js';
 import { receiveWebsiteInquiryBatch } from '../../packages/core/src/website-inquiry-sync.js';
+import { importStagedWebsiteInquiry } from '../../packages/core/src/website-inquiry-deliveries.js';
 import {
   mailRepository,
   runMailOutboxPass,
@@ -94,11 +95,12 @@ function batch(
     requestId,
   };
 }
-const receive = (b: ReturnType<typeof batch>) =>
+const receive = (b: ReturnType<typeof batch>, noticeOrigin = '') =>
   receiveWebsiteInquiryBatch(pool, tenantId, actorId, b.packet, {
     requestId: b.requestId,
     keys: [gatewayKey],
     at: now,
+    noticeOrigin,
   });
 
 async function seedTenant(options: {
@@ -299,6 +301,127 @@ test('enabled e-mail notification orders exactly one independent mail next to th
   });
   expect(sent.messages[0]!.sent_at).not.toBeNull();
   expect(sent.telegram).toEqual(first.telegram);
+});
+
+test('mail sent after import uses the same current details and links as Telegram', async () => {
+  const origin = 'https://admin.example.invalid';
+  const inquiry = entry();
+  inquiry.submission.fields.email = 'notify+alias@example.invalid';
+  await receive(batch([inquiry]), origin);
+  expect((await state()).messages[0]?.body_text).toContain(
+    'Events am 14.11.2030: https://admin.example.invalid/?from=2030-11-14&to=2030-11-14#events',
+  );
+  const { eventId } = await importStagedWebsiteInquiry(
+    pool,
+    tenantId,
+    actorId,
+    inquiry.id,
+    { newContactCountry: 'DE' },
+  );
+  const contactId = randomUUID();
+  const otherEvent = randomUUID();
+  await pool.query(
+    `INSERT INTO events(tenant_id,id,name,status,source,event_date,time_zone,description,notes_html)
+     VALUES($1,$2,'Fictional booking','booked','synthetic',DATE '2030-11-14','Europe/Berlin','','')`,
+    [tenantId, otherEvent],
+  );
+  await pool.query(
+    `INSERT INTO contacts (tenant_id,id,kind,name,contact_person,street,postal_code,city,country,
+      email,phone,mobile,phone_key,mobile_key,state,version)
+     VALUES ($1,$2,'private','Fictional Returning Customer','','','','','DE',
+      'notify+alias@example.invalid','','','','','active',1)`,
+    [tenantId, contactId],
+  );
+  await pool.query(
+    `INSERT INTO event_contacts(tenant_id,event_id,contact_id,role) VALUES($1,$2,$3,'primary')`,
+    [tenantId, otherEvent, contactId],
+  );
+
+  const sender = stubSender();
+  await isolateOpenMailOrders();
+  expect(
+    await runMailOutboxPass(pool, () => {}, {
+      createSender: sender.createSender,
+      key: encryptionKey,
+      noticeOrigin: origin,
+    }),
+  ).toBe(true);
+  expect(sender.calls).toHaveLength(1);
+  const { text, html } = sender.calls[0]!.content;
+  expect(text).toContain('Freie Einheiten am 14.11.2030:');
+  expect(text).toContain('Bereits am 14.11.2030: 1× Gebucht');
+  expect(text).toContain(
+    'Bekannter Kontakt: Fictional Returning Customer (1 früheres Event)',
+  );
+  expect(text).toContain(`Event: ${origin}/#event-${eventId}`);
+  expect(text).toContain(
+    `Antwort in der App: ${origin}/?mail=new#event-${eventId}`,
+  );
+  expect(text).toContain('Antwort-Mail: mailto:notify%2Balias@example.invalid');
+  expect(html).toContain(`href="${origin}/?mail=new#event-${eventId}"`);
+  expect(html).toContain('href="mailto:notify%2Balias@example.invalid');
+  expect((await state()).messages[0]?.body_text).toBe(text);
+
+  await pool.query(
+    'UPDATE telegram_notification_jobs SET cancelled_at=now() WHERE delivered_at IS NULL AND cancelled_at IS NULL AND tenant_id<>$1',
+    [tenantId],
+  );
+  const fetcher = vi.fn<typeof fetch>(
+    async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+  );
+  const worker = startTelegramNotifications(
+    pool,
+    telegramKey,
+    () => {},
+    fetcher,
+    origin,
+  );
+  try {
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+  } finally {
+    await worker.stop();
+  }
+  expect(text).toBe(
+    JSON.parse(fetcher.mock.calls[0]![1]!.body as string).text +
+      '\nAnfrage-ID: ' +
+      inquiry.id,
+  );
+});
+
+test.each(['invalid', randomUUID()])(
+  'the stored mail remains sendable when its receipt cannot provide fresh details (%s)',
+  async (missingId) => {
+    const origin = 'https://admin.example.invalid';
+    await receive(batch(), origin);
+    const original = (await state()).messages[0]!;
+    await pool.query(
+      'UPDATE mail_outbox SET idempotency_key=$2 WHERE tenant_id=$1',
+      [tenantId, 'inquiry-notification:' + missingId],
+    );
+    await isolateOpenMailOrders();
+    const sender = stubSender();
+    expect(
+      await runMailOutboxPass(pool, () => {}, {
+        createSender: sender.createSender,
+        key: encryptionKey,
+        noticeOrigin: origin,
+      }),
+    ).toBe(true);
+    expect(sender.calls[0]!.content.text).toBe(original.body_text);
+    expect(sender.calls[0]!.content.html).toContain(
+      '>Events am 14.11.2030</a>',
+    );
+  },
+);
+
+test('manual send orders cannot claim the reserved inquiry key', async () => {
+  await expect(
+    mailRepository(pool, tenantId, encryptionKey).scheduleSend(
+      actorId,
+      randomUUID(),
+      'inquiry-notification:' + randomUUID(),
+    ),
+  ).rejects.toMatchObject({ reason: 'idempotency_conflict' });
 });
 
 test('disabled, recipient-less or account-less settings order no mail and never touch Telegram', async () => {

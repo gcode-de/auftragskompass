@@ -265,7 +265,7 @@ export async function inquiryNoticeExtras(
         }
       : null;
   base.replyLink = isSafeMailtoAddress(email)
-    ? `mailto:${email}?subject=${encodeURIComponent(
+    ? `mailto:${encodeURIComponent(email).replace('%40', '@')}?subject=${encodeURIComponent(
         day ? `Ihre Anfrage für den ${formatNoticeDate(day)}` : 'Ihre Anfrage',
       )}`
     : null;
