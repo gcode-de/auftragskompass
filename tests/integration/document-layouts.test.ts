@@ -873,12 +873,12 @@ test('layout preview is authenticated, synthetic, read-only and returns a no-sto
     expect(rendered[0]).toContain(
       'Example &lt;Footer&gt;<br>Fictional details',
     );
-    expect(rendered[0]).toContain('Beispielangebot');
+    expect(rendered[0]).toContain('<h1>Angebot Nr. VORSCHAU</h1>');
     expect(rendered[0]).toContain('Beispielposition');
     // DOC-EVENTINFO-01: the preview shows the event line with its own fictional
     // event day, never the document day that the heading prints.
     expect(rendered[0]).toContain(
-      'für das Event Fiktives Sommerfest am 14.11.2030 in Beispielsaal',
+      'für das Event am 14.11.2030 (Fiktives Sommerfest - Beispielsaal)',
     );
     expect(rendered[0]).toContain(
       'data:image/png;base64,' + logoPng.toString('base64'),
@@ -1224,7 +1224,9 @@ test('document template preview uses fixed fictional data and does not write bus
     expect(rendered).toHaveLength(1);
     expect(rendered[0]).toContain('<title>VORSCHAU</title>');
     expect(rendered[0]).toContain('Fiktive Inhaltsvorschau');
-    expect(rendered[0]).toContain('Angebot für Alex Beispiel &lt;script&gt;');
+    expect(rendered[0]).not.toContain(
+      'Angebot für Alex Beispiel &lt;script&gt;',
+    );
     expect(rendered[0]).toContain(
       'Hallo Alex Beispiel — Fiktives Sommerfest am 26.10.2030 in Beispielsaal (Feier)',
     );
@@ -1233,7 +1235,7 @@ test('document template preview uses fixed fictional data and does not write bus
     expect(rendered[0]).toContain('Gültig bis 09.11.2030');
     // DOC-EVENTINFO-01: the same fictional event as the placeholder line.
     expect(rendered[0]).toContain(
-      'für das Event Fiktives Sommerfest am 26.10.2030 in Beispielsaal',
+      'für das Event am 26.10.2030 (Fiktives Sommerfest - Beispielsaal)',
     );
     expect(rendered[0]).toContain('Fictional box &amp; light');
     expect(rendered[0]).not.toContain('<script>');

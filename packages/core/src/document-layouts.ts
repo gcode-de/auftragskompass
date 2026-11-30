@@ -26,6 +26,7 @@ import {
   documentTemplateFields,
   DocumentTemplateError,
   renderTemplate,
+  type DocumentKind,
   type DocumentTemplateInput,
   type TemplatePlaceholder,
 } from './document-templates.js';
@@ -277,21 +278,7 @@ export function taxNumberOf(value: unknown): string | null {
   return trimmed;
 }
 
-/**
- * DOC-EVENTINFO-01: the event line under the document heading.
- *
- * The Bookitup reference shows `für das Event am TT.MM.JJJJ`; the manual
- * observation never had a name or a place entered, so only the day form is
- * evidenced. Name and place are the GOAL requirement, and `… am <Datum> in
- * <Ort>` is the wording the template preview already uses for the same three
- * values, so the document and the preview speak alike.
- *
- * The three parts come straight from the render values that `documents.ts`
- * derives from the events row (`{{event}}`, `{{location}}`, `{{date}}` = the
- * event day, never the document day). Every unknown part is left out instead of
- * invented, and a document without any event value gets no line at all - and
- * therefore not one byte of change.
- */
+// The event date is independent of the date the document was issued.
 function eventLine(
   values: Partial<Record<TemplatePlaceholder, string>>,
 ): string {
@@ -299,12 +286,19 @@ function eventLine(
     day = oneLine(values.date),
     place = oneLine(values.location);
   if (!name && !day && !place) return '';
+  const context = [name, place].filter(Boolean).join(' - ');
   return `    <p>${escapeHtml(
-    `für das Event${name ? ` ${name}` : ''}${day ? ` am ${day}` : ''}${
-      place ? ` in ${place}` : ''
-    }`,
+    `für das Event${day ? ` am ${day}` : ''}${context ? ` (${context})` : ''}`,
   )}</p>\n`;
 }
+
+const documentTitles: Record<DocumentKind, string> = {
+  invoice: 'Rechnung',
+  offer: 'Angebot',
+  order_confirmation: 'Auftragsbestätigung',
+  deposit_invoice: 'Anzahlungsrechnung',
+  correction: 'Rechnungskorrektur',
+};
 
 // Basis points to a plain percentage: 1900 -> '19', 750 -> '7,50'.
 function percent(basisPoints: number): string {
@@ -325,6 +319,8 @@ export type DocumentLineInput =
   | DocumentInfoLine;
 export type DocumentRenderInput = {
   layout: DocumentLayoutInput;
+  // A supplementary correction PDF uses its own heading.
+  kind?: DocumentKind;
   documentNumber: string;
   issuedAt: Date;
   validUntil?: string;
@@ -356,6 +352,10 @@ export function renderDocumentHtml(input: DocumentRenderInput): string {
     settlement = layout.depositReference,
     sign = reference?.direction === 'credit' ? -1 : 1,
     printed = (minor: number) => sign * minor;
+  const subject = renderTemplate(input.subject, input.values);
+  const title = input.kind
+    ? `${input.kind === 'invoice' && settlement ? 'Schlussrechnung' : documentTitles[input.kind]} Nr. ${input.documentNumber}`
+    : subject;
   let position = 0;
   const rows = input.lines.map((line) => {
       if (line.kind === 'info')
@@ -547,12 +547,11 @@ ${
       : ''
   }</p>
     <address>${lines(input.recipientName + '\n' + input.recipientAddress)}</address>
-    <p>Nummer ${escapeHtml(input.documentNumber)}</p>
-${
-  reference
-    ? `    <p>Korrektur zu ${escapeHtml(reference.number)} vom ${escapeHtml(reference.date)}</p>\n`
-    : ''
-}${
+${input.kind ? '' : `    <p>Nummer ${escapeHtml(input.documentNumber)}</p>\n`}${
+    reference
+      ? `    <p>Korrektur zu ${escapeHtml(reference.number)} vom ${escapeHtml(reference.date)}</p>\n`
+      : ''
+  }${
     input.validUntil
       ? `    <p>Gültig bis ${escapeHtml(input.validUntil)}</p>\n`
       : ''
@@ -578,7 +577,7 @@ ${
       ? `    <p>Bankverbindung: ${lines(layout.invoiceDates.bankAccount)}</p>\n`
       : ''
   }    <div class="title">
-      <h1>${escapeHtml(renderTemplate(input.subject, input.values))}</h1>
+      <h1>${escapeHtml(title)}</h1>
       <time>Datum ${formatDocumentDate(input.issuedAt, input.timeZone)}</time>
     </div>
 ${eventLine(input.values)}    <p>${lines(renderTemplate(input.introText, input.values))}</p>
@@ -755,6 +754,7 @@ export function documentLayoutRepository(
       }
       const html = renderDocumentHtml({
         layout: input,
+        kind: 'offer',
         documentNumber: 'VORSCHAU',
         issuedAt: new Date('2030-10-26T10:00:00.000Z'),
         timeZone: context.timeZone,
@@ -826,6 +826,7 @@ export function documentLayoutRepository(
         return await renderDocumentPdf(
           renderDocumentHtml({
             layout: fictionalPreviewLayout,
+            kind: input.kind,
             documentNumber: 'VORSCHAU',
             issuedAt,
             ...(input.kind === 'offer' && input.validityDays > 0

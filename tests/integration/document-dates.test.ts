@@ -667,23 +667,18 @@ test('a due day exists only on a final document with a payment term', async () =
 test('non-invoice documents print neither line and keep their exact bytes', async () => {
   const s = await scenario(),
     chain = await invoiceDraft(s);
-  // Golden hashes for the DOC-PRINT-01 layout: an offer, a confirmation and an
-  // invoice without a term keep their exact bytes until the layout changes.
-  // DOC-EVENTINFO-01 deliberately changed the layout: every one of the three is
-  // linked to an event, so each now prints its event line. The statement of this
-  // test is unchanged - identical input still yields identical bytes, and none of
-  // the three prints an invoice date line. The narrower number columns of
-  // 26.11.2026 changed the bytes deliberately once more.
+  // Pin the DOC-PDF-HEADING-01 output for an offer, a confirmation,
+  // and an invoice with no payment term.
   const finalized = await s.repo.finalize(s.actor, chain.invoice.id);
-  expect(chain.offer.snapshotHash).toBe(
-    '96194fd76214250d92024e1794e55db226df3108fb274dc388e9cb95f9b03373',
-  );
-  expect(chain.confirmation.snapshotHash).toBe(
-    '6e6197232e7739da52ed981df7cde3d6f8ced720a853fa62db57111e3155ffd3',
-  );
-  expect(finalized.snapshotHash).toBe(
-    'dba3c82dfac55d5dd1e304ffc246d38419d1a9f6bfb2f306301f8d1af6c7903b',
-  );
+  expect([
+    chain.offer.snapshotHash,
+    chain.confirmation.snapshotHash,
+    finalized.snapshotHash,
+  ]).toEqual([
+    '9b17525b91922b4ad9c321e560fa8ac95a8246d04717f2689039a5534d01a700',
+    'b5cca94918f405889bbdfda02ef815c9e89d2bed50c2d4fa9e9f5669d0d69382',
+    '584db0b4a37c92789142984c6915a2640e53c0cb79c97f2b0ffde2584afb9efd',
+  ]);
   const invoiceHtml = s.rendered.at(-1)!;
   expect(invoiceHtml).not.toContain('Leistungsdatum');
   expect(invoiceHtml).not.toContain('Zahlungsziel');
@@ -1106,19 +1101,16 @@ test('documents without a bank account keep their exact bytes', async () => {
   const s = await scenario(),
     chain = await invoiceDraft(s),
     finalized = await s.repo.finalize(s.actor, chain.invoice.id);
-  // The DOC-PRINT-01 golden hashes also cover documents without an account;
-  // account-free output remains stable unless the layout changes deliberately.
-  // DOC-EVENTINFO-01 changed it deliberately: the same event line as above.
-  // 26.11.2026: the narrower number columns changed it deliberately again.
-  expect(chain.offer.snapshotHash).toBe(
-    '96194fd76214250d92024e1794e55db226df3108fb274dc388e9cb95f9b03373',
-  );
-  expect(chain.confirmation.snapshotHash).toBe(
-    '6e6197232e7739da52ed981df7cde3d6f8ced720a853fa62db57111e3155ffd3',
-  );
-  expect(finalized.snapshotHash).toBe(
-    'dba3c82dfac55d5dd1e304ffc246d38419d1a9f6bfb2f306301f8d1af6c7903b',
-  );
+  // The same DOC-PDF-HEADING-01 documents also have no bank account.
+  expect([
+    chain.offer.snapshotHash,
+    chain.confirmation.snapshotHash,
+    finalized.snapshotHash,
+  ]).toEqual([
+    '9b17525b91922b4ad9c321e560fa8ac95a8246d04717f2689039a5534d01a700',
+    'b5cca94918f405889bbdfda02ef815c9e89d2bed50c2d4fa9e9f5669d0d69382',
+    '584db0b4a37c92789142984c6915a2640e53c0cb79c97f2b0ffde2584afb9efd',
+  ]);
   for (const html of s.rendered) expect(html).not.toContain('Bankverbindung');
 });
 

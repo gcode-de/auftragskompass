@@ -946,7 +946,10 @@ test('document layout setup, preview, conflict recovery, and persistence work in
     );
     expect(renderedHtml).toContain('<title>VORSCHAU</title>');
     expect(renderedHtml).toContain('Fiktive Inhaltsvorschau');
-    expect(renderedHtml).toContain('Angebot für Alex Beispiel &lt;script&gt;');
+    expect(renderedHtml).toContain('<h1>Angebot Nr. VORSCHAU</h1>');
+    expect(renderedHtml).not.toContain(
+      'Angebot für Alex Beispiel &lt;script&gt;',
+    );
     expect(renderedHtml).toContain(
       'Hallo Alex Beispiel — Fiktives Sommerfest am 26.10.2030',
     );

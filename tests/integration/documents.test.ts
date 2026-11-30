@@ -354,7 +354,7 @@ test('a blank offer starts without a template or positions and cannot be saved o
     lines: [{ description: 'Fiktive Blankoposition' }],
   });
   await repo.preview(blank.id);
-  expect(run.rendered[0]).toContain('Eigenes Blankoangebot');
+  expect(run.rendered[0]).toContain('<h1>Angebot Nr. VORSCHAU</h1>');
   expect(run.rendered[0]).toContain('Eigene Einleitung');
   expect(run.rendered[0]).not.toContain('Fictional offer');
 
@@ -374,7 +374,7 @@ test('a blank offer starts without a template or positions and cannot be saved o
   expect(finalized.pdfHash).toMatch(/^[a-f0-9]{64}$/);
   const pdf = await readDocumentPdf(run.deps.store, finalized.pdfHash!);
   expect(pdf).toEqual(run.files.get(finalized.pdfHash! + '.pdf'));
-  expect(run.rendered.at(-1)).toContain('Eigenes Blankoangebot');
+  expect(run.rendered.at(-1)).toContain('<h1>Angebot Nr. AN-2030-0001</h1>');
   expect(run.rendered.at(-1)).toContain('Eigene Einleitung');
   expect(run.rendered.at(-1)).toContain('Fiktive Blankoposition');
   expect(run.rendered.at(-1)).not.toContain('Fictional offer');
@@ -518,13 +518,13 @@ test('finalization uses the draft text snapshot after the template changes', asy
       [tenantId, legacyDraft.id],
     );
     await repo.preview(legacyDraft.id);
-    expect(run.rendered.at(-1)).toContain('Changed after draft');
+    expect(run.rendered.at(-1)).toContain('Changed intro');
     expect(run.rendered.at(-1)).toContain('Gültig bis 25.11.2030');
     const finalized = await repo.finalize(actorId, draft.id);
     const finalHtml = run.rendered.at(-1)!;
     expect(finalized.subject).toBe('Angebot für {{contact}}');
-    expect(finalHtml).toContain('Angebot für Fictional Customer');
-    expect(finalHtml).not.toContain('Changed after draft');
+    expect(finalHtml).toContain(`<h1>Angebot Nr. ${finalized.number}</h1>`);
+    expect(finalHtml).not.toContain('Changed intro');
     expect(finalHtml).toContain('Gültig bis 09.11.2030');
   } finally {
     await documentTemplateRepository(pool, tenantId).save(
@@ -973,7 +973,7 @@ test('event type, package and a missing event date fill the remaining placeholde
         kind: 'offer',
         name: 'Fictional package offer',
         subject: 'Paket {{package}}',
-        introText: 'Art {{eventType}} für {{event}}',
+        introText: 'Paket {{package}}, Art {{eventType}} für {{event}}',
         outroText: 'Ende',
         validityDays: 14,
         state: 'active',
@@ -1005,11 +1005,9 @@ test('event type, package and a missing event date fill the remaining placeholde
   // DOC-EVENTINFO-01: the event has a name but neither a day nor a place, so the
   // line stops after the name instead of inventing either.
   expect(run.rendered[0]).toContain(
-    'für das Event Fictional Undated Event</p>',
+    'für das Event (Fictional Undated Event)</p>',
   );
-  expect(run.rendered[0]).not.toContain(
-    'für das Event Fictional Undated Event am',
-  );
+  expect(run.rendered[0]).not.toContain('für das Event am');
 });
 
 // DOC-EVENTINFO-01: the line is built from the event row the document is linked
@@ -1024,7 +1022,7 @@ test('a document prints the event line of its event row', async () => {
     });
   await repo.preview(draft.id);
   expect(run.rendered[0]).toContain(
-    'für das Event Fictional Wedding am 14.11.2030 in Fictional Hall',
+    'für das Event am 14.11.2030 (Fictional Wedding - Fictional Hall)',
   );
   // The heading keeps printing the document day; only the line prints the event.
   expect(run.rendered[0]).toContain('Datum 26.10.2030');
@@ -1043,7 +1041,7 @@ test('a follow-up document inherits the event line and invents no place', async 
   expect(offer.run.rendered.length).toBeGreaterThan(1);
   for (const html of offer.run.rendered)
     expect(html).toContain(
-      'für das Event Fictional Confirmation Wedding am 14.11.2030</p>',
+      'für das Event am 14.11.2030 (Fictional Confirmation Wedding)</p>',
     );
 });
 
@@ -1501,9 +1499,7 @@ test('the document API requires auth and enforces the final state', async () => 
     expect(preview.headers['content-type']).toContain('application/pdf');
     expect(preview.headers['cache-control']).toBe('no-store');
     expect(preview.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
-    expect(run.rendered.at(-1)).toContain(
-      'Eigenes Angebot für Fictional Customer',
-    );
+    expect(run.rendered.at(-1)).toContain('<h1>Angebot Nr. VORSCHAU</h1>');
     expect(run.rendered.at(-1)).toContain('Gültig bis');
     expect(run.files.size).toBe(0);
     const renderer = run.deps.render;
@@ -1574,7 +1570,7 @@ test('the document API requires auth and enforces the final state', async () => 
     expect(read.json().subject).toBe('Eigenes Angebot für {{contact}}');
     expect(read.json().lines[2]).toMatchObject({ optional: true });
     expect(run.rendered.at(-1)).toContain(
-      'Eigenes Angebot für Fictional Customer',
+      `<h1>Angebot Nr. ${read.json().number}</h1>`,
     );
     const immutable = await app.inject({
       method: 'PUT',

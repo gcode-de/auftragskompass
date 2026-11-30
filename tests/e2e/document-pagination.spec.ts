@@ -41,7 +41,8 @@ function renderSample(
           }
         : {}),
     },
-    documentNumber: 'AN-2030-0001',
+    kind: 'invoice',
+    documentNumber: 'RE-2030-0001',
     issuedAt: new Date('2030-10-26T10:00:00Z'),
     timeZone: 'Europe/Berlin',
     recipientName: 'Fictional Customer',
@@ -60,7 +61,11 @@ function renderSample(
       discountBasisPoints: 0,
       priceBasis: 'gross' as const,
     })),
-    values: {},
+    values: {
+      event: 'Fiktive Hochzeit',
+      date: '14.11.2030',
+      location: 'Beispielsaal',
+    },
   });
 }
 
@@ -74,6 +79,18 @@ test('Chromium renders conditional native page counters in generated PDFs', asyn
   const enabledHtml = renderSample(140, true);
   await page.emulateMedia({ media: 'print' });
   await page.setContent(enabledHtml);
+  const title = page.getByRole('heading', {
+    name: 'Rechnung Nr. RE-2030-0001',
+  });
+  const event = page.getByText(
+    'für das Event am 14.11.2030 (Fiktive Hochzeit - Beispielsaal)',
+    { exact: true },
+  );
+  await expect(title).toBeVisible();
+  await expect(event).toBeVisible();
+  const headingBox = (await title.boundingBox())!;
+  const eventBox = (await event.boundingBox())!;
+  expect(eventBox.y).toBeGreaterThan(headingBox.y + headingBox.height);
   const enabledPageRules = await page.evaluate(() =>
     Array.from(document.styleSheets).flatMap((sheet) =>
       Array.from(sheet.cssRules)

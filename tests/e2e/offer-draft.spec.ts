@@ -1848,7 +1848,7 @@ async function offerDraftScenario(browser: Browser) {
     );
     expect(blankPreviewBytes?.subarray(0, 5).toString()).toBe('%PDF-');
     await expect.poll(() => renderCount).toBe(2);
-    expect(renderedHtml[1]).toContain('Fictional standalone offer');
+    expect(renderedHtml[1]).toContain('<h1>Angebot Nr. VORSCHAU</h1>');
     expect(renderedHtml[1]).toContain('Fictional standalone introduction');
     expect(renderedHtml[1]).toContain('Fictional standalone conclusion');
     expect(renderedHtml[1]).toContain(
@@ -1934,7 +1934,9 @@ async function offerDraftScenario(browser: Browser) {
       }),
     ).toBeVisible();
     expect(renderCount).toBe(3);
-    expect(renderedHtml[2]).toContain('Fictional standalone offer');
+    expect(renderedHtml[2]).toContain(
+      `<h1>Angebot Nr. ${blankFinalized.number}</h1>`,
+    );
     expect(renderedHtml[2]).toContain('Fictional standalone introduction');
     expect(renderedHtml[2]).toContain('Fictional standalone conclusion');
     expect(renderedHtml[2]).toContain('Fictional standalone service');
