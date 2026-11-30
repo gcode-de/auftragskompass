@@ -10,7 +10,7 @@ import { Temporal } from '@js-temporal/polyfill';
 import { OfferDraftEditor } from './OfferDraftEditor.js';
 import { MailBodyEditor } from './MailBodyEditor.js';
 import { ModalDialog } from './ModalDialog.js';
-import { InvoiceAmendmentDialog } from './InvoiceAmendmentDialog.js';
+import { InvoiceHistoryDialog } from './InvoiceHistoryDialog.js';
 import {
   maxBytes,
   mediaTypeOf,
@@ -533,7 +533,11 @@ export function EventDocuments({
     [createUncertain, setCreateUncertain] = useState(false),
     [confirmWithdrawId, setConfirmWithdrawId] = useState(''),
     [revisionSourceId, setRevisionSourceId] = useState(''),
-    [amendingInvoice, setAmendingInvoice] = useState(''),
+    [invoiceHistoryId, setInvoiceHistoryId] = useState(''),
+    [invoiceRevision, setInvoiceRevision] = useState<{
+      draft: DocumentRow;
+      sourceNumber: string;
+    } | null>(null),
     // DOC-CREATE-02-Rest: the finalized confirmation whose final invoice is
     // preselected in the shared creation dialog, and the claim a correction is
     // preselected from. Both only carry the selection, never the write.
@@ -699,12 +703,16 @@ export function EventDocuments({
     blankInvoiceContextChanged,
     blankInvoiceInvalid,
   ]);
-  const editorEntry = documents.find(
-    (entry) =>
-      entry.id === editorId &&
-      entry.state === 'draft' &&
-      editableDraftKinds.has(entry.kind),
-  );
+  const editingInvoiceRevision =
+    invoiceRevision?.draft.id === editorId ? invoiceRevision : null;
+  const editorEntry =
+    editingInvoiceRevision?.draft ??
+    documents.find(
+      (entry) =>
+        entry.id === editorId &&
+        entry.state === 'draft' &&
+        editableDraftKinds.has(entry.kind),
+    );
   const editing = editorEntry !== undefined;
   const finalizing = editing && busy === editorId;
   useEffect(() => {
@@ -1321,7 +1329,7 @@ export function EventDocuments({
       else await createDepositInvoice(source.id, source.version);
     }
   }
-  function cancelOfferRevision(sourceId: string) {
+  function closeRevisionDialog(sourceId: string) {
     setRevisionSourceId('');
     document.getElementById('revise-document-' + sourceId)?.focus();
   }
@@ -1442,17 +1450,22 @@ export function EventDocuments({
             ? 'Bereits finalisiert. Die Liste wird aktualisiert.'
             : result.error === 'conflict'
               ? 'Der Entwurf wurde geändert. Bitte erneut laden und prüfen.'
-              : result.error === 'artifact_failed'
-                ? 'PDF konnte nicht erzeugt werden. Bitte Betreiber informieren.'
-                : result.error === 'credit_exceeds_invoice'
-                  ? 'Die Gutschrift übersteigt den Rechnungsbetrag. Bitte Betrag prüfen.'
-                  : result.error === 'deposits_exceed_order'
-                    ? 'Die Anzahlungen übersteigen den Auftrags- oder Rechnungsbetrag. Bitte Rechnungspositionen prüfen oder die Anzahlungen per Korrektur reduzieren.'
-                    : result.error === 'empty_lines'
-                      ? 'Zum Finalisieren ist mindestens eine Position erforderlich.'
-                      : 'Finalisieren nicht möglich: Nummernkreis und Pflichtangaben prüfen.',
+              : result.error === 'invoice_has_financial_records'
+                ? 'Der neue Rechnungsbetrag passt nicht zu den erfassten Zahlungen oder Folgebelegen. Bitte Betrag prüfen oder „Korrigieren“ verwenden.'
+                : result.error === 'artifact_failed'
+                  ? 'PDF konnte nicht erzeugt werden. Bitte Betreiber informieren.'
+                  : result.error === 'credit_exceeds_invoice'
+                    ? 'Die Gutschrift übersteigt den Rechnungsbetrag. Bitte Betrag prüfen.'
+                    : result.error === 'deposits_exceed_order'
+                      ? 'Die Anzahlungen übersteigen den Auftrags- oder Rechnungsbetrag. Bitte Rechnungspositionen prüfen oder die Anzahlungen per Korrektur reduzieren.'
+                      : result.error === 'empty_lines'
+                        ? 'Zum Finalisieren ist mindestens eine Position erforderlich.'
+                        : 'Finalisieren nicht möglich: Nummernkreis und Pflichtangaben prüfen.',
         );
-        if (result.error === 'conflict') setEditorId('');
+        if (result.error === 'conflict') {
+          setEditorId('');
+          setInvoiceRevision(null);
+        }
         // Refresh a possibly stale row, but keep the explanatory message.
         try {
           await load();
@@ -1462,11 +1475,16 @@ export function EventDocuments({
       } else {
         const result = (await reply.json()) as { number?: string };
         setEditorId('');
+        setInvoiceRevision(null);
         setEditorDirty(false);
         setMessage(
-          result.number
-            ? 'Finalisiert als ' + result.number + '.'
-            : 'Angebot finalisiert.',
+          editingInvoiceRevision
+            ? 'Rechnung ' +
+                editingInvoiceRevision.sourceNumber +
+                ' überarbeitet.'
+            : result.number
+              ? 'Finalisiert als ' + result.number + '.'
+              : 'Angebot finalisiert.',
         );
         try {
           await load();
@@ -1477,6 +1495,59 @@ export function EventDocuments({
       }
     } catch {
       setMessage('Verbindung fehlgeschlagen. Bitte erneut versuchen.');
+    } finally {
+      mutating.current = false;
+      setBusy('');
+    }
+  }
+  async function reviseInvoice(source: DocumentRow) {
+    if (
+      mutating.current ||
+      recordRemoving ||
+      editorBusy ||
+      editorDirty ||
+      !source.number
+    )
+      return;
+    mutating.current = true;
+    setBusy(source.id);
+    setMessage('');
+    try {
+      const reply = await fetch(
+        '/api/v1/documents/' + source.id + '/invoice-revision',
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-csrf-token': csrfToken,
+          },
+          body: JSON.stringify({ version: source.version }),
+        },
+      );
+      if (reply.status === 409) {
+        setMessage(
+          'Die Rechnung wurde zwischenzeitlich geändert. Bitte erneut auf „Bearbeiten“ klicken.',
+        );
+        await load().catch(() => setReloadWarning(true));
+        return;
+      }
+      if (!reply.ok) throw new Error('invoice-revision');
+      const draft = (await reply.json()) as DocumentRow;
+      if (
+        !draft?.id ||
+        draft.id === source.id ||
+        draft.kind !== source.kind ||
+        draft.state !== 'draft' ||
+        draft.eventId !== eventId
+      )
+        throw new Error('invoice-revision');
+      setInvoiceRevision({ draft, sourceNumber: source.number });
+      editorTrigger.current = 'revise-document-' + source.id;
+      setEditorId(draft.id);
+    } catch {
+      setMessage(
+        'Die Überarbeitung konnte nicht geöffnet werden. Bitte erneut auf „Bearbeiten“ klicken.',
+      );
     } finally {
       mutating.current = false;
       setBusy('');
@@ -3166,6 +3237,7 @@ export function EventDocuments({
     );
   }
   function finalizeAction(entry: DocumentRow) {
+    const revising = editingInvoiceRevision?.draft.id === entry.id;
     return (
       <button
         type="button"
@@ -3177,12 +3249,99 @@ export function EventDocuments({
           (entry.id === editorId && entry.hasPricedLines === false)
         }
         aria-label={
-          kindName(entry) + ' ' + (entry.number ?? 'Entwurf') + ' finalisieren'
+          revising
+            ? 'Überarbeitung finalisieren'
+            : kindName(entry) +
+              ' ' +
+              (entry.number ?? 'Entwurf') +
+              ' finalisieren'
         }
         onClick={() => void finalize(entry.id, entry.version)}
       >
-        Finalisieren
+        {revising ? 'Überarbeitung finalisieren' : 'Finalisieren'}
       </button>
+    );
+  }
+  function revisionAction(entry: DocumentRow) {
+    const invoice = entry.kind !== 'offer';
+    return (
+      <>
+        <button
+          id={'revise-document-' + entry.id}
+          type="button"
+          className="secondary-action"
+          disabled={busy !== '' || recordRemoving}
+          aria-label={
+            kindName(entry) + ' ' + (entry.number ?? '') + ' bearbeiten'
+          }
+          aria-haspopup="dialog"
+          onClick={() => setRevisionSourceId(entry.id)}
+        >
+          Bearbeiten
+        </button>
+        {revisionSourceId === entry.id && (
+          <ModalDialog
+            className="form-dialog"
+            aria-labelledby={'revise-heading-' + entry.id}
+            aria-describedby={'revise-description-' + entry.id}
+            onDismiss={() => closeRevisionDialog(entry.id)}
+          >
+            <h4 id={'revise-heading-' + entry.id}>
+              {invoice
+                ? 'Rechnung bereits finalisiert'
+                : 'Dokument bereits fertig'}
+            </h4>
+            <p id={'revise-description-' + entry.id}>
+              {invoice
+                ? 'Diese Rechnung wurde bereits finalisiert und möglicherweise verschickt. Beim erneuten Finalisieren bleibt die Rechnungsnummer gleich. Die bisherige PDF-Fassung wird archiviert.'
+                : 'Die Bearbeitung öffnet einen neuen Entwurf. Das bisherige Angebot bleibt als Original erhalten.'}
+            </p>
+            {invoice && (
+              <button
+                type="button"
+                className="tertiary-action"
+                onClick={() => {
+                  setRevisionSourceId('');
+                  setInvoiceHistoryId(entry.id);
+                }}
+              >
+                Frühere Fassungen
+              </button>
+            )}
+            <div className="form-dialog-footer">
+              <button
+                className="secondary-action"
+                type="button"
+                onClick={() => closeRevisionDialog(entry.id)}
+              >
+                Abbrechen
+              </button>
+              <button
+                className="primary-action"
+                type="button"
+                onClick={() => {
+                  closeRevisionDialog(entry.id);
+                  if (invoice) void reviseInvoice(entry);
+                  else void reviseOffer(entry);
+                }}
+              >
+                Trotzdem bearbeiten
+              </button>
+            </div>
+          </ModalDialog>
+        )}
+        {invoiceHistoryId === entry.id && entry.number && (
+          <InvoiceHistoryDialog
+            invoiceId={entry.id}
+            number={entry.number}
+            timeZone={timeZone}
+            onDismiss={() => {
+              setInvoiceHistoryId('');
+              closeRevisionDialog(entry.id);
+            }}
+          />
+        )}
+      </>
     );
   }
   function revisionOrigin(entry: DocumentRow) {
@@ -3562,40 +3721,8 @@ export function EventDocuments({
               {entry.state === 'final' &&
                 entry.number &&
                 (entry.kind === 'invoice' ||
-                  entry.kind === 'deposit_invoice') && (
-                  <>
-                    <button
-                      type="button"
-                      id={'amend-invoice-' + entry.id}
-                      className="secondary-action"
-                      disabled={busy !== '' || recordRemoving}
-                      aria-haspopup="dialog"
-                      aria-label={
-                        kindName(entry) +
-                        ' ' +
-                        entry.number +
-                        ' Rechnungsangaben bearbeiten'
-                      }
-                      onClick={() => setAmendingInvoice(entry.id)}
-                    >
-                      Rechnungsangaben bearbeiten
-                    </button>
-                    {amendingInvoice === entry.id && (
-                      <InvoiceAmendmentDialog
-                        invoiceId={entry.id}
-                        number={entry.number}
-                        csrfToken={csrfToken}
-                        timeZone={timeZone}
-                        onDismiss={() => {
-                          setAmendingInvoice('');
-                          document
-                            .getElementById('amend-invoice-' + entry.id)
-                            ?.focus();
-                        }}
-                      />
-                    )}
-                  </>
-                )}
+                  entry.kind === 'deposit_invoice') &&
+                revisionAction(entry)}
               {/* BKP019.c2: only a finalized claim is corrected, and only as an
                   explicit step - the correction starts as a draft with its own
                   number. DOC-CREATE-02-Rest: the row action opens the same
@@ -3661,57 +3788,7 @@ export function EventDocuments({
                 entry.kind === 'offer' &&
                 entry.offerStatus !== 'withdrawn' && (
                   <>
-                    <button
-                      id={'revise-document-' + entry.id}
-                      type="button"
-                      className="secondary-action"
-                      disabled={busy !== '' || recordRemoving}
-                      aria-label={
-                        kindName(entry) +
-                        ' ' +
-                        (entry.number ?? '') +
-                        ' bearbeiten'
-                      }
-                      aria-haspopup="dialog"
-                      onClick={() => setRevisionSourceId(entry.id)}
-                    >
-                      Bearbeiten
-                    </button>
-                    {revisionSourceId === entry.id && (
-                      <ModalDialog
-                        className="form-dialog"
-                        aria-labelledby={'revise-heading-' + entry.id}
-                        aria-describedby={'revise-description-' + entry.id}
-                        onDismiss={() => cancelOfferRevision(entry.id)}
-                      >
-                        <h4 id={'revise-heading-' + entry.id}>
-                          Dokument bereits fertig
-                        </h4>
-                        <p id={'revise-description-' + entry.id}>
-                          Die Bearbeitung öffnet einen neuen Entwurf. Das
-                          bisherige Angebot bleibt als Original erhalten.
-                        </p>
-                        <div className="form-dialog-footer">
-                          <button
-                            className="secondary-action"
-                            type="button"
-                            onClick={() => cancelOfferRevision(entry.id)}
-                          >
-                            Abbrechen
-                          </button>
-                          <button
-                            className="primary-action"
-                            type="button"
-                            onClick={() => {
-                              setRevisionSourceId('');
-                              void reviseOffer(entry);
-                            }}
-                          >
-                            Trotzdem bearbeiten
-                          </button>
-                        </div>
-                      </ModalDialog>
-                    )}
+                    {revisionAction(entry)}
                     {(entry.offerStatus ?? null) === null && (
                       <button
                         type="button"
@@ -4483,6 +4560,11 @@ export function EventDocuments({
         {message && <p role="status">{message}</p>}
         {reloadWarning && <div className="reload-warning">{reloadNotice}</div>}
         {revisionOrigin(editorEntry)}
+        {editingInvoiceRevision && (
+          <p className="document-meta">
+            Überarbeitung von Rechnung {editingInvoiceRevision.sourceNumber}
+          </p>
+        )}
         <OfferDraftEditor
           documentId={editorEntry.id}
           csrfToken={csrfToken}
@@ -4491,17 +4573,25 @@ export function EventDocuments({
           onClose={() => {
             setEditorDirty(false);
             setEditorId('');
+            setInvoiceRevision(null);
           }}
           onDirtyChange={setEditorDirty}
           onBusyChange={setEditorBusy}
           onProtectedChange={onEditorProtectedChange}
-          onSavedMetadata={(metadata) =>
+          onSavedMetadata={(metadata) => {
+            if (editingInvoiceRevision) {
+              setInvoiceRevision({
+                ...editingInvoiceRevision,
+                draft: { ...editingInvoiceRevision.draft, ...metadata },
+              });
+              return;
+            }
             setDocuments((current) =>
               current.map((row) =>
                 row.id === editorEntry.id ? { ...row, ...metadata } : row,
               ),
-            )
-          }
+            );
+          }}
         />
         <div className="document-actions">{finalizeAction(editorEntry)}</div>
       </div>

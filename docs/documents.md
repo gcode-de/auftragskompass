@@ -3,8 +3,7 @@
 Stand: 26.10.2026, einschließlich BKP015.8 und BKP017.1. Dokumente entstehen aus einer
 Dokumentvorlage; Angebote können auch ohne Vorlage beginnen. Sie tragen eigene
 Inhalte und Positionen als Snapshot und werden
-beim Finalisieren mit einer Nummer aus dem Nummernkreis unveränderlich
-festgeschrieben. Angebotsentwürfe lassen sich in der Eventakte bearbeiten und
+beim Finalisieren mit einer Nummer aus dem Nummernkreis als PDF festgeschrieben. Angebotsentwürfe lassen sich in der Eventakte bearbeiten und
 vorab als PDF ansehen; finale PDFs können heruntergeladen werden.
 
 ## Finalisierte Dokumente bearbeiten
@@ -19,32 +18,44 @@ Für fertige Rechnungen, Anzahlungsrechnungen und Auftragsbestätigungen öffnet
 Korrekturentwurf im Editor. Die ausgestellten Belege behalten Nummer, PDF
 und gespeicherten Stand.
 
-### Rechnungsangaben berichtigen
+### Fertige Rechnungen überarbeiten
 
-In der Eventakte öffnet „Rechnungsangaben bearbeiten“ bei einer fertigen
-Rechnung oder Anzahlung ein Formular für Empfänger und Anschrift,
-Leistungsdatum, Bankverbindung, Betreff oder Rechnungstext. Mit
-„Berichtigung erstellen“ entsteht ein eigenes PDF, eindeutig gekennzeichnet
-mit der Nummer und dem Ausstellungsdatum der Ursprungsrechnung sowie einer
-fortlaufenden Berichtigungsnummer. Frühere Fassungen bleiben im Dialog
-abrufbar. Beträge werden über Gutschrift oder Nachberechnung korrigiert.
+„Bearbeiten“ warnt bei einer finalisierten Rechnung oder Anzahlungsrechnung vor
+möglichem vorherigem Versand. Die Bestätigung öffnet den regulären Editor mit
+den bisherigen Positionen, Preisen, Steuern, Rabatten, Texten und Fristen. Der
+Entwurf kann gespeichert und erneut geöffnet werden. Bis zur Veröffentlichung
+bleibt die bisherige Rechnung aktiv. „Überarbeitung finalisieren“ setzt die
+neue Fassung unter derselben Rechnungsnummer und demselben Ausstellungsdatum
+als aktuelles PDF ein. Das PDF weist die Überarbeitung aus. Die App sendet es
+auf ausdrücklichen Aufruf von „Bereitstellen“.
 
-`GET /api/v1/documents/:id/amendments` listet die Berichtigungen.
-`POST` auf dieselbe URL veröffentlicht ein PDF mit den angegebenen
-Feldänderungen und einer stabilen `requestId`. Eine Wiederholung mit
-derselben ID und denselben Angaben liefert dieselbe Berichtigung, bei
-abweichenden Angaben antwortet der Server mit einem Konflikt.
-`GET /api/v1/documents/:id/amendments/:revision/pdf` öffnet das archivierte
-PDF. Migration 0094 speichert die Fassungen und ihre PDF-Referenzen
-unveränderlich. Die ursprüngliche Rechnung behält ihren PDF-Link und ihre
-Betragsbuchungen.
+Die bisherigen PDF-Fassungen und bereits erstellte Berichtigungs-PDFs stehen
+über „Bearbeiten“ → „Frühere Fassungen“ zur Verfügung. Bereits versendete
+Anhänge behalten ihre gespeicherten PDF-Dateien. Erfasste Zahlungen bleiben
+bestehen. Der neue Zahlbetrag muss zu ihnen und zu bereits verrechneten
+Anzahlungen passen.
+
+`POST /api/v1/documents/:id/invoice-revision` öffnet mit der Version der
+Rechnung den vorhandenen Überarbeitungsentwurf oder legt ihn an. Der Entwurf
+verwendet die bestehenden Routen für Speichern, Vorschau und Finalisieren. Er
+erscheint außerhalb des Editors nicht als zusätzliche Rechnung. Bei der
+Finalisierung erhält die bestehende Rechnung die neue Fassung, die bisherige
+Fassung landet atomar im Archiv, und der Entwurf wird aufgelöst. Ein erneuter
+Finalisierungsaufruf mit derselben Entwurf-ID liefert die bestehende Rechnung.
+
+`GET /api/v1/documents/:id/amendments` listet archivierte PDFs. `fullInvoice`
+kennzeichnet eine frühere vollständige Rechnungsfassung. `GET
+/api/v1/documents/:id/amendments/:revision/pdf` öffnet das zugehörige PDF. Die
+Ablage aus Migration 0094 bleibt für frühere Berichtigungs-PDFs erhalten.
+Migration 0095 ergänzt archivierte Rechnungsfassungen und erlaubt verknüpfte
+Rechnungsentwürfe.
 
 ## Lebenszyklus
 
 | Zustand     | Bedeutung                                                  | Nummer               | Snapshot/PDF                   |
 | ----------- | ---------------------------------------------------------- | -------------------- | ------------------------------ |
 | `draft`     | bearbeitbarer Snapshot, Angebot auch ohne Vorlage          | keine                | keiner                         |
-| `final`     | finalisiert, unveränderbar                                 | eindeutig je Mandant | HTML-Hash und PDF-Hash gesetzt |
+| `final`     | finalisiert, Rechnungsfassungen atomar überarbeitbar       | eindeutig je Mandant | HTML-Hash und PDF-Hash gesetzt |
 | `withdrawn` | zurückgezogen (Domänenregel vorhanden, noch kein Endpunkt) | keine                | keiner                         |
 
 Die Übersicht `GET /api/v1/documents` liefert die Kopfdaten ohne Positionen und

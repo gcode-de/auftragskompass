@@ -126,6 +126,12 @@
       Die Tippflächen der festen Bereichsleiste um fünf Pixel anheben.
       Abnahme mit und ohne unteren Sicherheitsabstand und mit echtem Antippen.
 
+- [x] **INVOICE-REVISION-01 — Finalisierte Rechnungen vollständig überarbeiten (BKP019).**
+      Nach Bestätigung den regulären Dokumenteneditor öffnen. Erneutes
+      Finalisieren übernimmt Positionen, Rabatte, Summen und Texte unter
+      derselben Nummer. Die vorherige Fassung bleibt abrufbar. Abnahme mit
+      Versionskonflikt, Zahlungsbezug, altem PDF und neuer Druckfassung.
+
 ## Priorisierte Dokumentarbeiten (Nutzauftrag 20.11.2026, verbindliche Reihenfolge)
 
 **Nachsteuerung 21.11.2026 (hat Vorrang, Nutzer-Feature-Wünsche):** zuerst

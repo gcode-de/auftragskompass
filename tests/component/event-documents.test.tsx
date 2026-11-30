@@ -7765,98 +7765,157 @@ test('the document list refreshes when the worker confirms a dispatch', async ()
   expect(within(offers).getAllByText(/^Versendet$/)).toHaveLength(1);
 });
 
-test('a finalized invoice can publish amended details and retries an unclear response safely', async () => {
+test('a final invoice opens the regular editor only after confirming', async () => {
   setup({ documents: [invoiceFinal] });
-  const requests: Array<unknown> = [];
+  const requests: unknown[] = [];
+  const revision = {
+    ...invoiceDraft,
+    id: 'doc-re-revision',
+    ...invoiceWording,
+    lines: [storedLine],
+  };
   const baseFetch = globalThis.fetch;
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
-    if (!url.endsWith('/amendments')) return baseFetch(url, init);
-    if (init?.method !== 'POST') return Promise.resolve(Response.json([]));
-    requests.push(JSON.parse(init.body as string));
-    if (requests.length === 1)
-      return Promise.reject(new Error('Synthetic lost response'));
-    return Promise.resolve(
-      Response.json(
-        { revision: 1, createdAt: '2030-11-01T09:00:00Z' },
-        { status: 201 },
-      ),
-    );
+    if (url.endsWith('/invoice-revision')) {
+      requests.push(JSON.parse(String(init?.body)));
+      return Promise.resolve(Response.json(revision, { status: 201 }));
+    }
+    if (url.endsWith('/doc-re-revision'))
+      return Promise.resolve(Response.json(revision));
+    return baseFetch(url, init);
   });
   render(<EventDocuments {...props} />);
-  const button = await screen.findByRole('button', {
-    name: 'Rechnung RE-2030-0001 Rechnungsangaben bearbeiten',
+  const edit = await screen.findByRole('button', {
+    name: 'Rechnung RE-2030-0001 bearbeiten',
   });
-  fireEvent.click(button);
-  const dialog = await screen.findByRole('dialog', {
-    name: 'Rechnungsangaben bearbeiten',
+  fireEvent.click(edit);
+  const dialog = screen.getByRole('dialog', {
+    name: 'Rechnung bereits finalisiert',
   });
-  expect(requests).toHaveLength(0);
-  expect(within(dialog).getByText(/Original-PDF bleibt erhalten/)).toBeTruthy();
-  fireEvent.change(within(dialog).getByLabelText('Bankverbindung'), {
-    target: { value: 'Fiktive Bank' },
-  });
+  expect(within(dialog).getByText(/Rechnungsnummer gleich/)).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+  expect(requests).toEqual([]);
+  expect(document.activeElement).toBe(edit);
+  fireEvent.click(edit);
   fireEvent.click(
-    within(dialog).getByRole('button', { name: 'Berichtigung erstellen' }),
+    within(screen.getByRole('dialog')).getByRole('button', {
+      name: 'Trotzdem bearbeiten',
+    }),
   );
-  await within(dialog).findByText(/noch nicht bestätigt/);
-  expect(within(dialog).getByLabelText('Bankverbindung')).toHaveProperty(
-    'disabled',
-    false,
-  );
+  const editor = await screen.findByRole('region', {
+    name: 'Rechnung bearbeiten',
+  });
+  await within(editor).findByLabelText('Betreff');
+  expect(within(editor).getByLabelText('Menge')).toBeTruthy();
+  expect(within(editor).getByLabelText('Art des Gesamtrabatts')).toBeTruthy();
   expect(
-    within(dialog).getByLabelText('Bankverbindung').closest('fieldset'),
-  ).toHaveProperty('disabled', true);
+    screen.getByRole('button', { name: 'Überarbeitung finalisieren' }),
+  ).toBeTruthy();
+  expect(requests).toEqual([{ version: 2 }]);
   fireEvent.click(
-    within(dialog).getByRole('button', { name: 'Speicherung prüfen' }),
+    within(editor).getByRole('button', { name: /Bearbeitung schließen/ }),
   );
-  const pdf = await within(dialog).findByRole('link', {
-    name: 'Berichtigung 1 als PDF öffnen',
-  });
-  expect(pdf.getAttribute('href')).toBe(
-    '/api/v1/documents/' + invoiceFinal.id + '/amendments/1/pdf',
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Rechnung RE-2030-0001 bearbeiten' }),
+    ),
   );
-  expect(requests).toHaveLength(2);
-  expect(requests[0]).toEqual(requests[1]);
-  expect(requests[0]).toMatchObject({
-    bankAccount: 'Fiktive Bank',
-    requestId: expect.any(String),
-  });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Schließen' }));
-  expect(document.activeElement).toBe(button);
 });
 
-test('a declined invoice amendment preserves entered details and can be dismissed', async () => {
-  setup({ documents: [invoiceFinal, invoiceDraft] });
+test('invoice history distinguishes archived invoices and legacy amendments', async () => {
+  setup({ documents: [invoiceFinal] });
   const baseFetch = globalThis.fetch;
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
     if (!url.endsWith('/amendments')) return baseFetch(url, init);
     return Promise.resolve(
-      Response.json({}, { status: init?.method === 'POST' ? 422 : 503 }),
+      Response.json([
+        { revision: 2, createdAt: '2030-11-01T09:00:00Z', fullInvoice: true },
+        { revision: 1, createdAt: '2030-10-30T09:00:00Z' },
+      ]),
     );
   });
   render(<EventDocuments {...props} />);
-  const trigger = await screen.findByRole('button', {
-    name: 'Rechnung RE-2030-0001 Rechnungsangaben bearbeiten',
-  });
-  expect(
-    screen.getAllByRole('button', { name: /Rechnungsangaben bearbeiten$/ }),
-  ).toHaveLength(1);
-  fireEvent.click(trigger);
-  const dialog = await screen.findByRole('dialog', {
-    name: 'Rechnungsangaben bearbeiten',
-  });
-  await within(dialog).findByRole('alert');
-  const text = within(dialog).getByLabelText('Rechnungstext');
-  fireEvent.change(text, { target: { value: 'Fiktiver Hinweis' } });
   fireEvent.click(
-    within(dialog).getByRole('button', { name: 'Berichtigung erstellen' }),
+    await screen.findByRole('button', {
+      name: 'Rechnung RE-2030-0001 bearbeiten',
+    }),
   );
-  await within(dialog).findByText(/mindestens eine Rechnungsangabe/);
-  expect(text).toHaveProperty('value', 'Fiktiver Hinweis');
-  expect(text.closest('fieldset')).toHaveProperty('disabled', false);
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+  fireEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', {
+      name: 'Frühere Fassungen',
+    }),
+  );
+  const history = screen.getByRole('dialog', { name: 'Frühere Fassungen' });
+  const archived = await within(history).findByRole('link', {
+    name: 'Archivierte Rechnungsfassung 2 öffnen',
+  });
+  expect(archived.getAttribute('href')).toBe(
+    '/api/v1/documents/doc-re-1/amendments/2/pdf',
+  );
   expect(
-    screen.queryByRole('dialog', { name: 'Rechnungsangaben bearbeiten' }),
-  ).toBeNull();
-  expect(document.activeElement).toBe(trigger);
+    within(history).getByRole('link', { name: 'Berichtigungs-PDF 1 öffnen' }),
+  ).toBeTruthy();
+});
+
+test('invoice revision failures keep the invoice accessible and can be retried', async () => {
+  setup({ documents: [invoiceFinal] });
+  const baseFetch = globalThis.fetch;
+  const replies = [
+    Response.json({}, { status: 409 }),
+    Response.json({}, { status: 503 }),
+    Response.json({}, { status: 201 }),
+  ];
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url.endsWith('/invoice-revision'))
+      return Promise.resolve(replies.shift());
+    return baseFetch(url, init);
+  });
+  render(<EventDocuments {...props} />);
+  const name = 'Rechnung RE-2030-0001 bearbeiten';
+  for (const message of [
+    /zwischenzeitlich geändert/,
+    /konnte nicht geöffnet werden/,
+    /konnte nicht geöffnet werden/,
+  ]) {
+    fireEvent.click(await screen.findByRole('button', { name }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Trotzdem bearbeiten',
+      }),
+    );
+    await screen.findByText(message);
+    expect(
+      screen.queryByRole('region', { name: 'Rechnung bearbeiten' }),
+    ).toBeNull();
+  }
+  expect(replies).toHaveLength(0);
+});
+
+test('invoice history reports an empty archive and a failed load', async () => {
+  setup({ documents: [invoiceFinal] });
+  const baseFetch = globalThis.fetch;
+  const replies = [Response.json([]), Response.json({}, { status: 503 })];
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (url.endsWith('/amendments')) return Promise.resolve(replies.shift());
+    return baseFetch(url, init);
+  });
+  render(<EventDocuments {...props} />);
+  const edit = await screen.findByRole('button', {
+    name: 'Rechnung RE-2030-0001 bearbeiten',
+  });
+  for (const message of [
+    /noch keine frühere Fassung/,
+    /konnten nicht geladen werden/,
+  ]) {
+    fireEvent.click(edit);
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Frühere Fassungen',
+      }),
+    );
+    const history = screen.getByRole('dialog', { name: 'Frühere Fassungen' });
+    await within(history).findByText(message);
+    fireEvent.click(within(history).getByRole('button', { name: 'Schließen' }));
+    expect(document.activeElement).toBe(edit);
+  }
 });

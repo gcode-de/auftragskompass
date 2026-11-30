@@ -598,12 +598,11 @@ bereits fertig“. „Trotzdem bearbeiten“ öffnet einen verknüpften Entwurf.
 Anzahlungsrechnungen und Auftragsbestätigungen führt „Korrigieren“ über die
 Richtungsauswahl zum Editor des Korrekturentwurfs.
 
-„Rechnungsangaben bearbeiten“ öffnet bei einer fertigen Rechnung oder
-Anzahlung ein Formular für die konkreten Änderungen. Die Aktion
-„Berichtigung erstellen“ veröffentlicht ein ergänzendes PDF. Bereits
-erstellte Fassungen stehen mit Datum und PDF-Link direkt im Dialog.
-Bei unklarer Speicherung bleiben die Angaben für eine sichere Wiederholung
-desselben Auftrags erhalten.
+Bei einer fertigen Rechnung oder Anzahlungsrechnung warnt „Bearbeiten“ vor
+möglichem vorherigem Versand. „Trotzdem bearbeiten“ öffnet den regulären Editor
+mit allen bisherigen Inhalten. „Überarbeitung finalisieren“ stellt die neue
+Fassung unter derselben Nummer bereit. „Frühere Fassungen“ im Bestätigungsdialog
+enthält die archivierten Rechnungs- und früheren Berichtigungs-PDFs.
 
 ### Filterspalte der Dokumentübersicht
 
