@@ -585,9 +585,11 @@ test('both themes keep a neutral reference surface readable at 390 and 1280', as
     ).toBeGreaterThanOrEqual(40);
     expect(measured.ring.style, `${label}: focus ring is drawn`).toBe('solid');
     expect(measured.ring.width, `${label}: focus ring width`).toBe('2px');
-    expect(measured.ring.offset, `${label}: focus ring offset`).toBe('2px');
+    expect(measured.ring.offset, `${label}: focus ring stays inside`).toBe(
+      '-2px',
+    );
     expect(
-      contrast(measured.ring.color, measured.panel.background),
+      contrast(measured.ring.color, measured.primary.background),
       `${label}: focus ring contrast`,
     ).toBeGreaterThanOrEqual(3);
     expect(

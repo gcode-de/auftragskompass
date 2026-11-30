@@ -1,3 +1,4 @@
+import { BackButton } from './BackButton.js';
 import { useEffect, useRef, useState } from 'react';
 import { MailBodyEditor } from './MailBodyEditor.js';
 import { Snackbar } from './Snackbar.js';
@@ -397,14 +398,7 @@ export function MailWorkspace({
           tabIndex={-1}
           aria-label="Gewählte Mail"
         >
-          <button
-            type="button"
-            className="tertiary-action"
-            disabled={busy}
-            onClick={() => closeReader()}
-          >
-            ← Zurück
-          </button>
+          <BackButton disabled={busy} onClick={() => closeReader()} />
           {error && <p role="alert">{error}</p>}
           {draft ? (
             <form

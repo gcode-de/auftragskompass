@@ -578,6 +578,14 @@ Optionale Positionen (DOC-OPTION-01): Positionsgruppen zeigen unter den Preisfel
 
 Die Eventakte folgt Bookitups Aktengliederung (Screenshots vom 31.10. und 24.11.2026, Bildbeobachtung, kein REA-Beleg): **Details · Ressourcen · Dateien · E-Mails**. Notizen und Logbuch stehen unter Details, wie bei Bookitup: seit UI-PARITY-04 als Karten (`.event-detail-section`, gleiches Kartenkleid wie Termin/Allgemein, eigene Region, h4) in der Hauptspalte, Kontakt und Ort bleiben daneben. Ab 90rem: Termin Spalte 1, Allgemein Spalte 2, die Abschnitte darunter über beide, Seitenleiste Spalte 3 über die volle Höhe. „E-Mails“ beginnt mit der sekundären Aktion „Neue Mail schreiben“, darunter die Karte „Ausgehende Mails“ mit einer Ordnergruppe (`role="group"`, `aria-label="Ordner"`, `nav-action`-Knöpfe mit `aria-pressed`, aktiver Ordner fett) samt Anzahl je Ordner. Mobil bleibt die feste Bereichsleiste, jetzt mit vier gleich breiten Spalten.
 
+### Fokus beim Öffnen eines Events
+
+Die Eventregion übernimmt den programmatischen Fokus ohne Rahmen. Der nächste
+Tab führt zu „Zurück“. Eventakte und Mailansicht richten den Zurück-Pfeil mit
+seinem Text aus. Schaltflächen, Formularfelder und Rich-Text-Felder markieren
+den Fokus innen. Aktionsgruppen lassen ihre Bedienelemente mit Abstand
+umbrechen.
+
 ### Finalisierte Dokumente bearbeiten
 
 Bei einem fertigen Angebot öffnet „Bearbeiten“ zuerst den Dialog „Dokument

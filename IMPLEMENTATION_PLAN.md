@@ -104,6 +104,12 @@
       öffnen. Abnahme mit Abbruch ohne Schreibzugriff, unverändertem Original
       und einem bearbeitbaren Nachfolgeentwurf.
 
+- [x] **WORKSPACE-FOCUS-POLISH-01 — Zurück-Aktionen, Fokus und Abstände nachziehen (BKP005/BKP013).**
+      Pfeil und Text in Event und Postfach ausrichten. Beim Einsteigen Fokus
+      auf die Eventregion ohne Rahmen setzen. Fokusmarkierung in Bedienelementen
+      halten und kompakte Aktionsgruppen mit Abstand gestalten. Abnahme mit
+      Tastatur, Formularfeldern und mobiler Eventakte.
+
 ## Priorisierte Dokumentarbeiten (Nutzauftrag 20.11.2026, verbindliche Reihenfolge)
 
 **Nachsteuerung 21.11.2026 (hat Vorrang, Nutzer-Feature-Wünsche):** zuerst

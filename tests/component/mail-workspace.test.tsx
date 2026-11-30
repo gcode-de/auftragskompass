@@ -207,7 +207,7 @@ test('a mailbox page preserves older results, incoming metadata and unsaved edit
   await screen.findByText('(ohne Text)');
   expect(screen.getByText('Von', { exact: true })).toBeTruthy();
   expect(screen.getByText('copy@example.invalid')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '← Zurück' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
   fireEvent.click(screen.getByRole('button', { name: 'Neuere Mails' }));
   fireEvent.click(
     await screen.findByRole('button', { name: /Synthetic newer message 0/ }),

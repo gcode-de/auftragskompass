@@ -64,7 +64,10 @@ test('the mailbox has its own main navigation and returns from the mobile reader
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(mail).toBeHidden();
   await page.screenshot({ path: info.outputPath('postfach-mobil.png') });
-  await page.getByRole('button', { name: '← Zurück' }).click();
+  const back = page.getByRole('button', { name: 'Zurück', exact: true });
+  await expect(back).toHaveCSS('display', 'inline-flex');
+  await expect(back.locator('svg')).toHaveAttribute('aria-hidden', 'true');
+  await back.click();
   await expect(mail).toBeVisible();
   await expect(mail).toBeFocused();
 });
