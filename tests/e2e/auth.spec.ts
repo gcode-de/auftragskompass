@@ -1786,9 +1786,8 @@ async function signInScenario(
       invoiceEditor.getByLabel('Art des Gesamtrabatts'),
     ).toBeVisible();
     await expect(invoiceEditor.getByLabel('Menge').first()).toBeVisible();
-    await invoiceEditor
-      .getByLabel('Betreff')
-      .fill('Fiktive Rechnung überarbeitet');
+    const revisedIntro = 'Fiktive Einleitung nach Prüfung der Rechnung.';
+    await invoiceEditor.getByLabel('Einleitung').fill(revisedIntro);
     await invoiceEditor
       .getByRole('button', { name: 'Änderungen speichern' })
       .click();
@@ -1807,6 +1806,13 @@ async function signInScenario(
     ).toBeVisible();
     await expect(editInvoice).toBeFocused();
     expect(await invoiceCount()).toBe(1);
+    const revisedHtml = renderedHtml.at(-1)!;
+    expect(revisedHtml).toContain(`<p>${revisedIntro}</p>`);
+    expect(revisedHtml).not.toContain('Überarbeitete Fassung vom');
+    await writeFile(
+      test.info().outputPath('invoice-revision.html'),
+      revisedHtml,
+    );
     expect(
       (await (await page.request.get(pdfUrl)).body()).equals(originalInvoice),
     ).toBe(false);

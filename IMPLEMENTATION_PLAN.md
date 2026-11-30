@@ -136,6 +136,10 @@
       Belegart und Nummer als Titel, direkt darunter Eventdatum, Titel und Ort.
       Abnahme in Vorschau und finalen PDFs mit fiktiven Eventdaten.
 
+- [x] **DOC-PDF-REVISION-NOTICE-01 — Datumszusatz aus überarbeiteten Rechnungs-PDFs entfernen (BKP019).**
+      Überarbeitete Rechnungen mit dem normalen PDF-Text erzeugen. Abnahme
+      mit unveränderter Rechnungsnummer, Archiv und aktualisiertem Einleitungstext.
+
 ## Priorisierte Dokumentarbeiten (Nutzauftrag 20.11.2026, verbindliche Reihenfolge)
 
 **Nachsteuerung 21.11.2026 (hat Vorrang, Nutzer-Feature-Wünsche):** zuerst
