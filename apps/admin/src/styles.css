@@ -2822,7 +2822,7 @@ summary {
 }
 .event-summary:focus-visible {
   outline: 3px solid var(--focus);
-  outline-offset: 2px;
+  outline-offset: -3px;
 }
 .event-actions {
   display: flex;
@@ -2890,7 +2890,7 @@ summary {
 }
 [popover].popover-menu:popover-open {
   display: grid;
-  gap: 0.1rem;
+  gap: 0.25rem;
 }
 /* Author display rules on the shared classes must not reopen a closed one. */
 [popover].popover-menu:not(:popover-open) {
@@ -3049,6 +3049,9 @@ summary {
 }
 #event-editor {
   scroll-margin-top: 5rem;
+}
+#event-editor:focus {
+  outline: none;
 }
 
 /* BKP013.1: the record head is the first block of the event file and names the
@@ -3216,7 +3219,7 @@ summary {
 .event-record-panel:focus-visible,
 .event-detail-section:focus-visible {
   outline: 3px solid var(--focus);
-  outline-offset: 3px;
+  outline-offset: -3px;
 }
 .event-panel-hint {
   max-width: 70ch;
@@ -4620,7 +4623,7 @@ a.offer-draft-preview {
 }
 .calendar-agenda-title a:focus-visible {
   outline: 3px solid var(--focus);
-  outline-offset: 2px;
+  outline-offset: -3px;
 }
 .calendar-agenda-meta {
   margin: 0;
@@ -4876,7 +4879,7 @@ a.offer-draft-preview {
 }
 .calendar-resources > summary:focus-visible {
   outline: 3px solid var(--focus);
-  outline-offset: 2px;
+  outline-offset: -3px;
 }
 .calendar-resources[open] > summary {
   margin-bottom: 0.5rem;
@@ -6152,6 +6155,8 @@ input[type='checkbox'].switch:disabled {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
+  line-height: 18px;
+  white-space: nowrap;
 }
 .back-action > svg {
   flex: none;

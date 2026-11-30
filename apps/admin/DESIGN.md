@@ -584,11 +584,12 @@ unteren Sicherheitsabstand des Geräts. Kurzmeldungen stehen darüber.
 
 ### Fokus beim Öffnen eines Events
 
-Die Eventregion übernimmt den programmatischen Fokus ohne Rahmen. Der nächste
-Tab führt zu „Zurück“. Eventakte und Mailansicht richten den Zurück-Pfeil mit
-seinem Text aus. Schaltflächen, Formularfelder und Rich-Text-Felder markieren
-den Fokus innen. Aktionsgruppen lassen ihre Bedienelemente mit Abstand
-umbrechen.
+Beim Öffnen der Eventakte übernimmt die Eventregion den Fokus ohne Rahmen.
+Der nächste Tab führt zu „Zurück“. Über „Event bearbeiten“ in der Liste übernimmt
+das Formular den Fokus ohne Rahmen. Der nächste Tab führt zum Eventnamen.
+In Eventakte und Mailansicht stehen Pfeil und Beschriftung mittig in derselben
+Zeile. Schaltflächen, Formularfelder, Rich-Text-Felder und Eventlinks markieren
+den Fokus innen. Aktionsgruppen lassen ihre Bedienelemente mit Abstand umbrechen.
 
 ### Finalisierte Dokumente bearbeiten
 
