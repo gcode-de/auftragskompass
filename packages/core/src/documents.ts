@@ -23,6 +23,7 @@ import {
   documentTemplates,
   documents,
   events,
+  invoiceAmendments,
   locations,
   masterData,
   products,
@@ -65,10 +66,12 @@ import {
 } from './document-pdf.js';
 import { storeDocumentPdf, readDocumentPdf } from './document-artifacts.js';
 import { StorageError, type StorageAdapter } from './storage.js';
-import type {
-  DocumentDepositReference,
-  DocumentInvoiceDates,
-  DocumentInfoLine,
+import {
+  renderDocumentHtml,
+  type DocumentDepositReference,
+  type DocumentInvoiceDates,
+  type DocumentInfoLine,
+  type DocumentLayoutInput,
 } from './document-layouts.js';
 import {
   openMinorOf,
@@ -517,6 +520,17 @@ export type DocumentDependencies = {
   origin: string;
   now?: () => Date;
 };
+
+const amendmentFields = {
+  recipient: { label: 'Rechnungsempfänger und Anschrift', maxLength: 500 },
+  serviceDate: { label: 'Leistungsdatum', maxLength: 10 },
+  bankAccount: { label: 'Bankverbindung', maxLength: 198 },
+  subject: { label: 'Betreff', maxLength: 200 },
+  invoiceText: { label: 'Rechnungstext', maxLength: 2_000 },
+};
+type InvoiceAmendmentInput = { requestId: string } & Partial<
+  Record<keyof typeof amendmentFields, string>
+>;
 
 const maxInformationLength = 4000;
 
@@ -2402,6 +2416,187 @@ export function documentRepository(
         return {
           number: document.number,
           bytes: await readDocumentPdf(dependencies.store, document.pdfHash),
+        };
+      } catch (error) {
+        if (error instanceof StorageError)
+          throw new DocumentError(
+            error.reason === 'missing' ? 'not_found' : 'artifact_failed',
+          );
+        throw error;
+      }
+    },
+    async listInvoiceAmendments(id: string) {
+      return db
+        .select({
+          revision: invoiceAmendments.revision,
+          createdAt: invoiceAmendments.createdAt,
+        })
+        .from(invoiceAmendments)
+        .where(
+          and(
+            eq(invoiceAmendments.tenantId, tenantId),
+            eq(invoiceAmendments.documentId, id),
+          ),
+        )
+        .orderBy(desc(invoiceAmendments.revision));
+    },
+    async amendInvoice(
+      actorId: string,
+      id: string,
+      input: InvoiceAmendmentInput,
+    ) {
+      return db.transaction(async (tx) => {
+        await lockTenant(tx, tenantId);
+        await requireAdministrator(tx, tenantId, actorId);
+        const [source] = await tx
+          .select()
+          .from(documents)
+          .where(and(scope, eq(documents.id, id)));
+        if (!source) throw new DocumentError('not_found');
+        if (source.kind !== 'invoice' && source.kind !== 'deposit_invoice')
+          throw new DocumentError('invalid_kind');
+        if (source.state !== 'final' || !source.number || !source.pdfHash)
+          throw new DocumentError('invalid_state');
+
+        const at = now();
+        const zone = await tenantTimeZone(tx);
+        const keys = Object.keys(amendmentFields) as Array<
+          keyof typeof amendmentFields
+        >;
+        const changes: Record<string, string> = {};
+        for (const key of keys) {
+          const text = input[key]?.replace(/\r\n/g, '\n').trim();
+          if (!text) continue;
+          if (
+            text.length > amendmentFields[key].maxLength ||
+            /\p{Cc}/u.test(text.replaceAll('\n', ''))
+          )
+            throw new DocumentError('invalid_content');
+          changes[key] =
+            key === 'serviceDate'
+              ? printedDay(serviceDateOf(text, zone, at)!)
+              : text;
+        }
+        if (Object.keys(changes).length === 0)
+          throw new DocumentError('invalid_content');
+
+        const history = and(
+          eq(invoiceAmendments.tenantId, tenantId),
+          eq(invoiceAmendments.documentId, id),
+        );
+        const [sameRequest] = await tx
+          .select()
+          .from(invoiceAmendments)
+          .where(
+            and(history, eq(invoiceAmendments.requestId, input.requestId)),
+          );
+        if (sameRequest) {
+          if (keys.some((key) => sameRequest.changes[key] !== changes[key]))
+            throw new DocumentError('conflict');
+          return {
+            revision: sameRequest.revision,
+            createdAt: sameRequest.createdAt,
+          };
+        }
+        const [latest] = await tx
+          .select({ revision: invoiceAmendments.revision })
+          .from(invoiceAmendments)
+          .where(history)
+          .orderBy(desc(invoiceAmendments.revision))
+          .limit(1);
+        const revision = (latest?.revision ?? 0) + 1;
+
+        const [layout] = await tx
+          .select()
+          .from(documentLayouts)
+          .where(eq(documentLayouts.tenantId, tenantId));
+        if (!layout) throw new DocumentError('missing_reference');
+        const html = renderDocumentHtml({
+          layout: {
+            senderName: layout.senderName,
+            senderStreet: layout.senderStreet,
+            senderPostalCode: layout.senderPostalCode,
+            senderCity: layout.senderCity,
+            primaryColor: layout.primaryColor,
+            textColor: layout.textColor,
+            fontFamily: layout.fontFamily as DocumentLayoutInput['fontFamily'],
+            showPageNumbers: layout.showPageNumbers,
+            showPositionNumbers: false,
+            footerLeft: layout.footerLeft,
+            footerCenter: layout.footerCenter,
+            footerRight: layout.footerRight,
+            taxNumber: layout.taxNumber,
+          },
+          documentNumber: source.number + '-B' + revision,
+          issuedAt: at,
+          timeZone: zone,
+          recipientName: 'Empfänger laut Ursprungsrechnung',
+          recipientAddress: '',
+          subject: 'Rechnungsberichtigung',
+          introText:
+            'Dieses Dokument berichtigt die unten aufgeführten Angaben.',
+          outroText: '',
+          lines: [],
+          values: {},
+          details: [
+            {
+              label: 'Berichtigung zur Rechnung',
+              value:
+                source.number +
+                ' vom ' +
+                formatDocumentDate(source.issuedAt, zone),
+            },
+            ...keys.flatMap((key) =>
+              changes[key]
+                ? [{ label: amendmentFields[key].label, value: changes[key] }]
+                : [],
+            ),
+          ],
+        });
+        const { hash } = await storeDocumentPdf(
+          dependencies.store,
+          await renderDocumentPdf(html, dependencies.render),
+        );
+        await tx.insert(invoiceAmendments).values({
+          tenantId,
+          documentId: id,
+          revision,
+          actorId,
+          requestId: input.requestId,
+          changes,
+          createdAt: at,
+          pdfHash: hash,
+        });
+        await appendAudit(tx, tenantId, 'document.updated', actorId, id);
+        return { revision, createdAt: at };
+      });
+    },
+    async invoiceAmendmentPdf(id: string, revision: number) {
+      const [amendment] = await db
+        .select({
+          number: documents.number,
+          pdfHash: invoiceAmendments.pdfHash,
+        })
+        .from(invoiceAmendments)
+        .innerJoin(
+          documents,
+          and(
+            eq(documents.tenantId, invoiceAmendments.tenantId),
+            eq(documents.id, invoiceAmendments.documentId),
+          ),
+        )
+        .where(
+          and(
+            eq(invoiceAmendments.tenantId, tenantId),
+            eq(invoiceAmendments.documentId, id),
+            eq(invoiceAmendments.revision, revision),
+          ),
+        );
+      if (!amendment?.number) throw new DocumentError('not_found');
+      try {
+        return {
+          number: amendment.number + '-B' + revision,
+          bytes: await readDocumentPdf(dependencies.store, amendment.pdfHash),
         };
       } catch (error) {
         if (error instanceof StorageError)
@@ -4697,6 +4892,106 @@ export function registerDocumentRoutes(
               request.body.lines,
             ),
           );
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  const amendmentRow = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['revision', 'createdAt'],
+    properties: {
+      revision: { type: 'integer', minimum: 1 },
+      createdAt: { type: 'string', format: 'date-time' },
+    },
+  };
+  const amendmentsPath = '/api/v1/documents/:id/amendments';
+  app.get<{ Params: { id: string } }>(
+    amendmentsPath,
+    {
+      schema: {
+        params,
+        response: { 200: { type: 'array', items: amendmentRow } },
+      },
+    },
+    async (request) => await repo.listInvoiceAmendments(request.params.id),
+  );
+  app.post<{ Params: { id: string }; Body: InvoiceAmendmentInput }>(
+    amendmentsPath,
+    {
+      schema: {
+        params,
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['requestId'],
+          propertyNames: {
+            enum: ['requestId', ...Object.keys(amendmentFields)],
+          },
+          properties: {
+            requestId: { type: 'string', format: 'uuid' },
+            ...Object.fromEntries(
+              Object.entries(amendmentFields).map(([field, { maxLength }]) => [
+                field,
+                { type: 'string', maxLength },
+              ]),
+            ),
+          },
+        },
+        response: { 201: amendmentRow },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return reply
+          .code(201)
+          .send(
+            await repo.amendInvoice(
+              request.authSession!.userId,
+              request.params.id,
+              request.body,
+            ),
+          );
+      } catch (error) {
+        if (
+          error instanceof DocumentError &&
+          error.reason === 'invalid_content'
+        )
+          return reply.code(422).send({ error: error.reason });
+        if (error instanceof DocumentPdfError || error instanceof StorageError)
+          return reply.code(500).send({ error: 'artifact_failed' });
+        return failure(error, reply);
+      }
+    },
+  );
+  app.get<{ Params: { id: string; revision: number } }>(
+    amendmentsPath + '/:revision/pdf',
+    {
+      schema: {
+        params: {
+          ...params,
+          required: ['id', 'revision'],
+          properties: {
+            ...params.properties,
+            revision: { type: 'integer', minimum: 1, maximum: 2147483647 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const { number, bytes } = await repo.invoiceAmendmentPdf(
+          request.params.id,
+          request.params.revision,
+        );
+        return reply
+          .type('application/pdf')
+          .header(
+            'Content-Disposition',
+            `inline; filename="${number.replace(/[^A-Za-z0-9._-]/g, '_')}.pdf"`,
+          )
+          .send(bytes);
       } catch (error) {
         return failure(error, reply);
       }

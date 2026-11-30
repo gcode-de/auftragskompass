@@ -335,6 +335,7 @@ export type DocumentRenderInput = {
   introText: string;
   outroText: string;
   lines: readonly DocumentLineInput[];
+  details?: ReadonlyArray<{ label: string; value: string }>;
   values: Partial<Record<TemplatePlaceholder, string>>;
   logoDataUri?: string;
 };
@@ -581,13 +582,22 @@ ${
       <time>Datum ${formatDocumentDate(input.issuedAt, input.timeZone)}</time>
     </div>
 ${eventLine(input.values)}    <p>${lines(renderTemplate(input.introText, input.values))}</p>
-    <table class="positions">
+${
+  input.details
+    ? input.details
+        .map(
+          ({ label, value }) =>
+            `    <p><strong>${escapeHtml(label)}</strong><br>${lines(value)}</p>\n`,
+        )
+        .join('')
+    : `    <table class="positions">
       <thead><tr>${head.map((cell) => `<th>${cell}</th>`).join('')}</tr></thead>
       <tbody>
 ${rows.join('\n')}
       </tbody>
     </table>
-${mainTotals}${discountBlock}${
+${mainTotals}${discountBlock}`
+}${
     settlement
       ? `    <p>Schlussrechnung zu ${escapeHtml(settlement.number)} vom ${escapeHtml(
           settlement.date,

@@ -7764,3 +7764,99 @@ test('the document list refreshes when the worker confirms a dispatch', async ()
   const offers = screen.getByRole('region', { name: 'Angebote' });
   expect(within(offers).getAllByText(/^Versendet$/)).toHaveLength(1);
 });
+
+test('a finalized invoice can publish amended details and retries an unclear response safely', async () => {
+  setup({ documents: [invoiceFinal] });
+  const requests: Array<unknown> = [];
+  const baseFetch = globalThis.fetch;
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (!url.endsWith('/amendments')) return baseFetch(url, init);
+    if (init?.method !== 'POST') return Promise.resolve(Response.json([]));
+    requests.push(JSON.parse(init.body as string));
+    if (requests.length === 1)
+      return Promise.reject(new Error('Synthetic lost response'));
+    return Promise.resolve(
+      Response.json(
+        { revision: 1, createdAt: '2030-11-01T09:00:00Z' },
+        { status: 201 },
+      ),
+    );
+  });
+  render(<EventDocuments {...props} />);
+  const button = await screen.findByRole('button', {
+    name: 'Rechnung RE-2030-0001 Rechnungsangaben bearbeiten',
+  });
+  fireEvent.click(button);
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Rechnungsangaben bearbeiten',
+  });
+  expect(requests).toHaveLength(0);
+  expect(within(dialog).getByText(/Original-PDF bleibt erhalten/)).toBeTruthy();
+  fireEvent.change(within(dialog).getByLabelText('Bankverbindung'), {
+    target: { value: 'Fiktive Bank' },
+  });
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Berichtigung erstellen' }),
+  );
+  await within(dialog).findByText(/noch nicht bestätigt/);
+  expect(within(dialog).getByLabelText('Bankverbindung')).toHaveProperty(
+    'disabled',
+    false,
+  );
+  expect(
+    within(dialog).getByLabelText('Bankverbindung').closest('fieldset'),
+  ).toHaveProperty('disabled', true);
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Speicherung prüfen' }),
+  );
+  const pdf = await within(dialog).findByRole('link', {
+    name: 'Berichtigung 1 als PDF öffnen',
+  });
+  expect(pdf.getAttribute('href')).toBe(
+    '/api/v1/documents/' + invoiceFinal.id + '/amendments/1/pdf',
+  );
+  expect(requests).toHaveLength(2);
+  expect(requests[0]).toEqual(requests[1]);
+  expect(requests[0]).toMatchObject({
+    bankAccount: 'Fiktive Bank',
+    requestId: expect.any(String),
+  });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Schließen' }));
+  expect(document.activeElement).toBe(button);
+});
+
+test('a declined invoice amendment preserves entered details and can be dismissed', async () => {
+  setup({ documents: [invoiceFinal, invoiceDraft] });
+  const baseFetch = globalThis.fetch;
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (!url.endsWith('/amendments')) return baseFetch(url, init);
+    return Promise.resolve(
+      Response.json({}, { status: init?.method === 'POST' ? 422 : 503 }),
+    );
+  });
+  render(<EventDocuments {...props} />);
+  const trigger = await screen.findByRole('button', {
+    name: 'Rechnung RE-2030-0001 Rechnungsangaben bearbeiten',
+  });
+  expect(
+    screen.getAllByRole('button', { name: /Rechnungsangaben bearbeiten$/ }),
+  ).toHaveLength(1);
+  fireEvent.click(trigger);
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Rechnungsangaben bearbeiten',
+  });
+  await within(dialog).findByRole('alert');
+  const text = within(dialog).getByLabelText('Rechnungstext');
+  fireEvent.change(text, { target: { value: 'Fiktiver Hinweis' } });
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Berichtigung erstellen' }),
+  );
+  await within(dialog).findByText(/mindestens eine Rechnungsangabe/);
+  expect(text).toHaveProperty('value', 'Fiktiver Hinweis');
+  expect(text.closest('fieldset')).toHaveProperty('disabled', false);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+  expect(
+    screen.queryByRole('dialog', { name: 'Rechnungsangaben bearbeiten' }),
+  ).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+});

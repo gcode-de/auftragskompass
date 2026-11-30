@@ -110,6 +110,13 @@
       halten und kompakte Aktionsgruppen mit Abstand gestalten. Abnahme mit
       Tastatur, Formularfeldern und mobiler Eventakte.
 
+- [x] **INVOICE-AMENDMENT-01 — Rechnungsangaben nach Finalisierung berichtigen (BKP019/RG-11).**
+      In der Eventakte nach Bestätigung eine nummerierte Berichtigungsfassung
+      zu einer fertigen Rechnung erzeugen. Empfänger, Leistungsdatum,
+      Bankverbindung und Rechnungstext sind direkt eingebbar. Original-PDF,
+      Nummer und Betragsbuchungen bleiben nachvollziehbar. Abnahme mit PDF,
+      Mandantenschutz, Wiederholung und parallelen Speicherungen.
+
 ## Priorisierte Dokumentarbeiten (Nutzauftrag 20.11.2026, verbindliche Reihenfolge)
 
 **Nachsteuerung 21.11.2026 (hat Vorrang, Nutzer-Feature-Wünsche):** zuerst

@@ -10,6 +10,7 @@ import { Temporal } from '@js-temporal/polyfill';
 import { OfferDraftEditor } from './OfferDraftEditor.js';
 import { MailBodyEditor } from './MailBodyEditor.js';
 import { ModalDialog } from './ModalDialog.js';
+import { InvoiceAmendmentDialog } from './InvoiceAmendmentDialog.js';
 import {
   maxBytes,
   mediaTypeOf,
@@ -532,6 +533,7 @@ export function EventDocuments({
     [createUncertain, setCreateUncertain] = useState(false),
     [confirmWithdrawId, setConfirmWithdrawId] = useState(''),
     [revisionSourceId, setRevisionSourceId] = useState(''),
+    [amendingInvoice, setAmendingInvoice] = useState(''),
     // DOC-CREATE-02-Rest: the finalized confirmation whose final invoice is
     // preselected in the shared creation dialog, and the claim a correction is
     // preselected from. Both only carry the selection, never the write.
@@ -3557,6 +3559,43 @@ export function EventDocuments({
                   Bereitstellen
                 </button>
               )}
+              {entry.state === 'final' &&
+                entry.number &&
+                (entry.kind === 'invoice' ||
+                  entry.kind === 'deposit_invoice') && (
+                  <>
+                    <button
+                      type="button"
+                      id={'amend-invoice-' + entry.id}
+                      className="secondary-action"
+                      disabled={busy !== '' || recordRemoving}
+                      aria-haspopup="dialog"
+                      aria-label={
+                        kindName(entry) +
+                        ' ' +
+                        entry.number +
+                        ' Rechnungsangaben bearbeiten'
+                      }
+                      onClick={() => setAmendingInvoice(entry.id)}
+                    >
+                      Rechnungsangaben bearbeiten
+                    </button>
+                    {amendingInvoice === entry.id && (
+                      <InvoiceAmendmentDialog
+                        invoiceId={entry.id}
+                        number={entry.number}
+                        csrfToken={csrfToken}
+                        timeZone={timeZone}
+                        onDismiss={() => {
+                          setAmendingInvoice('');
+                          document
+                            .getElementById('amend-invoice-' + entry.id)
+                            ?.focus();
+                        }}
+                      />
+                    )}
+                  </>
+                )}
               {/* BKP019.c2: only a finalized claim is corrected, and only as an
                   explicit step - the correction starts as a draft with its own
                   number. DOC-CREATE-02-Rest: the row action opens the same

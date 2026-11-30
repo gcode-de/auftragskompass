@@ -594,6 +594,13 @@ bereits fertig“. „Trotzdem bearbeiten“ öffnet einen verknüpften Entwurf.
 Anzahlungsrechnungen und Auftragsbestätigungen führt „Korrigieren“ über die
 Richtungsauswahl zum Editor des Korrekturentwurfs.
 
+„Rechnungsangaben bearbeiten“ öffnet bei einer fertigen Rechnung oder
+Anzahlung ein Formular für die konkreten Änderungen. Die Aktion
+„Berichtigung erstellen“ veröffentlicht ein ergänzendes PDF. Bereits
+erstellte Fassungen stehen mit Datum und PDF-Link direkt im Dialog.
+Bei unklarer Speicherung bleiben die Angaben für eine sichere Wiederholung
+desselben Auftrags erhalten.
+
 ### Filterspalte der Dokumentübersicht
 
 Ab 1280 px reserviert die aktive Dokumentroute den Platz für den festen

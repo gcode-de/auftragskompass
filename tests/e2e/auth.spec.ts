@@ -1768,6 +1768,43 @@ async function signInScenario(
       expect(html).not.toContain('Leistungsdatum');
       expect(html).not.toContain('Zahlungsziel');
     }
+    const originalInvoice = await invoicePdf.body();
+    const editInvoice = invoices.getByRole('button', {
+      name: 'Rechnung ' + invoiceNumber + ' Rechnungsangaben bearbeiten',
+    });
+    await editInvoice.click();
+    const editDetails = page.getByRole('dialog', {
+      name: 'Rechnungsangaben bearbeiten',
+    });
+    await editDetails.screenshot({
+      path: test.info().outputPath('invoice-amendment-dialog.png'),
+    });
+    await editDetails
+      .getByLabel('Rechnungsempfänger und Anschrift')
+      .fill('Fiktiver Empfänger\nBeispielstraße 1\n12345 Beispielstadt');
+    await editDetails
+      .getByLabel('Bankverbindung')
+      .fill('Fiktive Bank\nIBAN XX00 0000');
+    await editDetails
+      .getByRole('button', { name: 'Berichtigung erstellen' })
+      .click();
+    const amendment = editDetails.getByRole('link', {
+      name: 'Berichtigung 1 als PDF öffnen',
+    });
+    await expect(amendment).toBeVisible();
+    const amendmentPdf = await page.request.get(
+      origin + (await amendment.getAttribute('href')),
+    );
+    expect(amendmentPdf.status()).toBe(200);
+    expect(amendmentPdf.headers()['content-type']).toContain('application/pdf');
+    expect((await amendmentPdf.body()).subarray(0, 5).toString()).toBe('%PDF-');
+    const downloadedAgain = await page.request.get(
+      origin + '/api/v1/documents/' + invoice.id + '/pdf',
+    );
+    expect((await downloadedAgain.body()).equals(originalInvoice)).toBe(true);
+    await editDetails.getByRole('button', { name: 'Schließen' }).click();
+    await expect(editInvoice).toBeFocused();
+
     await audit('event-auftragsbestaetigung');
     // BKP019.c2: the finalized invoice becomes a credit note of its own. The
     // correction owns the correction number range and the direction; the invoice
@@ -2930,6 +2967,28 @@ async function signInScenario(
     // The observer below reports the Dateien list only, so the PDF reads and
     // the three status writes of this step are cleared here.
     pdfRequests.length = 0;
+    // Remove the synthetic amendment before its referenced invoice. The
+    // disposable database's guard is restored in the same transaction.
+    const cleanup = await pool.connect();
+    try {
+      await cleanup.query('BEGIN');
+      await cleanup.query(
+        'ALTER TABLE invoice_amendments DISABLE TRIGGER invoice_amendments_immutable',
+      );
+      await cleanup.query(
+        'DELETE FROM invoice_amendments WHERE tenant_id=$1 AND document_id=$2',
+        [config.tenantId, invoice.id],
+      );
+      await cleanup.query(
+        'ALTER TABLE invoice_amendments ENABLE TRIGGER invoice_amendments_immutable',
+      );
+      await cleanup.query('COMMIT');
+    } catch (error) {
+      await cleanup.query('ROLLBACK');
+      throw error;
+    } finally {
+      cleanup.release();
+    }
     // Nothing of this step may outlive it: the event is deleted further below.
     await pool.query(
       'DELETE FROM documents WHERE tenant_id=$1 AND event_id=$2',
