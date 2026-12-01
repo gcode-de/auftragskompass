@@ -100,6 +100,7 @@ test('the example values are complete and clearly fictional', () => {
     [
       'contact',
       'contactFirstName',
+      'contactLastName',
       'date',
       'documentLink',
       'event',
@@ -111,6 +112,7 @@ test('the example values are complete and clearly fictional', () => {
   );
   expect(mailTemplateExampleValues.documentLink).toContain('example.invalid');
   expect(mailTemplateExampleValues.contactFirstName).toBe('Alex');
+  expect(mailTemplateExampleValues.contactLastName).toBe('Beispiel');
 });
 
 test('a resolved subject stays one line whatever a value contains', () => {

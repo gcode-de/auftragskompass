@@ -112,11 +112,12 @@ test('the text alternative follows the documented conversion rules', () => {
   ).toBe('Restsatz\n- a\n\n- ohne Liste');
 });
 
-test('the placeholder set is the document set plus the contact first name', () => {
+test('the placeholder set is the document set plus the contact’s first and last names', () => {
   expect([...mailPlaceholders].sort()).toEqual(
     [
       'contact',
       'contactFirstName',
+      'contactLastName',
       'date',
       'documentLink',
       'event',
@@ -179,7 +180,11 @@ test('placeholder values come from structured fields only', () => {
   const sources = {
     origin: 'https://admin.example.invalid',
     document: { id: 'doc-1', grossMinor: 11900 },
-    contact: { name: 'Fictional', firstName: 'Erika' },
+    contact: {
+      name: 'Fictional',
+      firstName: 'Erika',
+      personalName: 'Erika von Beispiel',
+    },
     event: {
       name: 'Fictional event',
       eventDate: '2030-06-15',
@@ -194,6 +199,7 @@ test('placeholder values come from structured fields only', () => {
   expect(mailPlaceholderValues(sources)).toEqual({
     contact: 'Fictional',
     contactFirstName: 'Erika',
+    contactLastName: 'von Beispiel',
     event: 'Fictional event',
     date: '15.06.2030',
     location: 'Fictional Hall 1',
@@ -209,7 +215,7 @@ test('placeholder values come from structured fields only', () => {
     mailPlaceholderValues({
       ...sources,
       origin: '',
-      contact: { name: 'Fictional', firstName: '' },
+      contact: { name: 'Fictional', firstName: '', personalName: 'Fictional' },
       event: { ...sources.event, venue: '  ' },
     }),
   ).toEqual({
@@ -220,6 +226,12 @@ test('placeholder values come from structured fields only', () => {
     package: 'Fictional package',
     total: '119,00 €',
   });
+  expect(
+    mailPlaceholderValues({
+      ...sources,
+      contact: { ...sources.contact, personalName: 'Erik von Beispiel' },
+    }),
+  ).not.toHaveProperty('contactLastName');
   // Without the override the stock location name is the effective place.
   expect(
     mailPlaceholderValues({

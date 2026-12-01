@@ -50,6 +50,7 @@ aus echten Datensätzen (eine Vorlage gehört zu keinem Kunden):
 | ---------------------- | ---------------------------------- |
 | `{{contact}}`          | `Alex Beispiel`                    |
 | `{{contactFirstName}}` | `Alex`                             |
+| `{{contactLastName}}`  | `Beispiel`                         |
 | `{{event}}`            | `Fiktives Sommerfest`              |
 | `{{date}}`             | `26.10.2030`                       |
 | `{{location}}`         | `Beispielsaal`                     |

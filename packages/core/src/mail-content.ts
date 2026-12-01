@@ -6,11 +6,12 @@ import { formatDocumentDate, formatMinorUnits } from './document-totals.js';
 // allowlist, but nothing here trusts the client: the server sanitizes, the
 // server resolves placeholders and the server derives the text alternative.
 // The placeholder syntax is the existing one of the document templates; the
-// only addition is `{{contactFirstName}}` (the contact's own first name).
+// mail adds placeholders for the contact's personal name.
 
 export const mailPlaceholders = [
   ...templatePlaceholders,
   'contactFirstName',
+  'contactLastName',
 ] as const;
 export type MailPlaceholder = (typeof mailPlaceholders)[number];
 
@@ -148,14 +149,14 @@ export function resolveMailSubject(
 
 /**
  * The structured sources one document mail may name. Every value below comes
- * from a stored field; nothing is guessed from a composite name.
+ * from stored fields. A surname requires a matching stored first name.
  */
 export type MailValueSources = {
   /** Admin origin for {{documentLink}}; empty means the link has no value. */
   origin: string;
   // MAIL-EVENT-02: null for a free mail; total and link then have no value.
   document: { id: string; grossMinor: number } | null;
-  contact?: { name: string; firstName: string } | null;
+  contact?: { name: string; firstName: string; personalName: string } | null;
   event?: {
     name: string;
     eventDate: string | null;
@@ -183,6 +184,12 @@ export function mailPlaceholderValues(
     values.contact = sources.contact.name;
     if (sources.contact.firstName)
       values.contactFirstName = sources.contact.firstName;
+    const firstName = sources.contact.firstName.trim().replace(/\s+/g, ' ');
+    const personalName = sources.contact.personalName
+      .trim()
+      .replace(/\s+/g, ' ');
+    if (firstName && personalName.startsWith(firstName + ' '))
+      values.contactLastName = personalName.slice(firstName.length + 1);
   }
   const event = sources.event;
   if (event) {

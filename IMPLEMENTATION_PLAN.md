@@ -159,6 +159,15 @@
       Daten wie Telegram. Nach erfolgter Zuordnung direkt zur Eventakte und zum
       App-Editor verlinken. Abnahme mit synthetischem SMTP und Telegram.
 
+- [x] **MAIL-LAST-NAME-01 — Kontakt-Nachname als Mail-Platzhalter (BKP024).**
+      Auswahl, Vorschau und Versand akzeptieren den Nachnamen. Mehrteilige
+      Nachnamen werden aus der eindeutigen Kombination der Kontaktdaten
+      übernommen. Bei fehlender Zuordnung bleibt der Platzhalter sichtbar.
+
+- [x] **PDF-WS-PATCH-01 — Sicherheitsupdate der PDF-Abhängigkeit.**
+      Die WebSocket-Abhängigkeit von Puppeteer auf die korrigierte Patchversion
+      anheben. Produktionsaudit und PDF-Erzeugung prüfen.
+
 ## Priorisierte Dokumentarbeiten (Nutzauftrag 20.11.2026, verbindliche Reihenfolge)
 
 **Nachsteuerung 21.11.2026 (hat Vorrang, Nutzer-Feature-Wünsche):** zuerst

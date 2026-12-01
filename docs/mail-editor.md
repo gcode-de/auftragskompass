@@ -46,13 +46,13 @@ die dokumentierte Ausweichwahl.
 
 Verbindlich ist die vorhandene Projektsyntax der
 [Dokumente und Vorlagen](documents.md): `{{name}}`, Buchstaben innen. Der Mail-Editor
-unterstützt dieselben acht Namen und ergänzt **einen** neuen, klar benannten
-Platzhalter:
+unterstützt dieselben acht Namen und ergänzt Vor- und Nachname des Kontakts:
 
 | Platzhalter            | Bedeutung                             | Auflösung                                                             |
 | ---------------------- | ------------------------------------- | --------------------------------------------------------------------- |
 | `{{contact}}`          | Kontaktname                           | `contacts.name`                                                       |
 | `{{contactFirstName}}` | **Kontakt-Vorname** (Kontakt_Vorname) | ausschließlich das eigene Feld `contacts.first_name` (Migration 0073) |
+| `{{contactLastName}}`  | **Kontakt-Nachname**                  | Namensrest nach dem passenden gespeicherten Vornamen                  |
 | `{{event}}`            | Eventname                             | `events.name`                                                         |
 | `{{date}}`             | Eventdatum                            | `events.event_date`, formatiert in der Mandantenzeitzone              |
 | `{{location}}`         | wirksamer Ort                         | Freitext bei `venue_override`, sonst der Bestandsname                 |
@@ -63,7 +63,10 @@ Platzhalter:
 
 `{{contactFirstName}}` löst **nie** aus dem vollständigen Namen auf: fehlt das
 eigene Feld, bleibt der Platzhalter stehen. Das Feld ist in Kontakt anlegen/
-bearbeiten als „Vorname“ eingebbar (optional, ≤200 Zeichen).
+bearbeiten als „Vorname“ eingebbar (optional, ≤200 Zeichen). Für `{{contactLastName}}`
+muss der persönliche Name mit diesem Vornamen beginnen. Bei einem Firmenkontakt
+ist dafür der Ansprechpartner maßgeblich. Mehrteilige Nachnamen wie
+„von Beispiel“ bleiben vollständig erhalten.
 
 **Umgang mit fehlenden und unbekannten Werten:** ein unbekannter Platzhalter
 macht den Inhalt ungültig (`400 invalid_content`) – wie bei den Dokumenten
