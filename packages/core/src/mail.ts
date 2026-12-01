@@ -867,12 +867,19 @@ export function mailRepository(
     let contact: MailValueSources['contact'] = null;
     if (document.contactId) {
       const result = (await reviewed(connection).execute(sql`
-        SELECT name, first_name FROM contacts
+        SELECT name, first_name,
+               CASE WHEN kind = 'company' THEN contact_person ELSE name END AS personal_name
+          FROM contacts
          WHERE tenant_id=${tenantId} AND id=${document.contactId}::uuid`)) as {
-        rows: { name: string; first_name: string }[];
+        rows: { name: string; first_name: string; personal_name: string }[];
       };
       const row = result.rows[0];
-      if (row) contact = { name: row.name, firstName: row.first_name };
+      if (row)
+        contact = {
+          name: row.name,
+          firstName: row.first_name,
+          personalName: row.personal_name,
+        };
     }
     let event: MailValueSources['event'] = null;
     if (document.eventId) {

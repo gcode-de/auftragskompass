@@ -1840,7 +1840,7 @@ test('the document send route needs a session and CSRF and replays the same orde
 test('document mail content is resolved from structured data, sanitized and stored with its derived text', async () => {
   await pool.query('DELETE FROM mail_outbox');
   await pool.query(
-    "UPDATE contacts SET first_name='Erika' WHERE tenant_id=$1 AND id=$2",
+    "UPDATE contacts SET contact_person='Erika von Beispiel', kind='company', first_name='Erika' WHERE tenant_id=$1 AND id=$2",
     [tenantId, contactId],
   );
   await pool.query(
@@ -1856,9 +1856,10 @@ test('document mail content is resolved from structured data, sanitized and stor
   const sent = await repo.scheduleDocumentSend(actorId, {
     documentId: finalDocumentId,
     requestId: 'fictional-html-request-1',
+    subject: 'Termin für {{contactLastName}}',
     to: 'synthetic.contact@example.invalid',
     bodyHtml:
-      '<p>Hallo <strong>{{contactFirstName}}</strong> {{contact}},</p>' +
+      '<p>Hallo <strong>{{contactFirstName}}</strong> {{contactLastName}} ({{contact}}),</p>' +
       '<p>{{event}} am {{date}} in {{location}}.</p>' +
       '<ul><li>{{total}}</li><li>{{package}}</li></ul>' +
       '<p><a href="{{documentLink}}">Dokument</a></p>' +
@@ -1869,19 +1870,20 @@ test('document mail content is resolved from structured data, sanitized and stor
   // The stored HTML is resolved and sanitized; the missing package value
   // stays visible instead of being silently emptied.
   expect(detail.bodyHtml).toBe(
-    '<p>Hallo <strong>Erika</strong> Fictional Mail Contact,</p>' +
+    '<p>Hallo <strong>Erika</strong> von Beispiel (Fictional Mail Contact),</p>' +
       '<p>Fictional mail event am 15.06.2030 in Fictional Hall 1.</p>' +
       '<ul><li>119,00 €</li><li>{{package}}</li></ul>' +
       `<p><a href="${link}">Dokument</a></p><p>X</p>`,
   );
   expect(detail.bodyText).toBe(
-    'Hallo Erika Fictional Mail Contact,\n' +
+    'Hallo Erika von Beispiel (Fictional Mail Contact),\n' +
       '\nFictional mail event am 15.06.2030 in Fictional Hall 1.\n' +
       '\n- 119,00 €\n- {{package}}\n' +
       `\nDokument (${link})\n\nX`,
   );
   // The mail remains an ordinary scheduled draft with its frozen attachment.
   expect(detail).toMatchObject({
+    subject: 'Termin für von Beispiel',
     direction: 'out',
     folder: 'drafts',
     sendState: 'scheduled',

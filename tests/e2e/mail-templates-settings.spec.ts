@@ -238,11 +238,17 @@ test('mail templates are managed in the settings in Chromium', async ({
     await section.getByLabel('Name').fill('Fictionale Erinnerung');
     await section.getByLabel('Betreff').fill('Erinnerung für {{contact}}');
     await section.getByRole('button', { name: 'Platzhalter einfügen' }).click();
-    await section
+    const placeholderPicker = section
       .getByRole('group', { name: 'Platzhalter für den Begleittext' })
-      .getByRole('combobox')
-      .selectOption('contactFirstName');
+      .getByRole('combobox');
+    await expect(
+      placeholderPicker.getByRole('option', { name: /^Kontakt-Nachname/ }),
+    ).toHaveCount(1);
+    await placeholderPicker.selectOption('contactLastName');
     await section.getByRole('button', { name: 'Einfügen' }).click();
+    await expect(
+      section.getByRole('textbox', { name: 'Text (optional)' }),
+    ).toContainText('{{contactLastName}}');
     await section.getByRole('button', { name: 'Vorlage speichern' }).click();
     await expect(
       section.getByText('E-Mail-Vorlage gespeichert.'),
@@ -258,6 +264,8 @@ test('mail templates are managed in the settings in Chromium', async ({
         /Beispielvorschau – Betreff: Erinnerung für Alex Beispiel/,
       ),
     ).toBeVisible();
+
+    await expect(section.locator('.mail-preview-body')).toHaveText('Beispiel');
 
     // MAIL-TPL-01e: the standard attachment chooser lists available library
     // files; checking one travels with the save and survives a reopen.

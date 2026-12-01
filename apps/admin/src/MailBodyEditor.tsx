@@ -37,6 +37,13 @@ export const mailPlaceholderOffers = [
       'Ersetzt durch den hinterlegten Vornamen des Hauptkontakts, zum Beispiel Erika. Ohne hinterlegten Vornamen bleibt die Stelle sichtbar.',
   },
   {
+    name: 'contactLastName',
+    label: 'Kontakt-Nachname',
+    meaning: 'Nachname des zugeordneten Kontakts',
+    description:
+      'Ersetzt durch den Nachnamen, wenn der gespeicherte Vorname zum vollständigen Namen passt, zum Beispiel von Beispiel.',
+  },
+  {
     name: 'event',
     label: 'Veranstaltung',
     meaning: 'Name der Veranstaltung',
