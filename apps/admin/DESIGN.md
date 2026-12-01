@@ -596,6 +596,10 @@ den Fokus innen. Aktionsgruppen lassen ihre Bedienelemente mit Abstand umbrechen
 
 ### Finalisierte Dokumente bearbeiten
 
+Bei abweichendem Event-Hauptkontakt zeigt der Rechnungseditor unter
+„Kopfdaten und Einleitung“ eine Auswahl zur Übernahme des benannten Kontakts.
+Die Auswahl wird zusammen mit den anderen Entwurfsänderungen gespeichert.
+
 Bei einem fertigen Angebot öffnet „Bearbeiten“ zuerst den Dialog „Dokument
 bereits fertig“. „Trotzdem bearbeiten“ öffnet einen verknüpften Entwurf.
 „Abbrechen“ und Escape geben den Fokus an die Zeile zurück. Bei Rechnungen,

@@ -10503,11 +10503,51 @@ test('finalized invoices can be revised in the full editor under the same number
     expect(editing.lines).toEqual(
       original.lines.map((line) => ({ ...line, id: expect.any(String) })),
     );
-    const revised = await order.repo.updateDraftContent(
-      order.actor,
-      editing.id,
-      {
+    const newRecipient = randomUUID();
+    await pool.query(
+      `INSERT INTO contacts (tenant_id,id,kind,name,contact_person,street,postal_code,city,country,
+        email,phone,mobile,phone_key,mobile_key,state,version)
+       VALUES ($1,$2,'private','Fiktiver Rechnungsempfänger','','Musterweg 47','12345','Musterstadt','DE',
+        'invoice-recipient@example.invalid','','','','','active',1)`,
+      [order.scope, newRecipient],
+    );
+    await pool.query(
+      'DELETE FROM event_contacts WHERE tenant_id=$1 AND event_id=$2',
+      [order.scope, order.event],
+    );
+    await pool.query(
+      `INSERT INTO event_contacts (tenant_id,event_id,contact_id,role) VALUES($1,$2,$3,'primary')`,
+      [order.scope, order.event, newRecipient],
+    );
+    const newOffer = await order.repo.createBlankOffer(order.actor, {
+      eventId: order.event,
+      contactId: order.contact,
+    });
+    await expect(
+      order.repo.updateDraftContent(order.actor, newOffer.id, {
+        ...confirmationTexts,
+        version: newOffer.version,
+        contactId: newRecipient,
+      }),
+    ).rejects.toMatchObject({ reason: 'invalid_content' });
+    await expect(
+      order.repo.updateDraftContent(order.actor, editing.id, {
+        ...confirmationTexts,
         version: editing.version,
+        contactId: order.contact,
+      }),
+    ).rejects.toMatchObject({ reason: 'missing_reference' });
+    const updated = await order.app.inject({
+      url: '/api/v1/documents/' + editing.id + '/draft',
+      method: 'PUT',
+      cookies,
+      headers: {
+        origin: order.config.origin,
+        'x-csrf-token': digest('csrf:synthetic-final-invoice'),
+      },
+      payload: {
+        version: editing.version,
+        contactId: newRecipient,
         subject: 'Fiktive Rechnung mit Rabatt',
         introText: '',
         outroText: '',
@@ -10525,7 +10565,10 @@ test('finalized invoices can be revised in the full editor under the same number
           },
         ],
       },
-    );
+    });
+    expect(updated.statusCode, updated.body).toBe(200);
+    const revised = updated.json<typeof editing>();
+    expect(revised.contactId).toBe(newRecipient);
     expect(await order.repo.pdf(original.id)).toEqual(oldPdf);
     expect(await order.repo.list({ kind: 'invoice' })).toHaveLength(1);
     await expect(
@@ -10552,11 +10595,13 @@ test('finalized invoices can be revised in the full editor under the same number
     );
     expect(published).toMatchObject({
       id: original.id,
+      contactId: newRecipient,
       number: original.number,
       grossMinor: 10000,
       totalDiscountValue: 1000,
     });
     expect(await order.repo.pdf(original.id)).not.toEqual(oldPdf);
+    expect(order.run.rendered.at(-1)).toContain('Musterweg 47');
     expect(
       await order.repo.finalize(order.actor, revised.id, revised.version),
     ).toEqual(published);

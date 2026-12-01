@@ -33,7 +33,7 @@ async function openRecord(page: Page, withOffer = false) {
   const offer = {
     id: offerId,
     eventId: id,
-    contactId,
+    contactId: '22222222-2222-4222-8222-222222222223',
     number: 'AN-2031-0001',
     kind: 'offer',
     state: 'final',
@@ -57,11 +57,39 @@ async function openRecord(page: Page, withOffer = false) {
     sourceDocumentId: offer.id,
     sourceNumber: offer.number,
   };
+  let invoiceDetail = {
+    ...invoice,
+    templateId: null,
+    subject: 'Fiktive Rechnung',
+    introText: '',
+    outroText: '',
+    validityDays: 0,
+    lines: [
+      {
+        id: 'line-1',
+        position: 0,
+        productId: null,
+        description: 'Fiktives Fotobox-Paket',
+        quantity: 1,
+        unit: 'Pauschale',
+        unitPriceMinor: 12500,
+        taxBasisPoints: 1900,
+        discountBasisPoints: 0,
+      },
+    ],
+  };
   let invoiced = false;
   await page.route('**/api/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/v1/documents' && withOffer)
       return route.fulfill({ json: invoiced ? [offer, invoice] : [offer] });
+    if (path === '/api/v1/documents/' + invoice.id && invoiced)
+      return route.fulfill({ json: invoiceDetail });
+    if (path === '/api/v1/documents/' + invoice.id + '/draft' && invoiced) {
+      expect(route.request().postDataJSON()).toMatchObject({ contactId });
+      invoiceDetail = { ...invoiceDetail, contactId, version: 2 };
+      return route.fulfill({ json: invoiceDetail });
+    }
     if (path === '/api/v1/documents/' + offerId + '/invoice' && withOffer) {
       expect(route.request().postDataJSON()).toEqual({ version: 4 });
       invoiced = true;
@@ -765,4 +793,20 @@ test('a finalized offer can be invoiced from the mobile event record', async ({
       .getByRole('region', { name: 'Rechnungen' })
       .getByRole('link', { name: 'Angebot AN-2031-0001 als PDF öffnen' }),
   ).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Rechnung Entwurf bearbeiten' })
+    .click();
+  const recipient = page.getByRole('checkbox', {
+    name: 'Hauptkontakt als Rechnungsempfänger übernehmen (Fiktive Kundin)',
+  });
+  await expect(recipient).not.toBeChecked();
+  await recipient.check();
+  await recipient.locator('..').screenshot({
+    path: info.outputPath('invoice-recipient-mobile.png'),
+  });
+  await page.getByRole('button', { name: 'Änderungen speichern' }).click();
+  await expect(
+    page.getByText('Änderungen gespeichert.', { exact: true }),
+  ).toBeVisible();
+  await expect(recipient).toBeHidden();
 });

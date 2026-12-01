@@ -87,6 +87,11 @@
 
 ## Bedienung finalisierter Dokumente
 
+- [x] **INVOICE-RECIPIENT-01 — Event-Hauptkontakt für eine Rechnung übernehmen (BKP019).**
+      Rechnungsentwürfe und Überarbeitungen können den aktuellen Hauptkontakt
+      ausdrücklich übernehmen. Neue Anschrift im PDF und ursprüngliche Fassung
+      im Archiv prüfen.
+
 - [x] **DOCUMENT-FILTER-LAYOUT-01 — Dokumentfilter und Tabelle auf dem Desktop ausrichten (UI-BKP-08).**
       Die Filterspalte steht neben der Navigation. Die Tabelle beginnt rechts
       davon bei direktem Einstieg und bei Bereichs- oder Navigationswechsel.

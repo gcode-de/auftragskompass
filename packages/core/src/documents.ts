@@ -22,6 +22,7 @@ import {
   documentTemplatePositions,
   documentTemplates,
   documents,
+  eventContacts,
   events,
   invoiceAmendments,
   locations,
@@ -145,6 +146,7 @@ export type BlankOfferInput = { eventId: string; contactId: string };
 type BlankInvoiceInput = BlankOfferInput & { requestId: string };
 export type DocumentDraftContent = {
   version: number;
+  contactId?: string;
   subject: string;
   introText: string;
   outroText: string;
@@ -1904,6 +1906,7 @@ export function documentRepository(
       });
       await tx.execute(sql`
         UPDATE documents d SET
+          contact_id = r.contact_id,
           subject = r.subject, intro_text = r.intro_text, outro_text = r.outro_text,
           validity_days = r.validity_days, service_date = r.service_date,
           payment_term_days = r.payment_term_days, bank_account = r.bank_account,
@@ -3496,6 +3499,36 @@ export function documentRepository(
           throw new DocumentError('invalid_state');
         if (document.version !== content.version)
           throw new DocumentError('conflict');
+        let contactId: string | undefined;
+        if (content.contactId !== undefined) {
+          if (
+            document.kind !== 'invoice' &&
+            document.kind !== 'deposit_invoice'
+          )
+            throw new DocumentError('invalid_content');
+          if (!document.eventId) throw new DocumentError('missing_reference');
+          const [primary] = await tx
+            .select({ id: contacts.id })
+            .from(eventContacts)
+            .innerJoin(
+              contacts,
+              and(
+                eq(contacts.tenantId, tenantId),
+                eq(contacts.id, eventContacts.contactId),
+              ),
+            )
+            .where(
+              and(
+                eq(eventContacts.tenantId, tenantId),
+                eq(eventContacts.eventId, document.eventId),
+                eq(eventContacts.role, 'primary'),
+                eq(eventContacts.contactId, content.contactId),
+                eq(contacts.state, 'active'),
+              ),
+            );
+          if (!primary) throw new DocumentError('missing_reference');
+          contactId = primary.id;
+        }
         // RG-07: the service day and the payment term are invoice fields. An
         // offer or a confirmation that sends them is refused, never silently
         // reduced to nothing - a refused body keeps the draft untouched, so the
@@ -3574,6 +3607,7 @@ export function documentRepository(
         await tx
           .update(documents)
           .set({
+            contactId,
             subject: content.subject,
             introText: content.introText,
             outroText: content.outroText,
@@ -4506,6 +4540,7 @@ export function registerDocumentRoutes(
           ],
           properties: {
             version: { type: 'integer', minimum: 1 },
+            contactId: { type: 'string', format: 'uuid' },
             subject: { type: 'string', maxLength: 200 },
             introText: { type: 'string', maxLength: 4000 },
             outroText: { type: 'string', maxLength: 4000 },

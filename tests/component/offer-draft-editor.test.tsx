@@ -867,6 +867,66 @@ test('existing standalone information text remains editable', async () => {
   expect(calls.some((call) => call.url.endsWith('/finalize'))).toBe(true);
 });
 
+test('an invoice draft saves the new event contact only when selected', async () => {
+  const { calls } = setup({ documents: [{ ...draft, kind: 'invoice' }] });
+  render(
+    <EventDocuments
+      {...props}
+      contactId="contact-2"
+      contactName="Fiktive Firma"
+    />,
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Rechnung Entwurf bearbeiten' }),
+  );
+  const recipient = await screen.findByRole('checkbox', {
+    name: 'Hauptkontakt als Rechnungsempfänger übernehmen (Fiktive Firma)',
+  });
+  const save = screen.getByRole('button', { name: 'Änderungen speichern' });
+  expect(save).toHaveProperty('disabled', true);
+  expect(recipient).toHaveProperty('checked', false);
+  fireEvent.click(recipient);
+  expect(save).toHaveProperty('disabled', false);
+  fireEvent.click(recipient);
+  expect(save).toHaveProperty('disabled', true);
+  fireEvent.click(recipient);
+  fireEvent.click(save);
+  await screen.findByText('Änderungen gespeichert.');
+  expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
+    contactId: 'contact-2',
+    lines: [{ description: line.description }],
+  });
+  expect(
+    screen.queryByRole('checkbox', {
+      name: /Hauptkontakt als Rechnungsempfänger/,
+    }),
+  ).toBeNull();
+});
+
+test('a stale event contact leaves the invoice draft editable', async () => {
+  setup({
+    documents: [{ ...draft, kind: 'deposit_invoice' }],
+    put: () => Response.json({ error: 'missing_reference' }, { status: 422 }),
+  });
+  render(<EventDocuments {...props} contactId="contact-2" />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Anzahlungsrechnung Entwurf bearbeiten',
+    }),
+  );
+  const recipient = await screen.findByRole('checkbox', {
+    name: 'Hauptkontakt als Rechnungsempfänger übernehmen',
+  });
+  fireEvent.click(recipient);
+  fireEvent.click(screen.getByRole('button', { name: 'Änderungen speichern' }));
+  expect(
+    await screen.findByText(
+      /Der gewählte Hauptkontakt ist nicht mehr verfügbar/,
+    ),
+  ).toBeTruthy();
+  expect(recipient).toHaveProperty('checked', true);
+});
+
 test.each([
   ['offer', 'Angebot'],
   ['invoice', 'Rechnung'],

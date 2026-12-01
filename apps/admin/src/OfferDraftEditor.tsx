@@ -29,6 +29,7 @@ import {
 } from './SavePositionAsProduct.js';
 
 type DraftValues = {
+  contactId: string | null;
   subject: string;
   introText: string;
   outroText: string;
@@ -100,6 +101,7 @@ type DraftLineValues =
   DraftItemValues | { kind: 'info'; key: string; description: string };
 type DraftDetail = {
   id: string;
+  contactId?: string | null;
   templateId: string | null;
   state: string;
   version: number;
@@ -133,6 +135,7 @@ type DraftTemplate = {
 type Props = {
   documentId: string;
   csrfToken: string;
+  eventContact?: { id: string; name: string | null };
   // BKP019.b2: one editor serves both draft kinds; only the heading names the
   // document. An offer is the default, so its wording cannot change.
   kind?: string;
@@ -145,6 +148,7 @@ type Props = {
     metadata: Pick<
       DraftDetail,
       | 'version'
+      | 'contactId'
       | 'netMinor'
       | 'taxMinor'
       | 'grossMinor'
@@ -169,13 +173,17 @@ type DraftContentValues = {
   totalDiscountNote?: string | null;
 };
 
-function valuesOf(values: DraftContentValues): DraftValues {
+function valuesOf(
+  values: DraftContentValues,
+  contactId: string | null,
+): DraftValues {
   const totalDiscountKind =
     values.totalDiscountKind === 'percent' ||
     values.totalDiscountKind === 'amount'
       ? values.totalDiscountKind
       : '';
   return {
+    contactId,
     subject: values.subject,
     introText: values.introText,
     outroText: values.outroText,
@@ -709,6 +717,7 @@ function PositionRowActions({
 export function OfferDraftEditor({
   documentId,
   csrfToken,
+  eventContact,
   kind,
   finalizing = false,
   onClose,
@@ -889,7 +898,7 @@ export function OfferDraftEditor({
           fromLegacy = true;
         }
         if (ticket !== request.current) return;
-        const formValues = valuesOf(next);
+        const formValues = valuesOf(next, loaded.contactId ?? null);
         const formLines = lineValuesOf(loaded.lines);
         setDetail(loaded);
         setValues(formValues);
@@ -1328,6 +1337,9 @@ export function OfferDraftEditor({
     try {
       const body = JSON.stringify({
         version: detail.version,
+        ...(values.contactId && values.contactId !== detail.contactId
+          ? { contactId: values.contactId }
+          : {}),
         subject: values.subject,
         introText: values.introText,
         outroText: values.outroText,
@@ -1385,7 +1397,9 @@ export function OfferDraftEditor({
                     // bound - an amount above the total is a typing mistake.
                     result.error === 'invalid_content'
                     ? 'Der Gesamtrabatt wurde abgelehnt. Prüfen Sie Art und Betrag: Der Abzug darf den Gesamtbetrag nicht übersteigen. Auch die Anmerkung darf keine Steuerzeichen enthalten.'
-                    : 'Änderungen wurden nicht gespeichert. Bitte Eingaben prüfen und erneut versuchen.',
+                    : result.error === 'missing_reference'
+                      ? 'Der gewählte Hauptkontakt ist nicht mehr verfügbar. Bitte den aktuellen Eventkontakt prüfen.'
+                      : 'Änderungen wurden nicht gespeichert. Bitte Eingaben prüfen und erneut versuchen.',
           );
           if (result.error === 'invalid_content') setDiscountRejected(true);
         }
@@ -1398,7 +1412,7 @@ export function OfferDraftEditor({
         !hasSavedContent(saved)
       )
         throw new Error('uncertain');
-      const savedValues = valuesOf(saved);
+      const savedValues = valuesOf(saved, saved.contactId ?? null);
       const savedLines = lineValuesOf(saved.lines, lineValues);
       setDetail(saved);
       setValues(savedValues);
@@ -1410,6 +1424,9 @@ export function OfferDraftEditor({
       setUncertain(false);
       callbacks.current.onSavedMetadata({
         version: saved.version,
+        ...(saved.contactId !== undefined
+          ? { contactId: saved.contactId }
+          : {}),
         netMinor: saved.netMinor,
         taxMinor: saved.taxMinor,
         grossMinor: saved.grossMinor,
@@ -1495,6 +1512,27 @@ export function OfferDraftEditor({
             <fieldset className="offer-draft-group">
               <legend>Kopfdaten und Einleitung</legend>
               <div className="offer-draft-fields">
+                {(kind === 'invoice' || kind === 'deposit_invoice') &&
+                  eventContact &&
+                  eventContact.id !== detail.contactId && (
+                    <label className="offer-draft-position-option">
+                      <input
+                        type="checkbox"
+                        checked={values?.contactId === eventContact.id}
+                        disabled={!values || loading || busy}
+                        onChange={(event) =>
+                          change(
+                            'contactId',
+                            event.target.checked
+                              ? eventContact.id
+                              : (detail.contactId ?? null),
+                          )
+                        }
+                      />
+                      Hauptkontakt als Rechnungsempfänger übernehmen
+                      {eventContact.name ? ' (' + eventContact.name + ')' : ''}
+                    </label>
+                  )}
                 <label>
                   Betreff
                   <input
