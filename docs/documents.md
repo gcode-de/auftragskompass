@@ -36,6 +36,11 @@ neue Fassung unter derselben Rechnungsnummer und demselben Ausstellungsdatum
 als aktuelles PDF ein. Die Angaben zur Überarbeitung stehen im Archiv.
 Die App sendet das PDF auf ausdrücklichen Aufruf von „Bereitstellen“.
 
+Wenn der Hauptkontakt des Events gewechselt hat, kann der Rechnungseditor ihn
+unter „Kopfdaten und Einleitung“ als Rechnungsempfänger übernehmen.
+„Änderungen speichern“ aktualisiert den Rechnungsentwurf. Die Vorschau zeigt
+die gespeicherte Anschrift. Das gilt auch für den Entwurf einer Überarbeitung.
+
 Die bisherigen PDF-Fassungen und bereits erstellte Berichtigungs-PDFs stehen
 über „Bearbeiten“ → „Frühere Fassungen“ zur Verfügung. Bereits versendete
 Anhänge behalten ihre gespeicherten PDF-Dateien. Erfasste Zahlungen bleiben

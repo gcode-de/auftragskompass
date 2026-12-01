@@ -4567,6 +4567,9 @@ export function EventDocuments({
         )}
         <OfferDraftEditor
           documentId={editorEntry.id}
+          {...(contactId
+            ? { eventContact: { id: contactId, name: contactName ?? null } }
+            : {})}
           csrfToken={csrfToken}
           kind={editorEntry.kind}
           finalizing={finalizing}
