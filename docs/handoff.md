@@ -1,5 +1,30 @@
 # Projektübergabe AuftragsKompass
 
+## Aktueller Stand, 02.12.2026 (Bestandsaufnahme nach PR #182)
+
+- **Betrieb:** `main` `98c762f` ist grün und läuft auf LXC 114 (Updater
+  `ak-test-update.timer` rollt nur grüne Main-Stände von api, worker und admin
+  aus; das Gateway bewusst nicht). Seit dem 25.11. kamen 67 PRs (#116–#182)
+  hinzu, die Plan-Abschnitte ab „Priorisierter Slice 27.11.2026“ beschreiben
+  sie. Auf GitHub liegt nach dem Aufräumen nur noch `main`; gemergte Branches
+  werden weiterhin sofort gelöscht.
+- **Fertig und nah an Bookitup:** Eventliste/-akte mit datierten Notizen,
+  Logbuch, Absagegründen und Duplizieren; Dokumente (Angebot,
+  Auftragsbestätigung, Rechnung, Anzahlung, Gutschrift, Rechnung aus Angebot,
+  Berichtigung und Überarbeitung finaler Rechnungen unter derselben Nummer,
+  Bankfußzeile, Bereitstellen-Dialog mit eingebetteter PDF-Vorschau, offene
+  Forderungen); Mail-Zentrale für den Versand (Entwürfe, Geplant,
+  Fehlgeschlagen, Papierkorb, Signaturen, Vorlagen, Anhänge); Kontakte und
+  Ressourcen als eigene Seiten; Website-Anfragen über das Gateway mit Mail-
+  und Telegram-Hinweis; Kalender-Abo.
+- **Offene MUSS-Bereiche des Lastenhefts:** IMAP-Abruf (EM-01–06; der
+  Eingang zeigt nur Website-Anfragen), Erinnerungen (ER), To-dos mit
+  Vorlagen (TD), Online-Verträge (VT), Fragebögen (FB), öffentlicher
+  Verfügbarkeitskalender (WK), Absage-Auswertung (AB-06–09).
+- **Vom Betreiber am 02.12. gewählte Reihenfolge:** Quick Wins zuerst
+  (Aufräumen, Absage-Auswertung, Erinnerungen, offene Sichtprüfungen
+  EDITOR-MOBILE-01/EDITOR-PICKER-01), danach IMAP-Posteingang.
+
 ## Aktueller Stand, 23.11.2026 (Nutzauftrag Editor/Anhänge/Dokumente, Teil 1+2 erledigt)
 
 - **Editor-Upgrade (EDITOR-02, PR #89, Merge `78398d3`):** Icon-Leiste im
