@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { registerUnsavedChanges } from './unsaved-changes.js';
+import { CancellationReport } from './CancellationReport.js';
 type Entry = {
   id: string;
   name: string;
@@ -257,6 +258,7 @@ export function MasterDataSettings({ csrfToken }: { csrfToken: string }) {
         csrfToken={csrfToken}
         primary={false}
       />
+      <CancellationReport />
       <section aria-label="Auftragsstatus">
         <h2>Auftragsstatus</h2>
         {error ? (

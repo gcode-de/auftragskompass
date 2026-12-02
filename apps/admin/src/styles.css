@@ -1476,6 +1476,50 @@ time {
 .product-row > [role='group'] {
   flex-basis: 100%;
 }
+/* AB-06: the report filters wrap into as many columns as fit. */
+.cancellation-report-filters {
+  display: grid;
+  gap: 0.75rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  margin-bottom: 0.75rem;
+}
+.cancellation-report-filters > div {
+  display: grid;
+  gap: 0.35rem;
+}
+.report-table {
+  width: 100%;
+  margin-bottom: 1rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.report-table :is(th, td) {
+  padding: 0.6rem 0.5rem;
+  text-align: left;
+  vertical-align: middle;
+}
+.report-table :is(th, td):nth-child(n + 2) {
+  width: 6rem;
+  text-align: right;
+}
+.report-table thead th {
+  border-bottom: 2px solid var(--border);
+  font-weight: 400;
+}
+.report-table tbody th {
+  padding-top: 1rem;
+  font-weight: 600;
+}
+.report-table tbody td {
+  border-bottom: 1px solid var(--border);
+}
+.report-table :is(tbody, tfoot) th {
+  background: none;
+}
+.report-table tfoot :is(th, td) {
+  border-top: 2px solid var(--border);
+  font-weight: 600;
+}
 .master-data-list {
   list-style: none;
   padding: 0;

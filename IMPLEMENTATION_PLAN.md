@@ -6,6 +6,18 @@
 
 **Neue Session:** Zuerst die [Projektübergabe mit Funktionsstand und Skill-Vorgaben](docs/handoff.md) lesen und den tatsächlichen Repository-/Betriebsstand verifizieren.
 
+## Quick Wins (Nutzauftrag 02.12.2026)
+
+- [x] **CANCEL-REPORT-01 — Auswertung der Absagen (AB-06 bis AB-09, C072).**
+      Anzahl und Anteil verlorener Events je Grund für einen Zeitraum von
+      Eventdaten, „Nicht verfügbar“ getrennt von Kundenabsagen, Filter nach
+      Eventart und Paket, CSV-Export. Neue Leseroute
+      `GET /api/v1/reports/cancellations`, keine Migration. Abnahme mit
+      Integration (Gruppierung, archivierte Gründe, Zeitraumgrenzen, Filter,
+      gelöschte Events, Mandantentrennung, Sitzung und Validierung) und
+      Component (Tabelle, Filter, Zeitraumprüfung, Fehler, späte Antworten,
+      CSV mit Formelschutz). Commit `feat: report cancellations by reason`.
+
 ## Priorisierter Slice 27.11.2026
 
 - [x] **LOC-BKP-01 — Wiederverwendbare Location aus der Eventakte anlegen.**
