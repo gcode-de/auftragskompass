@@ -34,7 +34,7 @@ CalDAV-Server); stattdessen erscheinen Aufgaben im Kalender-Abo.
       (Liste und Event-Reiter bei 1280 und 390, axe). Eine Eventliste, die ein
       verlinktes Event noch nicht kennt, lädt einmal neu.
       [Aufgaben](docs/tasks.md)
-- [ ] **TASKS-02 — Ablauf-Vorlagen mit relativen Fälligkeiten.** Vorlagen mit
+- [x] **TASKS-02 — Ablauf-Vorlagen mit relativen Fälligkeiten.** Vorlagen mit
       Schritten „X Stunden, Tage, Wochen oder Monate vor oder nach einem
       Bezugspunkt“: Anfrage-Eingang, erste Antwort, Status Option, Gebucht und
       Annulliert, Angebot gesendet oder angenommen, Auftragsbestätigung
@@ -43,6 +43,18 @@ CalDAV-Server); stattdessen erscheinen Aufgaben im Kalender-Abo.
       Anwenden automatisch bei Anfrage oder Buchung oder von Hand, gefiltert
       nach Eventart und Paket; anlegen, bearbeiten, duplizieren, aktivieren
       und archivieren; Mitwandern bei Datumsänderung (TD-04 bis TD-10).
+      Migration `0098_workflows.sql`, Commit `feat: add workflow templates
+      with relative due dates`. Abnahme mit Integration (Vorlagen mit
+      Version, Duplikat, Archiv, Rechte, Mandanten; alle Einheiten und
+      Bezugspunkte inklusive Angebot, Versand und vollständiger Zahlung;
+      Verschieben mit Eventdatum, feste Daten, erledigte und entfernte
+      Schritte; automatische Anwendung nur nach Aktivierung, nach Eventart;
+      Routen), Component (Regeltext, Liste, Anlegen mit Validierung und
+      Schritt-Reihenfolge, Standardablauf, Konflikt, Aktivieren, Archivieren,
+      Wiederherstellen, Anwenden im Event, Herkunftsfilter) und Chromium
+      (Editor, Liste und Event-Reiter bei 1280 und 390, axe). TD-08: auf
+      Wunsch des Betreibers ohne Vorschau; kein Zubehörfilter (TD-05).
+      [Abläufe](docs/workflows.md)
 - [ ] **TASKS-03 — Aktionsfeld.** Mail mit Vorlage senden, Dokument
       erstellen, Event-Bereich öffnen, Status setzen, Kontakt anrufen,
       Checkliste und Link öffnen; optional erledigt, sobald die Aktion

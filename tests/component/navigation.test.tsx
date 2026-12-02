@@ -127,6 +127,7 @@ test('resolves deep links, settings and browser history without losing search', 
     ['#settings-resources', 'resource-settings'],
     ['#settings-products', 'products'],
     ['#settings-website', 'website'],
+    ['#settings-workflows', 'workflows'],
     ['#contact-synthetic', 'contacts'],
     ['#locations', 'events'],
     ['#unknown', 'events'],
@@ -154,7 +155,7 @@ test('settings navigation groups its areas like Bookitup in links and select', a
   const select = within(settingsNavigation).getByRole('combobox', {
     name: 'Einstellungsbereich',
   }) as HTMLSelectElement;
-  expect(select.options).toHaveLength(17);
+  expect(select.options).toHaveLength(18);
   expect(select.value).toBe('#settings-resources');
   // UI-PARITY-01: every option keeps its own hash; groups are optgroups.
   expect(
@@ -167,6 +168,7 @@ test('settings navigation groups its areas like Bookitup in links and select', a
     ]),
   ).toEqual([
     ['', 'Stammdaten', '#settings'],
+    ['', 'Abläufe', '#settings-workflows'],
     ['Integrationen', 'Kalender-Abos', '#settings-calendar'],
     ['Integrationen', 'Telegram', '#settings-telegram'],
     ['Integrationen', 'Website-Formular', '#settings-inquiry'],

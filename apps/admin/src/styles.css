@@ -3817,6 +3817,138 @@ carries the alert colour and its cause, never colour alone. */
     justify-content: start;
   }
 }
+/* TASKS-02: workflow templates reuse the task form and quiet rows; a step
+   is a bordered group, its rule reads as plain text below the fields. */
+.workflow-settings > p.muted {
+  max-width: 70ch;
+  margin-top: 0;
+}
+.workflow-settings {
+  display: grid;
+  gap: 0.75rem;
+}
+.workflow-settings > h2 {
+  margin-bottom: 0;
+}
+.workflow-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.workflow-row {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--border);
+}
+.workflow-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}
+.workflow-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.workflow-state {
+  padding: 0 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.workflow-state.workflow-active {
+  border-color: var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+.workflow-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.workflow-steps {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+}
+.workflow-steps li {
+  overflow-wrap: anywhere;
+}
+.workflow-rule {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.workflow-steps .workflow-rule::before {
+  content: ' · ';
+}
+.workflow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.workflow-form :is(.workflow-switch, .workflow-step-list) {
+  grid-column: 1 / -1;
+}
+.workflow-switch {
+  margin-block: 0;
+}
+.workflow-step-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.task-form .workflow-step {
+  padding: 0.75rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+}
+.task-form .workflow-step {
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+}
+/* A step note is one or two lines; seven full-height boxes bury the rules. */
+.workflow-step textarea {
+  min-height: 4.5rem;
+}
+/* The action row is a div child of the fieldset; keep it a row. */
+.task-form fieldset > .task-form-actions {
+  display: flex;
+}
+.task-form .workflow-step > legend {
+  padding: 0 0.5rem 0 0;
+}
+.workflow-archive > summary {
+  min-height: 44px;
+  padding: 0.6rem 0.25rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.workflow-apply {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 0.75rem;
+}
+.workflow-apply > div {
+  display: grid;
+  gap: 0.35rem;
+}
+.workflow-apply .workflow-applied,
+.workflow-apply .task-form-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+.workflow-applied {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
 .undelivered-mails h2 {
   margin: 0;
   font-size: 1rem;

@@ -558,10 +558,10 @@ test('document layout setup, preview, conflict recovery, and persistence work in
             }),
           ).toBeVisible();
           await expect(settingsSelect).toHaveValue('#settings-document-layout');
-          // UI-PARITY-01: seventeen areas in Bookitup's groups, including
-          // the separate signature page under E-Mail and, since UI-BKP-09,
-          // the file library under Dokumente.
-          await expect(settingsSelect.locator('option')).toHaveCount(17);
+          // UI-PARITY-01: eighteen areas in Bookitup's groups, including
+          // the separate signature page under E-Mail, since UI-BKP-09 the
+          // file library under Dokumente and since TASKS-02 the workflows.
+          await expect(settingsSelect.locator('option')).toHaveCount(18);
           await expect(
             settingsNavigation.getByRole('link', {
               name: 'Dokument-Layout',
