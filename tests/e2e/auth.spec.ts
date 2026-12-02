@@ -42,6 +42,7 @@ import { registerProductRoutes } from '../../packages/core/src/products.js';
 import { registerResourceRoutes } from '../../packages/core/src/resources.js';
 import { registerMasterDataRoutes } from '../../packages/core/src/master-data.js';
 import { registerCancellationReportRoutes } from '../../packages/core/src/cancellation-report.js';
+import { registerReminderRoutes } from '../../packages/core/src/reminders.js';
 import { registerAuth } from '../../packages/core/src/auth.js';
 import { registerDocumentRoutes } from '../../packages/core/src/documents.js';
 import { registerDocumentPaymentRoutes } from '../../packages/core/src/document-payments.js';
@@ -228,6 +229,7 @@ async function signInScenario(
     registerAccessRoutes(app, pool, config.tenantId, mode);
     registerMasterDataRoutes(app, pool, config.tenantId);
     registerCancellationReportRoutes(app, pool, config.tenantId);
+    registerReminderRoutes(app, pool, config.tenantId);
     registerResourceRoutes(app, pool, config.tenantId);
     registerProductRoutes(app, pool, config.tenantId);
     registerContactRoutes(app, pool, config.tenantId);
@@ -3246,6 +3248,62 @@ async function signInScenario(
     await importPreview.screenshot({
       path: 'tests/test-results/import-preview.png',
     });
+    // ER-01/ER-03: a fictional inquiry that arrived ten days ago without any
+    // mail is due above the event list; marking it done removes it again.
+    const remindedEvent = randomUUID();
+    await pool.query(
+      `INSERT INTO events (tenant_id,id,name,status,source,time_zone,description,
+         notes_html,event_date)
+       VALUES ($1,$2,'Fictional reminded inquiry','inquiry','','Europe/Berlin',
+         '','','2031-08-01')`,
+      [config.tenantId, remindedEvent],
+    );
+    await pool.query(
+      `INSERT INTO event_activities (tenant_id,event_id,kind,occurred_at)
+       VALUES ($1,$2,'created',now() - interval '10 days')`,
+      [config.tenantId, remindedEvent],
+    );
+    await navigate('Events');
+    const reminders = page.getByRole('region', {
+      name: '1 fällige Erinnerung',
+    });
+    await expect(
+      reminders.getByRole('link', { name: 'Fictional reminded inquiry' }),
+    ).toBeVisible();
+    expect(
+      (await new AxeBuilder({ page }).include('.due-reminders').analyze())
+        .violations,
+    ).toEqual([]);
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+      ).toBe(true);
+      await reminders.screenshot({
+        path: `tests/test-results/due-reminders-${width}.png`,
+      });
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await reminders
+      .getByRole('button', { name: 'Erledigt: Fictional reminded inquiry' })
+      .click();
+    await expect(page.getByText('Als erledigt markiert.')).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Keine fälligen Erinnerungen' }),
+    ).toBeVisible();
+    await pool.query(
+      'DELETE FROM reminder_resolutions WHERE tenant_id=$1 AND subject_id=$2',
+      [config.tenantId, remindedEvent],
+    );
+    // Activities are immutable, so the fictional event is only soft-deleted.
+    await pool.query(
+      `UPDATE events SET deleted_at=now(),
+         deleted_by=(SELECT id FROM users WHERE tenant_id=$1 LIMIT 1)
+       WHERE tenant_id=$1 AND id=$2`,
+      [config.tenantId, remindedEvent],
+    );
     await navigate('Einstellungen', 'Stammdaten');
     const packages = page.getByRole('region', { name: 'Paketwerte' });
     await packages.getByText('Eintrag hinzufügen', { exact: true }).click();

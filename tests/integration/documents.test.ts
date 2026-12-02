@@ -36,6 +36,7 @@ import {
 } from '../../packages/core/src/runtime.js';
 import { registerAuth, digest } from '../../packages/core/src/auth.js';
 import { syntheticGoogle } from '../helpers/oidc.js';
+import { reminderRepository } from '../../packages/core/src/reminders.js';
 
 let container: StartedPostgreSqlContainer,
   pool: Pool,
@@ -12344,4 +12345,48 @@ test('rows written before the discount amount migration stay percentage', async 
   } finally {
     await upgrade.end();
   }
+});
+
+// ER-02: a sent offer without a reaction is due after the offer period; an
+// answer (accepted or withdrawn), a revision or a lost event ends it.
+test('a sent offer without reaction becomes a reminder after the period', async () => {
+  const scope = randomUUID(),
+    offer = await sentFinalOffer(scope),
+    event = randomUUID();
+  await pool.query(
+    `INSERT INTO events (tenant_id,id,name,status,source,time_zone,description,
+       notes_html,event_date)
+     VALUES ($1,$2,'Fictional offer event','option','','Europe/Berlin','','',
+       '2031-06-01')`,
+    [scope, event],
+  );
+  await pool.query(
+    'UPDATE documents SET event_id=$3 WHERE tenant_id=$1 AND id=$2',
+    [scope, offer.id, event],
+  );
+  const reminders = reminderRepository(pool, scope);
+  // The offer was marked sent at 2030-10-26 10:00; the default period is 7 days.
+  expect(
+    await reminders.list('open', new Date('2030-11-02T09:59:00Z')),
+  ).toEqual([]);
+  const [due] = await reminders.list('open', new Date('2030-11-02T10:00:00Z'));
+  expect(due).toMatchObject({
+    kind: 'offer',
+    subjectId: offer.id,
+    eventId: event,
+    eventName: 'Fictional offer event',
+    documentNumber: offer.number,
+    state: 'open',
+  });
+  expect(new Date(due!.dueAt).toISOString()).toBe('2030-11-02T10:00:00.000Z');
+  const later = new Date('2030-12-01T10:00:00Z');
+  await pool.query("UPDATE events SET status='cancelled' WHERE id=$1", [event]);
+  expect(await reminders.list('open', later)).toEqual([]);
+  await pool.query("UPDATE events SET status='option' WHERE id=$1", [event]);
+  expect(await reminders.list('open', later)).toHaveLength(1);
+  await offer.repo.changeOfferStatus(offer.actor, offer.id, {
+    status: 'withdrawn',
+    version: offer.version,
+  });
+  expect(await reminders.list('open', later)).toEqual([]);
 });

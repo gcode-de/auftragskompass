@@ -27,6 +27,7 @@ import { ResourceSettingsPanel } from './ResourceSettingsPanel.js';
 import { MailWorkspace } from './MailWorkspace.js';
 import { WebsiteInbox } from './WebsiteInbox.js';
 import { UndeliveredMailNotice } from './EventMails.js';
+import { DueReminders } from './Reminders.js';
 import { MailSignaturesPanel } from './MailSignaturesPanel.js';
 import { MasterDataSettings } from './MasterDataPanel.js';
 import { PasswordPanel } from './PasswordPanel.js';
@@ -171,6 +172,7 @@ export function AuthPanel() {
             }
           />
           <UndeliveredMailNotice />
+          {route === 'events' && <DueReminders csrfToken={user.csrfToken} />}
           <div
             className="workspace-page"
             hidden={route !== 'events' && route !== 'search'}
