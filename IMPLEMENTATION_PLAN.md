@@ -1,6 +1,6 @@
 # AuftragsKompass – commitgenauer Implementierungsplan
 
-**Status (20.11.2026):** geprüfter Bauplan; C001–C026 und vorgezogen C076 implementiert; übrige C027–C085 offen. **Aktiv ist die priorisierte Dokumentreihe unten (DOC-PRODUCT-01.1 begonnen).** Die CI prüft jeden Push.
+**Status (02.12.2026):** Die Bookitup-Paritätsarbeit ist bis PR #182 gemergt und live; die jüngsten Abschnitte stehen direkt unten. Die alte Commitfolge C027–C085 ist durch diese Abschnitte überholt und bleibt nur als Referenz. Offen sind vor allem IMAP-Abruf, Erinnerungen, To-dos, Verträge, Fragebögen, Verfügbarkeitskalender und Absage-Auswertung ([Übergabe](docs/handoff.md)). Die CI prüft jeden Push.
 **Produktgrundlage:** `Lastenheft_Fotobox-Verwaltung_MVP.md`
 **Arbeitsweise:** Jeder nummerierte Eintrag ist ein eigenständiger, grüner Commit mit Tests und wird unmittelbar nach Fertigstellung gepusht.
 
