@@ -17,6 +17,15 @@
       gelöschte Events, Mandantentrennung, Sitzung und Validierung) und
       Component (Tabelle, Filter, Zeitraumprüfung, Fehler, späte Antworten,
       CSV mit Formelschutz). Commit `feat: report cancellations by reason`.
+- [x] **REMINDERS-01 — Erinnerungen für unbeantwortete Anfragen und Angebote (ER-01 bis ER-03).**
+      Fällige Erinnerungen über der Eventliste mit Link zum Event, „Erledigt“,
+      „Verwerfen“ und „Rückgängig“; Fristen in den Stammdaten. Abgeleitet beim
+      Lesen, gespeichert werden nur Entscheidungen und Fristen (Migration 0096).
+      Abnahme mit Integration (Fälligkeit, Website-Eingang, gesendete und
+      geplante Mails, Status, gelöschte Events, Mandanten, Angebotsstatus,
+      Überarbeitung, verlorenes Event, Entscheidungen, Fristen mit Version,
+      Routen), Component und Chromium. Commit `feat: remind of unanswered
+      inquiries and offers`. [Erinnerungen](docs/reminders.md)
 
 ## Priorisierter Slice 27.11.2026
 
