@@ -12,6 +12,7 @@ import {
   registerAccessRoutes,
   registerAuditRoutes,
   registerMasterDataRoutes,
+  registerCancellationReportRoutes,
   registerResourceRoutes,
   registerProductRoutes,
   registerContactRoutes,
@@ -137,6 +138,7 @@ try {
     registerAccessRoutes(app, pool, auth.tenantId, auth.mode ?? 'google');
     registerAuditRoutes(app, pool, auth.tenantId);
     registerMasterDataRoutes(app, pool, auth.tenantId);
+    registerCancellationReportRoutes(app, pool, auth.tenantId);
     registerResourceRoutes(app, pool, auth.tenantId);
     registerProductRoutes(app, pool, auth.tenantId);
     registerDocumentTemplateRoutes(app, pool, auth.tenantId);

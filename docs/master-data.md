@@ -45,4 +45,26 @@ ergänzt pro vorhandenem und künftigem Mandanten acht aktive Startwerte: Termin
 Zubehör nicht verfügbar, Preis, keine Rückmeldung, anderer Anbieter, Kunde abgesagt,
 Termin verschoben und Sonstiges. Änderungen in der Oberfläche bleiben bei Neustarts
 bestehen. Archivierte Gründe erhalten ihre ID; vorhandene Referenzen bleiben lesbar.
-Die Zuordnung zu Events ist umgesetzt ([Absagegrund](events.md#absagegrund-qw2-c071)); die Auswertung (C072) folgt.
+Die Zuordnung zu Events ist umgesetzt ([Absagegrund](events.md#absagegrund-qw2-c071)).
+
+## Auswertung der Absagen (AB-06 bis AB-09, C072)
+
+Unter den Absagegründen zeigt „Auswertung der Absagen“ Anzahl und Anteil der
+verlorenen Events eines Zeitraums. Gezählt werden nicht gelöschte Events mit
+Status „Annulliert“ oder „Nicht verfügbar“, deren Eventdatum im Zeitraum liegt
+(beide Enden eingeschlossen); Events ohne Eventdatum fehlen. Annullierte Events
+erscheinen je Grund, ohne Grund als „Ohne Grund“; archivierte Gründe behalten
+ihren Namen mit dem Zusatz „(archiviert)“. „Nicht verfügbar“ steht als eigene
+Gruppe getrennt von Kundenabsagen (AB-08), weil dieser Status keinen Grund
+trägt. Der Anteil bezieht sich auf alle gezählten Absagen. Filter: Eventart und
+Paket (AB-07); die Anfragequelle ist Freitext und bleibt ungefiltert. Der
+Zeitraum beginnt mit dem laufenden Kalenderjahr.
+
+- GET `/api/v1/reports/cancellations?from=JJJJ-MM-TT&to=JJJJ-MM-TT`
+  `[&eventTypeId=…][&packageId=…]` liefert Zeilen
+  `{ status, reasonId, reasonName, reasonArchived, count }`, nur für den
+  eigenen Mandanten und mit Sitzung. Fehlende oder ungültige Daten und IDs
+  liefern 400, `from` nach `to` 400 `invalid_range`.
+- „Als CSV herunterladen“ (AB-09) erzeugt die Datei im Browser: Semikolon,
+  UTF-8 mit BOM für Tabellenprogramme, Spalten Status/Grund/Anzahl/Anteil.
+  Ein führendes `=`, `+`, `-`, `@` wird mit `'` entschärft.

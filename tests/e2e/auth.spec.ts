@@ -41,6 +41,7 @@ import { registerContactRoutes } from '../../packages/core/src/contacts.js';
 import { registerProductRoutes } from '../../packages/core/src/products.js';
 import { registerResourceRoutes } from '../../packages/core/src/resources.js';
 import { registerMasterDataRoutes } from '../../packages/core/src/master-data.js';
+import { registerCancellationReportRoutes } from '../../packages/core/src/cancellation-report.js';
 import { registerAuth } from '../../packages/core/src/auth.js';
 import { registerDocumentRoutes } from '../../packages/core/src/documents.js';
 import { registerDocumentPaymentRoutes } from '../../packages/core/src/document-payments.js';
@@ -226,6 +227,7 @@ async function signInScenario(
     }
     registerAccessRoutes(app, pool, config.tenantId, mode);
     registerMasterDataRoutes(app, pool, config.tenantId);
+    registerCancellationReportRoutes(app, pool, config.tenantId);
     registerResourceRoutes(app, pool, config.tenantId);
     registerProductRoutes(app, pool, config.tenantId);
     registerContactRoutes(app, pool, config.tenantId);
@@ -3284,6 +3286,44 @@ async function signInScenario(
       .getByRole('button', { name: 'Speichern', exact: true })
       .click();
     await expect(reasons.getByText('Termin belegt – Archiviert')).toBeVisible();
+    // AB-06: one fictional cancelled event under the archived reason shows up
+    // in the report of the current year, then leaves no trace for later steps.
+    const lostEvent = randomUUID();
+    await pool.query(
+      `INSERT INTO events (tenant_id,id,name,status,source,time_zone,description,
+         notes_html,event_date,cancellation_reason_id)
+       SELECT $1,$2,'Fictional lost event','cancelled','','Europe/Berlin','','',
+         $3::date,id FROM master_data
+        WHERE tenant_id=$1 AND kind='cancellation_reason' AND name='Termin belegt'`,
+      [config.tenantId, lostEvent, `${new Date().getFullYear()}-06-15`],
+    );
+    await page.reload();
+    const report = page.getByRole('region', {
+      name: 'Auswertung der Absagen',
+    });
+    await expect(
+      report.getByRole('row', { name: /Termin belegt \(archiviert\) 1 100/ }),
+    ).toBeVisible();
+    await expect(
+      report.getByRole('button', { name: 'Als CSV herunterladen' }),
+    ).toBeVisible();
+    expect(
+      (await new AxeBuilder({ page }).include('.cancellation-report').analyze())
+        .violations,
+    ).toEqual([]);
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+      ).toBe(true);
+      await report.screenshot({
+        path: `tests/test-results/cancellation-report-${width}.png`,
+      });
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await pool.query('DELETE FROM events WHERE id=$1', [lostEvent]);
     await navigate('Einstellungen', 'Ressourcen');
     const settingsNavigation = page.getByRole('navigation', {
       name: 'Einstellungen',
