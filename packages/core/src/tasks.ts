@@ -2,6 +2,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Pool } from 'pg';
+import { syncWorkflowTasks } from './workflows.js';
 
 // TASKS-01: tasks for one operator, with or without an event. Tasks of a
 // deleted event leave every list; the record keeps them for a restore.
@@ -19,6 +20,8 @@ export type Task = TaskInput & {
   eventName: string | null;
   eventDate: string | null;
   eventTypeName: string | null;
+  workflowName: string | null;
+  pinned: boolean;
   status: TaskStatus;
   resolvedAt: string | null;
   version: number;
@@ -33,8 +36,10 @@ export function taskRepository(pool: Pool, tenantId: string) {
              e.event_date::text AS "eventDate", m.name AS "eventTypeName",
              t.title, t.description, t.due_date::text AS "dueDate",
              to_char(t.due_time, 'HH24:MI') AS "dueTime", t.status,
-             to_json(t.resolved_at)#>>'{}' AS "resolvedAt", t.version
+             to_json(t.resolved_at)#>>'{}' AS "resolvedAt", t.version,
+             w.name AS "workflowName", t.due_pinned AS pinned
         FROM tasks t
+        LEFT JOIN workflows w ON w.tenant_id = t.tenant_id AND w.id = t.workflow_id
         LEFT JOIN events e ON e.tenant_id = t.tenant_id AND e.id = t.event_id
         LEFT JOIN master_data m
           ON m.tenant_id = e.tenant_id AND m.id = e.event_type_id
@@ -52,7 +57,11 @@ export function taskRepository(pool: Pool, tenantId: string) {
     if (!rows.length) throw new TaskError('event_not_found');
   }
   return {
-    list(filter: { status: TaskStatus | 'all'; eventId?: string | undefined }) {
+    async list(filter: {
+      status: TaskStatus | 'all';
+      eventId?: string | undefined;
+    }) {
+      await syncWorkflowTasks(db, tenantId);
       return select(sql`
         (${filter.status} = 'all' OR t.status = ${filter.status})
         AND (${filter.eventId ?? null}::uuid IS NULL
@@ -76,6 +85,10 @@ export function taskRepository(pool: Pool, tenantId: string) {
            SET event_id = ${input.eventId}, title = ${input.title.trim()},
                description = ${input.description}, due_date = ${input.dueDate},
                due_time = ${input.dueTime}, status = ${input.status},
+               -- A workflow task keeps a date the operator set by hand.
+               due_pinned = due_pinned OR (step_id IS NOT NULL AND
+                 (due_date, due_time) IS DISTINCT FROM
+                 (${input.dueDate}::date, ${input.dueTime}::time)),
                resolved_at = CASE WHEN ${input.status} = 'open' THEN NULL
                                   WHEN status = ${input.status} THEN resolved_at
                                   ELSE now() END,
@@ -118,6 +131,8 @@ const taskSchema = {
     'eventName',
     'eventDate',
     'eventTypeName',
+    'workflowName',
+    'pinned',
     'status',
     'resolvedAt',
     'version',
@@ -133,6 +148,8 @@ const taskSchema = {
     eventName: nullableText,
     eventDate: nullableText,
     eventTypeName: nullableText,
+    workflowName: nullableText,
+    pinned: { type: 'boolean' },
     status,
     resolvedAt: nullableText,
     version: { type: 'integer' },

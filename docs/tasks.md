@@ -1,7 +1,8 @@
 # Aufgaben (TASKS-01)
 
 Aufgaben sind Arbeit mit einer Fälligkeit, mit oder ohne Event (TD-01 bis
-TD-03, TD-11, TD-13). Weitere Schritte (Ablauf-Vorlagen, Aktionsfeld, Regeln,
+TD-03, TD-11, TD-13). Aufgaben aus Vorlagen beschreibt
+[Abläufe](workflows.md). Weitere Schritte (Aktionsfeld, Regeln,
 Benachrichtigung, Kalender-Abo) stehen im
 [Implementierungsplan](../IMPLEMENTATION_PLAN.md) unter „Aufgaben und Abläufe“.
 
@@ -9,7 +10,7 @@ Benachrichtigung, Kalender-Abo) stehen im
 
 - **Hauptmenü → Aufgaben** zeigt alle Aufgaben. Suche (Titel, Beschreibung,
   Eventname), Filter nach Status, Fälligkeit (überfällig, heute, nächste 7
-  Tage), Herkunft (von Hand, automatisch) und Eventart; Sortierung nach
+  Tage), Herkunft (von Hand, aus Ablauf, Erinnerung) und Eventart; Sortierung nach
   Fälligkeit, Eventdatum oder Titel. Nach Fälligkeit sortiert gruppiert die
   offene Liste in Überfällig, Heute, Nächste 7 Tage und Später.
 - **Event → Aufgaben** zeigt nur die Aufgaben dieses Events. Dort angelegte
@@ -17,9 +18,12 @@ Benachrichtigung, Kalender-Abo) stehen im
 - Eine Aufgabe hat Titel, optionale Beschreibung, ein Fälligkeitsdatum und
   optional eine Uhrzeit (Ortszeit). „Erledigt“ und „Verwerfen“ lassen sich
   rückgängig machen; verworfene Aufgaben öffnet „Wieder öffnen“.
-- **Automatische Aufgaben:** Fällige Erinnerungen (unbeantwortete Anfrage,
-  Angebot ohne Reaktion, siehe [Erinnerungen](reminders.md)) erscheinen als
-  „Automatisch“. Sie werden erledigt oder verworfen, aber nicht bearbeitet.
+- **Erinnerungen:** Fällige Erinnerungen (unbeantwortete Anfrage, Angebot
+  ohne Reaktion, siehe [Erinnerungen](reminders.md)) erscheinen mit dem
+  Hinweis „Erinnerung“. Sie werden erledigt oder verworfen, aber nicht
+  bearbeitet.
+- **Aufgaben aus Abläufen** tragen „Ablauf: Name“; ein von Hand geändertes
+  Datum zeigt „Datum fest“ und wandert nicht mehr mit.
 - Ein Link auf ein Event, das die Eventliste noch nicht kennt, lädt die Liste
   einmal neu. Ein Event, das die gerade gesetzten Eventfilter ausschließen,
   öffnet sich erst ohne diese Filter.

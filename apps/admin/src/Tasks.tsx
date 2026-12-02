@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useAutoRefresh } from './auto-refresh.js';
 import { reminderText } from './Reminders.js';
+import { WorkflowApply } from './Workflows.js';
 
 // TASKS-01: one list for the operator's own tasks and the due reminders
 // (ER-01..ER-03), which appear as automatic tasks. The main menu shows all of
@@ -12,6 +13,8 @@ type Task = {
   eventName: string | null;
   eventDate: string | null;
   eventTypeName: string | null;
+  workflowName: string | null;
+  pinned: boolean;
   title: string;
   description: string;
   dueDate: string;
@@ -43,6 +46,7 @@ export type TaskItem = {
   dueTime: string | null;
   status: Status;
   automatic: boolean;
+  workflowName?: string | null;
   task?: Task;
   reminder?: Reminder;
 };
@@ -126,7 +130,11 @@ export function arrange(
         (filter.due === 'today' && days === 0) ||
         (filter.due === 'week' && days >= 0 && days <= 7)) &&
       (filter.origin === 'all' ||
-        (filter.origin === 'automatic') === item.automatic) &&
+        (filter.origin === 'automatic' && item.automatic) ||
+        (filter.origin === 'workflow' && !!item.workflowName) ||
+        (filter.origin === 'manual' &&
+          !item.automatic &&
+          !item.workflowName)) &&
       (!filter.type || item.eventTypeName === filter.type)
     );
   });
@@ -491,7 +499,8 @@ export function TaskBoard({
             {select('origin', 'Herkunft', origin, setOrigin, [
               ['all', 'Alle'],
               ['manual', 'Von Hand'],
-              ['automatic', 'Automatisch'],
+              ['workflow', 'Aus Ablauf'],
+              ['automatic', 'Erinnerung'],
             ])}
             {select('type', 'Eventart', type, setType, [
               ['', 'Alle'],
@@ -509,6 +518,18 @@ export function TaskBoard({
               ],
             )}
           </div>
+        )}
+        {eventId && (
+          <WorkflowApply
+            csrfToken={csrfToken}
+            eventId={eventId}
+            active={active}
+            onApplied={async (text) => {
+              setMessage(text);
+              setUndo(null);
+              await load();
+            }}
+          />
         )}
         {editing !== 'new' && (
           <button
@@ -583,6 +604,14 @@ export function TaskBoard({
                 }
               />
             </div>
+            {editing !== 'new' &&
+              editing?.task?.workflowName &&
+              !editing.task.pinned && (
+                <p className="task-form-hint">
+                  Ein geändertes Datum bleibt fest und wandert nicht mehr mit
+                  dem Event.
+                </p>
+              )}
             {!eventId && editing === 'new' && (
               <p className="task-form-hint">
                 Aufgaben zu einem Event legst du im Event unter „Aufgaben“ an.
@@ -697,8 +726,14 @@ export function TaskBoard({
                           <span>Ohne Event</span>
                         ))}
                       {item.automatic && (
-                        <span className="task-origin">Automatisch</span>
+                        <span className="task-origin">Erinnerung</span>
                       )}
+                      {item.workflowName && (
+                        <span className="task-origin">
+                          Ablauf: {item.workflowName}
+                        </span>
+                      )}
+                      {item.task?.pinned && <span>Datum fest</span>}
                       {item.status === 'dismissed' && <span>Verworfen</span>}
                     </p>
                   </div>

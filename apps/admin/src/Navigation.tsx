@@ -68,6 +68,7 @@ const settingsGroups: readonly (
   | { label: string; links: readonly SettingsLink[] }
 )[] = [
   { label: null, links: [['settings', 'Stammdaten']] },
+  { label: null, links: [['settings-workflows', 'Abläufe']] },
   {
     label: 'Integrationen',
     links: [
@@ -127,7 +128,8 @@ export type WorkspaceRoute =
   | 'resources'
   | 'resource-settings'
   | 'products'
-  | 'website';
+  | 'website'
+  | 'workflows';
 export const settingsRoutes: ReadonlySet<WorkspaceRoute> = new Set([
   'settings',
   'subscriptions',
@@ -147,6 +149,7 @@ export const settingsRoutes: ReadonlySet<WorkspaceRoute> = new Set([
   'products',
   'website',
   'files',
+  'workflows',
 ]);
 export function isSettingsRoute(route: WorkspaceRoute) {
   return settingsRoutes.has(route);
@@ -169,6 +172,7 @@ const settingsHashes = {
   products: 'settings-products',
   website: 'settings-website',
   files: 'settings-files',
+  workflows: 'settings-workflows',
 } satisfies Partial<Record<WorkspaceRoute, string>>;
 function readRoute(): WorkspaceRoute {
   const hash = window.location.hash.slice(1);
@@ -193,6 +197,7 @@ function readRoute(): WorkspaceRoute {
   if (hash === 'settings-templates') return 'templates';
   if (hash === 'settings-document-layout') return 'document-layout';
   if (hash === 'settings-numbers') return 'numbers';
+  if (hash === 'settings-workflows') return 'workflows';
   if (hash.startsWith('event-')) return 'events';
   if (hash.startsWith('contact-')) return 'contacts';
   if (hash.startsWith('resource-')) return 'resources';

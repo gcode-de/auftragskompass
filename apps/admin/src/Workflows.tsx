@@ -1,0 +1,979 @@
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
+
+// TASKS-02: workflow templates in the settings and "apply" in the event's
+// task tab. A step is due a number of hours, days, weeks or months before or
+// after an anchor; the server turns applied steps into tasks.
+type Unit = 'hours' | 'days' | 'weeks' | 'months';
+type Direction = 'before' | 'after';
+type Trigger = 'manual' | 'inquiry' | 'booked';
+type State = 'active' | 'inactive' | 'archived';
+export type Step = {
+  id?: string;
+  title: string;
+  description: string;
+  anchor: string;
+  offsetAmount: number;
+  offsetUnit: Unit;
+  direction: Direction;
+  dueTime: string | null;
+};
+export type Workflow = {
+  id: string;
+  name: string;
+  trigger: Trigger;
+  eventTypeId: string | null;
+  packageId: string | null;
+  state: State;
+  version: number;
+  steps: (Step & { id: string })[];
+  applied?: boolean;
+};
+type Option = { id: string; name: string; state?: string };
+
+export const anchorLabels: [string, string][] = [
+  ['inquiry_received', 'Anfrage-Eingang'],
+  ['first_reply', 'Erste Antwort'],
+  ['last_mail', 'Letzte gesendete Mail'],
+  ['option', 'Status Option'],
+  ['booked', 'Status Gebucht'],
+  ['cancelled', 'Status Annulliert'],
+  ['offer_sent', 'Angebot gesendet'],
+  ['offer_accepted', 'Angebot angenommen'],
+  ['order_confirmation_sent', 'Auftragsbestätigung gesendet'],
+  ['deposit_invoice_sent', 'Anzahlungsrechnung gesendet'],
+  ['deposit_invoice_paid', 'Anzahlungsrechnung bezahlt'],
+  ['invoice_sent', 'Rechnung gesendet'],
+  ['invoice_paid', 'Rechnung bezahlt'],
+  ['event_start', 'Event-Beginn'],
+  ['event_end', 'Event-Ende'],
+  ['created', 'Erstellung'],
+];
+const anchorName = new Map(anchorLabels);
+const units: Record<Unit, [string, string]> = {
+  hours: ['Stunde', 'Stunden'],
+  days: ['Tag', 'Tage'],
+  weeks: ['Woche', 'Wochen'],
+  months: ['Monat', 'Monate'],
+};
+const triggerLabels: Record<Trigger, string> = {
+  manual: 'Nur von Hand',
+  inquiry: 'Bei jeder neuen Anfrage',
+  booked: 'Bei jeder Buchung',
+};
+const stateLabels: Record<State, string> = {
+  active: 'Aktiv',
+  inactive: 'Inaktiv',
+  archived: 'Archiviert',
+};
+
+// "1 Tag vor Event-Beginn, 09:00 Uhr"; zero reads as "am Tag von".
+export function ruleText(step: Step) {
+  const anchor = anchorName.get(step.anchor) ?? step.anchor;
+  const [one, many] = units[step.offsetUnit];
+  const rule =
+    step.offsetAmount === 0
+      ? step.offsetUnit === 'hours'
+        ? `Zum Zeitpunkt „${anchor}“`
+        : `Am Tag „${anchor}“`
+      : `${step.offsetAmount} ${step.offsetAmount === 1 ? one : many} ${
+          step.direction === 'before' ? 'vor' : 'nach'
+        } „${anchor}“`;
+  return step.dueTime && step.offsetUnit !== 'hours'
+    ? `${rule}, ${step.dueTime} Uhr`
+    : rule;
+}
+
+const blankStep = (): Step => ({
+  title: '',
+  description: '',
+  anchor: 'event_start',
+  offsetAmount: 1,
+  offsetUnit: 'days',
+  direction: 'before',
+  dueTime: null,
+});
+type Draft = Omit<Workflow, 'id' | 'version' | 'steps'> & { steps: Step[] };
+const blankDraft = (): Draft => ({
+  name: '',
+  trigger: 'manual',
+  eventTypeId: null,
+  packageId: null,
+  state: 'inactive',
+  steps: [blankStep()],
+});
+// TD-10 and the operator's examples of 02.12.2026, as a starting point.
+const standardDraft = (): Draft => {
+  const at = (
+    title: string,
+    anchor: string,
+    offsetAmount: number,
+    offsetUnit: Unit,
+    direction: Direction,
+    description = '',
+  ): Step => ({
+    title,
+    description,
+    anchor,
+    offsetAmount,
+    offsetUnit,
+    direction,
+    dueTime: null,
+  });
+  return {
+    name: 'Standardablauf',
+    trigger: 'booked',
+    eventTypeId: null,
+    packageId: null,
+    state: 'inactive',
+    steps: [
+      at('Drucklayout anfordern', 'event_start', 3, 'weeks', 'before'),
+      at('Kundendaten prüfen', 'event_start', 2, 'weeks', 'before'),
+      at(
+        'Letzte Absprachen',
+        'event_start',
+        1,
+        'weeks',
+        'before',
+        'Liefer- und Abholtermin, Drucklayout',
+      ),
+      at(
+        'Fotobox und Accessoires vorbereiten',
+        'event_start',
+        1,
+        'days',
+        'before',
+        'Fotobox testen, Zubehör packen, Aufbau vorbereiten',
+      ),
+      at('Bilder übermitteln', 'event_end', 1, 'days', 'after'),
+      at('Rücknahme prüfen', 'event_end', 1, 'days', 'after'),
+      at('Rechnung nachbereiten', 'event_end', 3, 'days', 'after'),
+    ],
+  };
+};
+
+async function send(
+  csrfToken: string,
+  method: 'POST' | 'PUT',
+  url: string,
+  body?: unknown,
+) {
+  return fetch(url, {
+    method,
+    headers: {
+      'content-type': 'application/json',
+      'x-csrf-token': csrfToken,
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+const payload = (workflow: Draft) => ({
+  name: workflow.name.trim(),
+  trigger: workflow.trigger,
+  eventTypeId: workflow.eventTypeId,
+  packageId: workflow.packageId,
+  state: workflow.state,
+  steps: workflow.steps.map((step) => ({
+    ...(step.id ? { id: step.id } : {}),
+    title: step.title.trim(),
+    description: step.description,
+    anchor: step.anchor,
+    offsetAmount: step.offsetAmount,
+    offsetUnit: step.offsetUnit,
+    direction: step.direction,
+    dueTime: step.offsetUnit === 'hours' ? null : step.dueTime,
+  })),
+});
+
+export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
+  const id = useId();
+  const [workflows, setWorkflows] = useState<Workflow[] | null>(null),
+    [types, setTypes] = useState<Option[]>([]),
+    [packages, setPackages] = useState<Option[]>([]),
+    [editing, setEditing] = useState<Workflow | 'new' | null>(null),
+    [draft, setDraft] = useState<Draft>(blankDraft),
+    [busy, setBusy] = useState(false),
+    [message, setMessage] = useState(''),
+    [formError, setFormError] = useState(''),
+    [loadError, setLoadError] = useState(false);
+  const nameField = useRef<HTMLInputElement>(null),
+    addButton = useRef<HTMLButtonElement>(null),
+    focusNext = useRef<string | null>(null);
+  useEffect(() => {
+    const target = focusNext.current;
+    if (!target) return;
+    const element =
+      target === 'name'
+        ? nameField.current
+        : target === 'add'
+          ? addButton.current
+          : document.getElementById(target);
+    if (!element) return;
+    focusNext.current = null;
+    element.focus();
+  });
+
+  async function load() {
+    try {
+      const [list, typeReply, packageReply] = await Promise.all([
+        fetch('/api/v1/workflows'),
+        fetch('/api/v1/master-data/event_type'),
+        fetch('/api/v1/master-data/package'),
+      ]);
+      if (!list.ok) throw new Error('load');
+      setWorkflows((await list.json()) as Workflow[]);
+      // Names only label the filter; without them "Alle" still works.
+      if (typeReply.ok) setTypes((await typeReply.json()) as Option[]);
+      if (packageReply.ok) setPackages((await packageReply.json()) as Option[]);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+
+  function open(workflow: Workflow | 'new', start: Draft = blankDraft()) {
+    setEditing(workflow);
+    setFormError('');
+    setMessage('');
+    setDraft(
+      workflow === 'new'
+        ? start
+        : {
+            name: workflow.name,
+            trigger: workflow.trigger,
+            eventTypeId: workflow.eventTypeId,
+            packageId: workflow.packageId,
+            state: workflow.state,
+            steps: workflow.steps,
+          },
+    );
+    focusNext.current = 'name';
+  }
+  function close() {
+    const was = editing;
+    setEditing(null);
+    setFormError('');
+    focusNext.current =
+      was === 'new' || was === null ? 'add' : id + 'edit-' + was.id;
+  }
+  function changeStep(index: number, change: Partial<Step>) {
+    setDraft({
+      ...draft,
+      steps: draft.steps.map((step, at) =>
+        at === index ? { ...step, ...change } : step,
+      ),
+    });
+  }
+  function moveStep(index: number, by: -1 | 1) {
+    const steps = [...draft.steps];
+    [steps[index], steps[index + by]] = [steps[index + by]!, steps[index]!];
+    setDraft({ ...draft, steps });
+    // Follow the step; at an end the other move button is the one left.
+    const to = index + by;
+    const direction =
+      to === 0
+        ? 'down'
+        : to === steps.length - 1
+          ? 'up'
+          : by < 0
+            ? 'up'
+            : 'down';
+    focusNext.current = `${id}step-${to}-${direction}`;
+  }
+  function removeStep(index: number) {
+    setDraft({ ...draft, steps: draft.steps.filter((_, at) => at !== index) });
+    focusNext.current = id + 'add-step';
+  }
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draft.name.trim()) {
+      setFormError('Gib dem Ablauf einen Namen.');
+      nameField.current?.focus();
+      return;
+    }
+    const untitled = draft.steps.findIndex((step) => !step.title.trim());
+    if (draft.steps.length === 0 || untitled >= 0) {
+      setFormError(
+        draft.steps.length === 0
+          ? 'Füge mindestens einen Schritt hinzu.'
+          : `Gib Schritt ${untitled + 1} einen Titel.`,
+      );
+      document
+        .getElementById(
+          draft.steps.length === 0
+            ? id + 'add-step'
+            : `${id}step-${untitled}-title`,
+        )
+        ?.focus();
+      return;
+    }
+    setBusy(true);
+    setFormError('');
+    try {
+      const reply =
+        editing === 'new'
+          ? await send(csrfToken, 'POST', '/api/v1/workflows', payload(draft))
+          : await send(csrfToken, 'PUT', '/api/v1/workflows/' + editing!.id, {
+              ...payload(draft),
+              version: editing!.version,
+            });
+      if (reply.status === 409) {
+        setFormError(
+          'Der Ablauf wurde inzwischen geändert. Schließe das Formular und öffne ihn erneut.',
+        );
+        await load();
+        return;
+      }
+      if (!reply.ok) throw new Error('save');
+      const saved = (await reply.json()) as Workflow;
+      setMessage(`Ablauf „${saved.name}“ gespeichert.`);
+      await load();
+      setEditing(null);
+      focusNext.current = id + 'edit-' + saved.id;
+    } catch {
+      setFormError('Speichern fehlgeschlagen. Deine Eingabe bleibt erhalten.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function act(
+    workflow: Workflow,
+    request: () => Promise<Response>,
+    done: string,
+  ) {
+    setBusy(true);
+    setMessage('');
+    try {
+      const reply = await request();
+      if (reply.status === 409)
+        setMessage('Inzwischen geändert. Die Liste ist neu geladen.');
+      else if (!reply.ok) throw new Error('save');
+      else setMessage(done);
+      await load();
+      focusNext.current = id + 'edit-' + workflow.id;
+    } catch {
+      setMessage('Speichern fehlgeschlagen. Bitte erneut versuchen.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const setState = (workflow: Workflow, state: State, done: string) =>
+    act(
+      workflow,
+      () =>
+        send(csrfToken, 'PUT', '/api/v1/workflows/' + workflow.id, {
+          ...payload(workflow),
+          state,
+          version: workflow.version,
+        }),
+      done,
+    );
+
+  const optionName = (options: Option[], value: string | null) =>
+    options.find((option) => option.id === value)?.name ?? 'Unbekannt';
+  const current = (workflows ?? []).filter((w) => w.state !== 'archived');
+  const archived = (workflows ?? []).filter((w) => w.state === 'archived');
+  const row = (workflow: Workflow) => {
+    const scope = [
+      triggerLabels[workflow.trigger],
+      workflow.eventTypeId
+        ? 'Eventart ' + optionName(types, workflow.eventTypeId)
+        : null,
+      workflow.packageId
+        ? 'Paket ' + optionName(packages, workflow.packageId)
+        : null,
+    ].filter(Boolean);
+    return (
+      <li key={workflow.id} className="workflow-row">
+        <div className="workflow-head">
+          <h3>{workflow.name}</h3>
+          <span className={'workflow-state workflow-' + workflow.state}>
+            {stateLabels[workflow.state]}
+          </span>
+        </div>
+        <p className="workflow-meta">{scope.join(' · ')}</p>
+        <ol className="workflow-steps">
+          {workflow.steps.map((step) => (
+            <li key={step.id}>
+              <span>{step.title}</span>
+              <span className="workflow-rule">{ruleText(step)}</span>
+            </li>
+          ))}
+        </ol>
+        <div className="workflow-actions">
+          {workflow.state !== 'archived' && (
+            <button
+              id={id + 'edit-' + workflow.id}
+              type="button"
+              className="tertiary-action"
+              aria-label={`Bearbeiten: ${workflow.name}`}
+              disabled={busy || editing !== null}
+              onClick={() => open(workflow)}
+            >
+              Bearbeiten
+            </button>
+          )}
+          <button
+            id={
+              workflow.state === 'archived'
+                ? id + 'edit-' + workflow.id
+                : undefined
+            }
+            type="button"
+            className="tertiary-action"
+            aria-label={`Duplizieren: ${workflow.name}`}
+            disabled={busy || editing !== null}
+            onClick={() =>
+              void act(
+                workflow,
+                () =>
+                  send(
+                    csrfToken,
+                    'POST',
+                    `/api/v1/workflows/${workflow.id}/duplicate`,
+                  ),
+                `Kopie von „${workflow.name}“ angelegt (inaktiv).`,
+              )
+            }
+          >
+            Duplizieren
+          </button>
+          {workflow.state === 'archived' ? (
+            <button
+              type="button"
+              className="tertiary-action"
+              aria-label={`Wiederherstellen: ${workflow.name}`}
+              disabled={busy || editing !== null}
+              onClick={() =>
+                void setState(
+                  workflow,
+                  'inactive',
+                  `„${workflow.name}“ wiederhergestellt (inaktiv).`,
+                )
+              }
+            >
+              Wiederherstellen
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="tertiary-action"
+                aria-label={`${
+                  workflow.state === 'active' ? 'Deaktivieren' : 'Aktivieren'
+                }: ${workflow.name}`}
+                disabled={busy || editing !== null}
+                onClick={() =>
+                  void setState(
+                    workflow,
+                    workflow.state === 'active' ? 'inactive' : 'active',
+                    workflow.state === 'active'
+                      ? `„${workflow.name}“ deaktiviert.`
+                      : `„${workflow.name}“ aktiviert.`,
+                  )
+                }
+              >
+                {workflow.state === 'active' ? 'Deaktivieren' : 'Aktivieren'}
+              </button>
+              <button
+                type="button"
+                className="tertiary-action"
+                aria-label={`Archivieren: ${workflow.name}`}
+                disabled={busy || editing !== null}
+                onClick={() =>
+                  void setState(
+                    workflow,
+                    'archived',
+                    `„${workflow.name}“ archiviert.`,
+                  )
+                }
+              >
+                Archivieren
+              </button>
+            </>
+          )}
+        </div>
+      </li>
+    );
+  };
+
+  const field = (
+    key: string,
+    label: string,
+    control: ReactNode,
+    className?: string,
+  ) => (
+    <div className={className}>
+      <label htmlFor={id + key}>{label}</label>
+      {control}
+    </div>
+  );
+  const form = (
+    <form
+      className="task-form workflow-form"
+      onSubmit={(event) => void submit(event)}
+      noValidate
+    >
+      <fieldset disabled={busy}>
+        <legend>
+          {editing === 'new' ? 'Neuer Ablauf' : 'Ablauf bearbeiten'}
+        </legend>
+        {field(
+          'name',
+          'Name',
+          <input
+            ref={nameField}
+            id={id + 'name'}
+            required
+            maxLength={120}
+            aria-invalid={
+              formError === 'Gib dem Ablauf einen Namen.' || undefined
+            }
+            value={draft.name}
+            onChange={(event) =>
+              setDraft({ ...draft, name: event.target.value })
+            }
+          />,
+          'task-form-title',
+        )}
+        {field(
+          'trigger',
+          'Anwenden',
+          <select
+            id={id + 'trigger'}
+            value={draft.trigger}
+            onChange={(event) =>
+              setDraft({ ...draft, trigger: event.target.value as Trigger })
+            }
+          >
+            {Object.entries(triggerLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>,
+        )}
+        {field(
+          'type',
+          'Nur für Eventart',
+          <select
+            id={id + 'type'}
+            value={draft.eventTypeId ?? ''}
+            onChange={(event) =>
+              setDraft({ ...draft, eventTypeId: event.target.value || null })
+            }
+          >
+            <option value="">Alle Eventarten</option>
+            {types.map((type) => (
+              <option key={type.id} value={type.id}>
+                {type.name}
+              </option>
+            ))}
+          </select>,
+        )}
+        {field(
+          'package',
+          'Nur für Paket',
+          <select
+            id={id + 'package'}
+            value={draft.packageId ?? ''}
+            onChange={(event) =>
+              setDraft({ ...draft, packageId: event.target.value || null })
+            }
+          >
+            <option value="">Alle Pakete</option>
+            {packages.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>,
+        )}
+        {draft.state !== 'archived' && (
+          <label className="switch-row workflow-switch">
+            <span>
+              <span>Aktiv</span>
+              <span className="muted">
+                {draft.trigger === 'manual'
+                  ? 'Von Hand anwendbar ist ein Ablauf auch inaktiv.'
+                  : 'Gilt für Anfragen beziehungsweise Buchungen ab jetzt, nicht rückwirkend.'}
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              className="switch"
+              checked={draft.state === 'active'}
+              onChange={(event) =>
+                setDraft({
+                  ...draft,
+                  state: event.target.checked ? 'active' : 'inactive',
+                })
+              }
+            />
+          </label>
+        )}
+        <ol className="workflow-step-list">
+          {draft.steps.map((step, index) => {
+            const key = `step-${index}-`;
+            const label = step.title.trim() || `Schritt ${index + 1}`;
+            return (
+              <li key={step.id ?? index}>
+                <fieldset className="workflow-step">
+                  <legend>Schritt {index + 1}</legend>
+                  {field(
+                    key + 'title',
+                    'Titel',
+                    <input
+                      id={id + key + 'title'}
+                      required
+                      maxLength={200}
+                      value={step.title}
+                      onChange={(event) =>
+                        changeStep(index, { title: event.target.value })
+                      }
+                    />,
+                    'task-form-title',
+                  )}
+                  {field(
+                    key + 'description',
+                    'Beschreibung (optional)',
+                    <textarea
+                      id={id + key + 'description'}
+                      rows={2}
+                      maxLength={4000}
+                      value={step.description}
+                      onChange={(event) =>
+                        changeStep(index, { description: event.target.value })
+                      }
+                    />,
+                    'task-form-description',
+                  )}
+                  {field(
+                    key + 'amount',
+                    'Abstand',
+                    <input
+                      id={id + key + 'amount'}
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={999}
+                      value={step.offsetAmount}
+                      onChange={(event) =>
+                        changeStep(index, {
+                          offsetAmount: Math.min(
+                            999,
+                            Math.max(0, Math.trunc(Number(event.target.value))),
+                          ),
+                        })
+                      }
+                    />,
+                  )}
+                  {field(
+                    key + 'unit',
+                    'Einheit',
+                    <select
+                      id={id + key + 'unit'}
+                      value={step.offsetUnit}
+                      onChange={(event) =>
+                        changeStep(index, {
+                          offsetUnit: event.target.value as Unit,
+                        })
+                      }
+                    >
+                      {Object.entries(units).map(([value, [, many]]) => (
+                        <option key={value} value={value}>
+                          {many}
+                        </option>
+                      ))}
+                    </select>,
+                  )}
+                  {field(
+                    key + 'direction',
+                    'Richtung',
+                    <select
+                      id={id + key + 'direction'}
+                      value={step.direction}
+                      onChange={(event) =>
+                        changeStep(index, {
+                          direction: event.target.value as Direction,
+                        })
+                      }
+                    >
+                      <option value="before">vor</option>
+                      <option value="after">nach</option>
+                    </select>,
+                  )}
+                  {field(
+                    key + 'anchor',
+                    'Bezugspunkt',
+                    <select
+                      id={id + key + 'anchor'}
+                      value={step.anchor}
+                      onChange={(event) =>
+                        changeStep(index, { anchor: event.target.value })
+                      }
+                    >
+                      {anchorLabels.map(([value, name]) => (
+                        <option key={value} value={value}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>,
+                  )}
+                  {step.offsetUnit !== 'hours' &&
+                    field(
+                      key + 'time',
+                      'Uhrzeit (optional)',
+                      <input
+                        id={id + key + 'time'}
+                        type="time"
+                        value={step.dueTime ?? ''}
+                        onChange={(event) =>
+                          changeStep(index, {
+                            dueTime: event.target.value || null,
+                          })
+                        }
+                      />,
+                    )}
+                  <p className="workflow-rule task-form-hint">
+                    Fällig: {ruleText(step)}
+                  </p>
+                  <div className="task-form-actions">
+                    {index > 0 && (
+                      <button
+                        id={id + key + 'up'}
+                        type="button"
+                        className="tertiary-action"
+                        aria-label={`Nach oben: ${label}`}
+                        onClick={() => moveStep(index, -1)}
+                      >
+                        Nach oben
+                      </button>
+                    )}
+                    {index < draft.steps.length - 1 && (
+                      <button
+                        id={id + key + 'down'}
+                        type="button"
+                        className="tertiary-action"
+                        aria-label={`Nach unten: ${label}`}
+                        onClick={() => moveStep(index, 1)}
+                      >
+                        Nach unten
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="tertiary-action danger-link"
+                      aria-label={`Entfernen: ${label}`}
+                      onClick={() => removeStep(index)}
+                    >
+                      Entfernen
+                    </button>
+                  </div>
+                </fieldset>
+              </li>
+            );
+          })}
+        </ol>
+        <div className="task-form-actions">
+          <button
+            id={id + 'add-step'}
+            type="button"
+            className="secondary-action"
+            disabled={draft.steps.length >= 50}
+            onClick={() => {
+              setDraft({ ...draft, steps: [...draft.steps, blankStep()] });
+              focusNext.current = `${id}step-${draft.steps.length}-title`;
+            }}
+          >
+            Schritt hinzufügen
+          </button>
+        </div>
+        {editing !== 'new' && (
+          <p className="task-form-hint">
+            Geänderte Abstände verschieben die offenen Aufgaben, die schon aus
+            diesem Ablauf entstanden sind; ein entfernter Schritt lässt seine
+            Aufgaben stehen.
+          </p>
+        )}
+        <p className="task-form-error" role="alert">
+          {formError}
+        </p>
+        <div className="task-form-actions">
+          <button className="primary-action">
+            {editing === 'new' ? 'Ablauf anlegen' : 'Speichern'}
+          </button>
+          <button type="button" className="tertiary-action" onClick={close}>
+            Abbrechen
+          </button>
+        </div>
+      </fieldset>
+    </form>
+  );
+
+  return (
+    <section aria-labelledby={id + 'heading'} className="workflow-settings">
+      <h2 id={id + 'heading'}>Abläufe</h2>
+      <p className="muted">
+        Ein Ablauf legt Aufgaben an, die relativ zu einem Bezugspunkt des Events
+        fällig werden, zum Beispiel „1 Tag vor Event-Beginn“. Aktive Abläufe
+        wenden sich bei neuen Anfragen oder Buchungen selbst an; von Hand
+        wendest du jeden Ablauf im Event unter „Aufgaben“ an. Verschiebt sich
+        der Bezugspunkt, wandern offene Aufgaben mit, außer du hast ihr Datum
+        selbst geändert.
+      </p>
+      {editing === null && (
+        <div className="task-form-actions">
+          <button
+            ref={addButton}
+            type="button"
+            className="secondary-action"
+            disabled={busy || !workflows}
+            onClick={() => open('new')}
+          >
+            Ablauf anlegen
+          </button>
+          {workflows && workflows.length === 0 && (
+            <button
+              type="button"
+              className="tertiary-action"
+              onClick={() => open('new', standardDraft())}
+            >
+              Mit Standardablauf beginnen
+            </button>
+          )}
+        </div>
+      )}
+      {editing !== null && form}
+      <p role="status" className="task-status">
+        {message}
+      </p>
+      {loadError && (
+        <p className="task-load-error" role="alert">
+          Abläufe konnten nicht geladen werden.{' '}
+          <button
+            type="button"
+            className="tertiary-action"
+            onClick={() => void load()}
+          >
+            Erneut laden
+          </button>
+        </p>
+      )}
+      {workflows && current.length === 0 && (
+        <p className="task-empty">Noch keine Abläufe.</p>
+      )}
+      {current.length > 0 && (
+        <ul className="workflow-list" aria-label="Abläufe">
+          {current.map(row)}
+        </ul>
+      )}
+      {archived.length > 0 && (
+        <details className="workflow-archive">
+          <summary>Archiviert ({archived.length})</summary>
+          <ul className="workflow-list" aria-label="Archivierte Abläufe">
+            {archived.map(row)}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+// The event's task tab: apply a workflow that is not yet applied here.
+export function WorkflowApply({
+  csrfToken,
+  eventId,
+  active,
+  onApplied,
+}: {
+  csrfToken: string;
+  eventId: string;
+  active: boolean;
+  onApplied: (message: string) => Promise<void>;
+}) {
+  const id = useId();
+  const [workflows, setWorkflows] = useState<Workflow[]>([]),
+    [choice, setChoice] = useState(''),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  async function load() {
+    const reply = await fetch('/api/v1/workflows?eventId=' + eventId);
+    if (reply.ok) setWorkflows((await reply.json()) as Workflow[]);
+  }
+  useEffect(() => {
+    if (active) void load().catch(() => undefined);
+  }, [active, eventId]);
+  const open = workflows.filter((workflow) => !workflow.applied);
+  const applied = workflows.filter((workflow) => workflow.applied);
+  const selected = open.some((workflow) => workflow.id === choice)
+    ? choice
+    : (open[0]?.id ?? '');
+  async function apply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const workflow = open.find((item) => item.id === selected);
+    if (!workflow) return;
+    setBusy(true);
+    setError('');
+    try {
+      const reply = await send(
+        csrfToken,
+        'POST',
+        `/api/v1/events/${eventId}/workflows`,
+        { workflowId: workflow.id },
+      );
+      if (!reply.ok) throw new Error('apply');
+      await load();
+      await onApplied(`Ablauf „${workflow.name}“ angewendet.`);
+    } catch {
+      setError('Anwenden fehlgeschlagen. Bitte erneut versuchen.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (workflows.length === 0) return null;
+  return (
+    <form className="workflow-apply" onSubmit={(event) => void apply(event)}>
+      {open.length > 0 && (
+        <>
+          <div>
+            <label htmlFor={id + 'workflow'}>Ablauf</label>
+            <select
+              id={id + 'workflow'}
+              value={selected}
+              disabled={busy}
+              onChange={(event) => setChoice(event.target.value)}
+            >
+              {open.map((workflow) => (
+                <option key={workflow.id} value={workflow.id}>
+                  {workflow.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button className="secondary-action" disabled={busy}>
+            Ablauf anwenden
+          </button>
+        </>
+      )}
+      {applied.length > 0 && (
+        <p className="workflow-applied">
+          Angewendet: {applied.map((workflow) => workflow.name).join(', ')}
+        </p>
+      )}
+      <p className="task-form-error" role="alert">
+        {error}
+      </p>
+    </form>
+  );
+}

@@ -1,0 +1,438 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import {
+  WorkflowSettings,
+  ruleText,
+  type Step,
+} from '../../apps/admin/src/Workflows.js';
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+type Row = Record<string, unknown>;
+const step = (id: string, extra: Partial<Step> = {}): Row => ({
+  id,
+  title: 'Fictional step ' + id,
+  description: '',
+  anchor: 'event_start',
+  offsetAmount: 1,
+  offsetUnit: 'days',
+  direction: 'before',
+  dueTime: null,
+  ...extra,
+});
+const wedding: Row = {
+  id: 'flow-wedding',
+  name: 'Hochzeit',
+  trigger: 'booked',
+  eventTypeId: 'type-wedding',
+  packageId: 'package-big',
+  state: 'active',
+  version: 3,
+  steps: [
+    step('prepare', {
+      title: 'Fotobox vorbereiten',
+      dueTime: '09:00',
+    }),
+    step('pictures', {
+      title: 'Bilder übermitteln',
+      anchor: 'event_end',
+      direction: 'after',
+    }),
+  ],
+};
+const old: Row = {
+  id: 'flow-old',
+  name: 'Altlast',
+  trigger: 'manual',
+  eventTypeId: null,
+  packageId: null,
+  state: 'archived',
+  version: 1,
+  steps: [step('old', { title: 'Alt' })],
+};
+
+// An in-memory workflow API with the two master-data catalogues.
+function api(initial: Row[], failures: { load?: boolean } = {}) {
+  let flows = initial.map((row) => ({ ...row }));
+  const calls: { url: string; method: string; body?: Row }[] = [];
+  const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+    const method = options?.method ?? 'GET';
+    const body = options?.body
+      ? (JSON.parse(options.body as string) as Row)
+      : undefined;
+    calls.push({ url, method, ...(body ? { body } : {}) });
+    if (url === '/api/v1/master-data/event_type')
+      return Response.json([{ id: 'type-wedding', name: 'Hochzeit' }]);
+    if (url === '/api/v1/master-data/package')
+      return Response.json([{ id: 'package-big', name: 'Groß' }]);
+    if (url === '/api/v1/workflows' && method === 'GET')
+      return failures.load
+        ? new Response(null, { status: 500 })
+        : Response.json(flows);
+    if (url === '/api/v1/workflows' && method === 'POST') {
+      if (body!.name === 'Kaputt') return new Response(null, { status: 500 });
+      const created = {
+        ...body,
+        id: 'flow-new',
+        version: 1,
+        steps: (body!.steps as Row[]).map((row, index) => ({
+          ...row,
+          id: 'new-' + index,
+        })),
+      };
+      flows.push(created);
+      return Response.json(created, { status: 201 });
+    }
+    const id = url.split('/')[4]!;
+    const current = flows.find((row) => row.id === id)!;
+    if (url.endsWith('/duplicate')) {
+      const copy = {
+        ...current,
+        id: id + '-copy',
+        name: current.name + ' (Kopie)',
+        state: 'inactive',
+      };
+      flows.push(copy);
+      return Response.json(copy, { status: 201 });
+    }
+    if (body!.version !== current.version)
+      return new Response(null, { status: 409 });
+    const saved = {
+      ...current,
+      ...body,
+      version: (current.version as number) + 1,
+    };
+    flows = flows.map((row) => (row.id === id ? saved : row));
+    return Response.json(saved);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  return { calls, change: (rows: Row[]) => (flows = rows) };
+}
+
+test('rules read as plain German sentences', () => {
+  const base = step('x') as Step;
+  expect(ruleText({ ...base, dueTime: '09:00' })).toBe(
+    '1 Tag vor „Event-Beginn“, 09:00 Uhr',
+  );
+  expect(
+    ruleText({
+      ...base,
+      offsetAmount: 3,
+      offsetUnit: 'weeks',
+      direction: 'after',
+      anchor: 'invoice_paid',
+    }),
+  ).toBe('3 Wochen nach „Rechnung bezahlt“');
+  expect(
+    ruleText({
+      ...base,
+      offsetAmount: 2,
+      offsetUnit: 'hours',
+      dueTime: '09:00',
+    }),
+  ).toBe('2 Stunden vor „Event-Beginn“');
+  expect(ruleText({ ...base, offsetAmount: 0, anchor: 'booked' })).toBe(
+    'Am Tag „Status Gebucht“',
+  );
+  expect(
+    ruleText({ ...base, offsetAmount: 0, offsetUnit: 'hours', anchor: 'x' }),
+  ).toBe('Zum Zeitpunkt „x“');
+  expect(ruleText({ ...base, offsetAmount: 1, offsetUnit: 'months' })).toBe(
+    '1 Monat vor „Event-Beginn“',
+  );
+});
+
+test('the list shows rules, scope and state, archived ones apart', async () => {
+  api([wedding, old]);
+  render(<WorkflowSettings csrfToken="csrf" />);
+  const list = await screen.findByRole('list', { name: 'Abläufe' });
+  const row = within(list).getByRole('heading', { name: 'Hochzeit' })
+    .parentElement!.parentElement!;
+  expect(row.textContent).toContain('Aktiv');
+  expect(row.textContent).toContain(
+    'Bei jeder Buchung · Eventart Hochzeit · Paket Groß',
+  );
+  expect(row.textContent).toContain('1 Tag vor „Event-Beginn“, 09:00 Uhr');
+  expect(row.textContent).toContain('1 Tag nach „Event-Ende“');
+  expect(within(list).queryByText('Altlast')).toBeNull();
+  const archive = screen.getByText('Archiviert (1)').closest('details')!;
+  expect(within(archive).getByText('Altlast')).toBeTruthy();
+  expect(
+    within(archive).queryByRole('button', { name: 'Bearbeiten: Altlast' }),
+  ).toBeNull();
+  // The standard start is offered only while nothing exists.
+  expect(
+    screen.queryByRole('button', { name: 'Mit Standardablauf beginnen' }),
+  ).toBeNull();
+});
+
+test('a new workflow is validated, built step by step and saved', async () => {
+  const { calls } = api([]);
+  render(<WorkflowSettings csrfToken="csrf" />);
+  expect(await screen.findByText('Noch keine Abläufe.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Ablauf anlegen' }));
+  expect(document.activeElement).toBe(screen.getByLabelText('Name'));
+  fireEvent.click(screen.getByRole('button', { name: 'Ablauf anlegen' }));
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Gib dem Ablauf einen Namen.',
+  );
+  fireEvent.change(screen.getByLabelText('Name'), {
+    target: { value: '  Firmenfeier  ' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Ablauf anlegen' }));
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Gib Schritt 1 einen Titel.',
+  );
+  expect(document.activeElement?.id).toMatch(/step-0-title$/);
+  const first = screen.getByRole('group', { name: 'Schritt 1' });
+  fireEvent.change(within(first).getByLabelText('Titel'), {
+    target: { value: 'Aufbau' },
+  });
+  fireEvent.change(within(first).getByLabelText('Abstand'), {
+    target: { value: '2' },
+  });
+  fireEvent.change(within(first).getByLabelText('Einheit'), {
+    target: { value: 'hours' },
+  });
+  // An hour offset carries its own time.
+  expect(within(first).queryByLabelText('Uhrzeit (optional)')).toBeNull();
+  expect(first.textContent).toContain('Fällig: 2 Stunden vor „Event-Beginn“');
+  fireEvent.click(screen.getByRole('button', { name: 'Schritt hinzufügen' }));
+  const second = screen.getByRole('group', { name: 'Schritt 2' });
+  expect(document.activeElement).toBe(within(second).getByLabelText('Titel'));
+  fireEvent.change(within(second).getByLabelText('Titel'), {
+    target: { value: 'Bilder übermitteln' },
+  });
+  fireEvent.change(within(second).getByLabelText('Richtung'), {
+    target: { value: 'after' },
+  });
+  fireEvent.change(within(second).getByLabelText('Bezugspunkt'), {
+    target: { value: 'event_end' },
+  });
+  fireEvent.change(within(second).getByLabelText('Uhrzeit (optional)'), {
+    target: { value: '10:00' },
+  });
+  fireEvent.change(within(second).getByLabelText('Abstand'), {
+    target: { value: '-4' },
+  });
+  expect(second.textContent).toContain(
+    'Fällig: Am Tag „Event-Ende“, 10:00 Uhr',
+  );
+  fireEvent.change(within(second).getByLabelText('Abstand'), {
+    target: { value: '1' },
+  });
+  // Reorder and back, then drop a third, empty step.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Nach oben: Bilder übermitteln' }),
+  );
+  expect(document.activeElement?.textContent).toBe('Nach unten');
+  expect(
+    within(screen.getByRole('group', { name: 'Schritt 1' })).getByLabelText(
+      'Titel',
+    ),
+  ).toHaveProperty('value', 'Bilder übermitteln');
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Nach unten: Bilder übermitteln' }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Schritt hinzufügen' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Entfernen: Schritt 3' }));
+  expect(screen.queryByRole('group', { name: 'Schritt 3' })).toBeNull();
+  fireEvent.change(screen.getByLabelText('Anwenden'), {
+    target: { value: 'inquiry' },
+  });
+  fireEvent.change(screen.getByLabelText('Nur für Eventart'), {
+    target: { value: 'type-wedding' },
+  });
+  fireEvent.change(screen.getByLabelText('Nur für Paket'), {
+    target: { value: 'package-big' },
+  });
+  fireEvent.click(screen.getByRole('switch', { name: /Aktiv/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Ablauf anlegen' }));
+  expect(
+    await screen.findByText('Ablauf „Firmenfeier“ gespeichert.'),
+  ).toBeTruthy();
+  expect(calls.find((call) => call.method === 'POST')!.body).toEqual({
+    name: 'Firmenfeier',
+    trigger: 'inquiry',
+    eventTypeId: 'type-wedding',
+    packageId: 'package-big',
+    state: 'active',
+    steps: [
+      {
+        title: 'Aufbau',
+        description: '',
+        anchor: 'event_start',
+        offsetAmount: 2,
+        offsetUnit: 'hours',
+        direction: 'before',
+        dueTime: null,
+      },
+      {
+        title: 'Bilder übermitteln',
+        description: '',
+        anchor: 'event_end',
+        offsetAmount: 1,
+        offsetUnit: 'days',
+        direction: 'after',
+        dueTime: '10:00',
+      },
+    ],
+  });
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Bearbeiten: Firmenfeier' }),
+    ),
+  );
+});
+
+test('the standard workflow starts prefilled; failures keep the input', async () => {
+  api([]);
+  render(<WorkflowSettings csrfToken="csrf" />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Mit Standardablauf beginnen' }),
+  );
+  expect(screen.getByLabelText('Name')).toHaveProperty(
+    'value',
+    'Standardablauf',
+  );
+  expect(screen.getAllByRole('group', { name: /^Schritt / })).toHaveLength(7);
+  expect(screen.getByLabelText('Anwenden')).toHaveProperty('value', 'booked');
+  // Removing every step asks for one before saving.
+  for (let left = 7; left > 0; left--)
+    fireEvent.click(
+      screen.getAllByRole('button', { name: /^Entfernen: / })[0]!,
+    );
+  fireEvent.click(screen.getByRole('button', { name: 'Ablauf anlegen' }));
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Füge mindestens einen Schritt hinzu.',
+  );
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: 'Schritt hinzufügen' }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Schritt hinzufügen' }));
+  fireEvent.change(screen.getByLabelText('Titel'), {
+    target: { value: 'Etwas' },
+  });
+  fireEvent.change(screen.getByLabelText('Name'), {
+    target: { value: 'Kaputt' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Ablauf anlegen' }));
+  expect(
+    await screen.findByText(
+      'Speichern fehlgeschlagen. Deine Eingabe bleibt erhalten.',
+    ),
+  ).toBeTruthy();
+  expect(screen.getByLabelText('Name')).toHaveProperty('value', 'Kaputt');
+  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: 'Ablauf anlegen' }),
+  );
+});
+
+test('editing saves with the version and names a conflict', async () => {
+  const { calls, change } = api([wedding]);
+  render(<WorkflowSettings csrfToken="csrf" />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Bearbeiten: Hochzeit' }),
+  );
+  expect(screen.getByText(/entfernter Schritt lässt seine/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Name'), {
+    target: { value: 'Hochzeit groß' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+  await screen.findByText('Ablauf „Hochzeit groß“ gespeichert.');
+  const put = calls.find((call) => call.method === 'PUT')!;
+  expect(put.url).toBe('/api/v1/workflows/flow-wedding');
+  expect(put.body).toMatchObject({
+    name: 'Hochzeit groß',
+    version: 3,
+    steps: [{ id: 'prepare' }, { id: 'pictures' }],
+  });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Bearbeiten: Hochzeit groß' }),
+  );
+  change([{ ...wedding, name: 'Hochzeit groß', version: 9 }]);
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+  expect(
+    await screen.findByText(/Der Ablauf wurde inzwischen geändert/),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: 'Bearbeiten: Hochzeit groß' }),
+  );
+});
+
+test('duplicate, activate, archive and restore act from the list', async () => {
+  const inactive = { ...wedding, state: 'inactive' };
+  const { calls, change } = api([inactive, old]);
+  render(<WorkflowSettings csrfToken="csrf" />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Aktivieren: Hochzeit' }),
+  );
+  expect(await screen.findByText('„Hochzeit“ aktiviert.')).toBeTruthy();
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Deaktivieren: Hochzeit' }),
+  );
+  expect(await screen.findByText('„Hochzeit“ deaktiviert.')).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Duplizieren: Hochzeit' }),
+  );
+  expect(
+    await screen.findByText('Kopie von „Hochzeit“ angelegt (inaktiv).'),
+  ).toBeTruthy();
+  expect(screen.getByText('Hochzeit (Kopie)')).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Archivieren: Hochzeit (Kopie)' }),
+  );
+  expect(
+    await screen.findByText('„Hochzeit (Kopie)“ archiviert.'),
+  ).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Wiederherstellen: Altlast' }),
+  );
+  expect(
+    await screen.findByText('„Altlast“ wiederhergestellt (inaktiv).'),
+  ).toBeTruthy();
+  expect(
+    calls
+      .filter((call) => call.method === 'PUT')
+      .map((call) => [call.url, call.body!.state]),
+  ).toEqual([
+    ['/api/v1/workflows/flow-wedding', 'active'],
+    ['/api/v1/workflows/flow-wedding', 'inactive'],
+    ['/api/v1/workflows/flow-wedding-copy', 'archived'],
+    ['/api/v1/workflows/flow-old', 'inactive'],
+  ]);
+  // A stale row reloads instead of overwriting.
+  change([{ ...inactive, version: 99 }]);
+  fireEvent.click(screen.getByRole('button', { name: 'Aktivieren: Hochzeit' }));
+  expect(
+    await screen.findByText('Inzwischen geändert. Die Liste ist neu geladen.'),
+  ).toBeTruthy();
+});
+
+test('a failed read names itself and can be repeated', async () => {
+  api([], { load: true });
+  render(<WorkflowSettings csrfToken="csrf" />);
+  expect(
+    await screen.findByText(/Abläufe konnten nicht geladen werden/),
+  ).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Ablauf anlegen' })).toHaveProperty(
+    'disabled',
+    true,
+  );
+  api([wedding]);
+  fireEvent.click(screen.getByRole('button', { name: 'Erneut laden' }));
+  expect(await screen.findByText('Hochzeit')).toBeTruthy();
+  expect(screen.queryByText(/konnten nicht geladen/)).toBeNull();
+});

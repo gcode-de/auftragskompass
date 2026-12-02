@@ -28,6 +28,8 @@ function task(id: string, extra: Row = {}): Row {
     eventName: null,
     eventDate: null,
     eventTypeName: null,
+    workflowName: null,
+    pinned: false,
     title: 'Fictional task ' + id,
     description: '',
     dueDate: today,
@@ -51,8 +53,13 @@ const reminder = {
 };
 
 // A small in-memory API: tasks by status, reminders by state.
-function api(initial: Row[], reminders: Row[] = [reminder]) {
+function api(
+  initial: Row[],
+  reminders: Row[] = [reminder],
+  workflows: Row[] = [],
+) {
   let tasks = initial.map((row) => ({ ...row }));
+  let flows = workflows.map((row) => ({ ...row }));
   let remindersNow = reminders.map((row) => ({ ...row }));
   const calls: { url: string; method: string; body?: Row }[] = [];
   const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
@@ -70,6 +77,23 @@ function api(initial: Row[], reminders: Row[] = [reminder]) {
       const subject = parsed.pathname.split('/').at(-1);
       remindersNow = remindersNow.map((row) =>
         row.subjectId === subject ? { ...row, state: body!.state } : row,
+      );
+      return new Response(null, { status: 204 });
+    }
+    if (parsed.pathname === '/api/v1/workflows') return Response.json(flows);
+    if (parsed.pathname.endsWith('/workflows') && method === 'POST') {
+      if (body!.workflowId === 'broken')
+        return new Response(null, { status: 500 });
+      flows = flows.map((row) =>
+        row.id === body!.workflowId ? { ...row, applied: true } : row,
+      );
+      tasks.push(
+        task('from-flow', {
+          title: 'Fotobox vorbereiten',
+          eventId: parsed.pathname.split('/')[4],
+          workflowName: 'Hochzeit',
+          dueDate: '2031-07-18',
+        }),
       );
       return new Response(null, { status: 204 });
     }
@@ -124,7 +148,7 @@ test('the main list merges tasks and due reminders into due groups', async () =>
   const overdue = await screen.findByRole('region', { name: 'Überfällig 1' });
   expect(within(overdue).getByText('Auf Anfrage antworten')).toBeTruthy();
   expect(overdue.textContent).toContain('Seit gestern fällig');
-  expect(overdue.textContent).toContain('Automatisch');
+  expect(overdue.textContent).toContain('Erinnerung');
   expect(
     within(overdue).getByRole('link', { name: 'Fictional wedding' }),
   ).toHaveProperty('hash', '#event-event-wedding');
@@ -459,7 +483,9 @@ test('the event tab shows only its own tasks and creates them on the event', asy
     <TaskBoard csrfToken="csrf" today={today} eventId="event-wedding" active />,
   );
   await screen.findByText('Eigene');
-  expect(calls[0]!.url).toBe('/api/v1/tasks?status=open&eventId=event-wedding');
+  expect(calls.map((call) => call.url)).toContain(
+    '/api/v1/tasks?status=open&eventId=event-wedding',
+  );
   expect(screen.getAllByText('Auf Anfrage antworten')).toHaveLength(1);
   expect(screen.queryByLabelText('Sortieren nach')).toBeNull();
   expect(screen.queryByText('Ohne Event')).toBeNull();
@@ -475,6 +501,80 @@ test('the event tab shows only its own tasks and creates them on the event', asy
   expect(calls.find((call) => call.method === 'POST')!.body).toMatchObject({
     eventId: 'event-wedding',
   });
+});
+
+test('the event tab applies a workflow and marks its tasks', async () => {
+  const { calls } = api(
+    [
+      task('pinned', {
+        title: 'Letzte Absprachen',
+        eventId: 'event-wedding',
+        workflowName: 'Hochzeit',
+        pinned: true,
+      }),
+    ],
+    [],
+    [
+      { id: 'flow-wedding', name: 'Hochzeit', applied: false, steps: [] },
+      { id: 'broken', name: 'Kaputt', applied: false, steps: [] },
+      { id: 'flow-done', name: 'Schon da', applied: true, steps: [] },
+    ],
+  );
+  render(<TaskBoard csrfToken="csrf" today={today} eventId="event-wedding" />);
+  const row = (await screen.findByText('Letzte Absprachen')).closest('li')!;
+  expect(row.textContent).toContain('Ablauf: Hochzeit');
+  expect(row.textContent).toContain('Datum fest');
+  expect(screen.getByText('Angewendet: Schon da')).toBeTruthy();
+  const choice = screen.getByLabelText('Ablauf') as HTMLSelectElement;
+  expect(Array.from(choice.options).map((o) => o.text)).toEqual([
+    'Hochzeit',
+    'Kaputt',
+  ]);
+  fireEvent.change(choice, { target: { value: 'broken' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Ablauf anwenden' }));
+  expect(
+    await screen.findByText('Anwenden fehlgeschlagen. Bitte erneut versuchen.'),
+  ).toBeTruthy();
+  fireEvent.change(choice, { target: { value: 'flow-wedding' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Ablauf anwenden' }));
+  expect(await screen.findByText('Ablauf „Hochzeit“ angewendet.')).toBeTruthy();
+  expect(await screen.findByText('Fotobox vorbereiten')).toBeTruthy();
+  expect(screen.getByText('Angewendet: Hochzeit, Schon da')).toBeTruthy();
+  expect(
+    calls
+      .filter((call) => call.url === '/api/v1/events/event-wedding/workflows')
+      .map((call) => call.body),
+  ).toEqual([{ workflowId: 'broken' }, { workflowId: 'flow-wedding' }]);
+  // Editing an unpinned workflow task warns that the date then stays.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Bearbeiten: Fotobox vorbereiten' }),
+  );
+  expect(screen.getByText(/bleibt fest und wandert nicht mehr/)).toBeTruthy();
+});
+
+test('the origin filter separates own, workflow and reminder tasks', async () => {
+  api([
+    task('own', { title: 'Eigene' }),
+    task('flow', { title: 'Aus dem Ablauf', workflowName: 'Hochzeit' }),
+  ]);
+  render(<TaskBoard csrfToken="csrf" today={today} />);
+  await screen.findByText('Eigene');
+  const titles = () =>
+    screen
+      .getAllByRole('listitem')
+      .map((row) => row.querySelector('.task-title')!.textContent);
+  for (const [origin, expected] of [
+    ['manual', ['Eigene']],
+    ['workflow', ['Aus dem Ablauf']],
+    ['automatic', ['Auf Anfrage antworten']],
+  ] as const) {
+    fireEvent.change(screen.getByLabelText('Herkunft'), {
+      target: { value: origin },
+    });
+    expect(titles()).toEqual(expected);
+  }
+  // Without any template the main list offers no "apply".
+  expect(screen.queryByLabelText('Ablauf')).toBeNull();
 });
 
 test('due labels and the reminder mapping read like the mockup', () => {

@@ -44,6 +44,7 @@ import { registerMasterDataRoutes } from '../../packages/core/src/master-data.js
 import { registerCancellationReportRoutes } from '../../packages/core/src/cancellation-report.js';
 import { registerReminderRoutes } from '../../packages/core/src/reminders.js';
 import { registerTaskRoutes } from '../../packages/core/src/tasks.js';
+import { registerWorkflowRoutes } from '../../packages/core/src/workflows.js';
 import { registerAuth } from '../../packages/core/src/auth.js';
 import { registerDocumentRoutes } from '../../packages/core/src/documents.js';
 import { registerDocumentPaymentRoutes } from '../../packages/core/src/document-payments.js';
@@ -232,6 +233,7 @@ async function signInScenario(
     registerCancellationReportRoutes(app, pool, config.tenantId);
     registerReminderRoutes(app, pool, config.tenantId);
     registerTaskRoutes(app, pool, config.tenantId);
+    registerWorkflowRoutes(app, pool, config.tenantId);
     registerResourceRoutes(app, pool, config.tenantId);
     registerProductRoutes(app, pool, config.tenantId);
     registerContactRoutes(app, pool, config.tenantId);
@@ -3340,6 +3342,50 @@ async function signInScenario(
     await expect(
       page.getByText('Erledigt: Fiktive Druckerpatronen bestellen.'),
     ).toBeVisible();
+    // TASKS-02: the standard workflow starts prefilled in the settings and
+    // is applied by hand on the event's task tab.
+    await navigate('Einstellungen', 'Abläufe');
+    const workflowPage = page.locator('.workflow-settings');
+    await workflowPage
+      .getByRole('button', { name: 'Mit Standardablauf beginnen' })
+      .click();
+    await expect(workflowPage.getByLabel('Name')).toBeFocused();
+    await workflowPage.getByLabel('Anwenden').selectOption('manual');
+    expect(
+      (await new AxeBuilder({ page }).include('.workflow-settings').analyze())
+        .violations,
+    ).toEqual([]);
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+      ).toBe(true);
+      await workflowPage.screenshot({
+        path: `tests/test-results/workflow-editor-${width}.png`,
+      });
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await workflowPage.getByRole('button', { name: 'Ablauf anlegen' }).click();
+    await expect(
+      workflowPage.getByText('Ablauf „Standardablauf“ gespeichert.'),
+    ).toBeVisible();
+    await expect(
+      workflowPage.getByText('1 Tag nach „Event-Ende“').first(),
+    ).toBeVisible();
+    expect(
+      (await new AxeBuilder({ page }).include('.workflow-settings').analyze())
+        .violations,
+    ).toEqual([]);
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      await workflowPage.screenshot({
+        path: `tests/test-results/workflows-${width}.png`,
+      });
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await navigate('Aufgaben');
     await overdueTasks
       .getByRole('link', { name: 'Fictional reminded inquiry' })
       .click();
@@ -3364,6 +3410,21 @@ async function signInScenario(
         .getByRole('region', { name: /^Später/ })
         .getByText('Fiktive Bilder übermitteln'),
     ).toBeVisible();
+    await eventTasks.getByLabel('Ablauf').selectOption({
+      label: 'Standardablauf',
+    });
+    await eventTasks.getByRole('button', { name: 'Ablauf anwenden' }).click();
+    await expect(
+      eventTasks.getByText('Ablauf „Standardablauf“ angewendet.'),
+    ).toBeVisible();
+    await expect(
+      eventTasks.getByText('Angewendet: Standardablauf'),
+    ).toBeVisible();
+    const fromWorkflow = eventTasks
+      .getByRole('listitem')
+      .filter({ hasText: 'Bilder übermitteln' })
+      .filter({ hasText: 'Ablauf: Standardablauf' });
+    await expect(fromWorkflow).toContainText('Sa., 02.08.2031');
     expect(
       (
         await new AxeBuilder({ page })
@@ -3384,6 +3445,14 @@ async function signInScenario(
     }
     await page.setViewportSize({ width: 1280, height: 800 });
     await pool.query('DELETE FROM tasks WHERE tenant_id=$1', [config.tenantId]);
+    for (const table of [
+      'workflow_applications',
+      'workflow_steps',
+      'workflows',
+    ])
+      await pool.query(`DELETE FROM ${table} WHERE tenant_id=$1`, [
+        config.tenantId,
+      ]);
     // Activities are immutable, so the fictional event is only soft-deleted.
     await pool.query(
       `UPDATE events SET deleted_at=now(),

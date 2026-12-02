@@ -29,6 +29,7 @@ import { WebsiteInbox } from './WebsiteInbox.js';
 import { UndeliveredMailNotice } from './EventMails.js';
 import { TaskBoard } from './Tasks.js';
 import { DueReminders } from './Reminders.js';
+import { WorkflowSettings } from './Workflows.js';
 import { MailSignaturesPanel } from './MailSignaturesPanel.js';
 import { MasterDataSettings } from './MasterDataPanel.js';
 import { PasswordPanel } from './PasswordPanel.js';
@@ -231,6 +232,9 @@ export function AuthPanel() {
             <div hidden={route !== 'settings'}>
               <MasterDataSettings csrfToken={user.csrfToken} />
             </div>
+            {route === 'workflows' && (
+              <WorkflowSettings csrfToken={user.csrfToken} />
+            )}
             <div hidden={route !== 'resource-settings'}>
               <ResourceSettingsPanel csrfToken={user.csrfToken} />
             </div>
