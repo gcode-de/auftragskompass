@@ -1932,6 +1932,24 @@ test('the template catalog dialog appends several chosen products in one batch',
       .boundingBox())!;
     expect(row.height).toBeGreaterThanOrEqual(44);
   }
+  // EDITOR-PICKER-01: images of the open dialog for the visual acceptance.
+  const initialTheme = await page.locator('html').getAttribute('data-theme');
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((value) => {
+      document.documentElement.dataset.theme = value;
+    }, theme);
+    for (const width of [390, 1440] as const) {
+      await page.setViewportSize({ width, height: 844 });
+      await dialog.screenshot({
+        path: test.info().outputPath(`product-picker-${width}-${theme}.png`),
+        animations: 'disabled',
+      });
+    }
+  }
+  await page.evaluate((value) => {
+    if (value) document.documentElement.dataset.theme = value;
+    else delete document.documentElement.dataset.theme;
+  }, initialTheme);
   await page.setViewportSize({ width: 1280, height: 844 });
   const dialogAccessibility = await new AxeBuilder({ page })
     .include('.product-picker-dialog')
