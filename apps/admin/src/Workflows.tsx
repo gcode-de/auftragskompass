@@ -215,8 +215,9 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
           ? addButton.current
           : document.getElementById(target);
     if (!element) return;
-    focusNext.current = null;
+    // A control still disabled by a running save gets focus next render.
     element.focus();
+    if (document.activeElement === element) focusNext.current = null;
   });
 
   async function load() {
