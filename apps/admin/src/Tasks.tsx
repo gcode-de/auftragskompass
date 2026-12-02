@@ -1,0 +1,747 @@
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useAutoRefresh } from './auto-refresh.js';
+import { reminderText } from './Reminders.js';
+
+// TASKS-01: one list for the operator's own tasks and the due reminders
+// (ER-01..ER-03), which appear as automatic tasks. The main menu shows all of
+// them with search, filters and sorting; the event record shows its own.
+type Status = 'open' | 'done' | 'dismissed';
+type Task = {
+  id: string;
+  eventId: string | null;
+  eventName: string | null;
+  eventDate: string | null;
+  eventTypeName: string | null;
+  title: string;
+  description: string;
+  dueDate: string;
+  dueTime: string | null;
+  status: Status;
+  resolvedAt: string | null;
+  version: number;
+};
+type Reminder = {
+  kind: 'inquiry' | 'offer';
+  subjectId: string;
+  eventId: string;
+  eventName: string;
+  eventDate: string | null;
+  documentNumber: string | null;
+  since: string;
+  dueAt: string;
+  state: Status;
+};
+export type TaskItem = {
+  key: string;
+  title: string;
+  description: string;
+  eventId: string | null;
+  eventName: string | null;
+  eventDate: string | null;
+  eventTypeName: string | null;
+  dueDate: string;
+  dueTime: string | null;
+  status: Status;
+  automatic: boolean;
+  task?: Task;
+  reminder?: Reminder;
+};
+type StatusFilter = Status | 'all';
+type DueFilter = 'all' | 'overdue' | 'today' | 'week';
+type Sort = 'due' | 'event' | 'title';
+
+export function localDay(date: Date) {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+function dayDifference(from: string, to: string) {
+  return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+}
+const longDay = new Intl.DateTimeFormat('de-DE', {
+  weekday: 'short',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+export function dueLabel(
+  item: Pick<TaskItem, 'dueDate' | 'dueTime'>,
+  today: string,
+) {
+  const days = dayDifference(today, item.dueDate);
+  const day =
+    days === 0
+      ? 'Heute'
+      : days === 1
+        ? 'Morgen'
+        : days === -1
+          ? 'Seit gestern fällig'
+          : days < 0
+            ? `Seit ${-days} Tagen fällig`
+            : longDay.format(new Date(item.dueDate + 'T00:00:00Z'));
+  return item.dueTime ? `${day}, ${item.dueTime} Uhr` : day;
+}
+export function fromReminder(reminder: Reminder): TaskItem {
+  return {
+    key: `reminder:${reminder.kind}:${reminder.subjectId}`,
+    title:
+      reminder.kind === 'inquiry'
+        ? 'Auf Anfrage antworten'
+        : `Angebot ${reminder.documentNumber ?? ''} nachhaken`.replace(
+            '  ',
+            ' ',
+          ),
+    description: reminderText(reminder),
+    eventId: reminder.eventId,
+    eventName: reminder.eventName,
+    eventDate: reminder.eventDate,
+    eventTypeName: null,
+    dueDate: localDay(new Date(reminder.dueAt)),
+    dueTime: null,
+    status: reminder.state,
+    automatic: true,
+    reminder,
+  };
+}
+function fromTask(task: Task): TaskItem {
+  return { ...task, key: 'task:' + task.id, automatic: false, task };
+}
+export function arrange(
+  items: TaskItem[],
+  today: string,
+  filter: { q: string; due: DueFilter; origin: string; type: string },
+  sort: Sort,
+) {
+  const q = filter.q.trim().toLocaleLowerCase('de');
+  const kept = items.filter((item) => {
+    const days = dayDifference(today, item.dueDate);
+    return (
+      (!q ||
+        [item.title, item.description, item.eventName ?? '']
+          .join(' ')
+          .toLocaleLowerCase('de')
+          .includes(q)) &&
+      (filter.due === 'all' ||
+        (filter.due === 'overdue' && days < 0) ||
+        (filter.due === 'today' && days === 0) ||
+        (filter.due === 'week' && days >= 0 && days <= 7)) &&
+      (filter.origin === 'all' ||
+        (filter.origin === 'automatic') === item.automatic) &&
+      (!filter.type || item.eventTypeName === filter.type)
+    );
+  });
+  const due = (item: TaskItem) => item.dueDate + (item.dueTime ?? '');
+  return kept.sort((a, b) => {
+    const order =
+      sort === 'title'
+        ? a.title.localeCompare(b.title, 'de')
+        : sort === 'event'
+          ? (a.eventDate ?? '9999').localeCompare(b.eventDate ?? '9999')
+          : 0;
+    return order || due(a).localeCompare(due(b)) || a.key.localeCompare(b.key);
+  });
+}
+function groupOf(item: TaskItem, today: string) {
+  const days = dayDifference(today, item.dueDate);
+  return days < 0
+    ? 'Überfällig'
+    : days === 0
+      ? 'Heute'
+      : days <= 7
+        ? 'Nächste 7 Tage'
+        : 'Später';
+}
+
+type Draft = {
+  title: string;
+  description: string;
+  dueDate: string;
+  dueTime: string;
+};
+
+export function TaskBoard({
+  csrfToken,
+  eventId,
+  active = true,
+  today = localDay(new Date()),
+}: {
+  csrfToken: string;
+  eventId?: string;
+  active?: boolean;
+  today?: string;
+}) {
+  const id = useId();
+  const [items, setItems] = useState<TaskItem[] | null>(null),
+    [status, setStatus] = useState<StatusFilter>('open'),
+    [q, setQ] = useState(''),
+    [due, setDue] = useState<DueFilter>('all'),
+    [origin, setOrigin] = useState('all'),
+    [type, setType] = useState(''),
+    [sort, setSort] = useState<Sort>('due'),
+    [busy, setBusy] = useState(false),
+    [message, setMessage] = useState(''),
+    [loadError, setLoadError] = useState(false),
+    [undo, setUndo] = useState<TaskItem | null>(null),
+    [editing, setEditing] = useState<TaskItem | 'new' | null>(null),
+    [draft, setDraft] = useState<Draft>({
+      title: '',
+      description: '',
+      dueDate: today,
+      dueTime: '',
+    }),
+    [formError, setFormError] = useState('');
+  const sequence = useRef(0),
+    addButton = useRef<HTMLButtonElement>(null),
+    titleField = useRef<HTMLInputElement>(null),
+    focusNext = useRef<string | null>(null);
+  // Focus moves once the target is rendered: the title when a form opens,
+  // the control that opened it when it closes.
+  useEffect(() => {
+    const target = focusNext.current;
+    if (!target) return;
+    const element =
+      target === 'title'
+        ? titleField.current
+        : target === 'add'
+          ? addButton.current
+          : document.getElementById(id + 'edit-' + target);
+    if (!element) return;
+    focusNext.current = null;
+    element.focus();
+  });
+
+  async function load(nextStatus = status) {
+    const current = ++sequence.current;
+    const states: Status[] =
+      nextStatus === 'all' ? ['open', 'done', 'dismissed'] : [nextStatus];
+    const query = new URLSearchParams({ status: nextStatus });
+    if (eventId) query.set('eventId', eventId);
+    try {
+      const replies = await Promise.all([
+        fetch('/api/v1/tasks?' + query.toString()),
+        ...states.map((state) => fetch('/api/v1/reminders?state=' + state)),
+      ]);
+      if (replies.some((reply) => !reply.ok)) throw new Error('load');
+      const [tasks, ...reminders] = (await Promise.all(
+        replies.map((reply) => reply.json()),
+      )) as [Task[], ...Reminder[][]];
+      if (current !== sequence.current) return;
+      setItems([
+        ...tasks.map(fromTask),
+        ...reminders
+          .flat()
+          .filter((reminder) => !eventId || reminder.eventId === eventId)
+          .map(fromReminder),
+      ]);
+      setLoadError(false);
+    } catch {
+      if (current === sequence.current) setLoadError(true);
+    }
+  }
+  useEffect(() => {
+    if (active) void load();
+    // A new filter or a returning tab reads again; drafts stay untouched.
+  }, [active, status, eventId]);
+  useAutoRefresh(
+    () => {
+      if (active) void load();
+    },
+    () => busy || editing !== null,
+  );
+
+  async function setItemStatus(item: TaskItem, next: Status, undoable = true) {
+    setBusy(true);
+    setMessage('');
+    try {
+      const reply = item.reminder
+        ? await fetch(
+            `/api/v1/reminders/${item.reminder.kind}/${item.reminder.subjectId}`,
+            {
+              method: 'PUT',
+              headers: {
+                'content-type': 'application/json',
+                'x-csrf-token': csrfToken,
+              },
+              body: JSON.stringify({ state: next }),
+            },
+          )
+        : await save(item.task!, { status: next });
+      if (reply.status === 409) {
+        setMessage('Inzwischen geändert. Die Liste ist neu geladen.');
+        setUndo(null);
+      } else if (!reply.ok) throw new Error('save');
+      else {
+        // The stored version moved with the decision; undo the saved copy.
+        const saved = item.task ? ((await reply.json()) as Task) : undefined;
+        setUndo(
+          undoable && next !== 'open'
+            ? saved
+              ? { ...item, task: saved }
+              : item
+            : null,
+        );
+        setMessage(
+          next === 'done'
+            ? `Erledigt: ${item.title}.`
+            : next === 'dismissed'
+              ? `Verworfen: ${item.title}.`
+              : `Wieder offen: ${item.title}.`,
+        );
+      }
+      await load();
+    } catch {
+      setMessage('Speichern fehlgeschlagen. Bitte erneut versuchen.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  function save(task: Task, change: Partial<Task>) {
+    const body = { ...task, ...change };
+    return fetch('/api/v1/tasks/' + task.id, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/json',
+        'x-csrf-token': csrfToken,
+      },
+      body: JSON.stringify({
+        title: body.title,
+        description: body.description,
+        eventId: body.eventId,
+        dueDate: body.dueDate,
+        dueTime: body.dueTime,
+        status: body.status,
+        version: body.version,
+      }),
+    });
+  }
+  async function revert() {
+    if (undo) await setItemStatus(undo, 'open', false);
+  }
+
+  function openForm(item: TaskItem | 'new') {
+    setEditing(item);
+    setFormError('');
+    setDraft(
+      item === 'new'
+        ? { title: '', description: '', dueDate: today, dueTime: '' }
+        : {
+            title: item.title,
+            description: item.description,
+            dueDate: item.dueDate,
+            dueTime: item.dueTime ?? '',
+          },
+    );
+    focusNext.current = 'title';
+  }
+  function closeForm() {
+    const item = editing;
+    setEditing(null);
+    setFormError('');
+    focusNext.current = item === 'new' || item === null ? 'add' : item.key;
+  }
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draft.title.trim()) {
+      setFormError('Gib einen Titel ein.');
+      titleField.current?.focus();
+      return;
+    }
+    if (!draft.dueDate) {
+      setFormError('Wähle ein Fälligkeitsdatum.');
+      return;
+    }
+    setBusy(true);
+    setFormError('');
+    const values = {
+      title: draft.title.trim(),
+      description: draft.description,
+      dueDate: draft.dueDate,
+      dueTime: draft.dueTime || null,
+    };
+    try {
+      const reply =
+        editing === 'new'
+          ? await fetch('/api/v1/tasks', {
+              method: 'POST',
+              headers: {
+                'content-type': 'application/json',
+                'x-csrf-token': csrfToken,
+              },
+              body: JSON.stringify({ ...values, eventId: eventId ?? null }),
+            })
+          : await save(editing!.task!, values);
+      if (reply.status === 409) {
+        setFormError(
+          'Die Aufgabe wurde inzwischen geändert. Schließe das Formular und öffne sie erneut.',
+        );
+        await load();
+        return;
+      }
+      if (!reply.ok) throw new Error('save');
+      setMessage(
+        editing === 'new' ? 'Aufgabe angelegt.' : 'Aufgabe gespeichert.',
+      );
+      setUndo(null);
+      await load();
+      closeForm();
+    } catch {
+      setFormError('Speichern fehlgeschlagen. Deine Eingabe bleibt erhalten.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const types = [
+    ...new Set(
+      (items ?? []).flatMap((item) =>
+        item.eventTypeName ? [item.eventTypeName] : [],
+      ),
+    ),
+  ].sort((a, b) => a.localeCompare(b, 'de'));
+  const shown = items
+    ? arrange(items, today, { q, due, origin, type }, eventId ? 'due' : sort)
+    : [];
+  const grouped = status === 'open' && (eventId || sort === 'due');
+  // Below the page title on the main page, below „Aufgaben“ in the event.
+  const GroupHeading = eventId ? 'h4' : 'h2';
+  const groups: { label: string; items: TaskItem[] }[] = [];
+  for (const item of shown) {
+    const label = grouped ? groupOf(item, today) : '';
+    const last = groups.at(-1);
+    if (last && last.label === label) last.items.push(item);
+    else groups.push({ label, items: [item] });
+  }
+  const select = (
+    key: string,
+    label: string,
+    value: string,
+    change: (value: string) => void,
+    options: [string, string][],
+  ) => (
+    <div>
+      <label htmlFor={id + key}>{label}</label>
+      <select
+        id={id + key}
+        value={value}
+        onChange={(event) => change(event.target.value)}
+      >
+        {options.map(([optionValue, optionLabel]) => (
+          <option key={optionValue} value={optionValue}>
+            {optionLabel}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+
+  return (
+    <div className="task-board">
+      <div className="task-board-head">
+        {eventId ? (
+          <label className="task-show-closed">
+            <input
+              type="checkbox"
+              checked={status === 'all'}
+              onChange={(event) =>
+                setStatus(event.target.checked ? 'all' : 'open')
+              }
+            />
+            Erledigte und verworfene zeigen
+          </label>
+        ) : (
+          <div
+            className="task-filters"
+            role="group"
+            aria-label="Aufgaben filtern"
+          >
+            <div>
+              <label htmlFor={id + 'q'}>Suche</label>
+              <input
+                id={id + 'q'}
+                type="search"
+                value={q}
+                placeholder="Titel oder Event"
+                onChange={(event) => setQ(event.target.value)}
+              />
+            </div>
+            {select(
+              'status',
+              'Status',
+              status,
+              (value) => setStatus(value as StatusFilter),
+              [
+                ['open', 'Offen'],
+                ['done', 'Erledigt'],
+                ['dismissed', 'Verworfen'],
+                ['all', 'Alle'],
+              ],
+            )}
+            {select(
+              'due',
+              'Fällig',
+              due,
+              (value) => setDue(value as DueFilter),
+              [
+                ['all', 'Alle'],
+                ['overdue', 'Überfällig'],
+                ['today', 'Heute'],
+                ['week', 'Nächste 7 Tage'],
+              ],
+            )}
+            {select('origin', 'Herkunft', origin, setOrigin, [
+              ['all', 'Alle'],
+              ['manual', 'Von Hand'],
+              ['automatic', 'Automatisch'],
+            ])}
+            {select('type', 'Eventart', type, setType, [
+              ['', 'Alle'],
+              ...types.map((name): [string, string] => [name, name]),
+            ])}
+            {select(
+              'sort',
+              'Sortieren nach',
+              sort,
+              (value) => setSort(value as Sort),
+              [
+                ['due', 'Fälligkeit'],
+                ['event', 'Eventdatum'],
+                ['title', 'Titel'],
+              ],
+            )}
+          </div>
+        )}
+        {editing !== 'new' && (
+          <button
+            ref={addButton}
+            type="button"
+            className="secondary-action"
+            disabled={busy || editing !== null}
+            onClick={() => openForm('new')}
+          >
+            Aufgabe hinzufügen
+          </button>
+        )}
+      </div>
+      {editing !== null && (
+        <form
+          className="task-form"
+          onSubmit={(event) => void submit(event)}
+          noValidate
+        >
+          <fieldset disabled={busy}>
+            <legend>
+              {editing === 'new' ? 'Neue Aufgabe' : 'Aufgabe bearbeiten'}
+            </legend>
+            <div className="task-form-title">
+              <label htmlFor={id + 'title'}>Titel</label>
+              <input
+                ref={titleField}
+                id={id + 'title'}
+                required
+                maxLength={200}
+                aria-invalid={formError === 'Gib einen Titel ein.' || undefined}
+                value={draft.title}
+                onChange={(event) =>
+                  setDraft({ ...draft, title: event.target.value })
+                }
+              />
+            </div>
+            <div className="task-form-description">
+              <label htmlFor={id + 'description'}>
+                Beschreibung (optional)
+              </label>
+              <textarea
+                id={id + 'description'}
+                rows={2}
+                maxLength={4000}
+                value={draft.description}
+                onChange={(event) =>
+                  setDraft({ ...draft, description: event.target.value })
+                }
+              />
+            </div>
+            <div>
+              <label htmlFor={id + 'date'}>Fällig am</label>
+              <input
+                id={id + 'date'}
+                type="date"
+                required
+                value={draft.dueDate}
+                onChange={(event) =>
+                  setDraft({ ...draft, dueDate: event.target.value })
+                }
+              />
+            </div>
+            <div>
+              <label htmlFor={id + 'time'}>Uhrzeit (optional)</label>
+              <input
+                id={id + 'time'}
+                type="time"
+                value={draft.dueTime}
+                onChange={(event) =>
+                  setDraft({ ...draft, dueTime: event.target.value })
+                }
+              />
+            </div>
+            {!eventId && editing === 'new' && (
+              <p className="task-form-hint">
+                Aufgaben zu einem Event legst du im Event unter „Aufgaben“ an.
+              </p>
+            )}
+            <p className="task-form-error" role="alert">
+              {formError}
+            </p>
+            <div className="task-form-actions">
+              <button className="primary-action">
+                {editing === 'new' ? 'Aufgabe anlegen' : 'Speichern'}
+              </button>
+              <button
+                type="button"
+                className="tertiary-action"
+                onClick={closeForm}
+              >
+                Abbrechen
+              </button>
+            </div>
+          </fieldset>
+        </form>
+      )}
+      <p role="status" className="task-status">
+        {message}
+        {undo && (
+          <>
+            {' '}
+            <button
+              type="button"
+              className="tertiary-action"
+              disabled={busy}
+              onClick={() => void revert()}
+            >
+              Rückgängig
+            </button>
+          </>
+        )}
+      </p>
+      {loadError && (
+        <p className="task-load-error" role="alert">
+          Aufgaben konnten nicht geladen werden.{' '}
+          <button
+            type="button"
+            className="tertiary-action"
+            onClick={() => void load()}
+          >
+            Erneut laden
+          </button>
+        </p>
+      )}
+      {items && shown.length === 0 && (
+        <p className="task-empty">
+          {items.length === 0 && status === 'open'
+            ? 'Keine offenen Aufgaben.'
+            : 'Keine Aufgaben für diese Auswahl.'}
+        </p>
+      )}
+      {groups.map((group, index) => (
+        <section
+          key={group.label || 'all'}
+          className="task-group"
+          aria-labelledby={group.label ? id + 'group' + index : undefined}
+          aria-label={group.label ? undefined : 'Aufgaben'}
+        >
+          {group.label && (
+            <GroupHeading
+              id={id + 'group' + index}
+              className={
+                group.label === 'Überfällig' ? 'task-group-overdue' : undefined
+              }
+            >
+              {group.label}{' '}
+              <span className="task-count">{group.items.length}</span>
+            </GroupHeading>
+          )}
+          <ul className="task-list">
+            {group.items.map((item) => {
+              const overdue =
+                item.status === 'open' &&
+                dayDifference(today, item.dueDate) < 0;
+              return (
+                <li key={item.key} className={'task-row task-' + item.status}>
+                  <input
+                    type="checkbox"
+                    className="task-check"
+                    aria-label={`Erledigt: ${item.title}`}
+                    checked={item.status === 'done'}
+                    disabled={busy}
+                    onChange={() =>
+                      void setItemStatus(
+                        item,
+                        item.status === 'done' ? 'open' : 'done',
+                      )
+                    }
+                  />
+                  <div className="task-body">
+                    <p className="task-title">{item.title}</p>
+                    {item.description && (
+                      <p className="task-description">{item.description}</p>
+                    )}
+                    <p className="task-meta">
+                      <span className={overdue ? 'task-overdue' : undefined}>
+                        {dueLabel(item, today)}
+                      </span>
+                      {!eventId &&
+                        (item.eventId ? (
+                          <a href={'#event-' + item.eventId}>
+                            {item.eventName}
+                          </a>
+                        ) : (
+                          <span>Ohne Event</span>
+                        ))}
+                      {item.automatic && (
+                        <span className="task-origin">Automatisch</span>
+                      )}
+                      {item.status === 'dismissed' && <span>Verworfen</span>}
+                    </p>
+                  </div>
+                  <span className="task-actions">
+                    {item.task && item.status === 'open' && (
+                      <button
+                        id={id + 'edit-' + item.key}
+                        type="button"
+                        className="tertiary-action"
+                        aria-label={`Bearbeiten: ${item.title}`}
+                        disabled={busy || editing !== null}
+                        onClick={() => openForm(item)}
+                      >
+                        Bearbeiten
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="tertiary-action"
+                      aria-label={
+                        item.status === 'dismissed'
+                          ? `Wieder öffnen: ${item.title}`
+                          : `Verwerfen: ${item.title}`
+                      }
+                      disabled={busy}
+                      onClick={() =>
+                        void setItemStatus(
+                          item,
+                          item.status === 'dismissed' ? 'open' : 'dismissed',
+                        )
+                      }
+                    >
+                      {item.status === 'dismissed'
+                        ? 'Wieder öffnen'
+                        : 'Verwerfen'}
+                    </button>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}

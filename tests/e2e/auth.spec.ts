@@ -43,6 +43,7 @@ import { registerResourceRoutes } from '../../packages/core/src/resources.js';
 import { registerMasterDataRoutes } from '../../packages/core/src/master-data.js';
 import { registerCancellationReportRoutes } from '../../packages/core/src/cancellation-report.js';
 import { registerReminderRoutes } from '../../packages/core/src/reminders.js';
+import { registerTaskRoutes } from '../../packages/core/src/tasks.js';
 import { registerAuth } from '../../packages/core/src/auth.js';
 import { registerDocumentRoutes } from '../../packages/core/src/documents.js';
 import { registerDocumentPaymentRoutes } from '../../packages/core/src/document-payments.js';
@@ -230,6 +231,7 @@ async function signInScenario(
     registerMasterDataRoutes(app, pool, config.tenantId);
     registerCancellationReportRoutes(app, pool, config.tenantId);
     registerReminderRoutes(app, pool, config.tenantId);
+    registerTaskRoutes(app, pool, config.tenantId);
     registerResourceRoutes(app, pool, config.tenantId);
     registerProductRoutes(app, pool, config.tenantId);
     registerContactRoutes(app, pool, config.tenantId);
@@ -3297,6 +3299,91 @@ async function signInScenario(
       'DELETE FROM reminder_resolutions WHERE tenant_id=$1 AND subject_id=$2',
       [config.tenantId, remindedEvent],
     );
+    // TASKS-01: the reopened reminder is an automatic task in the main list;
+    // a task of its own is added there, then one on the event's tab.
+    await navigate('Aufgaben');
+    const overdueTasks = page.getByRole('region', { name: /^Überfällig/ });
+    await expect(overdueTasks.getByText('Auf Anfrage antworten')).toBeVisible();
+    await page.getByRole('button', { name: 'Aufgabe hinzufügen' }).click();
+    await expect(page.getByLabel('Titel', { exact: true })).toBeFocused();
+    await page
+      .getByLabel('Titel', { exact: true })
+      .fill('Fiktive Druckerpatronen bestellen');
+    await page.getByRole('button', { name: 'Aufgabe anlegen' }).click();
+    await expect(page.getByText('Aufgabe angelegt.')).toBeVisible();
+    await expect(
+      page
+        .getByRole('region', { name: /^Heute/ })
+        .getByText('Fiktive Druckerpatronen bestellen'),
+    ).toBeVisible();
+    expect(
+      (await new AxeBuilder({ page }).include('.task-board').analyze())
+        .violations,
+    ).toEqual([]);
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+      ).toBe(true);
+      await page.locator('.task-board').screenshot({
+        path: `tests/test-results/tasks-${width}.png`,
+      });
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page
+      .getByRole('checkbox', {
+        name: 'Erledigt: Fiktive Druckerpatronen bestellen',
+      })
+      .click();
+    await expect(
+      page.getByText('Erledigt: Fiktive Druckerpatronen bestellen.'),
+    ).toBeVisible();
+    await overdueTasks
+      .getByRole('link', { name: 'Fictional reminded inquiry' })
+      .click();
+    await page
+      .getByRole('navigation', { name: 'Bereiche des Events' })
+      .getByRole('button', { name: 'Aufgaben' })
+      .click();
+    const eventTasks = page.locator('.event-record-panel', {
+      has: page.locator('#event-panel-tasks'),
+    });
+    await expect(eventTasks.getByText('Auf Anfrage antworten')).toBeVisible();
+    await eventTasks
+      .getByRole('button', { name: 'Aufgabe hinzufügen' })
+      .click();
+    await eventTasks
+      .getByLabel('Titel', { exact: true })
+      .fill('Fiktive Bilder übermitteln');
+    await eventTasks.getByLabel('Fällig am').fill('2031-08-02');
+    await eventTasks.getByRole('button', { name: 'Aufgabe anlegen' }).click();
+    await expect(
+      eventTasks
+        .getByRole('region', { name: /^Später/ })
+        .getByText('Fiktive Bilder übermitteln'),
+    ).toBeVisible();
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .include('.event-record-panel:not([hidden])')
+          .analyze()
+      ).violations,
+    ).toEqual([]);
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+      ).toBe(true);
+      await eventTasks.screenshot({
+        path: `tests/test-results/event-tasks-${width}.png`,
+      });
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await pool.query('DELETE FROM tasks WHERE tenant_id=$1', [config.tenantId]);
     // Activities are immutable, so the fictional event is only soft-deleted.
     await pool.query(
       `UPDATE events SET deleted_at=now(),
@@ -4770,7 +4857,7 @@ async function signInScenario(
       const areaBar = narrowRecord.getByRole('navigation', {
         name: 'Bereiche des Events',
       });
-      await expect(areaBar.getByRole('button')).toHaveCount(4);
+      await expect(areaBar.getByRole('button')).toHaveCount(5);
       expect((await areaBar.boundingBox())!.height).toBeLessThan(100);
       const aside = narrowRecord.locator('details.event-aside');
       await expect(aside).not.toHaveAttribute('open', '');

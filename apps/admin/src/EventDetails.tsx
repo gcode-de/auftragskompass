@@ -1,4 +1,5 @@
 import { BackButton } from './BackButton.js';
+import { TaskBoard } from './Tasks.js';
 import { Snackbar } from './Snackbar.js';
 import { WebsiteInquiry } from './WebsiteInquiry.js';
 import { ResourceAssignments } from './ResourceAssignments.js';
@@ -61,12 +62,14 @@ type Detail = {
 // the work areas of Bookitup's event record (observed 31.10./24.11.2026):
 // Details also holds the notes and the logbook, Ressourcen keeps the atomic
 // assignment surface, Dateien owns the documents and E-Mails the event's mail.
-type Area = 'details' | 'resources' | 'files' | 'mails';
+type Area = 'details' | 'resources' | 'files' | 'mails' | 'tasks';
 const areas: { value: Area; label: string }[] = [
   { value: 'details', label: 'Details' },
   { value: 'resources', label: 'Ressourcen' },
   { value: 'files', label: 'Dateien' },
   { value: 'mails', label: 'E-Mails' },
+  // TASKS-01: the event's own tasks beside its other work areas.
+  { value: 'tasks', label: 'Aufgaben' },
 ];
 const correctableStatusConflicts = new Set([
   'import_review_required',
@@ -236,6 +239,7 @@ export function EventDetails({
     filesPanel = useRef<HTMLDivElement>(null),
     activityPanel = useRef<HTMLDivElement>(null),
     mailsPanel = useRef<HTMLDivElement>(null),
+    tasksPanel = useRef<HTMLDivElement>(null),
     focusedArea = useRef<Area>('details'),
     loadSequence = useRef(0),
     saving = useRef(false),
@@ -544,6 +548,7 @@ export function EventDetails({
       resources: resourcesPanel,
       files: filesPanel,
       mails: mailsPanel,
+      tasks: tasksPanel,
     }[area];
     panel.current?.focus({ preventScroll: true });
   }, [area]);
@@ -1456,6 +1461,22 @@ export function EventDetails({
                 active={area === 'mails' || mailRevision > 0}
                 revision={mailRevision}
                 onSent={() => setDispatchRevision((value) => value + 1)}
+              />
+            </div>
+            <div
+              className="event-record-panel"
+              role="region"
+              aria-labelledby="event-panel-tasks"
+              tabIndex={-1}
+              ref={tasksPanel}
+              hidden={area !== 'tasks'}
+            >
+              <h3 id="event-panel-tasks">Aufgaben</h3>
+              <TaskBoard
+                key={'tasks:' + data.event.id}
+                csrfToken={csrfToken}
+                eventId={data.event.id}
+                active={area === 'tasks'}
               />
             </div>
           </div>

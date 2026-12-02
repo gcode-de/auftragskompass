@@ -432,7 +432,7 @@ test.describe('mobile event record with touch input', () => {
     await openRecord(page);
     const menu = page.getByRole('navigation', { name: 'Bereiche des Events' });
     const buttons = menu.getByRole('button');
-    await expect(buttons).toHaveCount(4);
+    await expect(buttons).toHaveCount(5);
     await page.screenshot({ path: test.info().outputPath('event-menu.png') });
     await expect(menu).toHaveCSS('padding-bottom', '13px');
 

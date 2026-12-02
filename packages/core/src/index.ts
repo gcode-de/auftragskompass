@@ -22,6 +22,7 @@ export { registerAuditRoutes } from './audit.js';
 export { registerMasterDataRoutes } from './master-data.js';
 export { registerCancellationReportRoutes } from './cancellation-report.js';
 export { registerReminderRoutes } from './reminders.js';
+export { registerTaskRoutes } from './tasks.js';
 export { registerResourceRoutes } from './resources.js';
 export { registerProductRoutes } from './products.js';
 
