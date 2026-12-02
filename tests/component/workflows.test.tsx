@@ -64,6 +64,7 @@ const old: Row = {
 // An in-memory workflow API with the two master-data catalogues.
 function api(initial: Row[], failures: { load?: boolean } = {}) {
   let flows = initial.map((row) => ({ ...row }));
+  let gate: Promise<void> | null = null;
   const calls: { url: string; method: string; body?: Row }[] = [];
   const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
     const method = options?.method ?? 'GET';
@@ -75,6 +76,7 @@ function api(initial: Row[], failures: { load?: boolean } = {}) {
       return Response.json([{ id: 'type-wedding', name: 'Hochzeit' }]);
     if (url === '/api/v1/master-data/package')
       return Response.json([{ id: 'package-big', name: 'Groß' }]);
+    if (url === '/api/v1/workflows' && method === 'GET' && gate) await gate;
     if (url === '/api/v1/workflows' && method === 'GET')
       return failures.load
         ? new Response(null, { status: 500 })
@@ -116,7 +118,19 @@ function api(initial: Row[], failures: { load?: boolean } = {}) {
     return Response.json(saved);
   });
   vi.stubGlobal('fetch', fetcher);
-  return { calls, change: (rows: Row[]) => (flows = rows) };
+  return {
+    calls,
+    change: (rows: Row[]) => (flows = rows),
+    // Holds the next list reads until the returned release is called.
+    hold() {
+      let release!: () => void;
+      gate = new Promise((resolve) => (release = resolve));
+      return () => {
+        gate = null;
+        release();
+      };
+    },
+  };
 }
 
 test('rules read as plain German sentences', () => {
@@ -340,7 +354,7 @@ test('the standard workflow starts prefilled; failures keep the input', async ()
 });
 
 test('editing saves with the version and names a conflict', async () => {
-  const { calls, change } = api([wedding]);
+  const { calls, change, hold } = api([wedding]);
   render(<WorkflowSettings csrfToken="csrf" />);
   fireEvent.click(
     await screen.findByRole('button', { name: 'Bearbeiten: Hochzeit' }),
@@ -362,13 +376,24 @@ test('editing saves with the version and names a conflict', async () => {
     screen.getByRole('button', { name: 'Bearbeiten: Hochzeit groß' }),
   );
   change([{ ...wedding, name: 'Hochzeit groß', version: 9 }]);
+  const release = hold();
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
   expect(
     await screen.findByText(/Der Ablauf wurde inzwischen geändert/),
   ).toBeTruthy();
+  // Closed while the reload still runs: the row button is disabled, so the
+  // focus waits for it instead of getting lost.
   fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
-  expect(document.activeElement).toBe(
-    screen.getByRole('button', { name: 'Bearbeiten: Hochzeit groß' }),
+  const edit = screen.getByRole('button', {
+    name: 'Bearbeiten: Hochzeit groß',
+  });
+  expect(edit).toHaveProperty('disabled', true);
+  expect(document.activeElement).not.toBe(edit);
+  release();
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Bearbeiten: Hochzeit groß' }),
+    ),
   );
 });
 
