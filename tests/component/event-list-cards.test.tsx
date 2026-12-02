@@ -496,3 +496,36 @@ test('an overlap is named only where the answer reports one', async () => {
     ),
   ).toBe('FB9 · Einheit 1 · Gebucht');
 });
+
+// TASKS-01: a task or reminder may link to an event the loaded list does not
+// know yet; the list reads once more and then shows it, without a loop.
+test('a link to an event created after the list loaded reads the list once more', async () => {
+  const fresh = {
+    ...rows[1]!,
+    id: 'fictional-fresh',
+    name: 'Fiktive neue Anfrage',
+  };
+  let known = rows;
+  const loads = vi.fn();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (String(url).startsWith('/api/v1/events?') || url === '/api/v1/events')
+        loads();
+      return fetcher(known)(url);
+    }),
+  );
+  render(<EventPanel csrfToken="csrf" />);
+  await findRow();
+  expect(loads).toHaveBeenCalledTimes(1);
+  known = [...rows, fresh];
+  window.location.hash = '#event-fictional-fresh';
+  fireEvent(window, new HashChangeEvent('hashchange'));
+  expect(await findRow(/Fiktive neue Anfrage/)).toBeTruthy();
+  expect(loads).toHaveBeenCalledTimes(2);
+  // An id that never appears is read once, not again and again.
+  window.location.hash = '#event-fictional-missing';
+  fireEvent(window, new HashChangeEvent('hashchange'));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(loads).toHaveBeenCalledTimes(3);
+});

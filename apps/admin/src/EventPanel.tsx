@@ -578,6 +578,7 @@ export function EventPanel({
       ),
     });
   };
+  const missedRecord = useRef<string | null>(null);
   useEffect(() => {
     const changed = () => {
       const id = window.location.hash.slice(1);
@@ -600,8 +601,17 @@ export function EventPanel({
             id: selected.id,
             eventDate: selected.eventDate,
           };
+        missedRecord.current = null;
         setDetailId(id.slice(6));
-      } else setDetailId(null);
+      } else {
+        setDetailId(null);
+        // TASKS-01: a link from a task or reminder may name an event created
+        // after this list loaded; read the list once more, never in a loop.
+        if (!loading && missedRecord.current !== id) {
+          missedRecord.current = id;
+          void refresh().catch(() => {});
+        }
+      }
     };
     changed();
     window.addEventListener('hashchange', changed);

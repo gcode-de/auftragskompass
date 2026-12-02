@@ -270,7 +270,14 @@ test('the record offers the Bookitup areas including E-Mails', async () => {
     within(navigation)
       .getAllByRole('button')
       .map((button) => button.textContent),
-  ).toEqual(['Details', 'Ressourcen', 'Dateien', 'E-Mails']);
+  ).toEqual(['Details', 'Ressourcen', 'Dateien', 'E-Mails', 'Aufgaben']);
+  // TASKS-01: the event's own tasks are one more work area.
+  fireEvent.click(tab('Aufgaben'));
+  expect(
+    within(area('Aufgaben')).getByRole('button', {
+      name: 'Aufgabe hinzufügen',
+    }),
+  ).toBeTruthy();
   fireEvent.click(tab('E-Mails'));
   const mails = area('E-Mails');
   expect(

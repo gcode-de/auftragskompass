@@ -35,6 +35,12 @@ const links = [
     'Events',
     'M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Z',
   ],
+  // TASKS-01: all tasks, filterable and sortable, as a main area.
+  [
+    'tasks',
+    'Aufgaben',
+    'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
+  ],
   ['postfach', 'Mails', 'M3 5h18v14H3zM3 6l9 7 9-7'],
   [
     'resources',

@@ -27,6 +27,7 @@ import { ResourceSettingsPanel } from './ResourceSettingsPanel.js';
 import { MailWorkspace } from './MailWorkspace.js';
 import { WebsiteInbox } from './WebsiteInbox.js';
 import { UndeliveredMailNotice } from './EventMails.js';
+import { TaskBoard } from './Tasks.js';
 import { DueReminders } from './Reminders.js';
 import { MailSignaturesPanel } from './MailSignaturesPanel.js';
 import { MasterDataSettings } from './MasterDataPanel.js';
@@ -193,6 +194,11 @@ export function AuthPanel() {
                 }
               />
             </div>
+          )}
+          {route === 'tasks' && (
+            <section className="workspace-page" aria-label="Aufgaben">
+              <TaskBoard csrfToken={user.csrfToken} />
+            </section>
           )}
           <div className="workspace-page" hidden={route !== 'documents'}>
             <FilesPanel active={route === 'documents'} documentsOnly />

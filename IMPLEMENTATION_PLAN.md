@@ -6,6 +6,57 @@
 
 **Neue Session:** Zuerst die [Projektübergabe mit Funktionsstand und Skill-Vorgaben](docs/handoff.md) lesen und den tatsächlichen Repository-/Betriebsstand verifizieren.
 
+## Aufgaben und Abläufe (Nutzauftrag 02.12.2026)
+
+Ein Aufgabensystem für TD-01 bis TD-13 und ER-04, das die Erinnerungen
+(ER-01 bis ER-03) aufnimmt. Entscheidungen des Betreibers: möglichst viele
+Bezugspunkte; je Aufgabe ein vordefiniertes Aktionsfeld (zum Beispiel Mail mit
+Vorlage senden); ein geändertes Eventdatum verschiebt die Fälligkeiten
+automatisch, von Hand festgelegte Fälligkeiten bleiben stehen; Aktionen öffnen
+den Editor vorausgefüllt und senden nicht selbst; Benachrichtigung über die
+Einstellungen mit Kanal und Uhrzeit, Standard E-Mail um 9 Uhr; Darstellung als
+Menüpunkt „Aufgaben“ mit Sortierung und Filtern sowie als Reiter im Event.
+Apple Erinnerungen bleibt zurückgestellt (bräuchte einen eigenen
+CalDAV-Server); stattdessen erscheinen Aufgaben im Kalender-Abo.
+
+- [x] **TASKS-01 — Aufgaben mit Liste und Event-Reiter.** Aufgaben mit
+      Titel, Beschreibung, Fälligkeitsdatum, optionaler Uhrzeit, Status offen,
+      erledigt oder verworfen und optionalem Event (TD-01 bis TD-03, TD-11,
+      TD-13). Menüpunkt „Aufgaben“ mit Suche, Filtern nach Status,
+      Fälligkeit, Herkunft und Eventart sowie Sortierung nach Fälligkeit,
+      Eventdatum oder Titel; Reiter „Aufgaben“ im Event. Fällige Erinnerungen
+      erscheinen dort als automatische Aufgaben. Migration `0097_tasks.sql`.
+      Commit `feat: add tasks with a list and an event tab`. Abnahme mit
+      Integration (Reihenfolge, Event oder allein, Mandanten, gelöschte
+      Events, Version, Abschluss und Wiederöffnen, Datenbankregeln, Routen),
+      Component (Gruppen, Suche, Filter, Sortierung, Anlegen, Bearbeiten,
+      Konflikt, Erledigen, Verwerfen, Rückgängig, Event-Reiter) und Chromium
+      (Liste und Event-Reiter bei 1280 und 390, axe). Eine Eventliste, die ein
+      verlinktes Event noch nicht kennt, lädt einmal neu.
+      [Aufgaben](docs/tasks.md)
+- [ ] **TASKS-02 — Ablauf-Vorlagen mit relativen Fälligkeiten.** Vorlagen mit
+      Schritten „X Stunden, Tage, Wochen oder Monate vor oder nach einem
+      Bezugspunkt“: Anfrage-Eingang, erste Antwort, Status Option, Gebucht und
+      Annulliert, Angebot gesendet oder angenommen, Auftragsbestätigung
+      gesendet, Anzahlungsrechnung gesendet oder bezahlt, Rechnung gesendet
+      oder bezahlt, letzte Mail, Event-Beginn, Event-Ende und Erstellung.
+      Anwenden automatisch bei Anfrage oder Buchung oder von Hand, gefiltert
+      nach Eventart und Paket; anlegen, bearbeiten, duplizieren, aktivieren
+      und archivieren; Mitwandern bei Datumsänderung (TD-04 bis TD-10).
+- [ ] **TASKS-03 — Aktionsfeld.** Mail mit Vorlage senden, Dokument
+      erstellen, Event-Bereich öffnen, Status setzen, Kontakt anrufen,
+      Checkliste und Link öffnen; optional erledigt, sobald die Aktion
+      ausgeführt ist.
+- [ ] **TASKS-04 — Regeln.** Wiederholung („alle 7 Tage, höchstens 3-mal“),
+      „nur wenn gebucht“, „entfällt, wenn bezahlt“ und Ende bei
+      Kundenreaktion; die Erinnerungsregeln ER-01 und ER-02 werden Schritte
+      des Standardablaufs.
+- [ ] **TASKS-05 — Benachrichtigung.** Einstellungen für Kanal (E-Mail,
+      Telegram), Uhrzeit (Standard 9 Uhr), Wochentage und „nur wenn etwas
+      fällig ist“; tägliche Zusammenfassung über die bestehende Warteschlange
+      (ER-04, TD-12).
+- [ ] **TASKS-06 — Aufgaben im Kalender-Abo** als ganztägige Einträge.
+
 ## Quick Wins (Nutzauftrag 02.12.2026)
 
 - [x] **CANCEL-REPORT-01 — Auswertung der Absagen (AB-06 bis AB-09, C072).**

@@ -1,0 +1,235 @@
+import { sql, type SQL } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { Pool } from 'pg';
+
+// TASKS-01: tasks for one operator, with or without an event. Tasks of a
+// deleted event leave every list; the record keeps them for a restore.
+export type TaskStatus = 'open' | 'done' | 'dismissed';
+export type TaskInput = {
+  title: string;
+  description: string;
+  eventId: string | null;
+  dueDate: string;
+  dueTime: string | null;
+};
+export type TaskUpdate = TaskInput & { status: TaskStatus; version: number };
+export type Task = TaskInput & {
+  id: string;
+  eventName: string | null;
+  eventDate: string | null;
+  eventTypeName: string | null;
+  status: TaskStatus;
+  resolvedAt: string | null;
+  version: number;
+};
+export class TaskError extends Error {}
+
+export function taskRepository(pool: Pool, tenantId: string) {
+  const db = drizzle(pool);
+  async function select(where: SQL) {
+    const { rows } = await db.execute<Task>(sql`
+      SELECT t.id, t.event_id AS "eventId", e.name AS "eventName",
+             e.event_date::text AS "eventDate", m.name AS "eventTypeName",
+             t.title, t.description, t.due_date::text AS "dueDate",
+             to_char(t.due_time, 'HH24:MI') AS "dueTime", t.status,
+             to_json(t.resolved_at)#>>'{}' AS "resolvedAt", t.version
+        FROM tasks t
+        LEFT JOIN events e ON e.tenant_id = t.tenant_id AND e.id = t.event_id
+        LEFT JOIN master_data m
+          ON m.tenant_id = e.tenant_id AND m.id = e.event_type_id
+       WHERE t.tenant_id = ${tenantId}
+         AND (t.event_id IS NULL OR e.deleted_at IS NULL)
+         AND ${where}
+       ORDER BY t.due_date, t.due_time NULLS FIRST, t.title, t.id`);
+    return rows;
+  }
+  async function requireEvent(eventId: string | null) {
+    if (!eventId) return;
+    const { rows } = await db.execute(sql`
+      SELECT 1 FROM events WHERE tenant_id = ${tenantId} AND id = ${eventId}
+         AND deleted_at IS NULL`);
+    if (!rows.length) throw new TaskError('event_not_found');
+  }
+  return {
+    list(filter: { status: TaskStatus | 'all'; eventId?: string | undefined }) {
+      return select(sql`
+        (${filter.status} = 'all' OR t.status = ${filter.status})
+        AND (${filter.eventId ?? null}::uuid IS NULL
+             OR t.event_id = ${filter.eventId ?? null}::uuid)`);
+    },
+    async create(actorId: string, input: TaskInput) {
+      await requireEvent(input.eventId);
+      const { rows } = await db.execute<{ id: string }>(sql`
+        INSERT INTO tasks (tenant_id, event_id, title, description, due_date,
+                           due_time, created_by)
+        VALUES (${tenantId}, ${input.eventId}, ${input.title.trim()},
+                ${input.description}, ${input.dueDate}, ${input.dueTime},
+                ${actorId})
+        RETURNING id`);
+      return (await select(sql`t.id = ${rows[0]!.id}`))[0]!;
+    },
+    async update(actorId: string, id: string, input: TaskUpdate) {
+      await requireEvent(input.eventId);
+      const { rows } = await db.execute<{ id: string }>(sql`
+        UPDATE tasks
+           SET event_id = ${input.eventId}, title = ${input.title.trim()},
+               description = ${input.description}, due_date = ${input.dueDate},
+               due_time = ${input.dueTime}, status = ${input.status},
+               resolved_at = CASE WHEN ${input.status} = 'open' THEN NULL
+                                  WHEN status = ${input.status} THEN resolved_at
+                                  ELSE now() END,
+               resolved_by = CASE WHEN ${input.status} = 'open' THEN NULL
+                                  WHEN status = ${input.status} THEN resolved_by
+                                  ELSE ${actorId}::uuid END,
+               version = version + 1
+         WHERE tenant_id = ${tenantId} AND id = ${id}
+           AND version = ${input.version}
+        RETURNING id`);
+      if (!rows[0]) {
+        const exists = await db.execute(sql`
+          SELECT 1 FROM tasks WHERE tenant_id = ${tenantId} AND id = ${id}`);
+        throw new TaskError(exists.rows.length ? 'conflict' : 'not_found');
+      }
+      return (await select(sql`t.id = ${id}`))[0]!;
+    },
+  };
+}
+
+const status = { type: 'string', enum: ['open', 'done', 'dismissed'] };
+const nullableText = { type: ['string', 'null'] };
+const inputProperties = {
+  title: { type: 'string', minLength: 1, maxLength: 200, pattern: '\\S' },
+  description: { type: 'string', maxLength: 4000 },
+  eventId: { type: ['string', 'null'], format: 'uuid' },
+  dueDate: { type: 'string', format: 'date' },
+  dueTime: {
+    type: ['string', 'null'],
+    pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$',
+  },
+};
+const inputRequired = ['title', 'description', 'eventId', 'dueDate', 'dueTime'];
+const taskSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: [
+    ...inputRequired,
+    'id',
+    'eventName',
+    'eventDate',
+    'eventTypeName',
+    'status',
+    'resolvedAt',
+    'version',
+  ],
+  properties: {
+    ...inputProperties,
+    title: { type: 'string' },
+    description: { type: 'string' },
+    eventId: nullableText,
+    dueDate: { type: 'string' },
+    dueTime: nullableText,
+    id: { type: 'string' },
+    eventName: nullableText,
+    eventDate: nullableText,
+    eventTypeName: nullableText,
+    status,
+    resolvedAt: nullableText,
+    version: { type: 'integer' },
+  },
+};
+
+export function registerTaskRoutes(
+  app: FastifyInstance,
+  pool: Pool,
+  tenantId: string,
+) {
+  const repo = taskRepository(pool, tenantId);
+  function failure(error: unknown, reply: FastifyReply) {
+    if (error instanceof TaskError)
+      return reply
+        .code(error.message === 'conflict' ? 409 : 404)
+        .send({ error: error.message });
+    throw error;
+  }
+  app.get<{ Querystring: { status?: TaskStatus | 'all'; eventId?: string } }>(
+    '/api/v1/tasks',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            status: { type: 'string', enum: [...status.enum, 'all'] },
+            eventId: { type: 'string', format: 'uuid' },
+          },
+        },
+        response: { 200: { type: 'array', items: taskSchema } },
+      },
+    },
+    (request) =>
+      repo.list({
+        status: request.query.status ?? 'open',
+        eventId: request.query.eventId,
+      }),
+  );
+  app.post<{ Body: TaskInput }>(
+    '/api/v1/tasks',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: inputRequired,
+          properties: inputProperties,
+        },
+        response: { 201: taskSchema },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const task = await repo.create(
+          request.authSession!.userId,
+          request.body,
+        );
+        return reply.code(201).send(task);
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  app.put<{ Params: { id: string }; Body: TaskUpdate }>(
+    '/api/v1/tasks/:id',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['id'],
+          properties: { id: { type: 'string', format: 'uuid' } },
+        },
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: [...inputRequired, 'status', 'version'],
+          properties: {
+            ...inputProperties,
+            status,
+            version: { type: 'integer', minimum: 1 },
+          },
+        },
+        response: { 200: taskSchema },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await repo.update(
+          request.authSession!.userId,
+          request.params.id,
+          request.body,
+        );
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+}
