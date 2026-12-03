@@ -45,6 +45,7 @@ import { registerCancellationReportRoutes } from '../../packages/core/src/cancel
 import { registerReminderRoutes } from '../../packages/core/src/reminders.js';
 import { registerTaskRoutes } from '../../packages/core/src/tasks.js';
 import { registerWorkflowRoutes } from '../../packages/core/src/workflows.js';
+import { registerTaskNotificationRoutes } from '../../packages/core/src/task-notifications.js';
 import { registerAuth } from '../../packages/core/src/auth.js';
 import { registerDocumentRoutes } from '../../packages/core/src/documents.js';
 import { registerDocumentPaymentRoutes } from '../../packages/core/src/document-payments.js';
@@ -234,6 +235,7 @@ async function signInScenario(
     registerReminderRoutes(app, pool, config.tenantId);
     registerTaskRoutes(app, pool, config.tenantId);
     registerWorkflowRoutes(app, pool, config.tenantId);
+    registerTaskNotificationRoutes(app, pool, config.tenantId);
     registerResourceRoutes(app, pool, config.tenantId);
     registerProductRoutes(app, pool, config.tenantId);
     registerContactRoutes(app, pool, config.tenantId);
@@ -3382,6 +3384,39 @@ async function signInScenario(
       await page.setViewportSize({ width, height: 800 });
       await workflowPage.screenshot({
         path: `tests/test-results/workflows-${width}.png`,
+      });
+    }
+    // TASKS-05: the daily summary sits below the workflows.
+    const summary = page.getByRole('region', {
+      name: 'Tägliche Zusammenfassung',
+    });
+    await summary
+      .getByRole('checkbox', { name: 'Zusammenfassung senden' })
+      .check();
+    await summary
+      .getByLabel('Zieladresse(n)')
+      .fill('fictional.summary@example.invalid');
+    await summary.getByRole('checkbox', { name: 'Sonntag' }).uncheck();
+    await summary
+      .getByRole('button', { name: 'Zusammenfassung speichern' })
+      .click();
+    await expect(summary.getByText('Gespeichert.')).toBeVisible();
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .include('.task-notification-settings')
+          .analyze()
+      ).violations,
+    ).toEqual([]);
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+      ).toBe(true);
+      await summary.screenshot({
+        path: `tests/test-results/task-summary-${width}.png`,
       });
     }
     await page.setViewportSize({ width: 1280, height: 800 });

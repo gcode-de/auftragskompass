@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import {
   startWorkerRuntime,
+  workerRuntimeDependencies,
   type WorkerRuntimeDependencies,
 } from '../../apps/worker/src/worker-start.js';
 import { loadWebsiteOptionDrainActivation } from '../../packages/core/src/index.js';
@@ -479,5 +480,51 @@ describe('worker runtime wiring', () => {
       expect(await checks.worker!()).toBe(false);
       await runtime.close();
     }
+  });
+
+  test('runs the daily task summary with the admin origin and stops it on close', async () => {
+    const subject = fixture();
+    let report: (() => void) | undefined;
+    subject.dependencies.startDigest = (_pool, onFailure, origin) => {
+      report = onFailure;
+      subject.state.calls.push('startDigest:' + origin);
+      return {
+        ready: () => true,
+        stop: async () => {
+          subject.state.calls.push('stopDigest');
+        },
+      };
+    };
+    const runtime = await startWorkerRuntime(
+      { logLevel: 'silent' } as never,
+      {} as never,
+      subject.dependencies,
+      { AK_AUTH_ORIGIN: 'https://admin.example.invalid' },
+    );
+    report!();
+    await runtime.close();
+    expect(subject.state.calls).toContain(
+      'startDigest:https://admin.example.invalid',
+    );
+    expect(subject.state.calls).toContain('log:task_digest_failed');
+    expect(subject.state.calls).toContain('stopDigest');
+  });
+
+  test('the default task summary loop reports a database failure', async () => {
+    const report = vi.fn();
+    const loop = workerRuntimeDependencies.startDigest!(
+      {
+        connect: async () => {
+          throw new Error('fictional connection detail');
+        },
+        query: async () => {
+          throw new Error('fictional connection detail');
+        },
+      } as never,
+      report,
+      '',
+    );
+    await vi.waitFor(() => expect(report).toHaveBeenCalled());
+    await loop.stop();
   });
 });

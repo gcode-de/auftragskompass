@@ -513,13 +513,18 @@ export async function resolveForwardCc(
   });
 }
 
+// TASKS-05: the daily task summary orders its mail under this key, one per
+// tenant-local day. Like the inquiry notification it is reserved for the system.
+export const taskDigestKeyPrefix = 'task-digest:';
+
 function idempotencyKeyOf(value: unknown): string {
   if (typeof value !== 'string') throw new MailError('idempotency_conflict');
   const trimmed = value.trim();
   if (
     !trimmed ||
     trimmed.length > 200 ||
-    trimmed.startsWith(inquiryEmailKeyPrefix)
+    trimmed.startsWith(inquiryEmailKeyPrefix) ||
+    trimmed.startsWith(taskDigestKeyPrefix)
   )
     throw new MailError('idempotency_conflict');
   return trimmed;

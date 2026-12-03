@@ -23,6 +23,13 @@ export { registerMasterDataRoutes } from './master-data.js';
 export { registerCancellationReportRoutes } from './cancellation-report.js';
 export { registerReminderRoutes } from './reminders.js';
 export { registerTaskRoutes } from './tasks.js';
+export {
+  registerTaskNotificationRoutes,
+  renderTaskDigest,
+  runTaskDigestPass,
+  startTaskDigest,
+  taskNotificationRepository,
+} from './task-notifications.js';
 export { registerWorkflowRoutes } from './workflows.js';
 export { registerResourceRoutes } from './resources.js';
 export { registerProductRoutes } from './products.js';

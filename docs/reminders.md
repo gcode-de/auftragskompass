@@ -22,7 +22,8 @@ Angebot angenommen, Event verloren), verschwindet die Erinnerung von selbst.
 Gespeichert werden nur die Entscheidungen „erledigt“ und „verworfen“
 (ER-03) in `reminder_resolutions`. Antworten von Kunden erkennt die App erst
 mit dem IMAP-Abruf; bis dahin schließt der Betreiber eine Angebotserinnerung
-selbst. Die Meldung per E-Mail (ER-04, SOLL) folgt später.
+selbst. Die Meldung per E-Mail (ER-04) übernimmt die tägliche
+Zusammenfassung der Aufgaben ([Aufgaben](tasks.md#tägliche-zusammenfassung-tasks-05)).
 
 ## Fristen
 
