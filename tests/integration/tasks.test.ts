@@ -109,6 +109,7 @@ test('tasks belong to an event or stand alone and list in due order', async () =
     eventId: fair,
     dueDate: '2031-07-18',
     dueTime: null,
+    action: null,
   });
   expect(later).toMatchObject({
     eventId: fair,
@@ -119,6 +120,7 @@ test('tasks belong to an event or stand alone and list in due order', async () =
     description: 'Accessoires einpacken',
     dueDate: '2031-07-18',
     dueTime: null,
+    action: null,
     status: 'open',
     resolvedAt: null,
     version: 1,
@@ -129,6 +131,7 @@ test('tasks belong to an event or stand alone and list in due order', async () =
     eventId: null,
     dueDate: '2031-07-10',
     dueTime: '09:30',
+    action: null,
   });
   expect(timed).toMatchObject({
     eventId: null,
@@ -137,6 +140,7 @@ test('tasks belong to an event or stand alone and list in due order', async () =
     eventTypeName: null,
     title: 'Druckerpatronen bestellen',
     dueTime: '09:30',
+    action: null,
   });
   const sameDayUntimed = await repo.create(userId, {
     title: 'Ablage',
@@ -144,6 +148,7 @@ test('tasks belong to an event or stand alone and list in due order', async () =
     eventId: null,
     dueDate: '2031-07-10',
     dueTime: null,
+    action: null,
   });
   // Due date first; on the same day the untimed one leads, then by time.
   expect((await repo.list({ status: 'open' })).map((t) => t.id)).toEqual([
@@ -165,6 +170,7 @@ test('tasks belong to an event or stand alone and list in due order', async () =
       eventId: fair,
       dueDate: '2031-07-10',
       dueTime: null,
+      action: null,
     }),
   ).rejects.toThrow('event_not_found');
   // A deleted event takes its tasks out of the lists and refuses new ones.
@@ -176,6 +182,7 @@ test('tasks belong to an event or stand alone and list in due order', async () =
       eventId: gone,
       dueDate: '2031-07-10',
       dueTime: null,
+      action: null,
     }),
   ).rejects.toThrow('event_not_found');
   const soon = await event(tenantId, 'Fictional soon deleted');
@@ -185,6 +192,7 @@ test('tasks belong to an event or stand alone and list in due order', async () =
     eventId: soon,
     dueDate: '2031-07-11',
     dueTime: null,
+    action: null,
   });
   await pool.query(
     'UPDATE events SET deleted_at=now(), deleted_by=$3 WHERE tenant_id=$1 AND id=$2',
@@ -203,6 +211,7 @@ test('editing keeps a version, closing records who and when, reopening clears it
     eventId: null,
     dueDate: '2031-07-12',
     dueTime: null,
+    action: null,
   });
   const edited = await repo.update(userId, task.id, {
     title: 'Letzte Absprachen: Liefertermin',
@@ -210,6 +219,7 @@ test('editing keeps a version, closing records who and when, reopening clears it
     eventId: null,
     dueDate: '2031-07-13',
     dueTime: '10:00',
+    action: null,
     status: 'open',
     version: 1,
   });
@@ -217,6 +227,7 @@ test('editing keeps a version, closing records who and when, reopening clears it
     title: 'Letzte Absprachen: Liefertermin',
     dueDate: '2031-07-13',
     dueTime: '10:00',
+    action: null,
     version: 2,
   });
   await expect(
@@ -268,6 +279,172 @@ test('editing keeps a version, closing records who and when, reopening clears it
       [tenantId, userId],
     ),
   ).rejects.toThrow();
+});
+
+// TASKS-03: every kind keeps only its own fields; event-bound kinds need an
+// event; a checklist keeps its ticks; "action done" closes only when asked.
+test('task actions are validated, stored and can close their task', async () => {
+  const repo = taskRepository(pool, tenantId);
+  const fair = await event(tenantId, 'Fictional action fair');
+  const contactId = randomUUID();
+  await pool.query(
+    `INSERT INTO contacts (tenant_id,id,kind,name,contact_person,street,postal_code,city,country,
+      email,phone,mobile,phone_key,mobile_key,state,version)
+     VALUES ($1,$2,'private','Fictional Action Customer','','','','','DE',
+      'action@example.invalid','+49 30 000000','','4930000000','','active',1)`,
+    [tenantId, contactId],
+  );
+  await pool.query(
+    `INSERT INTO event_contacts (tenant_id,event_id,contact_id,role)
+     VALUES ($1,$2,$3,'primary')`,
+    [tenantId, fair, contactId],
+  );
+  const base = {
+    title: 'Aktion',
+    description: '',
+    eventId: fair,
+    dueDate: '2031-08-01',
+    dueTime: null,
+  };
+  const template = randomUUID();
+  const cases = [
+    [
+      { kind: 'mail', completes: true, mailTemplateId: template, url: 'x' },
+      { kind: 'mail', completes: true, mailTemplateId: template },
+    ],
+    [
+      { kind: 'mail', completes: false },
+      { kind: 'mail', completes: false, mailTemplateId: null },
+    ],
+    [
+      { kind: 'document', completes: true, documentKind: 'invoice' },
+      { kind: 'document', completes: true, documentKind: 'invoice' },
+    ],
+    [
+      { kind: 'area', completes: false, area: 'resources' },
+      { kind: 'area', completes: false, area: 'resources' },
+    ],
+    [
+      { kind: 'status', completes: true, status: 'booked' },
+      { kind: 'status', completes: true, status: 'booked' },
+    ],
+    [
+      { kind: 'call', completes: false, status: 'booked' },
+      { kind: 'call', completes: false },
+    ],
+    [
+      {
+        kind: 'checklist',
+        completes: true,
+        items: [{ text: ' Akku laden ', done: true }],
+      },
+      {
+        kind: 'checklist',
+        completes: true,
+        items: [{ text: 'Akku laden', done: true }],
+      },
+    ],
+    [
+      { kind: 'link', completes: false, url: ' https://example.invalid/a ' },
+      { kind: 'link', completes: false, url: 'https://example.invalid/a' },
+    ],
+  ] as const;
+  for (const [input, stored] of cases) {
+    const task = await repo.create(userId, {
+      ...base,
+      action: input as never,
+    });
+    expect(task.action).toEqual(stored);
+    expect(task.contactPhone).toBe('+49 30 000000');
+  }
+  for (const [invalid, error] of [
+    [{ kind: 'document', completes: true }, 'invalid_action'],
+    [{ kind: 'area', completes: true }, 'invalid_action'],
+    [{ kind: 'status', completes: true }, 'invalid_action'],
+    [{ kind: 'checklist', completes: true, items: [] }, 'invalid_action'],
+    [
+      { kind: 'link', completes: true, url: 'javascript:alert(1)' },
+      'invalid_action',
+    ],
+    [{ kind: 'link', completes: true }, 'invalid_action'],
+  ] as const)
+    await expect(
+      repo.create(userId, { ...base, action: invalid as never }),
+    ).rejects.toThrow(error);
+  // Without an event only a checklist or a link makes sense.
+  await expect(
+    repo.create(userId, {
+      ...base,
+      eventId: null,
+      action: { kind: 'call', completes: false },
+    }),
+  ).rejects.toThrow('action_needs_event');
+  const alone = await repo.create(userId, {
+    ...base,
+    eventId: null,
+    action: { kind: 'link', completes: true, url: 'https://example.invalid' },
+  });
+  expect(alone.contactPhone).toBeNull();
+  // The database refuses an event-bound action on a task without event.
+  await expect(
+    pool.query(
+      `UPDATE tasks SET action = '{"kind":"call","completes":false}'
+                 WHERE tenant_id = $1 AND id = $2`,
+      [tenantId, alone.id],
+    ),
+  ).rejects.toThrow();
+  await expect(
+    pool.query(
+      `UPDATE tasks SET action = '{"kind":"fax","completes":false}'
+                 WHERE tenant_id = $1 AND id = $2`,
+      [tenantId, alone.id],
+    ),
+  ).rejects.toThrow();
+
+  // "Action done" closes a task that asks for it, exactly once.
+  expect(await repo.actionDone(userId, alone.id)).toBe(true);
+  expect(await repo.actionDone(userId, alone.id)).toBe(false);
+  const closed = (await repo.list({ status: 'done' })).find(
+    (task) => task.id === alone.id,
+  );
+  expect(closed).toMatchObject({ status: 'done', version: 2 });
+  const keeps = await repo.create(userId, {
+    ...base,
+    action: { kind: 'area', completes: false, area: 'files' },
+  });
+  expect(await repo.actionDone(userId, keeps.id)).toBe(false);
+  const plain = await repo.create(userId, { ...base, action: null });
+  expect(await repo.actionDone(userId, plain.id)).toBe(false);
+  await expect(repo.actionDone(userId, randomUUID())).rejects.toThrow(
+    'not_found',
+  );
+  await expect(
+    taskRepository(pool, otherTenant).actionDone(otherUser, keeps.id),
+  ).rejects.toThrow('not_found');
+  // Ticking a checklist is an ordinary update that keeps the list.
+  const list = await repo.create(userId, {
+    ...base,
+    action: {
+      kind: 'checklist',
+      completes: false,
+      items: [
+        { text: 'Akku', done: false },
+        { text: 'Papier', done: false },
+      ],
+    },
+  });
+  const ticked = await repo.update(userId, list.id, {
+    ...list,
+    action: {
+      kind: 'checklist',
+      completes: false,
+      items: [
+        { text: 'Akku', done: true },
+        { text: 'Papier', done: false },
+      ],
+    },
+  });
+  expect(ticked.action?.items?.map((item) => item.done)).toEqual([true, false]);
 });
 
 test('the task routes need a session, CSRF and valid input', async () => {
@@ -322,6 +499,7 @@ test('the task routes need a session, CSRF and valid input', async () => {
     eventId: fair,
     dueDate: '2031-07-20',
     dueTime: null,
+    action: null,
   };
   try {
     expect((await app.inject('/api/v1/tasks')).statusCode).toBe(401);
@@ -374,6 +552,54 @@ test('the task routes need a session, CSRF and valid input', async () => {
           status: 'later',
         })
       ).statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await send('POST', '/api/v1/tasks', {
+          ...body,
+          action: { kind: 'document', completes: true },
+        })
+      ).json(),
+    ).toEqual({ error: 'invalid_action' });
+    expect(
+      (
+        await send('POST', '/api/v1/tasks', {
+          ...body,
+          eventId: null,
+          action: { kind: 'mail', completes: true },
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await send('POST', '/api/v1/tasks', {
+          ...body,
+          action: { kind: 'fax', completes: true },
+        })
+      ).statusCode,
+    ).toBe(400);
+    const withAction = await send('POST', '/api/v1/tasks', {
+      ...body,
+      action: { kind: 'call', completes: true },
+    });
+    expect(withAction.statusCode).toBe(201);
+    const actionUrl = `/api/v1/tasks/${withAction.json().id}/action-done`;
+    expect((await send('POST', actionUrl, undefined, false)).statusCode).toBe(
+      403,
+    );
+    expect((await send('POST', actionUrl, undefined)).statusCode).toBe(204);
+    expect(
+      (
+        await send(
+          'POST',
+          `/api/v1/tasks/${randomUUID()}/action-done`,
+          undefined,
+        )
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (await send('POST', '/api/v1/tasks/not-a-uuid/action-done', undefined))
+        .statusCode,
     ).toBe(400);
   } finally {
     await app.close();

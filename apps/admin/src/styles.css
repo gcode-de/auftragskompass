@@ -3817,6 +3817,57 @@ carries the alert colour and its cause, never colour alone. */
     justify-content: start;
   }
 }
+/* TASKS-03: a task's action is a link dressed like the quiet row actions;
+   its fields form one row group below the dates; a checklist is a plain list
+   of native checkboxes inside the row body. */
+.task-actions a.secondary-action {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--quiet-action-border);
+  border-radius: 0.4rem;
+  text-decoration: none;
+}
+.task-actions a.secondary-action:hover {
+  background: var(--hover-surface);
+}
+.task-action-missing {
+  align-self: center;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.task-action-fields {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.75rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+.task-action-fields > div {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.task-action-wide,
+.task-action-completes {
+  grid-column: 1 / -1;
+}
+.task-action-completes,
+.task-checklist label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+.task-checklist {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.task-checklist input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+}
 /* TASKS-02: workflow templates reuse the task form and quiet rows; a step
    is a bordered group, its rule reads as plain text below the fields. */
 .workflow-settings > p.muted {

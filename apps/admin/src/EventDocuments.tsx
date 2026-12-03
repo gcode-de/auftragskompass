@@ -10,6 +10,7 @@ import { Temporal } from '@js-temporal/polyfill';
 import { OfferDraftEditor } from './OfferDraftEditor.js';
 import { MailBodyEditor } from './MailBodyEditor.js';
 import { ModalDialog } from './ModalDialog.js';
+import { completeTaskAction, type DocumentKind } from './TaskActions.js';
 import { InvoiceHistoryDialog } from './InvoiceHistoryDialog.js';
 import {
   maxBytes,
@@ -482,6 +483,7 @@ export function EventDocuments({
   filesActive = true,
   dispatchRevision = 0,
   composeRequest = null,
+  createRequest = null,
   openDocumentId = null,
 
   eventName = null,
@@ -504,7 +506,20 @@ export function EventDocuments({
   dispatchRevision?: number;
   // UI-PARITY-02: the event's E-Mails area asks for a new free mail; the
   // trigger gets the focus back when the dialog closes.
-  composeRequest?: { id: number; trigger: HTMLElement } | null;
+  // TASKS-03: a task's action may name a template and closes that task once
+  // the mail is on its way.
+  composeRequest?: {
+    id: number;
+    trigger: HTMLElement;
+    templateId?: string | null;
+    taskId?: string | null;
+  } | null;
+  // TASKS-03: a task asks for a document of one kind.
+  createRequest?: {
+    id: number;
+    kind: DocumentKind;
+    taskId: string | null;
+  } | null;
   // UI-BKP-10: the document the overview linked to; opened once it loads.
   openDocumentId?: string | null;
 
@@ -813,9 +828,69 @@ export function EventDocuments({
     row?.focus({ preventScroll: true });
   }, [openDocumentId, documents]);
   useEffect(() => {
-    if (composeRequest) openCompose(composeRequest.trigger, true);
+    if (!composeRequest) return;
+    openCompose(composeRequest.trigger, true);
+    composeTask.current = composeRequest.taskId ?? null;
+    const template = composeRequest.templateId;
+    if (template) {
+      setMailTemplateId(template);
+      void applyMailTemplate(false, applyComposeTemplate, template);
+    }
     // Only a new request opens the dialog, never a re-render.
   }, [composeRequest?.id]);
+  // TASKS-03: the create dialog opens with the task's kind once the list is
+  // known; a new row of that kind afterwards closes the task.
+  const createTask = useRef<{
+      taskId: string | null;
+      kind: string;
+      known: Set<string>;
+    } | null>(null),
+    composeTask = useRef<string | null>(null),
+    handledCreate = useRef(0);
+  useEffect(() => {
+    if (
+      !createRequest ||
+      handledCreate.current === createRequest.id ||
+      loading ||
+      busy !== '' ||
+      createUncertain ||
+      recordRemoving
+    )
+      return;
+    handledCreate.current = createRequest.id;
+    const kind = createRequest.kind;
+    createTask.current = {
+      taskId: createRequest.taskId,
+      kind: kind === 'final_invoice' ? 'invoice' : kind,
+      known: new Set(documents.map((row) => row.id)),
+    };
+    setMessage('');
+    setCreateKind(kind);
+    if (kind === 'order_confirmation')
+      setConfirmationSourceId(confirmationSources[0]?.id ?? '');
+    else if (kind !== 'offer')
+      setDepositSourceId(
+        (kind === 'deposit_invoice'
+          ? depositSources
+          : kind === 'invoice'
+            ? standardInvoiceSources
+            : invoiceSources)[0]?.id ?? '',
+      );
+    createDialogTrigger.current = createSummary.current;
+    setCreateDialogOpen(true);
+  });
+  useEffect(() => {
+    const pending = createTask.current;
+    if (
+      pending &&
+      documents.some(
+        (row) => row.kind === pending.kind && !pending.known.has(row.id),
+      )
+    ) {
+      createTask.current = null;
+      void completeTaskAction(pending.taskId, csrfToken);
+    }
+  }, [documents]);
   // MAIL-EVENT-01: the compose dialog uses the same native dialog mechanics.
   useEffect(() => {
     if (!composeOpen) return;
@@ -2778,8 +2853,14 @@ export function EventDocuments({
     loadMailChoices();
     setForwardAccounting(false);
     setForwardUserIds([]);
+    composeTask.current = null;
     setComposeRequestId(crypto.randomUUID());
     setComposeOpen(true);
+  }
+  function applyComposeTemplate(subject: string, body: string) {
+    setComposeSubject(subject);
+    setComposeBody(body);
+    setComposeReplace((count) => count + 1);
   }
   async function sendCompose(saveAsDraft = false) {
     if (!composeOpen || busy !== '') return;
@@ -2819,6 +2900,8 @@ export function EventDocuments({
       }
       await reply.json();
       setComposeOpen(false);
+      if (!saveAsDraft) void completeTaskAction(composeTask.current, csrfToken);
+      composeTask.current = null;
       setMessage(
         saveAsDraft
           ? 'Entwurf gespeichert.'
@@ -2841,8 +2924,9 @@ export function EventDocuments({
   async function applyMailTemplate(
     dirty: boolean,
     apply: (subject: string, bodyHtml: string) => void,
+    chosen = mailTemplateId,
   ) {
-    if (!mailTemplateId || mailTemplateBusy) return;
+    if (!chosen || mailTemplateBusy) return;
     if (
       dirty &&
       !window.confirm('Ungespeicherte Änderungen durch die Vorlage ersetzen?')
@@ -2851,7 +2935,7 @@ export function EventDocuments({
     setMailTemplateBusy(true);
     setTemplateNotice('');
     try {
-      const response = await fetch('/api/v1/mail-templates/' + mailTemplateId);
+      const response = await fetch('/api/v1/mail-templates/' + chosen);
       if (!response.ok) throw Error('load');
       const detail = (await response.json()) as {
         subject: string;
@@ -4677,11 +4761,7 @@ export function EventDocuments({
                 () =>
                   void applyMailTemplate(
                     composeBody.trim() !== '' || composeSubject.trim() !== '',
-                    (subject, body) => {
-                      setComposeSubject(subject);
-                      setComposeBody(body);
-                      setComposeReplace((count) => count + 1);
-                    },
+                    applyComposeTemplate,
                   ),
               )}
               <div className="mail-editor-field" {...dropZoneProps()}>

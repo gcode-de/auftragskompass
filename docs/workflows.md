@@ -15,6 +15,10 @@ Bezugspunkt des Events fällig werden (TD-04 bis TD-10), zum Beispiel
 - **Schritt:** Titel, optionale Beschreibung, Abstand 0 bis 999 in Stunden,
   Tagen, Wochen oder Monaten, vor oder nach einem Bezugspunkt, bei ganzen
   Tagen optional eine Uhrzeit. Die Regel steht als Satz unter dem Schritt.
+  Optional eine Aktion wie bei [Aufgaben](tasks.md) (TASKS-03); die
+  erzeugte Aufgabe übernimmt sie beim Anlegen, eine Checkliste unabgehakt.
+  Der Standardablauf bringt drei Beispiele mit: Mail beim Drucklayout,
+  Checkliste beim Vorbereiten, Rechnung beim Nachbereiten.
 - **Anwenden:** „Nur von Hand“ (Event → Aufgaben → „Ablauf anwenden“), „Bei
   jeder neuen Anfrage“ oder „Bei jeder Buchung“. Ein aktiver Ablauf wendet
   sich selbst nur auf Anfragen beziehungsweise Buchungen nach seiner
@@ -32,17 +36,17 @@ Bezugspunkt des Events fällig werden (TD-04 bis TD-10), zum Beispiel
 
 ## Bezugspunkte
 
-| Bezugspunkt                     | Quelle                                                                 |
-| ------------------------------- | ---------------------------------------------------------------------- |
-| Erstellung                      | erster Logbucheintrag des Events                                       |
-| Anfrage-Eingang                 | Website-Eingang, sonst Erstellung                                      |
-| Erste Antwort / Letzte gesendete Mail | erste beziehungsweise letzte gesendete Mail am Event             |
-| Status Option, Gebucht, Annulliert | letzter Wechsel in diesen Status                                    |
-| Angebot gesendet                | Mailversand, sonst „als gesendet markiert“                             |
-| Angebot angenommen              | Annahmezeitpunkt                                                       |
-| Auftragsbestätigung, Anzahlungsrechnung, Rechnung gesendet | erster Mailversand des finalen Dokuments    |
-| Anzahlungsrechnung / Rechnung bezahlt | Tag der Zahlung, mit der die Forderung vollständig beglichen ist |
-| Event-Beginn / Event-Ende       | Beginn- beziehungsweise Endzeit, ohne Uhrzeit der Eventtag 0 Uhr       |
+| Bezugspunkt                                                | Quelle                                                           |
+| ---------------------------------------------------------- | ---------------------------------------------------------------- |
+| Erstellung                                                 | erster Logbucheintrag des Events                                 |
+| Anfrage-Eingang                                            | Website-Eingang, sonst Erstellung                                |
+| Erste Antwort / Letzte gesendete Mail                      | erste beziehungsweise letzte gesendete Mail am Event             |
+| Status Option, Gebucht, Annulliert                         | letzter Wechsel in diesen Status                                 |
+| Angebot gesendet                                           | Mailversand, sonst „als gesendet markiert“                       |
+| Angebot angenommen                                         | Annahmezeitpunkt                                                 |
+| Auftragsbestätigung, Anzahlungsrechnung, Rechnung gesendet | erster Mailversand des finalen Dokuments                         |
+| Anzahlungsrechnung / Rechnung bezahlt                      | Tag der Zahlung, mit der die Forderung vollständig beglichen ist |
+| Event-Beginn / Event-Ende                                  | Beginn- beziehungsweise Endzeit, ohne Uhrzeit der Eventtag 0 Uhr |
 
 Stunden rechnen vom genauen Zeitpunkt in der Zeitzone des Betriebs; Tage,
 Wochen und Monate vom Kalendertag. Ein Eventtag ohne Uhrzeit zählt ab 0 Uhr,
@@ -53,7 +57,8 @@ Wochen und Monate vom Kalendertag. Ein Eventtag ohne Uhrzeit zählt ab 0 Uhr,
 Migration `0098_workflows.sql`: `workflows` (Name, Auslöser, optional
 Eventart und Paket, Zustand `active`/`inactive`/`archived`, Aktivierungszeit,
 Version), `workflow_steps` (Position, Titel, Beschreibung, Bezugspunkt,
-Abstand, Einheit, Richtung, Uhrzeit nur bei ganzen Tagen),
+Abstand, Einheit, Richtung, Uhrzeit nur bei ganzen Tagen; seit
+`0099_task_actions.sql` optional `action`),
 `workflow_applications` (Event und Ablauf, einmal je Paar; `applied_by` leer
 bei automatischer Anwendung). `tasks` erhält `workflow_id`, `step_id`
 (beim Entfernen des Schritts geleert) und `due_pinned`; `created_by` ist bei
@@ -64,18 +69,20 @@ Die Anwendung und das Anlegen oder Verschieben der Aufgaben laufen bei jedem
 Lesen der Aufgabenliste (`GET /api/v1/tasks`) und beim Anwenden;
 gleichzeitige Läufe sind durch `ON CONFLICT` sicher.
 
-| Route                                | Zugriff                  | Verhalten                                                                                  |
-| ------------------------------------ | ------------------------ | ------------------------------------------------------------------------------------------ |
-| `GET /api/v1/workflows`              | Sitzung                  | alle Abläufe mit Schritten; mit `eventId` ohne archivierte und mit `applied`               |
-| `POST /api/v1/workflows`             | Administrator + CSRF     | `name`, `trigger`, `eventTypeId`, `packageId`, `state`, `steps` (1 bis 50); 201            |
-| `PUT /api/v1/workflows/:id`          | Administrator + CSRF     | dieselben Felder plus `version`; Schritte mit `id` bleiben erhalten; 200, 404, 409         |
-| `POST /api/v1/workflows/:id/duplicate` | Administrator + CSRF   | inaktive Kopie „Name (Kopie)“; 201, 404                                                    |
-| `POST /api/v1/events/:id/workflows`  | Sitzung + CSRF           | `workflowId`; wendet einmalig an und legt fällige Aufgaben an; 204, 404                    |
+| Route                                  | Zugriff              | Verhalten                                                                          |
+| -------------------------------------- | -------------------- | ---------------------------------------------------------------------------------- |
+| `GET /api/v1/workflows`                | Sitzung              | alle Abläufe mit Schritten; mit `eventId` ohne archivierte und mit `applied`       |
+| `POST /api/v1/workflows`               | Administrator + CSRF | `name`, `trigger`, `eventTypeId`, `packageId`, `state`, `steps` (1 bis 50); 201    |
+| `PUT /api/v1/workflows/:id`            | Administrator + CSRF | dieselben Felder plus `version`; Schritte mit `id` bleiben erhalten; 200, 404, 409 |
+| `POST /api/v1/workflows/:id/duplicate` | Administrator + CSRF | inaktive Kopie „Name (Kopie)“; 201, 404                                            |
+| `POST /api/v1/events/:id/workflows`    | Sitzung + CSRF       | `workflowId`; wendet einmalig an und legt fällige Aufgaben an; 204, 404            |
 
 ## Grenzen
 
 - Kein Filter nach Zubehör (TD-05); es gibt noch kein Zubehör-Modell.
 - Ein angewendeter Ablauf lässt sich nicht wieder vom Event lösen; seine
   Aufgaben werden einzeln verworfen.
-- Aktionsfeld, Wiederholung, Bedingungen und Benachrichtigung folgen in
-  TASKS-03 bis TASKS-05.
+- Eine später geänderte Schritt-Aktion gilt nur für neu entstehende
+  Aufgaben; bestehende behalten ihre Aktion samt abgehakter Punkte.
+- Wiederholung, Bedingungen und Benachrichtigung folgen in TASKS-04 und
+  TASKS-05.
