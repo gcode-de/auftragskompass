@@ -3975,6 +3975,50 @@ carries the alert colour and its cause, never colour alone. */
 .task-form .workflow-step > legend {
   padding: 0 0.5rem 0 0;
 }
+/* TASKS-04: a step's rules fold into one native disclosure whose summary
+   names them; the status choices wrap as a row of checkboxes. */
+.task-form .workflow-rules {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.75rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+.workflow-rules > summary {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  padding: 0.6rem 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.workflow-rules > div {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.task-form .workflow-rule-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 0 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.workflow-rule-statuses legend {
+  padding: 0 0 0.35rem;
+  font-weight: 400;
+}
+.workflow-rule-statuses label,
+.workflow-repeat {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+.workflow-repeat {
+  grid-column: 1 / -1;
+}
 .workflow-archive > summary {
   min-height: 44px;
   padding: 0.6rem 0.25rem;

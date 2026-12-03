@@ -30,6 +30,11 @@ export type Step = {
   direction: Direction;
   dueTime: string | null;
   action: TaskAction | null;
+  // TASKS-04: the step's rules.
+  statuses: string[];
+  untilAnchor: string | null;
+  repeatDays: number | null;
+  repeatMax: number | null;
 };
 export type Workflow = {
   id: string;
@@ -63,6 +68,19 @@ export const anchorLabels: [string, string][] = [
   ['created', 'Erstellung'],
 ];
 const anchorName = new Map(anchorLabels);
+const untilLabels: [string, string][] = [
+  ...anchorLabels,
+  ['customer_reply', 'Kundenantwort'],
+];
+const untilName = new Map(untilLabels);
+export const statusLabels: [string, string][] = [
+  ['inquiry', 'Anfrage'],
+  ['option', 'Option'],
+  ['booked', 'Gebucht'],
+  ['unavailable', 'Nicht verfügbar'],
+  ['cancelled', 'Annulliert'],
+];
+const statusName = new Map(statusLabels);
 const units: Record<Unit, [string, string]> = {
   hours: ['Stunde', 'Stunden'],
   days: ['Tag', 'Tage'],
@@ -97,6 +115,25 @@ export function ruleText(step: Step) {
     : rule;
 }
 
+// TASKS-04: "nur bei Gebucht · entfällt bei „Rechnung bezahlt“ · alle 7
+// Tage, höchstens 3-mal"; empty without rules.
+export function conditionText(step: Step) {
+  return [
+    step.statuses.length
+      ? 'nur bei ' +
+        step.statuses.map((code) => statusName.get(code) ?? code).join(', ')
+      : '',
+    step.untilAnchor
+      ? `entfällt bei „${untilName.get(step.untilAnchor) ?? step.untilAnchor}“`
+      : '',
+    step.repeatDays && step.repeatMax
+      ? `${step.repeatDays === 1 ? 'täglich' : `alle ${step.repeatDays} Tage`}, höchstens ${step.repeatMax}-mal`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 const blankStep = (): Step => ({
   title: '',
   description: '',
@@ -106,6 +143,10 @@ const blankStep = (): Step => ({
   direction: 'before',
   dueTime: null,
   action: null,
+  statuses: [],
+  untilAnchor: null,
+  repeatDays: null,
+  repeatMax: null,
 });
 type Draft = Omit<Workflow, 'id' | 'version' | 'steps'> & { steps: Step[] };
 const blankDraft = (): Draft => ({
@@ -126,6 +167,7 @@ const standardDraft = (): Draft => {
     direction: Direction,
     description = '',
     action: TaskAction | null = null,
+    rules: Partial<Step> = { statuses: ['booked'] },
   ): Step => ({
     title,
     description,
@@ -135,14 +177,46 @@ const standardDraft = (): Draft => {
     direction,
     dueTime: null,
     action,
+    statuses: [],
+    untilAnchor: null,
+    repeatDays: null,
+    repeatMax: null,
+    ...rules,
   });
   return {
     name: 'Standardablauf',
-    trigger: 'booked',
+    // TASKS-04: it starts with each inquiry; ER-01 and ER-02 are its first
+    // steps, the preparation waits for the booking.
+    trigger: 'inquiry',
     eventTypeId: null,
     packageId: null,
     state: 'inactive',
     steps: [
+      at(
+        'Auf Anfrage antworten',
+        'inquiry_received',
+        2,
+        'days',
+        'after',
+        '',
+        { kind: 'mail', completes: true, mailTemplateId: null },
+        { statuses: ['inquiry'], untilAnchor: 'first_reply' },
+      ),
+      at(
+        'Angebot nachfassen',
+        'offer_sent',
+        7,
+        'days',
+        'after',
+        '',
+        { kind: 'mail', completes: true, mailTemplateId: null },
+        {
+          statuses: ['inquiry', 'option'],
+          untilAnchor: 'customer_reply',
+          repeatDays: 7,
+          repeatMax: 3,
+        },
+      ),
       at('Drucklayout anfordern', 'event_start', 3, 'weeks', 'before', '', {
         kind: 'mail',
         completes: true,
@@ -216,6 +290,10 @@ const payload = (workflow: Draft) => ({
     direction: step.direction,
     dueTime: step.offsetUnit === 'hours' ? null : step.dueTime,
     action: step.action,
+    statuses: step.statuses,
+    untilAnchor: step.untilAnchor,
+    repeatDays: step.repeatDays,
+    repeatMax: step.repeatMax,
   })),
 });
 
@@ -450,6 +528,9 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
                   {actionKindLabels[step.action.kind]}
                 </span>
               )}
+              {conditionText(step) && (
+                <span className="workflow-rule">{conditionText(step)}</span>
+              )}
             </li>
           ))}
         </ol>
@@ -560,6 +641,115 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
       <label htmlFor={id + key}>{label}</label>
       {control}
     </div>
+  );
+  // TASKS-04: the rules stay folded until needed; the summary names them.
+  const rulesFields = (step: Step, index: number, key: string) => (
+    <details className="workflow-rules">
+      <summary>
+        Regeln{conditionText(step) ? `: ${conditionText(step)}` : ''}
+      </summary>
+      <fieldset className="workflow-rule-statuses">
+        <legend>Nur bei Status (leer: immer)</legend>
+        {statusLabels.map(([code, label]) => (
+          <label key={code}>
+            <input
+              type="checkbox"
+              checked={step.statuses.includes(code)}
+              onChange={(event) =>
+                changeStep(index, {
+                  statuses: event.target.checked
+                    ? statusLabels
+                        .map(([value]) => value)
+                        .filter(
+                          (value) =>
+                            value === code || step.statuses.includes(value),
+                        )
+                    : step.statuses.filter((value) => value !== code),
+                })
+              }
+            />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+      {field(
+        key + 'until',
+        'Entfällt, sobald eintritt',
+        <select
+          id={id + key + 'until'}
+          value={step.untilAnchor ?? ''}
+          onChange={(event) =>
+            changeStep(index, { untilAnchor: event.target.value || null })
+          }
+        >
+          <option value="">Nie</option>
+          {untilLabels.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>,
+      )}
+      <label className="workflow-repeat">
+        <input
+          type="checkbox"
+          checked={step.repeatDays !== null}
+          onChange={(event) =>
+            changeStep(
+              index,
+              event.target.checked
+                ? { repeatDays: 7, repeatMax: 3 }
+                : { repeatDays: null, repeatMax: null },
+            )
+          }
+        />
+        Nach dem Erledigen wiederholen
+      </label>
+      {step.repeatDays !== null && (
+        <>
+          {field(
+            key + 'repeat-days',
+            'Abstand in Tagen',
+            <input
+              id={id + key + 'repeat-days'}
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={90}
+              value={step.repeatDays}
+              onChange={(event) =>
+                changeStep(index, {
+                  repeatDays: Math.min(
+                    90,
+                    Math.max(1, Number(event.target.value) || 1),
+                  ),
+                })
+              }
+            />,
+          )}
+          {field(
+            key + 'repeat-max',
+            'Höchstens, insgesamt',
+            <input
+              id={id + key + 'repeat-max'}
+              type="number"
+              inputMode="numeric"
+              min={2}
+              max={10}
+              value={step.repeatMax ?? 2}
+              onChange={(event) =>
+                changeStep(index, {
+                  repeatMax: Math.min(
+                    10,
+                    Math.max(2, Number(event.target.value) || 2),
+                  ),
+                })
+              }
+            />,
+          )}
+        </>
+      )}
+    </details>
   );
   const form = (
     <form
@@ -798,6 +988,7 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
                     onChange={(action) => changeStep(index, { action })}
                     eventBound
                   />
+                  {rulesFields(step, index, key)}
                   <div className="task-form-actions">
                     {index > 0 && (
                       <button

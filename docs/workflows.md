@@ -34,6 +34,29 @@ Bezugspunkt des Events fällig werden (TD-04 bis TD-10), zum Beispiel
   gesendet), wird erst dann zur Aufgabe. Ein aus der Vorlage entfernter
   Schritt lässt seine Aufgaben stehen; sie wandern nicht mehr.
 
+## Regeln (TASKS-04)
+
+Unter jedem Schritt klappt „Regeln“ auf; die Zusammenfassung steht im
+Titel und in der Liste.
+
+- **Nur bei Status:** Die Aufgabe entsteht nur, solange das Event in einem
+  der gewählten Status ist (leer: immer). Verlässt es ihn, entfällt eine
+  offene Aufgabe.
+- **Entfällt, sobald eintritt:** ein Bezugspunkt (zum Beispiel „Rechnung
+  bezahlt“) oder „Kundenantwort“ (eine eingehende Mail am Event). Er zählt
+  nur, wenn er zum Bezugspunkt des Schritts oder danach eintritt.
+- **Nach dem Erledigen wiederholen:** alle 1 bis 90 Tage, insgesamt 2 bis
+  10 Runden. Die nächste Runde ist die gewählten Tage nach dem Erledigen
+  fällig, wandert nicht mit dem Event und zeigt „Runde n von m“. Verwerfen
+  beendet die Wiederholung.
+- Entfallene Aufgaben schließt das System ohne Person mit „Entfallen“; von
+  Hand wieder geöffnet, schließt die Regel sie beim nächsten Lesen erneut.
+- Der Standardablauf startet bei jeder Anfrage: „Auf Anfrage antworten“
+  (2 Tage nach Eingang, nur bei Anfrage, entfällt bei der ersten Antwort,
+  ER-01) und „Angebot nachfassen“ (7 Tage nach Versand, nur bei Anfrage
+  oder Option, entfällt bei einer Kundenantwort, alle 7 Tage höchstens
+  3-mal, ER-02); die übrigen Schritte nur bei „Gebucht“.
+
 ## Bezugspunkte
 
 | Bezugspunkt                                                | Quelle                                                           |
@@ -58,7 +81,8 @@ Migration `0098_workflows.sql`: `workflows` (Name, Auslöser, optional
 Eventart und Paket, Zustand `active`/`inactive`/`archived`, Aktivierungszeit,
 Version), `workflow_steps` (Position, Titel, Beschreibung, Bezugspunkt,
 Abstand, Einheit, Richtung, Uhrzeit nur bei ganzen Tagen; seit
-`0099_task_actions.sql` optional `action`),
+`0099_task_actions.sql` optional `action`, seit `0100_task_rules.sql`
+`statuses`, `until_anchor`, `repeat_days`, `repeat_max`),
 `workflow_applications` (Event und Ablauf, einmal je Paar; `applied_by` leer
 bei automatischer Anwendung). `tasks` erhält `workflow_id`, `step_id`
 (beim Entfernen des Schritts geleert) und `due_pinned`; `created_by` ist bei
@@ -78,6 +102,13 @@ gleichzeitige Läufe sind durch `ON CONFLICT` sicher.
 | `POST /api/v1/events/:id/workflows`    | Sitzung + CSRF       | `workflowId`; wendet einmalig an und legt fällige Aufgaben an; 204, 404            |
 
 ## Grenzen
+
+- Die bisherigen Erinnerungen (ER-01, ER-02, siehe
+  [Erinnerungen](reminders.md)) laufen weiter. Ist der Standardablauf
+  aktiv, erscheint eine unbeantwortete Anfrage deshalb zweimal: als
+  „Erinnerung“ und als Ablauf-Aufgabe.
+- Kundenantworten kennt die App erst mit dem IMAP-Abruf; bis dahin
+  greift „Kundenantwort“ nur für Mails, die schon als eingehend vorliegen.
 
 - Kein Filter nach Zubehör (TD-05); es gibt noch kein Zubehör-Modell.
 - Ein angewendeter Ablauf lässt sich nicht wieder vom Event lösen; seine

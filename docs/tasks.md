@@ -23,7 +23,9 @@ Kalender-Abo) stehen im
   Hinweis „Erinnerung“. Sie werden erledigt oder verworfen, aber nicht
   bearbeitet.
 - **Aufgaben aus Abläufen** tragen „Ablauf: Name“; ein von Hand geändertes
-  Datum zeigt „Datum fest“ und wandert nicht mehr mit.
+  Datum zeigt „Datum fest“ und wandert nicht mehr mit. Wiederholte Schritte
+  zeigen „Runde n von m“; Aufgaben, die eine Regel beendet, stehen als
+  „Entfallen“ unter den verworfenen (TASKS-04, siehe [Abläufe](workflows.md)).
 - **Aktion (TASKS-03):** Jede Aufgabe kann eine Aktion tragen. Sie öffnet
   etwas vorausgefüllt und sendet oder speichert nie selbst:
 

@@ -44,7 +44,7 @@ CalDAV-Server); stattdessen erscheinen Aufgaben im Kalender-Abo.
       nach Eventart und Paket; anlegen, bearbeiten, duplizieren, aktivieren
       und archivieren; Mitwandern bei Datumsänderung (TD-04 bis TD-10).
       Migration `0098_workflows.sql`, Commit `feat: add workflow templates
-    with relative due dates`. Abnahme mit Integration (Vorlagen mit
+  with relative due dates`. Abnahme mit Integration (Vorlagen mit
       Version, Duplikat, Archiv, Rechte, Mandanten; alle Einheiten und
       Bezugspunkte inklusive Angebot, Versand und vollständiger Zahlung;
       Verschieben mit Eventdatum, feste Daten, erledigte und entfernte
@@ -72,10 +72,22 @@ CalDAV-Server); stattdessen erscheinen Aufgaben im Kalender-Abo.
       Ablauf-Editor mit Beispielen, Verschieben und Prüfung) und Chromium
       (Checkliste und Mail-Aktion im Event-Reiter, axe).
       [Aufgaben](docs/tasks.md)
-- [ ] **TASKS-04 — Regeln.** Wiederholung („alle 7 Tage, höchstens 3-mal“),
+- [x] **TASKS-04 — Regeln.** Wiederholung („alle 7 Tage, höchstens 3-mal“),
       „nur wenn gebucht“, „entfällt, wenn bezahlt“ und Ende bei
       Kundenreaktion; die Erinnerungsregeln ER-01 und ER-02 werden Schritte
-      des Standardablaufs.
+      des Standardablaufs. Je Schritt: nur bei bestimmten Status, entfällt
+      bei einem Bezugspunkt oder einer eingehenden Kundenmail (ab dem
+      eigenen Bezugspunkt), Wiederholung nach dem Erledigen. Entfallene
+      Aufgaben schließt das System als „Entfallen“. Der Standardablauf
+      startet bei jeder Anfrage mit „Auf Anfrage antworten“ (ER-01) und
+      „Angebot nachfassen“ (ER-02); die Vorbereitung wartet auf „Gebucht“.
+      Migration `0100_task_rules.sql`, Commit `feat: add rules to workflow
+    steps`. Abnahme mit Integration (Status, Ende durch Antwort und
+      Kundenmail vor und nach dem Bezugspunkt, drei Runden, Wiederöffnen,
+      Datenbankregeln, ungültige Regeln und Routen), Component
+      (Regelzeile, Aufklappbereich, Grenzen der Zahlen, Speichern und
+      Abschalten, Runde und „Entfallen“) und Chromium. Die bisherigen
+      Erinnerungen ER-01/ER-02 bleiben vorerst zusätzlich bestehen.
 - [ ] **TASKS-05 — Benachrichtigung.** Einstellungen für Kanal (E-Mail,
       Telegram), Uhrzeit (Standard 9 Uhr), Wochentage und „nur wenn etwas
       fällig ist“; tägliche Zusammenfassung über die bestehende Warteschlange
@@ -101,7 +113,7 @@ CalDAV-Server); stattdessen erscheinen Aufgaben im Kalender-Abo.
       geplante Mails, Status, gelöschte Events, Mandanten, Angebotsstatus,
       Überarbeitung, verlorenes Event, Entscheidungen, Fristen mit Version,
       Routen), Component und Chromium. Commit `feat: remind of unanswered
-    inquiries and offers`. [Erinnerungen](docs/reminders.md)
+  inquiries and offers`. [Erinnerungen](docs/reminders.md)
 
 ## Priorisierter Slice 27.11.2026
 
