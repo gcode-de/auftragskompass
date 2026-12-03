@@ -39,6 +39,9 @@ function task(id: string, extra: Row = {}): Row {
     pinned: false,
     contactPhone: null,
     action: null,
+    occurrence: 0,
+    repeatMax: null,
+    lapsed: false,
     title: 'Fictional task ' + id,
     description: '',
     dueDate: today,
@@ -891,4 +894,46 @@ test('action links round-trip and reject foreign values', () => {
   expect(
     actionProblem({ kind: 'link', completes: false, url: 'ftp://x' }),
   ).not.toBe('');
+});
+
+// TASKS-04: a repeating step shows its round; the system's closing reads
+// "Entfallen" instead of "Verworfen".
+test('rounds and lapsed tasks name themselves', async () => {
+  api(
+    [
+      task('round', {
+        title: 'Angebot nachfassen',
+        eventId: 'event-fair',
+        workflowName: 'Standardablauf',
+        occurrence: 1,
+        repeatMax: 3,
+      }),
+      task('lapsed', {
+        title: 'Auf Anfrage antworten',
+        status: 'dismissed',
+        lapsed: true,
+        resolvedAt: '2031-07-09T10:00:00Z',
+      }),
+      task('gone', {
+        title: 'Verworfene Aufgabe',
+        status: 'dismissed',
+        resolvedAt: '2031-07-09T10:00:00Z',
+      }),
+    ],
+    [],
+  );
+  render(<TaskBoard csrfToken="csrf" today={today} />);
+  const row = (await screen.findByText('Angebot nachfassen')).closest('li')!;
+  expect(row.textContent).toContain('Runde 2 von 3');
+  fireEvent.change(screen.getByLabelText('Status'), {
+    target: { value: 'dismissed' },
+  });
+  const lapsed = (await screen.findByText('Auf Anfrage antworten')).closest(
+    'li',
+  )!;
+  expect(lapsed.textContent).toContain('Entfallen');
+  expect(lapsed.textContent).not.toContain('Verworfen');
+  expect(
+    screen.getByText('Verworfene Aufgabe').closest('li')!.textContent,
+  ).toContain('Verworfen');
 });

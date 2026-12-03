@@ -30,6 +30,10 @@ export type Task = TaskInput & {
   workflowName: string | null;
   pinned: boolean;
   contactPhone: string | null;
+  // TASKS-04: the round of a repeating step and the system's own closing.
+  occurrence: number;
+  repeatMax: number | null;
+  lapsed: boolean;
   status: TaskStatus;
   resolvedAt: string | null;
   version: number;
@@ -46,6 +50,8 @@ export function taskRepository(pool: Pool, tenantId: string) {
              to_char(t.due_time, 'HH24:MI') AS "dueTime", t.status,
              to_json(t.resolved_at)#>>'{}' AS "resolvedAt", t.version,
              w.name AS "workflowName", t.due_pinned AS pinned, t.action,
+             t.occurrence, s.repeat_max AS "repeatMax",
+             t.resolved_reason IS NOT NULL AS lapsed,
              (SELECT coalesce(nullif(c.mobile, ''), nullif(c.phone, ''))
                 FROM event_contacts ec
                 JOIN contacts c
@@ -54,6 +60,8 @@ export function taskRepository(pool: Pool, tenantId: string) {
                  AND ec.role = 'primary') AS "contactPhone"
         FROM tasks t
         LEFT JOIN workflows w ON w.tenant_id = t.tenant_id AND w.id = t.workflow_id
+        LEFT JOIN workflow_steps s
+          ON s.tenant_id = t.tenant_id AND s.id = t.step_id
         LEFT JOIN events e ON e.tenant_id = t.tenant_id AND e.id = t.event_id
         LEFT JOIN master_data m
           ON m.tenant_id = e.tenant_id AND m.id = e.event_type_id
@@ -112,6 +120,8 @@ export function taskRepository(pool: Pool, tenantId: string) {
                resolved_by = CASE WHEN ${input.status} = 'open' THEN NULL
                                   WHEN status = ${input.status} THEN resolved_by
                                   ELSE ${actorId}::uuid END,
+               resolved_reason = CASE WHEN status = ${input.status}
+                                      THEN resolved_reason END,
                version = version + 1
          WHERE tenant_id = ${tenantId} AND id = ${id}
            AND version = ${input.version}
@@ -187,6 +197,9 @@ const taskSchema = {
     'workflowName',
     'pinned',
     'contactPhone',
+    'occurrence',
+    'repeatMax',
+    'lapsed',
     'status',
     'resolvedAt',
     'version',
@@ -205,6 +218,9 @@ const taskSchema = {
     workflowName: nullableText,
     pinned: { type: 'boolean' },
     contactPhone: nullableText,
+    occurrence: { type: 'integer' },
+    repeatMax: { type: ['integer', 'null'] },
+    lapsed: { type: 'boolean' },
     status,
     resolvedAt: nullableText,
     version: { type: 'integer' },

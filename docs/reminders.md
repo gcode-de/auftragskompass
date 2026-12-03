@@ -42,5 +42,9 @@ Speichern braucht Administratorrechte und die gelesene Version.
   Version 0 bedeutet „noch nie gespeichert“. 409 `conflict` bei veralteter
   Version, 403 ohne Administratorrecht.
 
+TASKS-04 bildet ER-01 und ER-02 zusätzlich als Schritte des
+Standardablaufs ab ([Abläufe](workflows.md)); diese Erinnerungen bleiben
+bis zu einer Entscheidung des Betreibers bestehen.
+
 Migration `0096_reminders.sql` legt `reminder_settings` und
 `reminder_resolutions` an.

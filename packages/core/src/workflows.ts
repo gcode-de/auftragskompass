@@ -34,6 +34,18 @@ export const workflowAnchors = [
   'event_end',
 ] as const;
 export type WorkflowAnchor = (typeof workflowAnchors)[number];
+// TASKS-04: a step may lapse on any anchor or on an incoming customer mail.
+export const workflowUntilAnchors = [
+  ...workflowAnchors,
+  'customer_reply',
+] as const;
+export const workflowStatuses = [
+  'inquiry',
+  'option',
+  'booked',
+  'unavailable',
+  'cancelled',
+] as const;
 export type WorkflowTrigger = 'manual' | 'inquiry' | 'booked';
 export type WorkflowState = 'active' | 'inactive' | 'archived';
 export type WorkflowStepInput = {
@@ -46,6 +58,10 @@ export type WorkflowStepInput = {
   direction: 'before' | 'after';
   dueTime: string | null;
   action: TaskAction | null;
+  statuses: (typeof workflowStatuses)[number][];
+  untilAnchor: (typeof workflowUntilAnchors)[number] | null;
+  repeatDays: number | null;
+  repeatMax: number | null;
 };
 export type WorkflowInput = {
   name: string;
@@ -72,7 +88,7 @@ function anchorsSql(tenantId: string) {
     sql`(${day})::timestamp AT TIME ZONE (SELECT timezone FROM tenants WHERE id = ${tenantId})`;
   return sql`
     ev AS (
-      SELECT e.id, e.event_date, e.starts_at, e.ends_at FROM events e
+      SELECT e.id, e.status, e.event_date, e.starts_at, e.ends_at FROM events e
        WHERE e.tenant_id = ${tenantId} AND e.deleted_at IS NULL
          AND EXISTS (SELECT 1 FROM workflow_applications ap
                       WHERE ap.tenant_id = e.tenant_id AND ap.event_id = e.id)),
@@ -102,6 +118,11 @@ function anchorsSql(tenantId: string) {
        WHERE m.tenant_id = ${tenantId} AND m.direction = 'out'
          AND m.send_state = 'sent' AND m.sent_at IS NOT NULL
        GROUP BY m.event_id, x.anchor
+      UNION ALL
+      SELECT m.event_id, 'customer_reply', max(m.created_at)
+        FROM mail_messages m JOIN ev ON ev.id = m.event_id
+       WHERE m.tenant_id = ${tenantId} AND m.direction = 'in'
+       GROUP BY m.event_id
       UNION ALL
       SELECT d.event_id, d.kind || '_sent',
              min(CASE WHEN d.kind = 'offer'
@@ -146,7 +167,13 @@ function anchorsSql(tenantId: string) {
     ),
     due AS (
       SELECT ap.event_id, s.workflow_id, s.id AS step_id, s.title, s.description,
-             s.action,
+             s.action, s.repeat_days, s.repeat_max, tz.zone,
+             CASE WHEN s.offset_unit = 'hours' THEN NULL
+                  ELSE s.due_time END AS step_time,
+             -- TASKS-04: the event state the step asks for, and its end.
+             (cardinality(s.statuses) = 0 OR ev.status = ANY (s.statuses))
+               AS allowed,
+             coalesce(un.at >= an.at, false) AS lapsed,
              CASE WHEN s.offset_unit = 'hours'
                   THEN (shifted.at AT TIME ZONE tz.zone)::date
                   ELSE ((an.at AT TIME ZONE tz.zone)::date + shifted.span)::date
@@ -158,6 +185,9 @@ function anchorsSql(tenantId: string) {
         JOIN workflow_steps s
           ON s.tenant_id = ap.tenant_id AND s.workflow_id = ap.workflow_id
         JOIN anchors an ON an.event_id = ap.event_id AND an.anchor = s.anchor
+        JOIN ev ON ev.id = ap.event_id
+        LEFT JOIN anchors un
+          ON un.event_id = ap.event_id AND un.anchor = s.until_anchor
        CROSS JOIN (SELECT timezone AS zone FROM tenants WHERE id = ${tenantId}) tz
        CROSS JOIN LATERAL (
          SELECT (CASE s.direction WHEN 'before' THEN -1 ELSE 1 END) * CASE s.offset_unit
@@ -201,7 +231,9 @@ export async function syncWorkflowTasks(db: Executor, tenantId: string) {
     SELECT ${tenantId}, due.event_id, due.title, due.description, due.due_date,
            due.due_time, due.workflow_id, due.step_id, due.action
       FROM due
-    ON CONFLICT (tenant_id, event_id, step_id) WHERE step_id IS NOT NULL
+     WHERE due.allowed AND NOT due.lapsed
+    ON CONFLICT (tenant_id, event_id, step_id, occurrence)
+       WHERE step_id IS NOT NULL
     DO NOTHING`);
   await db.execute(sql`
     WITH ${anchorsSql(tenantId)}
@@ -211,7 +243,37 @@ export async function syncWorkflowTasks(db: Executor, tenantId: string) {
       FROM due
      WHERE t.tenant_id = ${tenantId} AND t.event_id = due.event_id
        AND t.step_id = due.step_id AND t.status = 'open' AND NOT t.due_pinned
+       AND t.occurrence = 0
        AND (t.due_date, t.due_time) IS DISTINCT FROM (due.due_date, due.due_time)`);
+  // TASKS-04: an open task whose event left the asked state or reached the
+  // step's end lapses; the system closes it without a person.
+  await db.execute(sql`
+    WITH ${anchorsSql(tenantId)}
+    UPDATE tasks t
+       SET status = 'dismissed', resolved_at = now(),
+           resolved_reason = 'lapsed', version = t.version + 1
+      FROM due
+     WHERE t.tenant_id = ${tenantId} AND t.event_id = due.event_id
+       AND t.step_id = due.step_id AND t.status = 'open'
+       AND (NOT due.allowed OR due.lapsed)`);
+  // A completed round of a repeating step brings the next one, due the
+  // given days after that completion.
+  await db.execute(sql`
+    WITH ${anchorsSql(tenantId)}
+    INSERT INTO tasks (tenant_id, event_id, title, description, due_date,
+                       due_time, workflow_id, step_id, action, occurrence)
+    SELECT ${tenantId}, t.event_id, due.title, due.description,
+           (t.resolved_at AT TIME ZONE due.zone)::date + due.repeat_days,
+           due.step_time, t.workflow_id, t.step_id, due.action,
+           t.occurrence + 1
+      FROM tasks t
+      JOIN due ON due.event_id = t.event_id AND due.step_id = t.step_id
+     WHERE t.tenant_id = ${tenantId} AND t.status = 'done'
+       AND due.repeat_days IS NOT NULL AND t.occurrence + 1 < due.repeat_max
+       AND due.allowed AND NOT due.lapsed
+    ON CONFLICT (tenant_id, event_id, step_id, occurrence)
+       WHERE step_id IS NOT NULL
+    DO NOTHING`);
 }
 
 export function workflowRepository(pool: Pool, tenantId: string) {
@@ -226,7 +288,10 @@ export function workflowRepository(pool: Pool, tenantId: string) {
                         'offsetAmount', s.offset_amount,
                         'offsetUnit', s.offset_unit, 'direction', s.direction,
                         'dueTime', to_char(s.due_time, 'HH24:MI'),
-                        'action', s.action)
+                        'action', s.action, 'statuses', s.statuses,
+                        'untilAnchor', s.until_anchor,
+                        'repeatDays', s.repeat_days,
+                        'repeatMax', s.repeat_max)
                         ORDER BY s.position)
                          FROM workflow_steps s
                         WHERE s.tenant_id = w.tenant_id
@@ -255,6 +320,8 @@ export function workflowRepository(pool: Pool, tenantId: string) {
        WHERE tenant_id = ${tenantId} AND workflow_id = ${workflowId}
          AND NOT (id = ANY (${`{${kept.join(',')}}`}::uuid[]))`);
     for (const [position, step] of steps.entries()) {
+      if ((step.repeatDays === null) !== (step.repeatMax === null))
+        throw new WorkflowError('invalid_repeat');
       let action: TaskAction | null;
       try {
         action = normalizeTaskAction(step.action, {
@@ -269,13 +336,16 @@ export function workflowRepository(pool: Pool, tenantId: string) {
       const values = sql`${step.title.trim()}, ${step.description},
         ${step.anchor}, ${step.offsetAmount}, ${step.offsetUnit},
         ${step.direction}, ${step.offsetUnit === 'hours' ? null : step.dueTime},
-        ${action && JSON.stringify(action)}::jsonb`;
+        ${action && JSON.stringify(action)}::jsonb,
+        ${`{${[...new Set(step.statuses)].join(',')}}`}::text[],
+        ${step.untilAnchor}, ${step.repeatDays}, ${step.repeatMax}`;
       if (step.id) {
         const { rows } = await tx.execute(sql`
           UPDATE workflow_steps
              SET position = ${position},
                  (title, description, anchor, offset_amount, offset_unit,
-                  direction, due_time, action) = (${values})
+                  direction, due_time, action, statuses, until_anchor,
+                  repeat_days, repeat_max) = (${values})
            WHERE tenant_id = ${tenantId} AND workflow_id = ${workflowId}
              AND id = ${step.id}
           RETURNING id`);
@@ -284,7 +354,7 @@ export function workflowRepository(pool: Pool, tenantId: string) {
         await tx.execute(sql`
           INSERT INTO workflow_steps (tenant_id, workflow_id, position, title,
             description, anchor, offset_amount, offset_unit, direction, due_time,
-            action)
+            action, statuses, until_anchor, repeat_days, repeat_max)
           VALUES (${tenantId}, ${workflowId}, ${position}, ${values})`);
     }
   }
@@ -387,6 +457,17 @@ const stepProperties = {
     pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$',
   },
   action: taskActionSchema,
+  statuses: {
+    type: 'array',
+    maxItems: workflowStatuses.length,
+    items: { type: 'string', enum: [...workflowStatuses] },
+  },
+  untilAnchor: {
+    type: ['string', 'null'],
+    enum: [...workflowUntilAnchors, null],
+  },
+  repeatDays: { type: ['integer', 'null'], minimum: 1, maximum: 90 },
+  repeatMax: { type: ['integer', 'null'], minimum: 2, maximum: 10 },
 };
 const stepRequired = [
   'title',
@@ -397,6 +478,10 @@ const stepRequired = [
   'direction',
   'dueTime',
   'action',
+  'statuses',
+  'untilAnchor',
+  'repeatDays',
+  'repeatMax',
 ];
 const inputProperties = {
   name: { type: 'string', minLength: 1, maxLength: 120, pattern: '\\S' },
@@ -454,6 +539,10 @@ const workflowSchema = {
           direction: { type: 'string' },
           dueTime: nullableText,
           action: taskActionSchema,
+          statuses: { type: 'array', items: { type: 'string' } },
+          untilAnchor: nullableText,
+          repeatDays: { type: ['integer', 'null'] },
+          repeatMax: { type: ['integer', 'null'] },
         },
       },
     },

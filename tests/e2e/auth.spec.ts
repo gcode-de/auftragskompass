@@ -3410,6 +3410,13 @@ async function signInScenario(
         .getByRole('region', { name: /^Später/ })
         .getByText('Fiktive Bilder übermitteln'),
     ).toBeVisible();
+    // TASKS-04: the preparation steps wait for the booking, so the fictional
+    // event is booked before the workflow is applied.
+    await pool.query(
+      `UPDATE events SET status='booked', version=version+1
+        WHERE tenant_id=$1 AND id=$2`,
+      [config.tenantId, remindedEvent],
+    );
     await eventTasks.getByLabel('Ablauf').selectOption({
       label: 'Standardablauf',
     });

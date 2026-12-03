@@ -63,6 +63,10 @@ const step = (
   direction,
   dueTime,
   action: null,
+  statuses: [],
+  untilAnchor: null,
+  repeatDays: null,
+  repeatMax: null,
 });
 const workflow = (
   name: string,
@@ -436,6 +440,171 @@ test('step actions are stored unticked and copied into the created tasks', async
   expect(cleared.steps[0]!.action).toBeNull();
 });
 
+// TASKS-04: a step may need an event state, lapse at an anchor and repeat
+// after each completion. ER-01 and ER-02 read as such steps.
+test('step rules: only in a state, lapse at an anchor, repeat after completion', async () => {
+  const repo = workflowRepository(pool, tenantId);
+  const tasks = taskRepository(pool, tenantId);
+  const party = await event(tenantId, {
+    date: '2031-10-20',
+    createdAt: '2031-06-01T08:00:00Z',
+  });
+  const flow = await repo.create(
+    userId,
+    workflow('Regeln', [
+      {
+        ...step(
+          'Auf Anfrage antworten',
+          'inquiry_received',
+          2,
+          'days',
+          'after',
+        ),
+        statuses: ['inquiry'],
+        untilAnchor: 'first_reply',
+      },
+      {
+        ...step('Angebot nachfassen', 'created', 7, 'days', 'after'),
+        statuses: ['inquiry', 'option', 'inquiry'],
+        untilAnchor: 'customer_reply',
+        repeatDays: 7,
+        repeatMax: 3,
+      },
+      {
+        ...step('Fotobox vorbereiten', 'event_start', 1),
+        statuses: ['booked'],
+      },
+    ]),
+  );
+  expect(flow.steps[1]).toMatchObject({
+    statuses: ['inquiry', 'option'],
+    untilAnchor: 'customer_reply',
+    repeatDays: 7,
+    repeatMax: 3,
+  });
+  await repo.apply(userId, party, flow.id);
+  const list = async () =>
+    (await tasks.list({ status: 'all', eventId: party })).map((task) => [
+      task.title,
+      task.occurrence,
+      task.status,
+      task.lapsed,
+      task.dueDate,
+    ]);
+  // Not booked: the booking step waits; nothing lapsed yet.
+  expect(await list()).toEqual([
+    ['Auf Anfrage antworten', 0, 'open', false, '2031-06-03'],
+    ['Angebot nachfassen', 0, 'open', false, '2031-06-08'],
+  ]);
+  // Rounds: each completion brings the next, at most three in all.
+  const round = async (occurrence: number, on: string) => {
+    const open = (await tasks.list({ status: 'open', eventId: party })).find(
+      (task) => task.title === 'Angebot nachfassen',
+    )!;
+    expect(open).toMatchObject({ occurrence, repeatMax: 3 });
+    await tasks.update(userId, open.id, { ...open, status: 'done' });
+    await pool.query(
+      'UPDATE tasks SET resolved_at = $1 WHERE tenant_id = $2 AND id = $3',
+      [on, tenantId, open.id],
+    );
+  };
+  await round(0, '2031-06-09T10:00:00Z');
+  await round(1, '2031-06-17T10:00:00Z');
+  await round(2, '2031-06-25T10:00:00Z');
+  const rounds = (await list()).filter(
+    ([title]) => title === 'Angebot nachfassen',
+  );
+  expect(rounds).toEqual([
+    ['Angebot nachfassen', 0, 'done', false, '2031-06-08'],
+    ['Angebot nachfassen', 1, 'done', false, '2031-06-16'],
+    ['Angebot nachfassen', 2, 'done', false, '2031-06-24'],
+  ]);
+  // A reply ends the inquiry step: the system closes it as lapsed.
+  await pool.query(
+    `INSERT INTO mail_messages (tenant_id,id,account_id,direction,folder,
+       send_state,sent_at,event_id)
+     VALUES ($1,$2,$3,'out','sent','sent','2031-06-02T10:00:00Z',$4)`,
+    [tenantId, randomUUID(), account, party],
+  );
+  const lapsed = (await tasks.list({ status: 'all', eventId: party })).find(
+    (task) => task.title === 'Auf Anfrage antworten',
+  )!;
+  expect(lapsed).toMatchObject({
+    status: 'dismissed',
+    lapsed: true,
+    resolvedAt: expect.any(String),
+  });
+  // Reopening by hand clears the reason; the rule closes it again.
+  await tasks.update(userId, lapsed.id, { ...lapsed, status: 'done' });
+  const reopened = (await tasks.list({ status: 'done', eventId: party })).find(
+    (task) => task.id === lapsed.id,
+  )!;
+  expect(reopened.lapsed).toBe(false);
+  // Booked: the booking step appears; a reply before the anchor of a step
+  // never ends it.
+  await booked(party, '2031-07-01T10:00:00Z');
+  await pool.query(
+    "UPDATE events SET status = 'booked' WHERE tenant_id = $1 AND id = $2",
+    [tenantId, party],
+  );
+  expect(
+    (await tasks.list({ status: 'open', eventId: party })).map((t) => t.title),
+  ).toEqual(['Fotobox vorbereiten']);
+  // Leaving the asked state lets the open booking step lapse.
+  await pool.query(
+    "UPDATE events SET status = 'option' WHERE tenant_id = $1 AND id = $2",
+    [tenantId, party],
+  );
+  const preparing = (await tasks.list({ status: 'all', eventId: party })).find(
+    (task) => task.title === 'Fotobox vorbereiten',
+  )!;
+  expect(preparing).toMatchObject({ status: 'dismissed', lapsed: true });
+  // An incoming customer mail after the anchor ends a repeating step; one
+  // before the anchor does not.
+  const quiet = await event(tenantId, {
+    date: '2031-10-21',
+    createdAt: '2031-06-01T08:00:00Z',
+  });
+  await repo.apply(userId, quiet, flow.id);
+  const reply = (at: string) =>
+    pool.query(
+      `INSERT INTO mail_messages (tenant_id,id,account_id,direction,folder,
+         send_state,event_id,created_at)
+       VALUES ($1,$2,$3,'in','inbox','none',$4,$5)`,
+      [tenantId, randomUUID(), account, quiet, at],
+    );
+  const chase = async () =>
+    (await tasks.list({ status: 'all', eventId: quiet })).find(
+      (task) => task.title === 'Angebot nachfassen',
+    )!;
+  await reply('2031-05-30T10:00:00Z');
+  expect(await chase()).toMatchObject({ status: 'open', lapsed: false });
+  await reply('2031-06-05T10:00:00Z');
+  expect(await chase()).toMatchObject({ status: 'dismissed', lapsed: true });
+  // Database rules: a lapse names no person but a reason, only on dismissed.
+  await expect(
+    pool.query(
+      `UPDATE tasks SET status = 'done', resolved_reason = 'lapsed'
+        WHERE tenant_id = $1 AND id = $2`,
+      [tenantId, preparing.id],
+    ),
+  ).rejects.toThrow();
+  await expect(
+    pool.query(
+      `UPDATE tasks SET resolved_reason = NULL
+        WHERE tenant_id = $1 AND id = $2`,
+      [tenantId, preparing.id],
+    ),
+  ).rejects.toThrow();
+  await expect(
+    repo.update(userId, flow.id, {
+      ...flow,
+      steps: [{ ...flow.steps[0]!, repeatDays: 7, repeatMax: null }],
+    }),
+  ).rejects.toThrow('invalid_repeat');
+  await repo.update(userId, flow.id, { ...flow, state: 'archived' });
+});
+
 test('active workflows apply by themselves only to later arrivals and bookings', async () => {
   const repo = workflowRepository(pool, tenantId);
   const types = (
@@ -797,6 +966,14 @@ test('the workflow routes need a session, CSRF and valid input', async () => {
         steps: [
           { ...body.steps[0], action: { kind: 'status', completes: true } },
         ],
+      },
+      { ...body, steps: [{ ...body.steps[0], statuses: ['lost'] }] },
+      { ...body, steps: [{ ...body.steps[0], untilAnchor: 'birthday' }] },
+      { ...body, steps: [{ ...body.steps[0], repeatDays: 0, repeatMax: 2 }] },
+      { ...body, steps: [{ ...body.steps[0], repeatDays: 7, repeatMax: 11 }] },
+      {
+        ...body,
+        steps: [{ ...body.steps[0], repeatDays: 7, repeatMax: null }],
       },
     ])
       expect(

@@ -29,6 +29,9 @@ type Task = {
   pinned: boolean;
   contactPhone: string | null;
   action: TaskAction | null;
+  occurrence: number;
+  repeatMax: number | null;
+  lapsed: boolean;
   title: string;
   description: string;
   dueDate: string;
@@ -879,7 +882,17 @@ export function TaskBoard({
                           von {action.items!.length} abgehakt
                         </span>
                       )}
-                      {item.status === 'dismissed' && <span>Verworfen</span>}
+                      {item.task?.repeatMax && (
+                        <span>
+                          Runde {item.task.occurrence + 1} von{' '}
+                          {item.task.repeatMax}
+                        </span>
+                      )}
+                      {item.status === 'dismissed' && (
+                        <span>
+                          {item.task?.lapsed ? 'Entfallen' : 'Verworfen'}
+                        </span>
+                      )}
                     </p>
                     {action?.kind === 'checklist' && (
                       <ul

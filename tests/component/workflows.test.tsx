@@ -9,6 +9,7 @@ import {
 } from '@testing-library/react';
 import {
   WorkflowSettings,
+  conditionText,
   ruleText,
   type Step,
 } from '../../apps/admin/src/Workflows.js';
@@ -29,6 +30,10 @@ const step = (id: string, extra: Partial<Step> = {}): Row => ({
   direction: 'before',
   dueTime: null,
   action: null,
+  statuses: [],
+  untilAnchor: null,
+  repeatDays: null,
+  repeatMax: null,
   ...extra,
 });
 const wedding: Row = {
@@ -293,6 +298,10 @@ test('a new workflow is validated, built step by step and saved', async () => {
         direction: 'before',
         dueTime: null,
         action: null,
+        statuses: [],
+        untilAnchor: null,
+        repeatDays: null,
+        repeatMax: null,
       },
       {
         title: 'Bilder übermitteln',
@@ -303,6 +312,10 @@ test('a new workflow is validated, built step by step and saved', async () => {
         direction: 'after',
         dueTime: '10:00',
         action: null,
+        statuses: [],
+        untilAnchor: null,
+        repeatDays: null,
+        repeatMax: null,
       },
     ],
   });
@@ -323,10 +336,10 @@ test('the standard workflow starts prefilled; failures keep the input', async ()
     'value',
     'Standardablauf',
   );
-  expect(screen.getAllByRole('group', { name: /^Schritt / })).toHaveLength(7);
-  expect(screen.getByLabelText('Anwenden')).toHaveProperty('value', 'booked');
+  expect(screen.getAllByRole('group', { name: /^Schritt / })).toHaveLength(9);
+  expect(screen.getByLabelText('Anwenden')).toHaveProperty('value', 'inquiry');
   // Removing every step asks for one before saving.
-  for (let left = 7; left > 0; left--)
+  for (let left = 9; left > 0; left--)
     fireEvent.click(
       screen.getAllByRole('button', { name: /^Entfernen: / })[0]!,
     );
@@ -479,6 +492,8 @@ test('steps carry an action that follows a move and is checked before saving', a
       .value;
   expect(steps().map((_, index) => kindOf(index))).toEqual([
     'mail',
+    'mail',
+    'mail',
     '',
     '',
     'checklist',
@@ -488,13 +503,13 @@ test('steps carry an action that follows a move and is checked before saving', a
   ]);
   expect(
     (
-      within(steps()[3]!).getByLabelText(
+      within(steps()[5]!).getByLabelText(
         'Punkte, einer pro Zeile',
       ) as HTMLTextAreaElement
     ).value,
   ).toBe('Fotobox testen\nZubehör packen\nAufbau vorbereiten');
   expect(
-    (within(steps()[6]!).getByLabelText('Dokumentart') as HTMLSelectElement)
+    (within(steps()[8]!).getByLabelText('Dokumentart') as HTMLSelectElement)
       .value,
   ).toBe('invoice');
   // The checklist travels with its step.
@@ -503,25 +518,25 @@ test('steps carry an action that follows a move and is checked before saving', a
       name: 'Nach oben: Fotobox und Accessoires vorbereiten',
     }),
   );
-  expect(kindOf(2)).toBe('checklist');
+  expect(kindOf(4)).toBe('checklist');
   expect(
     (
-      within(steps()[2]!).getByLabelText(
+      within(steps()[4]!).getByLabelText(
         'Punkte, einer pro Zeile',
       ) as HTMLTextAreaElement
     ).value,
   ).toBe('Fotobox testen\nZubehör packen\nAufbau vorbereiten');
-  fireEvent.change(within(steps()[1]!).getByLabelText('Aktion'), {
+  fireEvent.change(within(steps()[3]!).getByLabelText('Aktion'), {
     target: { value: 'link' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Ablauf anlegen' }));
   expect(screen.getByRole('alert').textContent).toBe(
-    'Schritt 2: Gib eine Adresse ein, die mit https:// beginnt.',
+    'Schritt 4: Gib eine Adresse ein, die mit https:// beginnt.',
   );
   expect(document.activeElement).toBe(
-    within(steps()[1]!).getByLabelText('Aktion'),
+    within(steps()[3]!).getByLabelText('Aktion'),
   );
-  fireEvent.change(within(steps()[1]!).getByLabelText('Aktion'), {
+  fireEvent.change(within(steps()[3]!).getByLabelText('Aktion'), {
     target: { value: '' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Ablauf anlegen' }));
@@ -531,6 +546,8 @@ test('steps carry an action that follows a move and is checked before saving', a
   const sent = calls.find((call) => call.method === 'POST')!.body!
     .steps as Row[];
   expect(sent.map((row) => (row.action as Row | null)?.kind ?? null)).toEqual([
+    'mail',
+    'mail',
     'mail',
     null,
     'checklist',
@@ -543,4 +560,112 @@ test('steps carry an action that follows a move and is checked before saving', a
   const list = await screen.findByRole('list', { name: 'Abläufe' });
   expect(list.textContent).toContain('Mail schreiben');
   expect(list.textContent).toContain('Checkliste');
+});
+
+// TASKS-04: the rules fold under each step and read as one line.
+test('step rules read as a line and are edited in their disclosure', async () => {
+  const plain = step('x') as unknown as Step;
+  expect(conditionText(plain)).toBe('');
+  expect(
+    conditionText({
+      ...plain,
+      statuses: ['inquiry', 'option'],
+      untilAnchor: 'customer_reply',
+      repeatDays: 7,
+      repeatMax: 3,
+    }),
+  ).toBe(
+    'nur bei Anfrage, Option · entfällt bei „Kundenantwort“ · alle 7 Tage, höchstens 3-mal',
+  );
+  expect(conditionText({ ...plain, repeatDays: 1, repeatMax: 2 })).toBe(
+    'täglich, höchstens 2-mal',
+  );
+  const { calls } = api([]);
+  render(<WorkflowSettings csrfToken="csrf" />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Mit Standardablauf beginnen' }),
+  );
+  const steps = screen.getAllByRole('group', { name: /^Schritt / });
+  expect(steps[0]!.querySelector('summary')!.textContent).toBe(
+    'Regeln: nur bei Anfrage · entfällt bei „Erste Antwort“',
+  );
+  expect(steps[2]!.querySelector('summary')!.textContent).toBe(
+    'Regeln: nur bei Gebucht',
+  );
+  // Rules of a fresh step.
+  fireEvent.click(screen.getByRole('button', { name: 'Schritt hinzufügen' }));
+  const fresh = screen.getAllByRole('group', { name: /^Schritt / }).at(-1)!;
+  fireEvent.change(within(fresh).getByLabelText('Titel'), {
+    target: { value: 'Zahlung prüfen' },
+  });
+  expect(fresh.querySelector('summary')!.textContent).toBe('Regeln');
+  const statuses = within(fresh).getByRole('group', {
+    name: 'Nur bei Status (leer: immer)',
+  });
+  fireEvent.click(within(statuses).getByLabelText('Gebucht'));
+  fireEvent.click(within(statuses).getByLabelText('Option'));
+  fireEvent.click(within(statuses).getByLabelText('Gebucht'));
+  fireEvent.click(within(statuses).getByLabelText('Gebucht'));
+  fireEvent.change(within(fresh).getByLabelText('Entfällt, sobald eintritt'), {
+    target: { value: 'invoice_paid' },
+  });
+  fireEvent.click(
+    within(fresh).getByLabelText('Nach dem Erledigen wiederholen'),
+  );
+  fireEvent.change(within(fresh).getByLabelText('Abstand in Tagen'), {
+    target: { value: '200' },
+  });
+  fireEvent.change(within(fresh).getByLabelText('Höchstens, insgesamt'), {
+    target: { value: '4' },
+  });
+  expect(fresh.querySelector('summary')!.textContent).toBe(
+    'Regeln: nur bei Option, Gebucht · entfällt bei „Rechnung bezahlt“ · alle 90 Tage, höchstens 4-mal',
+  );
+  fireEvent.change(within(fresh).getByLabelText('Abstand in Tagen'), {
+    target: { value: '' },
+  });
+  fireEvent.change(within(fresh).getByLabelText('Höchstens, insgesamt'), {
+    target: { value: '1' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Ablauf anlegen' }));
+  expect(
+    await screen.findByText('Ablauf „Standardablauf“ gespeichert.'),
+  ).toBeTruthy();
+  const sent = calls.find((call) => call.method === 'POST')!.body!;
+  expect(sent.trigger).toBe('inquiry');
+  expect((sent.steps as Row[]).at(-1)).toMatchObject({
+    statuses: ['option', 'booked'],
+    untilAnchor: 'invoice_paid',
+    repeatDays: 1,
+    repeatMax: 2,
+  });
+  expect((sent.steps as Row[])[1]).toMatchObject({
+    statuses: ['inquiry', 'option'],
+    untilAnchor: 'customer_reply',
+    repeatDays: 7,
+    repeatMax: 3,
+  });
+  // The list names the rules after the rule of the due date.
+  const list = await screen.findByRole('list', { name: 'Abläufe' });
+  expect(list.textContent).toContain('alle 7 Tage, höchstens 3-mal');
+  // Switching the repeat off clears both numbers.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Bearbeiten: Standardablauf' }),
+  );
+  const again = screen.getAllByRole('group', { name: /^Schritt / })[1]!;
+  fireEvent.click(
+    within(again).getByLabelText('Nach dem Erledigen wiederholen'),
+  );
+  expect(within(again).queryByLabelText('Abstand in Tagen')).toBeNull();
+  fireEvent.change(within(again).getByLabelText('Entfällt, sobald eintritt'), {
+    target: { value: '' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+  await screen.findByText('Ablauf „Standardablauf“ gespeichert.');
+  const put = calls.find((call) => call.method === 'PUT')!.body!;
+  expect((put.steps as Row[])[1]).toMatchObject({
+    untilAnchor: null,
+    repeatDays: null,
+    repeatMax: null,
+  });
 });
