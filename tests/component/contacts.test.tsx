@@ -173,10 +173,8 @@ test('fills a new company from an address suggestion and saves the edited addres
   await screen.findByText('Synthetic Company');
   const dialog = await openCreate();
   const form = within(dialog);
-  fireEvent.change(form.getByLabelText('Kontaktart'), {
-    target: { value: 'company' },
-  });
-  const name = form.getByLabelText('Name / Firma');
+  fireEvent.click(form.getByLabelText('Firma'));
+  const name = form.getByLabelText('Firmenname');
   const street = form.getByLabelText<HTMLInputElement>('Straße und Hausnummer');
   const resultName = /Synthetic Company, Fictional City/;
   fireEvent.change(name, { target: { value: 'Synthetic Co' } });
@@ -220,21 +218,19 @@ test('private contacts stay manual and a provider failure leaves company input e
   render(<ContactPanel csrfToken="csrf" />);
   await screen.findByText('Synthetic Company');
   const form = within(await openCreate());
-  fireEvent.change(form.getByLabelText('Name / Firma'), {
+  fireEvent.change(form.getByLabelText('Nachname'), {
     target: { value: 'Fiktive Privatperson' },
   });
   await waitFor(() =>
-    expect(form.getByLabelText<HTMLInputElement>('Name / Firma').value).toBe(
+    expect(form.getByLabelText<HTMLInputElement>('Nachname').value).toBe(
       'Fiktive Privatperson',
     ),
   );
   expect(
     fetcher.mock.calls.some(([url]) => url === '/api/v1/address-suggestions'),
   ).toBe(false);
-  fireEvent.change(form.getByLabelText('Kontaktart'), {
-    target: { value: 'company' },
-  });
-  const name = form.getByLabelText<HTMLInputElement>('Name / Firma');
+  fireEvent.click(form.getByLabelText('Firma'));
+  const name = form.getByLabelText<HTMLInputElement>('Firmenname');
   fireEvent.change(name, { target: { value: 'Fiktives Unternehmen' } });
   expect(
     await form.findByText(/Adressvorschläge sind gerade nicht verfügbar/),
@@ -260,7 +256,7 @@ test('the contact page starts with the search toolbar and the list directly belo
   expect(list.closest('.contacts-results')?.previousElementSibling).toBe(
     column,
   );
-  expect(screen.queryByLabelText('Name / Firma')).toBeNull();
+  expect(screen.queryByLabelText('Nachname')).toBeNull();
   expect(
     screen.queryByRole('button', { name: 'Kontakt speichern' }),
   ).toBeNull();
@@ -300,7 +296,7 @@ test('the plus action opens an accessible dialog with focus, focus trap, cancel 
   expect(document.getElementById(labelledBy)?.textContent).toBe(
     'Kontakt anlegen',
   );
-  expect(screen.getByLabelText('Kontaktart')).toBe(document.activeElement);
+  expect(screen.getByLabelText('Privat')).toBe(document.activeElement);
   const close = within(dialog).getByRole('button', {
     name: 'Dialog schließen',
   });
@@ -315,7 +311,7 @@ test('the plus action opens an accessible dialog with focus, focus trap, cancel 
   fireEvent.keyDown(dialog, { key: 'Escape' });
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(create).toBe(document.activeElement);
-  expect(screen.queryByLabelText('Name / Firma')).toBeNull();
+  expect(screen.queryByLabelText('Nachname')).toBeNull();
 });
 test('creates private and company contacts with the existing fields and country default', async () => {
   const mutations: {
@@ -345,10 +341,10 @@ test('creates private and company contacts with the existing fields and country 
   expect((screen.getByLabelText('Ländercode') as HTMLInputElement).value).toBe(
     'DE',
   );
-  expect((screen.getByLabelText('Kontaktart') as HTMLSelectElement).value).toBe(
-    'private',
+  expect((screen.getByLabelText('Privat') as HTMLInputElement).checked).toBe(
+    true,
   );
-  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+  fireEvent.change(screen.getByLabelText('Nachname'), {
     target: { value: 'Fictional Private' },
   });
   submitSave(dialog);
@@ -378,10 +374,8 @@ test('creates private and company contacts with the existing fields and country 
     },
   });
   dialog = await openCreate();
-  fireEvent.change(screen.getByLabelText('Kontaktart'), {
-    target: { value: 'company' },
-  });
-  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+  fireEvent.click(screen.getByLabelText('Firma'));
+  fireEvent.change(screen.getByLabelText('Firmenname'), {
     target: { value: 'Fictional Company' },
   });
   fireEvent.change(screen.getByLabelText('E-Mail-Adresse'), {
@@ -421,6 +415,128 @@ test('the dialog edits the separate contact first name as its own field', async 
   await screen.findByText('Kontakt gespeichert.');
   expect(mutations[0]).toMatchObject({ firstName: 'Erika' });
 });
+// CONTACT-EDIT-01: one person (Vorname + Nachname) moves between Hauptperson
+// and Haupt-Ansprechpartner; Firmenname exists only for a company.
+function savingFetcher(rows: Record<string, unknown>[]) {
+  const bodies: Record<string, unknown>[] = [];
+  const fetcher = vi.fn(async (_url: string, options?: RequestInit) => {
+    if (!options) return Response.json(rows);
+    const body = JSON.parse(String(options.body)) as Record<string, unknown>;
+    bodies.push(body);
+    return Response.json({ ...rows[0], ...body, version: 9 });
+  });
+  return { fetcher, bodies };
+}
+test('switching a company to private makes its contact person the main person', async () => {
+  const company = {
+    ...row,
+    firstName: 'Erika',
+    contactPerson: 'Erika Example',
+  };
+  const { fetcher, bodies } = savingFetcher([company]);
+  vi.stubGlobal('fetch', fetcher);
+  render(<ContactPanel csrfToken="csrf" />);
+  await screen.findByText('Synthetic Company');
+  const dialog = await openEdit('Synthetic Company');
+  const form = within(dialog);
+  expect(
+    form.getByRole<HTMLInputElement>('radio', { name: 'Firma' }).checked,
+  ).toBe(true);
+  expect(form.getByLabelText<HTMLInputElement>('Firmenname').value).toBe(
+    'Synthetic Company',
+  );
+  const person = within(
+    form.getByRole('group', { name: 'Haupt-Ansprechpartner' }),
+  );
+  expect(person.getByLabelText<HTMLInputElement>('Vorname').value).toBe(
+    'Erika',
+  );
+  expect(person.getByLabelText<HTMLInputElement>('Nachname').value).toBe(
+    'Example',
+  );
+  fireEvent.click(form.getByLabelText('Privat'));
+  expect(form.queryByLabelText('Firmenname')).toBeNull();
+  expect(
+    form.queryByRole('group', { name: 'Haupt-Ansprechpartner' }),
+  ).toBeNull();
+  expect(form.getByLabelText<HTMLInputElement>('Vorname').value).toBe('Erika');
+  expect(form.getByLabelText<HTMLInputElement>('Nachname').value).toBe(
+    'Example',
+  );
+  submitSave(dialog);
+  await screen.findByText('Kontakt gespeichert.');
+  expect(bodies[0]).toMatchObject({
+    kind: 'private',
+    name: 'Erika Example',
+    firstName: 'Erika',
+    contactPerson: '',
+    version: 1,
+  });
+});
+test('switching a private contact to company keeps the person as contact person', async () => {
+  const { fetcher, bodies } = savingFetcher([
+    { ...person, firstName: 'Fictional', contactPerson: '' },
+  ]);
+  vi.stubGlobal('fetch', fetcher);
+  render(<ContactPanel csrfToken="csrf" />);
+  await screen.findByText(/Fictional Person/);
+  const dialog = await openEdit('Fictional Person');
+  const form = within(dialog);
+  expect(form.queryByLabelText('Firmenname')).toBeNull();
+  expect(form.getByLabelText<HTMLInputElement>('Nachname').value).toBe(
+    'Person',
+  );
+  fireEvent.click(form.getByLabelText('Firma'));
+  const company = form.getByLabelText<HTMLInputElement>('Firmenname');
+  expect(company.value).toBe('');
+  expect(company.required).toBe(true);
+  fireEvent.change(company, { target: { value: 'Fictional Events' } });
+  submitSave(dialog);
+  await screen.findByText('Kontakt gespeichert.');
+  expect(bodies[0]).toMatchObject({
+    kind: 'company',
+    name: 'Fictional Events',
+    firstName: 'Fictional',
+    contactPerson: 'Fictional Person',
+  });
+});
+test('an untouched person keeps its stored spelling and a private contact needs a name', async () => {
+  const { fetcher, bodies } = savingFetcher([
+    {
+      ...person,
+      name: 'Dr. Fictional Person',
+      firstName: 'Fictional',
+      contactPerson: 'Kept Assistant',
+    },
+  ]);
+  vi.stubGlobal('fetch', fetcher);
+  render(<ContactPanel csrfToken="csrf" />);
+  await screen.findByText(/Dr. Fictional Person/);
+  const dialog = await openEdit('Dr. Fictional Person');
+  const form = within(dialog);
+  // The full name does not start with the first name: it stays whole.
+  expect(form.getByLabelText<HTMLInputElement>('Vorname').value).toBe(
+    'Fictional',
+  );
+  const last = form.getByLabelText<HTMLInputElement>('Nachname');
+  expect(last.value).toBe('Dr. Fictional Person');
+  expect(last.required).toBe(false);
+  fireEvent.change(form.getByLabelText('Vorname'), { target: { value: '' } });
+  expect(last.required).toBe(true);
+  fireEvent.change(form.getByLabelText('Vorname'), {
+    target: { value: 'Fictional' },
+  });
+  fireEvent.change(form.getByLabelText('Ort'), {
+    target: { value: 'Fictional Town' },
+  });
+  submitSave(dialog);
+  await screen.findByText('Kontakt gespeichert.');
+  expect(bodies[0]).toMatchObject({
+    name: 'Dr. Fictional Person',
+    contactPerson: 'Kept Assistant',
+    city: 'Fictional Town',
+  });
+});
 test('edits a contact with its version and never reuses stale values when switching targets', async () => {
   const mutations: {
     url: string;
@@ -444,9 +560,9 @@ test('edits a contact with its version and never reuses stale values when switch
   render(<ContactPanel csrfToken="csrf" />);
   await screen.findByText(/Fictional Person/);
   let dialog = await openEdit('Fictional Person');
-  expect(
-    (screen.getByLabelText('Name / Firma') as HTMLInputElement).value,
-  ).toBe('Fictional Person');
+  expect((screen.getByLabelText('Nachname') as HTMLInputElement).value).toBe(
+    'Fictional Person',
+  );
   expect((screen.getByLabelText('Ländercode') as HTMLInputElement).value).toBe(
     'AT',
   );
@@ -477,17 +593,17 @@ test('edits a contact with its version and never reuses stale values when switch
   });
   expect(screen.queryByRole('dialog')).toBeNull();
   dialog = await openCreate();
-  expect(
-    (screen.getByLabelText('Name / Firma') as HTMLInputElement).value,
-  ).toBe('');
+  expect((screen.getByLabelText('Nachname') as HTMLInputElement).value).toBe(
+    '',
+  );
   expect((screen.getByLabelText('Ländercode') as HTMLInputElement).value).toBe(
     'DE',
   );
   fireEvent.keyDown(dialog, { key: 'Escape' });
   dialog = await openEdit('Synthetic Company');
-  expect(
-    (screen.getByLabelText('Name / Firma') as HTMLInputElement).value,
-  ).toBe('Synthetic Company');
+  expect((screen.getByLabelText('Firmenname') as HTMLInputElement).value).toBe(
+    'Synthetic Company',
+  );
   expect((screen.getByLabelText('Ländercode') as HTMLInputElement).value).toBe(
     'DE',
   );
@@ -533,7 +649,7 @@ test('an untouched dialog is not dirty and a changed draft needs an explicit dis
   await screen.findByText('Synthetic Company');
   let dialog = await openCreate();
   expect(hasUnsavedChanges()).toBe(false);
-  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+  fireEvent.change(screen.getByLabelText('Nachname'), {
     target: { value: 'Fictional unsaved' },
   });
   expect(hasUnsavedChanges()).toBe(true);
@@ -542,17 +658,17 @@ test('an untouched dialog is not dirty and a changed draft needs an explicit dis
     'Ungespeicherte Eingaben verwerfen und den Kontaktdialog schließen?',
   );
   expect(screen.getByRole('dialog')).toBeTruthy();
-  expect(
-    (screen.getByLabelText('Name / Firma') as HTMLInputElement).value,
-  ).toBe('Fictional unsaved');
+  expect((screen.getByLabelText('Nachname') as HTMLInputElement).value).toBe(
+    'Fictional unsaved',
+  );
   confirm.mockReturnValue(true);
   fireEvent.keyDown(dialog, { key: 'Escape' });
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(hasUnsavedChanges()).toBe(false);
   dialog = await openCreate();
-  expect(
-    (screen.getByLabelText('Name / Firma') as HTMLInputElement).value,
-  ).toBe('');
+  expect((screen.getByLabelText('Nachname') as HTMLInputElement).value).toBe(
+    '',
+  );
   fireEvent.keyDown(dialog, { key: 'Escape' });
 });
 test('keeps entered values after validation, conflict, load and connection errors', async () => {
@@ -568,7 +684,7 @@ test('keeps entered values after validation, conflict, load and connection error
   render(<ContactPanel csrfToken="csrf" />);
   await screen.findByText('Synthetic Company');
   const dialog = await openEdit('Synthetic Company');
-  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+  fireEvent.change(screen.getByLabelText('Nachname'), {
     target: { value: 'Synthetic draft' },
   });
   for (const text of [
@@ -579,9 +695,9 @@ test('keeps entered values after validation, conflict, load and connection error
     submitSave(dialog);
     await screen.findByText(text);
   }
-  expect(
-    (screen.getByLabelText('Name / Firma') as HTMLInputElement).value,
-  ).toBe('Synthetic draft');
+  expect((screen.getByLabelText('Nachname') as HTMLInputElement).value).toBe(
+    'Synthetic draft',
+  );
   expect(screen.getByRole('dialog')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Dubletten prüfen' }));
   await screen.findByText(/Dublettenprüfung fehlgeschlagen/);
@@ -609,7 +725,7 @@ test('keeps focus inside the modal while a save is pending and accepts no close 
   render(<ContactPanel csrfToken="csrf" />);
   await screen.findByText('Synthetic Company');
   const dialog = await openEdit('Synthetic Company');
-  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+  fireEvent.change(screen.getByLabelText('Nachname'), {
     target: { value: 'Synthetic pending' },
   });
   const form = within(dialog)
@@ -630,9 +746,9 @@ test('keeps focus inside the modal while a save is pending and accepts no close 
   );
   await screen.findByText(/Speichern fehlgeschlagen/);
   expect(screen.getByRole('dialog')).toBeTruthy();
-  expect(
-    (screen.getByLabelText('Name / Firma') as HTMLInputElement).value,
-  ).toBe('Synthetic pending');
+  expect((screen.getByLabelText('Nachname') as HTMLInputElement).value).toBe(
+    'Synthetic pending',
+  );
   const alert = screen.getByRole('alert');
   expect(dialog.contains(alert)).toBe(true);
   await waitFor(() => expect(document.activeElement).toBe(alert));
@@ -655,7 +771,7 @@ test('reports a saved contact honestly when the following list load fails and re
   await screen.findByText('Synthetic Company');
   failList = true;
   const dialog = await openEdit('Synthetic Company');
-  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+  fireEvent.change(screen.getByLabelText('Nachname'), {
     target: { value: 'Synthetic saved' },
   });
   submitSave(dialog);
@@ -699,7 +815,7 @@ test('a confirmed new contact stays visible when the following list load fails',
   render(<ContactPanel csrfToken="csrf" />);
   await screen.findByText('Synthetic Company');
   const dialog = await openCreate();
-  fireEvent.change(within(dialog).getByLabelText('Name / Firma'), {
+  fireEvent.change(within(dialog).getByLabelText('Nachname'), {
     target: { value: 'Synthetic new' },
   });
   submitSave(dialog);
@@ -730,7 +846,7 @@ test('a successful filter reload clears a saved-but-not-reloaded warning', async
   render(<ContactPanel csrfToken="csrf" />);
   await screen.findByText('Synthetic Company');
   const dialog = await openEdit('Synthetic Company');
-  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+  fireEvent.change(screen.getByLabelText('Nachname'), {
     target: { value: 'Synthetic saved' },
   });
   failNextList = true;
@@ -780,7 +896,7 @@ test('a stale list response cannot clear a newer reload warning', async () => {
   render(<ContactPanel csrfToken="csrf" />);
   await screen.findByText('Synthetic Company');
   const dialog = await openEdit('Synthetic Company');
-  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+  fireEvent.change(screen.getByLabelText('Nachname'), {
     target: { value: 'Synthetic changed' },
   });
   submitSave(dialog);
@@ -858,7 +974,7 @@ test('returns focus to the plus action when the edited row disappears after savi
   render(<ContactPanel csrfToken="csrf" />);
   await screen.findByText('Synthetic Company');
   const dialog = await openEdit('Synthetic Company');
-  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+  fireEvent.change(screen.getByLabelText('Nachname'), {
     target: { value: 'Synthetic gone' },
   });
   submitSave(dialog);
@@ -1015,9 +1131,9 @@ test('a contact deep link opens the matching record and keeps its editor reachab
   const dialog = await screen.findByRole('dialog', {
     name: 'Kontakt bearbeiten',
   });
-  expect(
-    (screen.getByLabelText('Name / Firma') as HTMLInputElement).value,
-  ).toBe('Synthetic Company');
+  expect((screen.getByLabelText('Firmenname') as HTMLInputElement).value).toBe(
+    'Synthetic Company',
+  );
   fireEvent.keyDown(dialog, { key: 'Escape' });
 });
 test('typed placeholders never replace stored contact input on focus', async () => {
@@ -1030,7 +1146,7 @@ test('typed placeholders never replace stored contact input on focus', async () 
   await screen.findByText('Synthetic Company');
   const dialog = await openEdit('Synthetic Company');
   const email = screen.getByLabelText('E-Mail-Adresse') as HTMLInputElement;
-  const name = screen.getByLabelText('Name / Firma') as HTMLInputElement;
+  const name = screen.getByLabelText('Firmenname') as HTMLInputElement;
   const street = screen.getByLabelText(
     'Straße und Hausnummer',
   ) as HTMLInputElement;

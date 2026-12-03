@@ -11,6 +11,7 @@ import {
 } from '@testing-library/react';
 import { EventDetails } from '../../apps/admin/src/EventDetails.js';
 import { Navigation } from '../../apps/admin/src/Navigation.js';
+import { openRowMenu } from '../helpers/row-menu.js';
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -111,8 +112,111 @@ test('keeps a removed historical contact readable without a dead record link', a
   await screen.findByText('Fictional contact · Entfernt');
   expect(screen.queryByRole('link', { name: 'Fictional contact' })).toBeNull();
   expect(
+    screen.queryByRole('button', {
+      name: 'Weitere Aktionen: Fictional contact',
+    }),
+  ).toBeNull();
+  expect(
     screen.getByRole('link', { name: 'detail@example.invalid' }),
   ).toBeTruthy();
+});
+
+// CONTACT-EDIT-01: Bookitup's ⋯ menu on an event contact edits it in place.
+test('an event contact is edited from its menu and the file reloads after saving', async () => {
+  let saved: Record<string, unknown> | undefined;
+  let contactLoads = 0;
+  const stored = {
+    id: 'synthetic-contact',
+    version: 4,
+    kind: 'company',
+    name: 'Fictional contact',
+    firstName: 'Fictional',
+    contactPerson: 'Fictional representative',
+    street: '',
+    postalCode: '',
+    city: '',
+    country: 'DE',
+    email: 'detail@example.invalid',
+    phone: '030 000000',
+    mobile: '',
+    state: 'active',
+  };
+  const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+    if (url === '/api/v1/contacts/synthetic-contact') {
+      if (options?.method === 'PUT') {
+        saved = JSON.parse(String(options.body)) as Record<string, unknown>;
+        return Response.json({ ...stored, ...saved, version: 5 });
+      }
+      contactLoads += 1;
+      return contactLoads === 1
+        ? Response.json(stored)
+        : Response.json({ error: 'unavailable' }, { status: 503 });
+    }
+    return Response.json(
+      saved
+        ? {
+            ...detail,
+            contacts: [{ ...detail.contacts[0]!, name: 'Fictional Events' }],
+          }
+        : detail,
+    );
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <EventDetails
+      statuses={statuses}
+      id="synthetic-event"
+      csrfToken="csrf"
+      onChanged={vi.fn().mockResolvedValue(undefined)}
+      onEdit={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  await openRowMenu('Fictional contact');
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Kontakt bearbeiten: Fictional contact',
+    }),
+  );
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Kontakt bearbeiten',
+  });
+  const form = within(dialog);
+  expect(form.getByLabelText<HTMLInputElement>('Firmenname').value).toBe(
+    'Fictional contact',
+  );
+  fireEvent.change(form.getByLabelText('Firmenname'), {
+    target: { value: 'Fictional Events' },
+  });
+  fireEvent.submit(
+    form.getByRole('button', { name: 'Kontakt speichern' }).closest('form')!,
+  );
+  await screen.findByText('Kontakt gespeichert.');
+  expect(saved).toMatchObject({
+    version: 4,
+    kind: 'company',
+    name: 'Fictional Events',
+    contactPerson: 'Fictional representative',
+  });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(
+    await screen.findByRole('link', {
+      name: 'Details anzeigen: Fictional Events',
+    }),
+  ).toBeTruthy();
+  const toggle = screen.getByRole('button', {
+    name: 'Weitere Aktionen: Fictional Events',
+  });
+  // A contact that cannot be loaded never opens an empty dialog.
+  await openRowMenu('Fictional Events');
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Kontakt bearbeiten: Fictional Events',
+    }),
+  );
+  await screen.findByText('Kontakt konnte nicht geladen werden.');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).toBe(toggle);
 });
 
 // QW2: a cancellation names its reason; the record head shows it.

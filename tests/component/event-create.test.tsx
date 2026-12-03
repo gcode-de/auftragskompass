@@ -954,7 +954,7 @@ test('cancelling the inline contact form keeps the event draft and the chosen co
   expect((screen.getByLabelText('Eventdatum') as HTMLInputElement).value).toBe(
     '2027-05-20',
   );
-  const contactName = screen.getByLabelText('Name / Firma');
+  const contactName = screen.getByLabelText('Nachname');
   fireEvent.change(contactName, {
     target: { value: 'Synthetic cancelled contact' },
   });
@@ -1004,9 +1004,9 @@ test('the inline contact view keeps focus, the trap and the discard confirmation
     name: 'Kontakt anlegen',
   });
   expect(contactView.tagName).toBe('DIALOG');
-  expect(document.activeElement).toBe(screen.getByLabelText('Kontaktart'));
+  expect(document.activeElement).toBe(screen.getByLabelText('Privat'));
   expect(hasUnsavedChanges()).toBe(false);
-  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+  fireEvent.change(screen.getByLabelText('Nachname'), {
     target: { value: 'Synthetic focus draft' },
   });
   expect(hasUnsavedChanges()).toBe(true);
@@ -1041,7 +1041,7 @@ test('a failed contact POST keeps the contact form, its values and the error foc
   const contactView = await screen.findByRole('dialog', {
     name: 'Kontakt anlegen',
   });
-  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+  fireEvent.change(screen.getByLabelText('Nachname'), {
     target: { value: 'Synthetic kept contact' },
   });
   submitContact(
@@ -1055,9 +1055,9 @@ test('a failed contact POST keeps the contact form, its values and the error foc
   const alert = screen.getByRole('alert');
   expect(contactView.contains(alert)).toBe(true);
   await waitFor(() => expect(document.activeElement).toBe(alert));
-  expect(
-    (screen.getByLabelText('Name / Firma') as HTMLInputElement).value,
-  ).toBe('Synthetic kept contact');
+  expect((screen.getByLabelText('Nachname') as HTMLInputElement).value).toBe(
+    'Synthetic kept contact',
+  );
   expect(contactPosts).toHaveLength(1);
   expect(posts).toHaveLength(0);
   const confirm = vi.fn(() => true);
@@ -1080,7 +1080,7 @@ test('a confirmed contact stays selected even when the following search fails', 
   const contactView = await screen.findByRole('dialog', {
     name: 'Kontakt anlegen',
   });
-  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+  fireEvent.change(screen.getByLabelText('Nachname'), {
     target: { value: 'Synthetic created contact' },
   });
   failSearch();
@@ -1115,7 +1115,7 @@ test('a double submit creates exactly one contact', async () => {
   const contactView = await screen.findByRole('dialog', {
     name: 'Kontakt anlegen',
   });
-  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+  fireEvent.change(screen.getByLabelText('Nachname'), {
     target: { value: 'Synthetic single contact' },
   });
   const form = within(contactView)

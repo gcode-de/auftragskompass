@@ -15,6 +15,12 @@ import { EventMails } from './EventMails.js';
 import { EventLibraryFiles } from './EventLibraryFiles.js';
 import { EventNotes } from './EventNotes.js';
 import { EventLocationDialog } from './EventLocationDialog.js';
+import { ContactDialog, type Contact } from './ContactDialog.js';
+import {
+  menuPanelProps,
+  menuRendered,
+  menuToggleProps,
+} from './popover-menu.js';
 import {
   EventInlineEditor,
   canonicalEventRow,
@@ -250,6 +256,27 @@ export function EventDetails({
   const [locationTrigger, setLocationTrigger] =
     useState<HTMLButtonElement | null>(null);
   const [locationNotice, setLocationNotice] = useState('');
+  // CONTACT-EDIT-01: each event contact has its own ⋯ menu; "Bearbeiten" loads
+  // the current contact (with its version) and edits it in the shared dialog.
+  const [contactMenu, setContactMenu] = useState(''),
+    [editedContact, setEditedContact] = useState<Contact | null>(null),
+    [contactNotice, setContactNotice] = useState(''),
+    contactTrigger = useRef<HTMLElement | null>(null);
+  async function editContact(contactId: string) {
+    setContactNotice('');
+    try {
+      const response = await fetch('/api/v1/contacts/' + contactId);
+      if (!response.ok) throw Error('load');
+      setEditedContact((await response.json()) as Contact);
+    } catch {
+      setContactNotice('Kontakt konnte nicht geladen werden.');
+      contactTrigger.current?.focus();
+    }
+  }
+  function closeContactDialog() {
+    setEditedContact(null);
+    contactTrigger.current?.focus();
+  }
   const createdLocations = useRef<VenueChoice[]>([]);
   const availableLocations = [
     ...locations,
@@ -1264,6 +1291,79 @@ export function EventDetails({
                                 ? 'Hauptkontakt'
                                 : 'Weiterer Kontakt'}
                             </small>
+                            {!person.removed && (
+                              <span className="row-menu event-contact-menu">
+                                <button
+                                  type="button"
+                                  className="icon-action tier-quiet-icon row-menu-toggle"
+                                  title="Weitere Aktionen"
+                                  aria-label={`Weitere Aktionen: ${person.name}`}
+                                  aria-haspopup="true"
+                                  disabled={Boolean(editedContact)}
+                                  {...menuToggleProps(
+                                    'event-contact-menu-' + person.id,
+                                    contactMenu === person.id,
+                                    (open) =>
+                                      setContactMenu(open ? person.id : ''),
+                                  )}
+                                >
+                                  <svg
+                                    aria-hidden="true"
+                                    viewBox="0 0 24 24"
+                                    width="18"
+                                    height="18"
+                                    fill="currentColor"
+                                  >
+                                    <circle cx="5" cy="12" r="1.7" />
+                                    <circle cx="12" cy="12" r="1.7" />
+                                    <circle cx="19" cy="12" r="1.7" />
+                                  </svg>
+                                </button>
+                                {menuRendered(contactMenu === person.id) && (
+                                  <span
+                                    className="popover-menu"
+                                    role="group"
+                                    aria-label={`Aktionen für ${person.name}`}
+                                    onKeyDown={(event) => {
+                                      if (event.key !== 'Escape') return;
+                                      event.preventDefault();
+                                      setContactMenu('');
+                                      event.currentTarget.parentElement
+                                        ?.querySelector<HTMLElement>(
+                                          '.row-menu-toggle',
+                                        )
+                                        ?.focus();
+                                    }}
+                                    {...menuPanelProps(
+                                      'event-contact-menu-' + person.id,
+                                      contactMenu === person.id,
+                                      (open) =>
+                                        setContactMenu(open ? person.id : ''),
+                                    )}
+                                  >
+                                    {contactMenu === person.id && (
+                                      <button
+                                        type="button"
+                                        className="tertiary-action"
+                                        aria-label={`Kontakt bearbeiten: ${person.name}`}
+                                        onClick={(event) => {
+                                          contactTrigger.current =
+                                            event.currentTarget
+                                              .closest('.event-contact-menu')
+                                              ?.querySelector<HTMLElement>(
+                                                '.row-menu-toggle',
+                                              ) ?? null;
+                                          setContactMenu('');
+                                          void editContact(person.id);
+                                        }}
+                                      >
+                                        Bearbeiten
+                                      </button>
+                                    )}
+                                  </span>
+                                )}
+                              </span>
+                            )}
                             {person.removed ? (
                               <p>{person.name} · Entfernt</p>
                             ) : (
@@ -1302,6 +1402,7 @@ export function EventDetails({
                           </li>
                         ))}
                       </ul>
+                      {contactNotice && <p role="status">{contactNotice}</p>}
                       <details className="event-contact-edit">
                         <summary>Kontakte bearbeiten</summary>
                         <div ref={setContactFieldsTarget} />
@@ -1364,6 +1465,19 @@ export function EventDetails({
                       )}
                     </section>
                   </details>
+                  {editedContact && (
+                    <ContactDialog
+                      csrfToken={csrfToken}
+                      contact={editedContact}
+                      idPrefix="event-contact"
+                      onClose={closeContactDialog}
+                      onSaved={() => {
+                        closeContactDialog();
+                        setContactNotice('Kontakt gespeichert.');
+                        void load(true).catch(() => {});
+                      }}
+                    />
+                  )}
                   {locationTrigger && (
                     <EventLocationDialog
                       csrfToken={csrfToken}

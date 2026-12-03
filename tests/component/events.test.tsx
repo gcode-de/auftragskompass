@@ -3189,7 +3189,7 @@ test('aborting the inline contact form keeps the whole editor draft', async () =
   const eventForm = screen.getByLabelText('Eventname').closest('form')!;
   expect((eventForm as HTMLFormElement).hidden).toBe(true);
   expect(activeEditorForms()).toHaveLength(1);
-  const contactName = screen.getByLabelText('Name / Firma');
+  const contactName = screen.getByLabelText('Nachname');
   fireEvent.change(contactName, {
     target: { value: 'Synthetic cancelled contact' },
   });
@@ -3241,7 +3241,7 @@ test('a failed contact POST in the editor keeps the contact form, its values and
   const group = await openEditor();
   await pickInEditor(group, 'Synthetic main');
   fireEvent.click(screen.getByRole('button', { name: 'Neuen Kunden anlegen' }));
-  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+  fireEvent.change(screen.getByLabelText('Nachname'), {
     target: { value: 'Synthetic kept contact' },
   });
   fireEvent.submit(
@@ -3252,9 +3252,9 @@ test('a failed contact POST in the editor keeps the contact form, its values and
   );
   const alert = screen.getByRole('alert');
   await waitFor(() => expect(document.activeElement).toBe(alert));
-  expect(
-    (screen.getByLabelText('Name / Firma') as HTMLInputElement).value,
-  ).toBe('Synthetic kept contact');
+  expect((screen.getByLabelText('Nachname') as HTMLInputElement).value).toBe(
+    'Synthetic kept contact',
+  );
   expect(activeEditorForms()).toHaveLength(1);
   expect(store.contactPosts).toHaveLength(1);
   expect(store.puts).toHaveLength(0);
@@ -3269,7 +3269,7 @@ test('a confirmed contact stays selected in the editor when the following search
   });
   await screen.findByText('Keine Kontakte gefunden.');
   fireEvent.click(screen.getByRole('button', { name: 'Neuen Kunden anlegen' }));
-  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+  fireEvent.change(screen.getByLabelText('Nachname'), {
     target: { value: 'Synthetic created contact' },
   });
   store.failSearch();
@@ -3297,7 +3297,7 @@ test('a freshly created contact stays choosable in the editor without a list rel
   });
   await screen.findByText('Keine Kontakte gefunden.');
   fireEvent.click(screen.getByRole('button', { name: 'Neuen Kunden anlegen' }));
-  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+  fireEvent.change(screen.getByLabelText('Nachname'), {
     target: { value: 'Synthetic created contact' },
   });
   fireEvent.submit(
@@ -3336,7 +3336,7 @@ test('a double submit in the editor creates exactly one contact', async () => {
   render(<EventPanel csrfToken="csrf" />);
   await openEditor();
   fireEvent.click(screen.getByRole('button', { name: 'Neuen Kunden anlegen' }));
-  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+  fireEvent.change(screen.getByLabelText('Nachname'), {
     target: { value: 'Synthetic single contact' },
   });
   const form = screen

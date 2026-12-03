@@ -341,6 +341,87 @@ test('the location dialog is keyboard-accessible in both themes and widths', asy
   }
 });
 
+// CONTACT-EDIT-01: the ⋯ menu of an event contact opens the contact dialog;
+// the Privat/Firma switch shows Firmenname only for a company and moves the
+// person between Hauptperson and Haupt-Ansprechpartner.
+test('an event contact is edited from its menu with the Privat/Firma switch', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openRecord(page);
+  let saved: Record<string, unknown> | undefined;
+  await page.route(`**/api/v1/contacts/${contactId}`, (route) => {
+    if (route.request().method() === 'PUT') {
+      saved = route.request().postDataJSON() as Record<string, unknown>;
+      return route.fulfill({ json: { id: contactId, ...saved, version: 3 } });
+    }
+    return route.fulfill({
+      json: {
+        id: contactId,
+        version: 2,
+        kind: 'private',
+        name: 'Fiktive Kundin',
+        firstName: 'Fiktive',
+        contactPerson: '',
+        street: '',
+        postalCode: '',
+        city: '',
+        country: 'DE',
+        email: 'kundin@example.invalid',
+        phone: '+49 30 000000',
+        mobile: '',
+        state: 'active',
+      },
+    });
+  });
+  const aside = page.locator('.event-aside-contact');
+  const toggle = aside.getByRole('button', {
+    name: 'Weitere Aktionen: Fiktive Kundin',
+  });
+  await toggle.click();
+  await page
+    .getByRole('button', { name: 'Kontakt bearbeiten: Fiktive Kundin' })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Kontakt bearbeiten' });
+  await expect(dialog.getByLabel('Privat')).toBeFocused();
+  await expect(dialog.getByLabel('Vorname')).toHaveValue('Fiktive');
+  await expect(dialog.getByLabel('Nachname')).toHaveValue('Kundin');
+  await expect(dialog.getByLabel('Firmenname')).toHaveCount(0);
+  // Arrow keys move through the native radio group.
+  await page.keyboard.press('ArrowRight');
+  await expect(dialog.getByLabel('Firma')).toBeChecked();
+  const person = dialog.getByRole('group', { name: 'Haupt-Ansprechpartner' });
+  await expect(person.getByLabel('Nachname')).toHaveValue('Kundin');
+  await dialog.getByLabel('Firmenname').fill('Fiktive Feiern');
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((value) => {
+      document.documentElement.dataset.theme = value;
+    }, theme);
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .include('dialog')
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+          .analyze()
+      ).violations,
+    ).toEqual([]);
+    await page.screenshot({
+      path: test.info().outputPath(`event-contact-edit-${theme}.png`),
+    });
+  }
+  await dialog.getByRole('button', { name: 'Kontakt speichern' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(aside.getByText('Kontakt gespeichert.')).toBeVisible();
+  await expect(toggle).toBeFocused();
+  expect(saved).toMatchObject({
+    version: 2,
+    kind: 'company',
+    name: 'Fiktive Feiern',
+    firstName: 'Fiktive',
+    contactPerson: 'Fiktive Kundin',
+  });
+});
+
 const suggestion = {
   formatted: 'Fiktiver Festsaal, Musterweg 2, Beispielstadt',
   name: 'Fiktiver Festsaal',
@@ -406,8 +487,8 @@ test('company and location suggestions prefill editable addresses in Chromium', 
   await page.goto('/#contacts');
   await page.getByRole('button', { name: 'Kontakt anlegen' }).click();
   const contact = page.getByRole('dialog', { name: 'Kontakt anlegen' });
-  await contact.getByLabel('Kontaktart').selectOption('company');
-  await contact.getByLabel('Name / Firma').fill('Fiktiver Fest');
+  await contact.getByLabel('Firma').check();
+  await contact.getByLabel('Firmenname').fill('Fiktiver Fest');
   await contact.getByRole('button', { name: /Fiktiver Festsaal/ }).click();
   await expect(contact.getByLabel('Postleitzahl')).toHaveValue(
     suggestion.postalCode,
@@ -492,8 +573,8 @@ test.describe('mobile event record with touch input', () => {
     await page.goto('/#contacts');
     await page.getByRole('button', { name: 'Kontakt anlegen' }).tap();
     const contact = page.getByRole('dialog', { name: 'Kontakt anlegen' });
-    await contact.getByLabel('Kontaktart').selectOption('company');
-    await contact.getByLabel('Name / Firma').fill('Fiktiver Fest');
+    await contact.getByLabel('Firma').check();
+    await contact.getByLabel('Firmenname').fill('Fiktiver Fest');
     await contact.getByRole('button', { name: /Fiktiver Festsaal/ }).tap();
     await expect(contact.getByLabel('Straße und Hausnummer')).toHaveValue(
       suggestion.street,
