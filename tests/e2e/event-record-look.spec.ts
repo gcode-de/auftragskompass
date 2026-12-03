@@ -800,6 +800,17 @@ test('the event mails read in two panes like Bookitup', async ({ page }) => {
     (await reader.boundingBox())!,
   ];
   expect(list.x + list.width).toBeLessThan(pane.x);
+  // POLISH-02: the marked row holds the subject and its send state together.
+  const row = open.locator('xpath=ancestor::li[1]');
+  const state = (await row.locator('.event-mail-state').boundingBox())!;
+  const marked = (await row.boundingBox())!;
+  expect(state.y + state.height).toBeLessThanOrEqual(marked.y + marked.height);
+  expect(
+    await row.evaluate((el) => getComputedStyle(el).backgroundColor),
+  ).not.toBe('rgba(0, 0, 0, 0)');
+  expect(
+    await open.evaluate((el) => getComputedStyle(el).backgroundColor),
+  ).toBe('rgba(0, 0, 0, 0)');
   for (const theme of ['light', 'dark'] as const) {
     if ((await page.locator('html').getAttribute('data-theme')) !== theme)
       await page.getByRole('button', { name: /modus aktivieren/i }).click();

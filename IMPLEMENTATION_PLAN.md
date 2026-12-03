@@ -133,6 +133,20 @@ bearbeiten.
       (Wechsel in beide Richtungen, unveränderte Schreibweise, Pflichtname,
       Eventmenü mit Neuladen und Ladefehler) und Chromium (Eventakte,
       Pfeiltasten im Umschalter, Axe in beiden Themes).
+- [x] **UI-POLISH-02 — UI-Durchsicht, Feinschliff und neue Marke.**
+      Durchsicht aller Bereiche mit den Chromium-Aufnahmen der Tests
+      (fiktive Daten) gegen die Bookitup-Screenshots des Betreibers
+      (Bild- und Browserbeobachtung; REA gelesen, REA-MCP in der Sitzung
+      nicht verfügbar, daher keine REA-Evidence). Behoben: Haarlinie über der Werkzeugleiste (POLISH-01), gewählte Mail
+      im Event als eine markierte Zeile mit Status (POLISH-02), schmale
+      Speichern-Knöpfe statt Vollbreite in einspaltigen
+      Einstellungsformularen ab 48rem (POLISH-03), einheitliche
+      Kartentitel in der Eventakte (POLISH-04), Silbentrennung der
+      Versionsanzeige in der schmalen Leiste. Neue Marke (BRAND-02): offener
+      Ring mit Nadel im Koralle-Bernstein-Verlauf der Dialogkante auf Navy,
+      in Leiste, Menü, Anmeldung, Favicon (SVG, 32px-PNG) und
+      Apple-Touch-Icon. Commit
+      `style: polish the admin and draw a new compass mark`.
 
 ## Quick Wins (Nutzauftrag 02.12.2026)
 

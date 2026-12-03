@@ -1,3 +1,4 @@
+import { BrandMark } from './BrandMark.js';
 import { ThemeToggle } from './ThemeToggle.js';
 import { InquiryPreview } from './InquiryPreview.js';
 import { ExportPanel } from './ExportPanel.js';
@@ -131,7 +132,10 @@ export function AuthPanel() {
       {!user && (
         <>
           <div className="login-heading">
-            <h1>Anmelden bei AuftragsKompass</h1>
+            <h1>
+              <BrandMark size={32} />
+              Anmelden bei AuftragsKompass
+            </h1>
             <ThemeToggle />
           </div>
           <p role="status">{status}</p>

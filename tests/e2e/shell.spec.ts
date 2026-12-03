@@ -145,7 +145,7 @@ test('master data disclosure stays usable on mobile and desktop in both themes',
 }) => {
   await page.goto('/');
   await page.evaluate(() => {
-    document.body.innerHTML = `<main class="workspace-page"><section><h2>Fiktive Stammdaten</h2><ul class="master-data-list"><li><span>Eine besonders lange fiktive Bezeichnung – Aktiv</span><button class="secondary-action">Bearbeiten</button></li></ul><details class="master-data-editor"><summary>Eintrag hinzufügen</summary><form><label>Bezeichnung<input></label><button class="primary-action">Speichern</button></form></details></section></main>`;
+    document.body.innerHTML = `<main class="workspace-page"><section><h2>Fiktive Stammdaten</h2><ul class="master-data-list"><li><span>Eine besonders lange fiktive Bezeichnung – Aktiv</span><button class="secondary-action">Bearbeiten</button></li></ul><details class="master-data-editor"><summary>Eintrag hinzufügen</summary><form><fieldset><legend>Neuer Eintrag</legend><label for="md-name">Bezeichnung</label><input id="md-name"><button class="primary-action">Speichern</button></fieldset></form></details></section></main>`;
   });
   for (const theme of ['light', 'dark']) {
     await page
@@ -162,6 +162,13 @@ test('master data disclosure stays usable on mobile and desktop in both themes',
           document.documentElement.clientWidth,
       );
       expect(overflow).toBeLessThanOrEqual(0);
+      // POLISH-03: wide screens keep the save action at its own width.
+      const save = (await page
+        .getByRole('button', { name: 'Speichern' })
+        .boundingBox())!;
+      const field = (await page.getByRole('textbox').boundingBox())!;
+      if (width >= 768) expect(save.width).toBeLessThan(field.width / 2);
+      else expect(save.width).toBeCloseTo(field.width, 0);
       await page.screenshot({
         path: `tests/test-results/master-data-${theme}-${width}.png`,
       });

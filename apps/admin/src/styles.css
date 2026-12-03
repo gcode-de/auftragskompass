@@ -295,6 +295,14 @@ fieldset:has(> label[for]) {
 fieldset:has(> label[for]) > input + label {
   margin-top: 0.5rem;
 }
+/* POLISH-03: a single-column settings form keeps its save action at its own
+   width on wide screens instead of a 1200px bar; phones keep the full width. */
+@media (min-width: 48rem) {
+  fieldset:has(> label[for]) > button {
+    justify-self: start;
+    min-width: 10rem;
+  }
+}
 label:has(input[type='checkbox']),
 label:has(input[type='radio']) {
   display: flex;
@@ -539,8 +547,18 @@ textarea {
   background: transparent;
   color: var(--sidebar-selected-ink);
 }
+/* BRAND-02: the drawn mark leads the wordmark; collapsed it stands alone. */
+.menu-brand,
+.login-heading h1 {
+  gap: 0.5rem;
+}
 .brand-mark {
-  display: none;
+  flex: 0 0 auto;
+  border-radius: 6px;
+}
+.login-heading h1 {
+  display: flex;
+  align-items: center;
 }
 .brand-name {
   overflow: hidden;
@@ -564,9 +582,14 @@ textarea {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  /* The rail wordmark keeps one documented size that fits the shared row on
-     wide system fonts; the drawer keeps the larger brand size. */
-  font-size: 1rem;
+  /* The rail wordmark keeps one documented size that fits the shared row,
+     with the mark, on wide system fonts; the drawer keeps the larger size. */
+  gap: 0.4rem;
+  font-size: 0.9375rem;
+}
+.sidebar-brand-row .brand-mark {
+  width: 22px;
+  height: 22px;
 }
 .sidebar-toggle {
   display: inline-flex;
@@ -625,8 +648,8 @@ textarea {
   overflow-wrap: anywhere;
 }
 .desktop-sidebar.collapsed .brand-mark {
-  display: inline;
-  font-size: 0.95rem;
+  width: 28px;
+  height: 28px;
 }
 .desktop-sidebar.collapsed nav a {
   justify-content: center;
@@ -690,7 +713,6 @@ nav svg {
   align-items: center;
   gap: 1rem;
   padding: 1rem 0;
-  border-top: 1px solid var(--border);
   margin-bottom: 1.25rem;
 }
 .workspace-toolbar > .theme-toggle {
@@ -709,7 +731,11 @@ nav svg {
   margin-inline: 0;
   font-size: 0.625rem;
   text-align: center;
-  overflow-wrap: anywhere;
+  /* German hyphenation (html lang="de") breaks "Entwick-lung" at a syllable
+     instead of mid-letter; a short revision still fits on one line. */
+  hyphens: auto;
+  -webkit-hyphens: auto;
+  overflow-wrap: break-word;
 }
 .workspace-heading {
   margin: 0;
@@ -3410,6 +3436,13 @@ summary {
     .event-aside-location
   )
   > h4:first-child {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+/* POLISH-04: the inline editor sits one section deeper in the primary card;
+   its title takes the same card title size as Allgemein, Notizen, Kontakt. */
+.event-detail-primary > section:first-child > h4:first-child {
+  margin-block-start: 0;
   font-size: 1.125rem;
   font-weight: 700;
 }
@@ -6227,6 +6260,22 @@ a.offer-draft-preview {
   border-color: transparent;
   background: var(--status-inquiry-surface);
   color: var(--ink);
+}
+/* POLISH-02: in the event's mail pane the chosen mail is one marked row -
+   subject, recipient and send state together, not a box around the subject
+   with the state hanging below it. */
+.event-mail-panes .event-mail-list .event-mail-open {
+  flex: 1 1 100%;
+}
+.event-mail-panes .event-mail-list .event-mail-state {
+  padding-inline: 0.5rem;
+}
+.event-mail-panes .event-mail:has(.event-mail-open[aria-pressed='true']) {
+  border-radius: var(--radius-field);
+  background: var(--status-inquiry-surface);
+}
+.event-mail-panes .event-mail-list .event-mail-open[aria-pressed='true'] {
+  background: transparent;
 }
 .event-mail-open > strong {
   overflow-wrap: anywhere;

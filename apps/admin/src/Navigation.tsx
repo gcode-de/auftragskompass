@@ -1,3 +1,4 @@
+import { BrandMark } from './BrandMark.js';
 import {
   useEffect,
   useRef,
@@ -462,10 +463,8 @@ export function Navigation({ account }: { account?: ReactNode }) {
           if (dialog.current?.open) closeMenu();
         }}
       >
+        <BrandMark />
         <span className="brand-name">AuftragsKompass</span>
-        <span className="brand-mark" aria-hidden="true">
-          AK
-        </span>
       </a>
     );
   }
