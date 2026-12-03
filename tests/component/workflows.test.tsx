@@ -28,6 +28,7 @@ const step = (id: string, extra: Partial<Step> = {}): Row => ({
   offsetUnit: 'days',
   direction: 'before',
   dueTime: null,
+  action: null,
   ...extra,
 });
 const wedding: Row = {
@@ -76,6 +77,7 @@ function api(initial: Row[], failures: { load?: boolean } = {}) {
       return Response.json([{ id: 'type-wedding', name: 'Hochzeit' }]);
     if (url === '/api/v1/master-data/package')
       return Response.json([{ id: 'package-big', name: 'Groß' }]);
+    if (url === '/api/v1/mail-templates') return Response.json([]);
     if (url === '/api/v1/workflows' && method === 'GET' && gate) await gate;
     if (url === '/api/v1/workflows' && method === 'GET')
       return failures.load
@@ -290,6 +292,7 @@ test('a new workflow is validated, built step by step and saved', async () => {
         offsetUnit: 'hours',
         direction: 'before',
         dueTime: null,
+        action: null,
       },
       {
         title: 'Bilder übermitteln',
@@ -299,6 +302,7 @@ test('a new workflow is validated, built step by step and saved', async () => {
         offsetUnit: 'days',
         direction: 'after',
         dueTime: '10:00',
+        action: null,
       },
     ],
   });
@@ -460,4 +464,83 @@ test('a failed read names itself and can be repeated', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Erneut laden' }));
   expect(await screen.findByText('Hochzeit')).toBeTruthy();
   expect(screen.queryByText(/konnten nicht geladen/)).toBeNull();
+});
+
+// TASKS-03: a step carries an action; the standard workflow shows examples.
+test('steps carry an action that follows a move and is checked before saving', async () => {
+  const { calls } = api([]);
+  render(<WorkflowSettings csrfToken="csrf" />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Mit Standardablauf beginnen' }),
+  );
+  const steps = () => screen.getAllByRole('group', { name: /^Schritt / });
+  const kindOf = (index: number) =>
+    (within(steps()[index]!).getByLabelText('Aktion') as HTMLSelectElement)
+      .value;
+  expect(steps().map((_, index) => kindOf(index))).toEqual([
+    'mail',
+    '',
+    '',
+    'checklist',
+    '',
+    '',
+    'document',
+  ]);
+  expect(
+    (
+      within(steps()[3]!).getByLabelText(
+        'Punkte, einer pro Zeile',
+      ) as HTMLTextAreaElement
+    ).value,
+  ).toBe('Fotobox testen\nZubehör packen\nAufbau vorbereiten');
+  expect(
+    (within(steps()[6]!).getByLabelText('Dokumentart') as HTMLSelectElement)
+      .value,
+  ).toBe('invoice');
+  // The checklist travels with its step.
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Nach oben: Fotobox und Accessoires vorbereiten',
+    }),
+  );
+  expect(kindOf(2)).toBe('checklist');
+  expect(
+    (
+      within(steps()[2]!).getByLabelText(
+        'Punkte, einer pro Zeile',
+      ) as HTMLTextAreaElement
+    ).value,
+  ).toBe('Fotobox testen\nZubehör packen\nAufbau vorbereiten');
+  fireEvent.change(within(steps()[1]!).getByLabelText('Aktion'), {
+    target: { value: 'link' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Ablauf anlegen' }));
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Schritt 2: Gib eine Adresse ein, die mit https:// beginnt.',
+  );
+  expect(document.activeElement).toBe(
+    within(steps()[1]!).getByLabelText('Aktion'),
+  );
+  fireEvent.change(within(steps()[1]!).getByLabelText('Aktion'), {
+    target: { value: '' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Ablauf anlegen' }));
+  expect(
+    await screen.findByText('Ablauf „Standardablauf“ gespeichert.'),
+  ).toBeTruthy();
+  const sent = calls.find((call) => call.method === 'POST')!.body!
+    .steps as Row[];
+  expect(sent.map((row) => (row.action as Row | null)?.kind ?? null)).toEqual([
+    'mail',
+    null,
+    'checklist',
+    null,
+    null,
+    null,
+    'document',
+  ]);
+  // The list names each step's action after its rule.
+  const list = await screen.findByRole('list', { name: 'Abläufe' });
+  expect(list.textContent).toContain('Mail schreiben');
+  expect(list.textContent).toContain('Checkliste');
 });

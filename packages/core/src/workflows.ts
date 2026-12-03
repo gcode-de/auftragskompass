@@ -4,6 +4,12 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Pool } from 'pg';
 import { AccessError, requireAdministrator } from './access.js';
 import { payableMinorSql } from './document-payments.js';
+import {
+  normalizeTaskAction,
+  TaskActionError,
+  taskActionSchema,
+  type TaskAction,
+} from './task-actions.js';
 
 // TASKS-02 (TD-04..TD-10): workflow templates whose steps become tasks due
 // relative to an anchor of the event. Anchors are derived from the record
@@ -39,6 +45,7 @@ export type WorkflowStepInput = {
   offsetUnit: 'hours' | 'days' | 'weeks' | 'months';
   direction: 'before' | 'after';
   dueTime: string | null;
+  action: TaskAction | null;
 };
 export type WorkflowInput = {
   name: string;
@@ -139,6 +146,7 @@ function anchorsSql(tenantId: string) {
     ),
     due AS (
       SELECT ap.event_id, s.workflow_id, s.id AS step_id, s.title, s.description,
+             s.action,
              CASE WHEN s.offset_unit = 'hours'
                   THEN (shifted.at AT TIME ZONE tz.zone)::date
                   ELSE ((an.at AT TIME ZONE tz.zone)::date + shifted.span)::date
@@ -189,9 +197,9 @@ export async function syncWorkflowTasks(db: Executor, tenantId: string) {
   await db.execute(sql`
     WITH ${anchorsSql(tenantId)}
     INSERT INTO tasks (tenant_id, event_id, title, description, due_date,
-                       due_time, workflow_id, step_id)
+                       due_time, workflow_id, step_id, action)
     SELECT ${tenantId}, due.event_id, due.title, due.description, due.due_date,
-           due.due_time, due.workflow_id, due.step_id
+           due.due_time, due.workflow_id, due.step_id, due.action
       FROM due
     ON CONFLICT (tenant_id, event_id, step_id) WHERE step_id IS NOT NULL
     DO NOTHING`);
@@ -217,7 +225,8 @@ export function workflowRepository(pool: Pool, tenantId: string) {
                         'description', s.description, 'anchor', s.anchor,
                         'offsetAmount', s.offset_amount,
                         'offsetUnit', s.offset_unit, 'direction', s.direction,
-                        'dueTime', to_char(s.due_time, 'HH24:MI'))
+                        'dueTime', to_char(s.due_time, 'HH24:MI'),
+                        'action', s.action)
                         ORDER BY s.position)
                          FROM workflow_steps s
                         WHERE s.tenant_id = w.tenant_id
@@ -246,15 +255,27 @@ export function workflowRepository(pool: Pool, tenantId: string) {
        WHERE tenant_id = ${tenantId} AND workflow_id = ${workflowId}
          AND NOT (id = ANY (${`{${kept.join(',')}}`}::uuid[]))`);
     for (const [position, step] of steps.entries()) {
+      let action: TaskAction | null;
+      try {
+        action = normalizeTaskAction(step.action, {
+          hasEvent: true,
+          template: true,
+        });
+      } catch (error) {
+        if (error instanceof TaskActionError)
+          throw new WorkflowError(error.message);
+        throw error;
+      }
       const values = sql`${step.title.trim()}, ${step.description},
         ${step.anchor}, ${step.offsetAmount}, ${step.offsetUnit},
-        ${step.direction}, ${step.offsetUnit === 'hours' ? null : step.dueTime}`;
+        ${step.direction}, ${step.offsetUnit === 'hours' ? null : step.dueTime},
+        ${action && JSON.stringify(action)}::jsonb`;
       if (step.id) {
         const { rows } = await tx.execute(sql`
           UPDATE workflow_steps
              SET position = ${position},
                  (title, description, anchor, offset_amount, offset_unit,
-                  direction, due_time) = (${values})
+                  direction, due_time, action) = (${values})
            WHERE tenant_id = ${tenantId} AND workflow_id = ${workflowId}
              AND id = ${step.id}
           RETURNING id`);
@@ -262,7 +283,8 @@ export function workflowRepository(pool: Pool, tenantId: string) {
       } else
         await tx.execute(sql`
           INSERT INTO workflow_steps (tenant_id, workflow_id, position, title,
-            description, anchor, offset_amount, offset_unit, direction, due_time)
+            description, anchor, offset_amount, offset_unit, direction, due_time,
+            action)
           VALUES (${tenantId}, ${workflowId}, ${position}, ${values})`);
     }
   }
@@ -364,6 +386,7 @@ const stepProperties = {
     type: ['string', 'null'],
     pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$',
   },
+  action: taskActionSchema,
 };
 const stepRequired = [
   'title',
@@ -373,6 +396,7 @@ const stepRequired = [
   'offsetUnit',
   'direction',
   'dueTime',
+  'action',
 ];
 const inputProperties = {
   name: { type: 'string', minLength: 1, maxLength: 120, pattern: '\\S' },
@@ -429,6 +453,7 @@ const workflowSchema = {
           offsetUnit: { type: 'string' },
           direction: { type: 'string' },
           dueTime: nullableText,
+          action: taskActionSchema,
         },
       },
     },
@@ -446,7 +471,13 @@ export function registerWorkflowRoutes(
       return reply.code(403).send({ error: 'forbidden' });
     if (error instanceof WorkflowError)
       return reply
-        .code(error.message === 'conflict' ? 409 : 404)
+        .code(
+          error.message === 'conflict'
+            ? 409
+            : error.message === 'not_found'
+              ? 404
+              : 400,
+        )
         .send({ error: error.message });
     throw error;
   }

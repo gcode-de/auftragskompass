@@ -3425,6 +3425,17 @@ async function signInScenario(
       .filter({ hasText: 'Bilder übermitteln' })
       .filter({ hasText: 'Ablauf: Standardablauf' });
     await expect(fromWorkflow).toContainText('Sa., 02.08.2031');
+    // TASKS-03: the standard steps bring their actions; a checklist ticks
+    // off in the row, a mail action opens the composer without sending.
+    const packing = eventTasks.getByRole('list', {
+      name: 'Checkliste: Fotobox und Accessoires vorbereiten',
+    });
+    // The box follows the saved state, like the task's own checkbox.
+    await packing.getByRole('checkbox', { name: 'Fotobox testen' }).click();
+    await expect(eventTasks.getByText('1 von 3 abgehakt')).toBeVisible();
+    await expect(
+      packing.getByRole('checkbox', { name: 'Fotobox testen' }),
+    ).toBeChecked();
     expect(
       (
         await new AxeBuilder({ page })
@@ -3444,6 +3455,18 @@ async function signInScenario(
       });
     }
     await page.setViewportSize({ width: 1280, height: 800 });
+    await eventTasks
+      .getByRole('link', { name: 'Mail schreiben: Drucklayout anfordern' })
+      .click();
+    const composer = page.getByRole('dialog', { name: 'Neue Mail schreiben' });
+    await expect(composer).toBeVisible();
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Bereiche des Events' })
+        .getByRole('button', { name: 'E-Mails' }),
+    ).toHaveAttribute('aria-current', 'location');
+    await composer.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(composer).toBeHidden();
     await pool.query('DELETE FROM tasks WHERE tenant_id=$1', [config.tenantId]);
     for (const table of [
       'workflow_applications',

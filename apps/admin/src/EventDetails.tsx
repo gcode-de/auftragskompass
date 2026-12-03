@@ -1,5 +1,12 @@
 import { BackButton } from './BackButton.js';
 import { TaskBoard } from './Tasks.js';
+import {
+  clearActionSearch,
+  completeTaskAction,
+  readActionRequest,
+  type ActionRequest,
+  type DocumentKind,
+} from './TaskActions.js';
 import { Snackbar } from './Snackbar.js';
 import { WebsiteInquiry } from './WebsiteInquiry.js';
 import { ResourceAssignments } from './ResourceAssignments.js';
@@ -180,15 +187,29 @@ export function EventDetails({
       : null;
   });
   // A notification link "Antwort in der App" (`?mail=new`) opens the record
-  // in E-Mails with the composer, once.
-  const [mailRequested] = useState(
-    () => new URLSearchParams(window.location.search).get('mail') === 'new',
+  // in E-Mails with the composer, once. TASKS-03: a task's action link names
+  // an area, a mail template, a document kind or a status the same way.
+  const [linkedAction] = useState(() =>
+    readActionRequest(new URLSearchParams(window.location.search)),
   );
   const [area, setArea] = useState<Area>(() =>
-    openDocumentId ? 'files' : mailRequested ? 'mails' : 'details',
+    openDocumentId ? 'files' : (linkedAction?.area ?? 'details'),
   );
   const newMailButton = useRef<HTMLButtonElement>(null),
-    mailOpened = useRef(false);
+    pendingAction = useRef<ActionRequest | null>(linkedAction),
+    statusTask = useRef<{ taskId: string | null; status: string } | null>(null);
+  const [createRequest, setCreateRequest] = useState<{
+      id: number;
+      kind: DocumentKind;
+      taskId: string | null;
+    } | null>(null),
+    [statusRequest, setStatusRequest] = useState<{
+      id: number;
+      status: string;
+    } | null>(null);
+  useEffect(() => {
+    if (linkedAction) clearActionSearch();
+  }, []);
   const [editingDocument, setEditingDocument] = useState(false);
   // MAIL-STATUS-01: raised by every send order so the mail list reloads.
   const [mailRevision, setMailRevision] = useState(0);
@@ -198,12 +219,33 @@ export function EventDetails({
   const [composeRequest, setComposeRequest] = useState<{
     id: number;
     trigger: HTMLElement;
+    templateId?: string | null;
+    taskId?: string | null;
   } | null>(null);
+  // The editors exist once the record is loaded; the action waits for them.
   useEffect(() => {
-    if (!mailRequested || mailOpened.current || !newMailButton.current) return;
-    mailOpened.current = true;
-    setComposeRequest({ id: Date.now(), trigger: newMailButton.current });
+    const request = pendingAction.current;
+    if (!request || !newMailButton.current) return;
+    pendingAction.current = null;
+    runAction(request);
   });
+  function runAction(request: ActionRequest) {
+    const id = Date.now();
+    setArea(request.area);
+    if (request.mail)
+      setComposeRequest({
+        id,
+        trigger: newMailButton.current!,
+        templateId: request.mail.templateId,
+        taskId: request.taskId,
+      });
+    if (request.create)
+      setCreateRequest({ id, kind: request.create, taskId: request.taskId });
+    if (request.status) {
+      statusTask.current = { taskId: request.taskId, status: request.status };
+      setStatusRequest({ id, status: request.status });
+    }
+  }
   const wideRecord = useWideRecord();
   const [locationTrigger, setLocationTrigger] =
     useState<HTMLButtonElement | null>(null);
@@ -552,6 +594,26 @@ export function EventDetails({
     }[area];
     panel.current?.focus({ preventScroll: true });
   }, [area]);
+  // TASKS-03: the status choice is prefilled and focused; saving stays with
+  // the operator.
+  useEffect(() => {
+    const select = record.current?.querySelector<HTMLSelectElement>(
+      'select[name="status"]',
+    );
+    if (!statusRequest || !select || select.disabled) return;
+    if (
+      Array.from(select.options).some(
+        (option) => option.value === statusRequest.status,
+      )
+    ) {
+      select.value = statusRequest.status;
+      setStatusChoice(statusRequest.status);
+      dirty.current = true;
+      legacyChanged();
+    }
+    setStatusRequest(null);
+    select.focus();
+  });
   async function saveStatus(form: HTMLFormElement) {
     if (
       saving.current ||
@@ -631,6 +693,10 @@ export function EventDetails({
       // The PUT is confirmed; report it before reloading so a failing GET is
       // never mistaken for a failed save.
       setMessage('Status gespeichert.');
+      if (statusTask.current?.status === status) {
+        void completeTaskAction(statusTask.current.taskId, csrfToken);
+        statusTask.current = null;
+      }
       dirty.current = false;
       setRefreshDeferred(false);
       try {
@@ -1416,6 +1482,7 @@ export function EventDetails({
                 onEditorProtectedChange={documentEditorProtectionChanged}
                 onMailScheduled={() => setMailRevision((value) => value + 1)}
                 composeRequest={composeRequest}
+                createRequest={createRequest}
                 openDocumentId={openDocumentId}
 
                 eventName={data.event.name}
@@ -1477,6 +1544,7 @@ export function EventDetails({
                 csrfToken={csrfToken}
                 eventId={data.event.id}
                 active={area === 'tasks'}
+                onAction={runAction}
               />
             </div>
           </div>

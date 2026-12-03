@@ -44,7 +44,7 @@ CalDAV-Server); stattdessen erscheinen Aufgaben im Kalender-Abo.
       nach Eventart und Paket; anlegen, bearbeiten, duplizieren, aktivieren
       und archivieren; Mitwandern bei Datumsänderung (TD-04 bis TD-10).
       Migration `0098_workflows.sql`, Commit `feat: add workflow templates
-      with relative due dates`. Abnahme mit Integration (Vorlagen mit
+    with relative due dates`. Abnahme mit Integration (Vorlagen mit
       Version, Duplikat, Archiv, Rechte, Mandanten; alle Einheiten und
       Bezugspunkte inklusive Angebot, Versand und vollständiger Zahlung;
       Verschieben mit Eventdatum, feste Daten, erledigte und entfernte
@@ -55,10 +55,23 @@ CalDAV-Server); stattdessen erscheinen Aufgaben im Kalender-Abo.
       (Editor, Liste und Event-Reiter bei 1280 und 390, axe). TD-08: auf
       Wunsch des Betreibers ohne Vorschau; kein Zubehörfilter (TD-05).
       [Abläufe](docs/workflows.md)
-- [ ] **TASKS-03 — Aktionsfeld.** Mail mit Vorlage senden, Dokument
+- [x] **TASKS-03 — Aktionsfeld.** Mail mit Vorlage senden, Dokument
       erstellen, Event-Bereich öffnen, Status setzen, Kontakt anrufen,
       Checkliste und Link öffnen; optional erledigt, sobald die Aktion
-      ausgeführt ist.
+      ausgeführt ist. Aktionen öffnen den Editor vorausgefüllt und senden
+      oder speichern nie selbst. Migration `0099_task_actions.sql`, Commit
+      `feat: give tasks and workflow steps an action`. Abnahme mit
+      Integration (alle Arten mit nur ihren Feldern, fehlende Felder,
+      `javascript:`-Link, Arten nur mit Event, Datenbankregeln, Abschluss
+      einmalig und nur auf Wunsch, Mandanten, Checkliste abhaken,
+      Schritt-Aktionen unabgehakt in die Aufgabe, Routen), Component
+      (Zeilenaktionen als Links, Anruf und Link schließen auf Wunsch,
+      Übergabe im Event, Checkliste, Arten je Bereich, Prüfung, Vorlagen;
+      Eventakte öffnet Mail mit Vorlage, Dokument-Dialog, Status und Bereich
+      und schließt die Aufgabe nach Senden, Anlegen oder Speichern;
+      Ablauf-Editor mit Beispielen, Verschieben und Prüfung) und Chromium
+      (Checkliste und Mail-Aktion im Event-Reiter, axe).
+      [Aufgaben](docs/tasks.md)
 - [ ] **TASKS-04 — Regeln.** Wiederholung („alle 7 Tage, höchstens 3-mal“),
       „nur wenn gebucht“, „entfällt, wenn bezahlt“ und Ende bei
       Kundenreaktion; die Erinnerungsregeln ER-01 und ER-02 werden Schritte
@@ -88,7 +101,7 @@ CalDAV-Server); stattdessen erscheinen Aufgaben im Kalender-Abo.
       geplante Mails, Status, gelöschte Events, Mandanten, Angebotsstatus,
       Überarbeitung, verlorenes Event, Entscheidungen, Fristen mit Version,
       Routen), Component und Chromium. Commit `feat: remind of unanswered
-      inquiries and offers`. [Erinnerungen](docs/reminders.md)
+    inquiries and offers`. [Erinnerungen](docs/reminders.md)
 
 ## Priorisierter Slice 27.11.2026
 

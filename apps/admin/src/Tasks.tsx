@@ -1,6 +1,18 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useAutoRefresh } from './auto-refresh.js';
+import { telHref } from './contact-links.js';
 import { reminderText } from './Reminders.js';
+import {
+  actionLabel,
+  actionProblem,
+  actionSearch,
+  readActionRequest,
+  TaskActionFields,
+  useStatusLabel,
+  type ActionRequest,
+  type TaskAction,
+} from './TaskActions.js';
+import { updateUrlSearch } from './url-state.js';
 import { WorkflowApply } from './Workflows.js';
 
 // TASKS-01: one list for the operator's own tasks and the due reminders
@@ -15,6 +27,8 @@ type Task = {
   eventTypeName: string | null;
   workflowName: string | null;
   pinned: boolean;
+  contactPhone: string | null;
+  action: TaskAction | null;
   title: string;
   description: string;
   dueDate: string;
@@ -165,6 +179,7 @@ type Draft = {
   description: string;
   dueDate: string;
   dueTime: string;
+  action: TaskAction | null;
 };
 
 export function TaskBoard({
@@ -172,11 +187,14 @@ export function TaskBoard({
   eventId,
   active = true,
   today = localDay(new Date()),
+  onAction,
 }: {
   csrfToken: string;
   eventId?: string;
   active?: boolean;
   today?: string;
+  // TASKS-03: inside the event record the action opens its area directly.
+  onAction?: (request: ActionRequest) => void;
 }) {
   const id = useId();
   const [items, setItems] = useState<TaskItem[] | null>(null),
@@ -196,6 +214,7 @@ export function TaskBoard({
       description: '',
       dueDate: today,
       dueTime: '',
+      action: null,
     }),
     [formError, setFormError] = useState('');
   const sequence = useRef(0),
@@ -317,10 +336,53 @@ export function TaskBoard({
         eventId: body.eventId,
         dueDate: body.dueDate,
         dueTime: body.dueTime,
+        action: body.action,
         status: body.status,
         version: body.version,
       }),
     });
+  }
+  // TASKS-03: an action that only opens something closes its task right away
+  // when asked to; the editors close theirs once saved or sent.
+  function runAction(item: TaskItem, action: TaskAction) {
+    const task = item.task!;
+    if (action.kind === 'call' || action.kind === 'link') {
+      if (action.completes) void setItemStatus(item, 'done');
+      return;
+    }
+    if (action.kind === 'area' && action.completes)
+      void setItemStatus(item, 'done');
+    const params = actionSearch(action, task.id);
+    if (onAction) onAction({ ...readActionRequest(params)!, taskId: task.id });
+    else updateUrlSearch(Object.fromEntries(params), 'event-' + task.eventId);
+  }
+  async function tick(item: TaskItem, index: number) {
+    const task = item.task!,
+      action = task.action!,
+      items = action.items!.map((entry, position) =>
+        position === index ? { ...entry, done: !entry.done } : entry,
+      ),
+      finished = action.completes && items.every((entry) => entry.done);
+    setBusy(true);
+    setMessage('');
+    try {
+      const reply = await save(task, {
+        action: { ...action, items },
+        ...(finished ? { status: 'done' } : {}),
+      });
+      if (reply.status === 409)
+        setMessage('Inzwischen geändert. Die Liste ist neu geladen.');
+      else if (!reply.ok) throw new Error('save');
+      else if (finished) {
+        setUndo({ ...item, task: (await reply.json()) as Task });
+        setMessage(`Erledigt: ${item.title}.`);
+      }
+      await load();
+    } catch {
+      setMessage('Speichern fehlgeschlagen. Bitte erneut versuchen.');
+    } finally {
+      setBusy(false);
+    }
   }
   async function revert() {
     if (undo) await setItemStatus(undo, 'open', false);
@@ -331,12 +393,19 @@ export function TaskBoard({
     setFormError('');
     setDraft(
       item === 'new'
-        ? { title: '', description: '', dueDate: today, dueTime: '' }
+        ? {
+            title: '',
+            description: '',
+            dueDate: today,
+            dueTime: '',
+            action: null,
+          }
         : {
             title: item.title,
             description: item.description,
             dueDate: item.dueDate,
             dueTime: item.dueTime ?? '',
+            action: item.task?.action ?? null,
           },
     );
     focusNext.current = 'title';
@@ -358,6 +427,11 @@ export function TaskBoard({
       setFormError('Wähle ein Fälligkeitsdatum.');
       return;
     }
+    const problem = actionProblem(draft.action);
+    if (problem) {
+      setFormError(problem);
+      return;
+    }
     setBusy(true);
     setFormError('');
     const values = {
@@ -365,6 +439,7 @@ export function TaskBoard({
       description: draft.description,
       dueDate: draft.dueDate,
       dueTime: draft.dueTime || null,
+      action: draft.action,
     };
     try {
       const reply =
@@ -410,6 +485,9 @@ export function TaskBoard({
     ? arrange(items, today, { q, due, origin, type }, eventId ? 'due' : sort)
     : [];
   const grouped = status === 'open' && (eventId || sort === 'due');
+  const statusLabel = useStatusLabel(
+    shown.some((item) => item.task?.action?.kind === 'status'),
+  );
   // Below the page title on the main page, below „Aufgaben“ in the event.
   const GroupHeading = eventId ? 'h4' : 'h2';
   const groups: { label: string; items: TaskItem[] }[] = [];
@@ -441,6 +519,54 @@ export function TaskBoard({
       </select>
     </div>
   );
+
+  function actionControl(item: TaskItem, action: TaskAction) {
+    const label = actionLabel(action, statusLabel);
+    if (!label) return null;
+    const named = `${label}: ${item.title}`;
+    if (action.kind === 'call') {
+      const href = telHref(item.task!.contactPhone ?? '');
+      return href ? (
+        <a
+          className="secondary-action"
+          href={href}
+          aria-label={named}
+          onClick={() => runAction(item, action)}
+        >
+          {label}
+        </a>
+      ) : (
+        <span className="task-action-missing">Keine Telefonnummer</span>
+      );
+    }
+    if (action.kind === 'link')
+      return (
+        <a
+          className="secondary-action"
+          href={action.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`${named} (neues Fenster)`}
+          onClick={() => runAction(item, action)}
+        >
+          {label}
+        </a>
+      );
+    const params = actionSearch(action, item.task!.id);
+    return (
+      <a
+        className="secondary-action"
+        href={`?${params.toString()}#event-${item.eventId}`}
+        aria-label={named}
+        onClick={(event) => {
+          event.preventDefault();
+          if (!busy) runAction(item, action);
+        }}
+      >
+        {label}
+      </a>
+    );
+  }
 
   return (
     <div className="task-board">
@@ -604,6 +730,15 @@ export function TaskBoard({
                 }
               />
             </div>
+            <TaskActionFields
+              id={id + 'action-'}
+              value={draft.action}
+              onChange={(action) => setDraft({ ...draft, action })}
+              eventBound={
+                !!eventId || (editing !== 'new' && !!editing?.eventId)
+              }
+              invalid={formError !== '' && !!actionProblem(draft.action)}
+            />
             {editing !== 'new' &&
               editing?.task?.workflowName &&
               !editing.task.pinned && (
@@ -615,6 +750,8 @@ export function TaskBoard({
             {!eventId && editing === 'new' && (
               <p className="task-form-hint">
                 Aufgaben zu einem Event legst du im Event unter „Aufgaben“ an.
+                Dort stehen auch Mail, Dokument, Status und Anruf als Aktion
+                bereit.
               </p>
             )}
             <p className="task-form-error" role="alert">
@@ -691,8 +828,10 @@ export function TaskBoard({
           <ul className="task-list">
             {group.items.map((item) => {
               const overdue =
-                item.status === 'open' &&
-                dayDifference(today, item.dueDate) < 0;
+                  item.status === 'open' &&
+                  dayDifference(today, item.dueDate) < 0,
+                action = item.task?.action ?? null,
+                open = item.status === 'open';
               return (
                 <li key={item.key} className={'task-row task-' + item.status}>
                   <input
@@ -734,10 +873,37 @@ export function TaskBoard({
                         </span>
                       )}
                       {item.task?.pinned && <span>Datum fest</span>}
+                      {action?.kind === 'checklist' && (
+                        <span>
+                          {action.items!.filter((entry) => entry.done).length}{' '}
+                          von {action.items!.length} abgehakt
+                        </span>
+                      )}
                       {item.status === 'dismissed' && <span>Verworfen</span>}
                     </p>
+                    {action?.kind === 'checklist' && (
+                      <ul
+                        className="task-checklist"
+                        aria-label={`Checkliste: ${item.title}`}
+                      >
+                        {action.items!.map((entry, index) => (
+                          <li key={index}>
+                            <label>
+                              <input
+                                type="checkbox"
+                                checked={entry.done}
+                                disabled={busy || !open}
+                                onChange={() => void tick(item, index)}
+                              />
+                              {entry.text}
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                   <span className="task-actions">
+                    {action && open && actionControl(item, action)}
                     {item.task && item.status === 'open' && (
                       <button
                         id={id + 'edit-' + item.key}

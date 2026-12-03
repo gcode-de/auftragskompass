@@ -6,6 +6,12 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
+import {
+  actionKindLabels,
+  actionProblem,
+  TaskActionFields,
+  type TaskAction,
+} from './TaskActions.js';
 
 // TASKS-02: workflow templates in the settings and "apply" in the event's
 // task tab. A step is due a number of hours, days, weeks or months before or
@@ -23,6 +29,7 @@ export type Step = {
   offsetUnit: Unit;
   direction: Direction;
   dueTime: string | null;
+  action: TaskAction | null;
 };
 export type Workflow = {
   id: string;
@@ -98,6 +105,7 @@ const blankStep = (): Step => ({
   offsetUnit: 'days',
   direction: 'before',
   dueTime: null,
+  action: null,
 });
 type Draft = Omit<Workflow, 'id' | 'version' | 'steps'> & { steps: Step[] };
 const blankDraft = (): Draft => ({
@@ -117,6 +125,7 @@ const standardDraft = (): Draft => {
     offsetUnit: Unit,
     direction: Direction,
     description = '',
+    action: TaskAction | null = null,
   ): Step => ({
     title,
     description,
@@ -125,6 +134,7 @@ const standardDraft = (): Draft => {
     offsetUnit,
     direction,
     dueTime: null,
+    action,
   });
   return {
     name: 'Standardablauf',
@@ -133,7 +143,11 @@ const standardDraft = (): Draft => {
     packageId: null,
     state: 'inactive',
     steps: [
-      at('Drucklayout anfordern', 'event_start', 3, 'weeks', 'before'),
+      at('Drucklayout anfordern', 'event_start', 3, 'weeks', 'before', '', {
+        kind: 'mail',
+        completes: true,
+        mailTemplateId: null,
+      }),
       at('Kundendaten prüfen', 'event_start', 2, 'weeks', 'before'),
       at(
         'Letzte Absprachen',
@@ -149,11 +163,24 @@ const standardDraft = (): Draft => {
         1,
         'days',
         'before',
-        'Fotobox testen, Zubehör packen, Aufbau vorbereiten',
+        '',
+        {
+          kind: 'checklist',
+          completes: true,
+          items: [
+            { text: 'Fotobox testen', done: false },
+            { text: 'Zubehör packen', done: false },
+            { text: 'Aufbau vorbereiten', done: false },
+          ],
+        },
       ),
       at('Bilder übermitteln', 'event_end', 1, 'days', 'after'),
       at('Rücknahme prüfen', 'event_end', 1, 'days', 'after'),
-      at('Rechnung nachbereiten', 'event_end', 3, 'days', 'after'),
+      at('Rechnung nachbereiten', 'event_end', 3, 'days', 'after', '', {
+        kind: 'document',
+        completes: true,
+        documentKind: 'invoice',
+      }),
     ],
   };
 };
@@ -188,6 +215,7 @@ const payload = (workflow: Draft) => ({
     offsetUnit: step.offsetUnit,
     direction: step.direction,
     dueTime: step.offsetUnit === 'hours' ? null : step.dueTime,
+    action: step.action,
   })),
 });
 
@@ -317,6 +345,16 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
         ?.focus();
       return;
     }
+    const unfinished = draft.steps.findIndex((step) =>
+      actionProblem(step.action),
+    );
+    if (unfinished >= 0) {
+      setFormError(
+        `Schritt ${unfinished + 1}: ${actionProblem(draft.steps[unfinished]!.action)}`,
+      );
+      document.getElementById(`${id}step-${unfinished}-action-kind`)?.focus();
+      return;
+    }
     setBusy(true);
     setFormError('');
     try {
@@ -407,6 +445,11 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
             <li key={step.id}>
               <span>{step.title}</span>
               <span className="workflow-rule">{ruleText(step)}</span>
+              {step.action && (
+                <span className="workflow-rule">
+                  {actionKindLabels[step.action.kind]}
+                </span>
+              )}
             </li>
           ))}
         </ol>
@@ -749,6 +792,12 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
                   <p className="workflow-rule task-form-hint">
                     Fällig: {ruleText(step)}
                   </p>
+                  <TaskActionFields
+                    id={id + key + 'action-'}
+                    value={step.action}
+                    onChange={(action) => changeStep(index, { action })}
+                    eventBound
+                  />
                   <div className="task-form-actions">
                     {index > 0 && (
                       <button

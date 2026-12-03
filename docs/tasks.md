@@ -1,9 +1,9 @@
-# Aufgaben (TASKS-01)
+# Aufgaben (TASKS-01, TASKS-03)
 
 Aufgaben sind Arbeit mit einer Fälligkeit, mit oder ohne Event (TD-01 bis
 TD-03, TD-11, TD-13). Aufgaben aus Vorlagen beschreibt
-[Abläufe](workflows.md). Weitere Schritte (Aktionsfeld, Regeln,
-Benachrichtigung, Kalender-Abo) stehen im
+[Abläufe](workflows.md). Weitere Schritte (Regeln, Benachrichtigung,
+Kalender-Abo) stehen im
 [Implementierungsplan](../IMPLEMENTATION_PLAN.md) unter „Aufgaben und Abläufe“.
 
 ## Bedienung
@@ -24,6 +24,25 @@ Benachrichtigung, Kalender-Abo) stehen im
   bearbeitet.
 - **Aufgaben aus Abläufen** tragen „Ablauf: Name“; ein von Hand geändertes
   Datum zeigt „Datum fest“ und wandert nicht mehr mit.
+- **Aktion (TASKS-03):** Jede Aufgabe kann eine Aktion tragen. Sie öffnet
+  etwas vorausgefüllt und sendet oder speichert nie selbst:
+
+  | Aktion               | Öffnet                                                          | „Erledigt“ auf Wunsch, sobald …      |
+  | -------------------- | --------------------------------------------------------------- | ------------------------------------ |
+  | Mail schreiben       | Event → E-Mails mit „Neue Mail schreiben“, optional mit Vorlage | die Mail gesendet oder geplant ist   |
+  | Dokument erstellen   | Event → Dateien mit „Dokument anlegen“ für die gewählte Art     | ein neues Dokument dieser Art da ist |
+  | Event-Bereich öffnen | Details, Ressourcen, Dateien, E-Mails oder Aufgaben             | die Aktion geöffnet wurde            |
+  | Status setzen        | Event → Details mit dem gewählten Status vorausgewählt          | dieser Status gespeichert ist        |
+  | Kontakt anrufen      | `tel:` mit Mobil- oder Festnetznummer des Hauptkontakts         | die Aktion geöffnet wurde            |
+  | Checkliste           | Punkte zum Abhaken direkt in der Zeile                          | alle Punkte abgehakt sind            |
+  | Link öffnen          | eine `http(s)`-Adresse in einem neuen Fenster                   | die Aktion geöffnet wurde            |
+
+  Ohne Event gibt es nur Checkliste und Link. Ein Entwurf (Mail „Als Entwurf
+  speichern“) schließt nichts; ohne Telefonnummer steht „Keine
+  Telefonnummer“ statt des Knopfes. Im Event öffnet die Aktion den Bereich
+  direkt, in der Gesamtliste über einen Link `?ta_…#event-…`, dessen
+  Schlüssel die Eventakte nach dem Öffnen aus der Adresse entfernt.
+
 - Ein Link auf ein Event, das die Eventliste noch nicht kennt, lädt die Liste
   einmal neu. Ein Event, das die gerade gesetzten Eventfilter ausschließen,
   öffnet sich erst ohne diese Filter.
@@ -36,12 +55,20 @@ Beschreibung (bis 4000), `due_date`, optional `due_time` (Minuten),
 Status `open`, `done` oder `dismissed`, Ersteller, Abschluss mit Zeitpunkt und
 Person (nur bei erledigt oder verworfen, beim Wiederöffnen geleert) und eine
 Version. Aufgaben eines gelöschten Events verschwinden aus allen Listen.
+Migration `0099_task_actions.sql` ergänzt `action` (`jsonb`, Art aus der
+festen Liste, `completes` als Wahrheitswert; Mail, Dokument, Bereich, Status
+und Anruf nur mit Event). Der Server prüft die Felder je Art
+(`task-actions.ts`) und speichert nur die Felder der gewählten Art.
 
-| Route                   | Zugriff        | Verhalten                                                                                                             |
-| ----------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/v1/tasks`     | Sitzung        | `status` (`open` Standard, `done`, `dismissed`, `all`), optional `eventId`; sortiert nach Datum, Uhrzeit, Titel        |
-| `POST /api/v1/tasks`    | Sitzung + CSRF | `title`, `description`, `eventId` (oder `null`), `dueDate`, `dueTime` (`HH:MM` oder `null`); 201, unbekanntes Event 404 |
-| `PUT /api/v1/tasks/:id` | Sitzung + CSRF | dieselben Felder plus `status` und `version`; 200, 404, veraltete Version 409                                          |
+| Route                                | Zugriff        | Verhalten                                                                                                                                                             |
+| ------------------------------------ | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/tasks`                  | Sitzung        | `status` (`open` Standard, `done`, `dismissed`, `all`), optional `eventId`; sortiert nach Datum, Uhrzeit, Titel                                                       |
+| `POST /api/v1/tasks`                 | Sitzung + CSRF | `title`, `description`, `eventId` (oder `null`), `dueDate`, `dueTime` (`HH:MM` oder `null`), `action` (oder `null`); 201, unbekanntes Event 404, ungültige Aktion 400 |
+| `PUT /api/v1/tasks/:id`              | Sitzung + CSRF | dieselben Felder plus `status` und `version`; 200, 404, veraltete Version 409                                                                                         |
+| `POST /api/v1/tasks/:id/action-done` | Sitzung + CSRF | schließt eine offene Aufgabe, deren Aktion `completes` trägt; sonst unverändert; 204, 404                                                                             |
+
+Die Antwort nennt zusätzlich `contactPhone` (Mobil-, sonst Festnetznummer des
+Hauptkontakts) für die Anrufaktion.
 
 Es gibt keine Zuweisung an Personen (TD-13) und kein Löschen; „Verwerfen“
 ersetzt es.

@@ -754,3 +754,156 @@ test('a document named in the address opens the record in Dateien', async () => 
   }
   window.history.replaceState(null, '', '/');
 });
+
+// TASKS-03: a task's action link opens the matching editor prefilled and
+// leaves sending and saving to the operator; the task closes afterwards.
+const taskId = '66666666-6666-4666-8666-666666666666',
+  mailTemplate = '77777777-7777-4777-8777-777777777777';
+const actionDone = (calls: { url: string; method: string }[]) =>
+  calls.filter(
+    (call) =>
+      call.url === `/api/v1/tasks/${taskId}/action-done` &&
+      call.method === 'POST',
+  );
+
+test('a mail action opens the composer with its template and closes the task once sent', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    `/?q=keep&mail=new&ta_template=${mailTemplate}&ta_task=${taskId}#event-${event.id}`,
+  );
+  const { calls } = mockRecord({
+    onLoad: (url, init) =>
+      url === '/api/v1/mail-templates/' + mailTemplate
+        ? Response.json({
+            subject: 'Fictional layout request',
+            bodyHtml: '<p>Fictional body</p>',
+            attachments: [],
+          })
+        : url === '/api/v1/mail/compose' && init?.method === 'POST'
+          ? Response.json({ id: 'synthetic-order' }, { status: 202 })
+          : url.endsWith('/action-done')
+            ? new Response(null, { status: 204 })
+            : null,
+  });
+  const view = await open();
+  expect(view.tab('E-Mails').getAttribute('aria-current')).toBe('location');
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Neue Mail schreiben',
+  });
+  await waitFor(() =>
+    expect(
+      (within(dialog).getByLabelText('Betreff') as HTMLInputElement).value,
+    ).toBe('Fictional layout request'),
+  );
+  // The one-off keys leave the address; other filters stay.
+  expect(window.location.search).toBe('?q=keep&mail=new');
+  expect(actionDone(calls)).toHaveLength(0);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Senden' }));
+  await waitFor(() => expect(actionDone(calls)).toHaveLength(1));
+  window.history.replaceState(null, '', '/');
+});
+
+test('a document action opens the create dialog with its kind and closes the task once created', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    `/?ta_create=offer&ta_task=${taskId}#event-${event.id}`,
+  );
+  // The reload after the create brings the new draft, as the server would.
+  let created = false;
+  const { calls } = mockRecord({
+    onLoad: (url, init) => {
+      if (url.endsWith('/action-done'))
+        return new Response(null, { status: 204 });
+      if (url === '/api/v1/documents' && init?.method === 'POST')
+        created = true;
+      if (created && url.startsWith('/api/v1/documents?eventId='))
+        return Response.json([
+          offer,
+          invoice,
+          { ...offer, id: 'document-created', number: null, state: 'draft' },
+        ]);
+      return null;
+    },
+  });
+  const view = await open();
+  expect(view.tab('Dateien').getAttribute('aria-current')).toBe('location');
+  const create = await screen.findByRole('button', { name: 'Entwurf anlegen' });
+  expect(
+    screen.getByRole('heading', { name: 'Angebot anlegen', level: 4 }),
+  ).toBeTruthy();
+  expect(actionDone(calls)).toHaveLength(0);
+  fireEvent.submit(create.closest('form')!);
+  expect(await screen.findByText('Entwurf angelegt.')).toBeTruthy();
+  await waitFor(() => expect(actionDone(calls)).toHaveLength(1));
+  window.history.replaceState(null, '', '/');
+});
+
+test('a status action prefills the status and closes the task once saved', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    `/?ta_status=booked&ta_task=${taskId}#event-${event.id}`,
+  );
+  const { calls } = mockRecord({
+    onLoad: (url) =>
+      url.endsWith('/action-done') ? new Response(null, { status: 204 }) : null,
+  });
+  const view = await open();
+  const select = view
+    .area('Details')
+    .querySelector('select[name="status"]') as HTMLSelectElement;
+  await waitFor(() => expect(select.value).toBe('booked'));
+  expect(document.activeElement).toBe(select);
+  expect(hasUnsavedChanges()).toBe(true);
+  expect(actionDone(calls)).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Status speichern' }));
+  expect(await screen.findByText('Status gespeichert.')).toBeTruthy();
+  await waitFor(() => expect(actionDone(calls)).toHaveLength(1));
+  window.history.replaceState(null, '', '/');
+});
+
+test('an area action opens its area from the address and from the task tab', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    `/?ta_area=resources&ta_task=${taskId}#event-${event.id}`,
+  );
+  mockRecord({
+    onLoad: (url) =>
+      url.startsWith('/api/v1/tasks?')
+        ? Response.json([
+            {
+              id: taskId,
+              eventId: event.id,
+              eventName: event.name,
+              eventDate: event.eventDate,
+              eventTypeName: null,
+              workflowName: null,
+              pinned: false,
+              contactPhone: null,
+              action: { kind: 'area', completes: false, area: 'files' },
+              title: 'Fictional file check',
+              description: '',
+              dueDate: '2026-10-10',
+              dueTime: null,
+              status: 'open',
+              resolvedAt: null,
+              version: 1,
+            },
+          ])
+        : null,
+  });
+  const view = await open();
+  expect(view.tab('Ressourcen').getAttribute('aria-current')).toBe('location');
+  expect(window.location.search).toBe('');
+  fireEvent.click(view.tab('Aufgaben'));
+  fireEvent.click(
+    await within(view.area('Aufgaben')).findByRole('link', {
+      name: 'Dateien öffnen: Fictional file check',
+    }),
+  );
+  expect(view.tab('Dateien').getAttribute('aria-current')).toBe('location');
+  window.history.replaceState(null, '', '/');
+});

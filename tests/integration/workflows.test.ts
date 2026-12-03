@@ -62,6 +62,7 @@ const step = (
   offsetUnit,
   direction,
   dueTime,
+  action: null,
 });
 const workflow = (
   name: string,
@@ -373,6 +374,66 @@ test('an applied workflow creates due tasks, follows a moved event and keeps pin
   await expect(repo.apply(userId, party, archived.id)).rejects.toThrow(
     'not_found',
   );
+});
+
+// TASKS-03: a step carries its action into every task it creates; the
+// template keeps a checklist unticked and refuses an incomplete action.
+test('step actions are stored unticked and copied into the created tasks', async () => {
+  const repo = workflowRepository(pool, tenantId);
+  const party = await event(tenantId, { date: '2031-09-20' });
+  const flow = await repo.create(
+    userId,
+    workflow('Aktionen', [
+      {
+        ...step('Layout anfordern', 'event_start', 3, 'weeks'),
+        action: { kind: 'mail', completes: true },
+      },
+      {
+        ...step('Packen', 'event_start', 1),
+        action: {
+          kind: 'checklist',
+          completes: true,
+          items: [{ text: 'Akku', done: true }],
+        },
+      },
+    ]),
+  );
+  expect(flow.steps.map((s) => s.action)).toEqual([
+    { kind: 'mail', completes: true, mailTemplateId: null },
+    {
+      kind: 'checklist',
+      completes: true,
+      items: [{ text: 'Akku', done: false }],
+    },
+  ]);
+  await repo.apply(userId, party, flow.id);
+  const tasks = await taskRepository(pool, tenantId).list({
+    status: 'open',
+    eventId: party,
+  });
+  expect(
+    Object.fromEntries(tasks.map((task) => [task.title, task.action])),
+  ).toEqual({
+    'Layout anfordern': { kind: 'mail', completes: true, mailTemplateId: null },
+    Packen: {
+      kind: 'checklist',
+      completes: true,
+      items: [{ text: 'Akku', done: false }],
+    },
+  });
+  await expect(
+    repo.update(userId, flow.id, {
+      ...flow,
+      steps: [
+        { ...flow.steps[0]!, action: { kind: 'area', completes: false } },
+      ],
+    }),
+  ).rejects.toThrow('invalid_action');
+  const cleared = await repo.update(userId, flow.id, {
+    ...flow,
+    steps: [{ ...flow.steps[0]!, action: null }],
+  });
+  expect(cleared.steps[0]!.action).toBeNull();
 });
 
 test('active workflows apply by themselves only to later arrivals and bookings', async () => {
@@ -731,6 +792,12 @@ test('the workflow routes need a session, CSRF and valid input', async () => {
       { ...body, steps: [{ ...body.steps[0], offsetAmount: 1000 }] },
       { ...body, steps: [{ ...body.steps[0], offsetUnit: 'years' }] },
       { ...body, steps: [{ ...body.steps[0], dueTime: '9 Uhr' }] },
+      {
+        ...body,
+        steps: [
+          { ...body.steps[0], action: { kind: 'status', completes: true } },
+        ],
+      },
     ])
       expect(
         (await send('POST', '/api/v1/workflows', invalid)).statusCode,

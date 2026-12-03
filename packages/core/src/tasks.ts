@@ -2,6 +2,12 @@ import { sql, type SQL } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Pool } from 'pg';
+import {
+  normalizeTaskAction,
+  TaskActionError,
+  taskActionSchema,
+  type TaskAction,
+} from './task-actions.js';
 import { syncWorkflowTasks } from './workflows.js';
 
 // TASKS-01: tasks for one operator, with or without an event. Tasks of a
@@ -13,6 +19,7 @@ export type TaskInput = {
   eventId: string | null;
   dueDate: string;
   dueTime: string | null;
+  action: TaskAction | null;
 };
 export type TaskUpdate = TaskInput & { status: TaskStatus; version: number };
 export type Task = TaskInput & {
@@ -22,6 +29,7 @@ export type Task = TaskInput & {
   eventTypeName: string | null;
   workflowName: string | null;
   pinned: boolean;
+  contactPhone: string | null;
   status: TaskStatus;
   resolvedAt: string | null;
   version: number;
@@ -37,7 +45,13 @@ export function taskRepository(pool: Pool, tenantId: string) {
              t.title, t.description, t.due_date::text AS "dueDate",
              to_char(t.due_time, 'HH24:MI') AS "dueTime", t.status,
              to_json(t.resolved_at)#>>'{}' AS "resolvedAt", t.version,
-             w.name AS "workflowName", t.due_pinned AS pinned
+             w.name AS "workflowName", t.due_pinned AS pinned, t.action,
+             (SELECT coalesce(nullif(c.mobile, ''), nullif(c.phone, ''))
+                FROM event_contacts ec
+                JOIN contacts c
+                  ON c.tenant_id = ec.tenant_id AND c.id = ec.contact_id
+               WHERE ec.tenant_id = t.tenant_id AND ec.event_id = t.event_id
+                 AND ec.role = 'primary') AS "contactPhone"
         FROM tasks t
         LEFT JOIN workflows w ON w.tenant_id = t.tenant_id AND w.id = t.workflow_id
         LEFT JOIN events e ON e.tenant_id = t.tenant_id AND e.id = t.event_id
@@ -69,20 +83,23 @@ export function taskRepository(pool: Pool, tenantId: string) {
     },
     async create(actorId: string, input: TaskInput) {
       await requireEvent(input.eventId);
+      const action = actionJson(input);
       const { rows } = await db.execute<{ id: string }>(sql`
         INSERT INTO tasks (tenant_id, event_id, title, description, due_date,
-                           due_time, created_by)
+                           due_time, created_by, action)
         VALUES (${tenantId}, ${input.eventId}, ${input.title.trim()},
                 ${input.description}, ${input.dueDate}, ${input.dueTime},
-                ${actorId})
+                ${actorId}, ${action}::jsonb)
         RETURNING id`);
       return (await select(sql`t.id = ${rows[0]!.id}`))[0]!;
     },
     async update(actorId: string, id: string, input: TaskUpdate) {
       await requireEvent(input.eventId);
+      const action = actionJson(input);
       const { rows } = await db.execute<{ id: string }>(sql`
         UPDATE tasks
            SET event_id = ${input.eventId}, title = ${input.title.trim()},
+               action = ${action}::jsonb,
                description = ${input.description}, due_date = ${input.dueDate},
                due_time = ${input.dueTime}, status = ${input.status},
                -- A workflow task keeps a date the operator set by hand.
@@ -106,7 +123,35 @@ export function taskRepository(pool: Pool, tenantId: string) {
       }
       return (await select(sql`t.id = ${id}`))[0]!;
     },
+    // TASKS-03: the editor a task opened was saved or sent. Only an open task
+    // whose action says so is closed; a repeat changes nothing.
+    async actionDone(actorId: string, id: string) {
+      const { rows } = await db.execute<{ done: boolean }>(sql`
+        WITH closed AS (
+          UPDATE tasks
+             SET status = 'done', resolved_at = now(),
+                 resolved_by = ${actorId}, version = version + 1
+           WHERE tenant_id = ${tenantId} AND id = ${id} AND status = 'open'
+             AND (action->>'completes')::boolean
+          RETURNING id)
+        SELECT EXISTS (SELECT 1 FROM closed) AS done
+          FROM tasks WHERE tenant_id = ${tenantId} AND id = ${id}`);
+      if (!rows.length) throw new TaskError('not_found');
+      return rows[0]!.done;
+    },
   };
+}
+
+function actionJson(input: TaskInput) {
+  try {
+    const action = normalizeTaskAction(input.action, {
+      hasEvent: input.eventId !== null,
+    });
+    return action && JSON.stringify(action);
+  } catch (error) {
+    if (error instanceof TaskActionError) throw new TaskError(error.message);
+    throw error;
+  }
 }
 
 const status = { type: 'string', enum: ['open', 'done', 'dismissed'] };
@@ -120,8 +165,16 @@ const inputProperties = {
     type: ['string', 'null'],
     pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$',
   },
+  action: taskActionSchema,
 };
-const inputRequired = ['title', 'description', 'eventId', 'dueDate', 'dueTime'];
+const inputRequired = [
+  'title',
+  'description',
+  'eventId',
+  'dueDate',
+  'dueTime',
+  'action',
+];
 const taskSchema = {
   type: 'object',
   additionalProperties: false,
@@ -133,6 +186,7 @@ const taskSchema = {
     'eventTypeName',
     'workflowName',
     'pinned',
+    'contactPhone',
     'status',
     'resolvedAt',
     'version',
@@ -150,6 +204,7 @@ const taskSchema = {
     eventTypeName: nullableText,
     workflowName: nullableText,
     pinned: { type: 'boolean' },
+    contactPhone: nullableText,
     status,
     resolvedAt: nullableText,
     version: { type: 'integer' },
@@ -165,7 +220,14 @@ export function registerTaskRoutes(
   function failure(error: unknown, reply: FastifyReply) {
     if (error instanceof TaskError)
       return reply
-        .code(error.message === 'conflict' ? 409 : 404)
+        .code(
+          error.message === 'conflict'
+            ? 409
+            : error.message === 'not_found' ||
+                error.message === 'event_not_found'
+              ? 404
+              : 400,
+        )
         .send({ error: error.message });
     throw error;
   }
@@ -244,6 +306,26 @@ export function registerTaskRoutes(
           request.params.id,
           request.body,
         );
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  app.post<{ Params: { id: string } }>(
+    '/api/v1/tasks/:id/action-done',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['id'],
+          properties: { id: { type: 'string', format: 'uuid' } },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        await repo.actionDone(request.authSession!.userId, request.params.id);
+        return reply.code(204).send();
       } catch (error) {
         return failure(error, reply);
       }

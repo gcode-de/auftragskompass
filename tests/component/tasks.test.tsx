@@ -13,6 +13,12 @@ import {
   fromReminder,
   localDay,
 } from '../../apps/admin/src/Tasks.js';
+import {
+  actionLabel,
+  actionProblem,
+  actionSearch,
+  readActionRequest,
+} from '../../apps/admin/src/TaskActions.js';
 
 afterEach(() => {
   cleanup();
@@ -20,6 +26,7 @@ afterEach(() => {
 });
 
 const today = '2031-07-10';
+const templateId = '77777777-7777-4777-8777-777777777777';
 type Row = Record<string, unknown>;
 function task(id: string, extra: Row = {}): Row {
   return {
@@ -30,6 +37,8 @@ function task(id: string, extra: Row = {}): Row {
     eventTypeName: null,
     workflowName: null,
     pinned: false,
+    contactPhone: null,
+    action: null,
     title: 'Fictional task ' + id,
     description: '',
     dueDate: today,
@@ -81,6 +90,16 @@ function api(
       return new Response(null, { status: 204 });
     }
     if (parsed.pathname === '/api/v1/workflows') return Response.json(flows);
+    if (parsed.pathname === '/api/v1/statuses')
+      return Response.json([
+        { code: 'option', label: 'Option' },
+        { code: 'booked', label: 'Gebucht' },
+      ]);
+    if (parsed.pathname === '/api/v1/mail-templates')
+      return Response.json([
+        { id: templateId, name: 'Fictional layout request', state: 'active' },
+        { id: 'retired', name: 'Fictional retired', state: 'archived' },
+      ]);
     if (parsed.pathname.endsWith('/workflows') && method === 'POST') {
       if (body!.workflowId === 'broken')
         return new Response(null, { status: 500 });
@@ -277,7 +296,7 @@ test('a new task is validated, created without an event and announced', async ()
   expect(screen.getByLabelText('Fällig am')).toHaveProperty('value', today);
   expect(
     screen.getByText(
-      'Aufgaben zu einem Event legst du im Event unter „Aufgaben“ an.',
+      /^Aufgaben zu einem Event legst du im Event unter „Aufgaben“ an\. Dort stehen auch Mail, Dokument, Status und Anruf als Aktion bereit\.$/,
     ),
   ).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Aufgabe anlegen' }));
@@ -309,6 +328,7 @@ test('a new task is validated, created without an event and announced', async ()
     description: 'Zwei Sätze',
     dueDate: '2031-07-11',
     dueTime: '08:15',
+    action: null,
     eventId: null,
   });
   expect(screen.queryByRole('group', { name: 'Neue Aufgabe' })).toBeNull();
@@ -602,4 +622,273 @@ test('due labels and the reminder mapping read like the mockup', () => {
       kind: 'offer',
     } as Parameters<typeof fromReminder>[0]).title,
   ).toBe('Angebot nachhaken');
+});
+
+// TASKS-03: the row offers the task's action; links never send anything.
+test('a row action opens its target, a call or link can close the task', async () => {
+  window.history.replaceState(null, '', '/#tasks');
+  // jsdom cannot follow tel: or external links; the click handlers still run.
+  const stop = (event: Event) => event.preventDefault();
+  document.addEventListener('click', stop);
+  const { calls } = api(
+    [
+      task('mail', {
+        title: 'Layout anfordern',
+        eventId: 'event-fair',
+        eventName: 'Fictional fair',
+        action: { kind: 'mail', completes: true, mailTemplateId: templateId },
+      }),
+      task('status', {
+        title: 'Buchung bestätigen',
+        eventId: 'event-fair',
+        eventName: 'Fictional fair',
+        action: { kind: 'status', completes: true, status: 'booked' },
+      }),
+      task('call', {
+        title: 'Rückruf',
+        eventId: 'event-fair',
+        eventName: 'Fictional fair',
+        contactPhone: '+49 30 000000',
+        action: { kind: 'call', completes: true },
+      }),
+      task('nophone', {
+        title: 'Anrufen ohne Nummer',
+        eventId: 'event-fair',
+        action: { kind: 'call', completes: false },
+      }),
+      task('link', {
+        title: 'Galerie prüfen',
+        action: {
+          kind: 'link',
+          completes: false,
+          url: 'https://example.invalid/gallery',
+        },
+      }),
+    ],
+    [],
+  );
+  render(<TaskBoard csrfToken="csrf" today={today} />);
+  const mail = await screen.findByRole('link', {
+    name: 'Mail schreiben: Layout anfordern',
+  });
+  expect(mail.getAttribute('href')).toBe(
+    `?ta_task=mail&mail=new&ta_template=${templateId}#event-event-fair`,
+  );
+  expect(
+    await screen.findByRole('link', {
+      name: 'Status „Gebucht“ setzen: Buchung bestätigen',
+    }),
+  ).toBeTruthy();
+  expect(screen.getByText('Keine Telefonnummer')).toBeTruthy();
+  const link = screen.getByRole('link', {
+    name: 'Link öffnen: Galerie prüfen (neues Fenster)',
+  });
+  expect(link.getAttribute('target')).toBe('_blank');
+  expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  fireEvent.click(link);
+  const call = screen.getByRole('link', { name: 'Anrufen: Rückruf' });
+  expect(call.getAttribute('href')).toBe('tel:+4930000000');
+  fireEvent.click(call);
+  expect(await screen.findByText('Erledigt: Rückruf.')).toBeTruthy();
+  // Only the call asked to close its task.
+  expect(
+    calls.filter((call) => call.method === 'PUT').map((call) => call.url),
+  ).toEqual(['/api/v1/tasks/call']);
+  fireEvent.click(mail);
+  expect(window.location.hash).toBe('#event-event-fair');
+  expect(new URLSearchParams(window.location.search).get('ta_template')).toBe(
+    templateId,
+  );
+  document.removeEventListener('click', stop);
+  window.history.replaceState(null, '', '/');
+});
+
+test('an event task hands its action to the record; a checklist ticks off', async () => {
+  const onAction = vi.fn();
+  const { calls } = api(
+    [
+      task('area', {
+        title: 'Dateien prüfen',
+        eventId: 'event-fair',
+        action: { kind: 'area', completes: true, area: 'files' },
+      }),
+      task('list', {
+        title: 'Packen',
+        eventId: 'event-fair',
+        action: {
+          kind: 'checklist',
+          completes: true,
+          items: [
+            { text: 'Akku', done: false },
+            { text: 'Papier', done: false },
+          ],
+        },
+      }),
+    ],
+    [],
+  );
+  render(
+    <TaskBoard
+      csrfToken="csrf"
+      today={today}
+      eventId="event-fair"
+      onAction={onAction}
+    />,
+  );
+  fireEvent.click(
+    await screen.findByRole('link', { name: 'Dateien öffnen: Dateien prüfen' }),
+  );
+  expect(onAction).toHaveBeenCalledWith({ area: 'files', taskId: 'area' });
+  expect(await screen.findByText('Erledigt: Dateien prüfen.')).toBeTruthy();
+  const list = screen.getByRole('list', { name: 'Checkliste: Packen' });
+  expect(screen.getByText('0 von 2 abgehakt')).toBeTruthy();
+  fireEvent.click(within(list).getByRole('checkbox', { name: 'Akku' }));
+  expect(await screen.findByText('1 von 2 abgehakt')).toBeTruthy();
+  expect(calls.at(-3)?.body).toMatchObject({
+    status: 'open',
+    action: { items: [{ done: true }, { done: false }] },
+  });
+  fireEvent.click(
+    within(screen.getByRole('list', { name: 'Checkliste: Packen' })).getByRole(
+      'checkbox',
+      { name: 'Papier' },
+    ),
+  );
+  expect(await screen.findByText('Erledigt: Packen.')).toBeTruthy();
+  expect(
+    calls.filter((call) => call.method === 'PUT').at(-1)?.body,
+  ).toMatchObject({ status: 'done' });
+});
+
+test('the action field offers the kinds of its scope and checks its input', async () => {
+  const { calls } = api([], []);
+  const view = render(<TaskBoard csrfToken="csrf" today={today} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Aufgabe hinzufügen' }),
+  );
+  fireEvent.change(screen.getByLabelText('Titel'), {
+    target: { value: 'Galerie prüfen' },
+  });
+  const kind = screen.getByLabelText('Aktion') as HTMLSelectElement;
+  // Without an event only a checklist or a link makes sense.
+  expect(Array.from(kind.options).map((option) => option.text)).toEqual([
+    'Keine',
+    'Checkliste',
+    'Link öffnen',
+  ]);
+  fireEvent.change(kind, { target: { value: 'link' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Aufgabe anlegen' }));
+  expect(
+    await screen.findByText('Gib eine Adresse ein, die mit https:// beginnt.'),
+  ).toBeTruthy();
+  expect(screen.getByLabelText('Adresse').getAttribute('aria-invalid')).toBe(
+    'true',
+  );
+  fireEvent.change(screen.getByLabelText('Adresse'), {
+    target: { value: 'https://example.invalid/gallery' },
+  });
+  fireEvent.click(
+    screen.getByRole('checkbox', {
+      name: 'Erledigt, sobald die Aktion geöffnet wurde',
+    }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Aufgabe anlegen' }));
+  expect(await screen.findByText('Aufgabe angelegt.')).toBeTruthy();
+  expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({
+    action: {
+      kind: 'link',
+      completes: true,
+      url: 'https://example.invalid/gallery',
+    },
+  });
+  view.unmount();
+
+  // In the event every kind is offered; a mail lists the active templates.
+  const second = api([], []);
+  render(<TaskBoard csrfToken="csrf" today={today} eventId="event-fair" />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Aufgabe hinzufügen' }),
+  );
+  fireEvent.change(screen.getByLabelText('Titel'), {
+    target: { value: 'Layout anfordern' },
+  });
+  const all = screen.getByLabelText('Aktion') as HTMLSelectElement;
+  expect(all.options).toHaveLength(8);
+  fireEvent.change(all, { target: { value: 'checklist' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Aufgabe anlegen' }));
+  expect(
+    await screen.findByText(
+      'Gib mindestens einen Punkt für die Checkliste ein.',
+    ),
+  ).toBeTruthy();
+  fireEvent.change(all, { target: { value: 'mail' } });
+  const template = (await screen.findByRole('option', {
+    name: 'Fictional layout request',
+  })) as HTMLOptionElement;
+  expect(
+    screen.queryByRole('option', { name: 'Fictional retired' }),
+  ).toBeNull();
+  fireEvent.change(screen.getByLabelText('Mail-Vorlage'), {
+    target: { value: template.value },
+  });
+  fireEvent.change(all, { target: { value: 'status' } });
+  expect(await screen.findByRole('option', { name: 'Gebucht' })).toBeTruthy();
+  fireEvent.change(all, { target: { value: 'mail' } });
+  fireEvent.change(screen.getByLabelText('Mail-Vorlage'), {
+    target: { value: templateId },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Aufgabe anlegen' }));
+  expect(await screen.findByText('Aufgabe angelegt.')).toBeTruthy();
+  expect(
+    second.calls.find((call) => call.method === 'POST')?.body,
+  ).toMatchObject({
+    eventId: 'event-fair',
+    action: { kind: 'mail', completes: true, mailTemplateId: templateId },
+  });
+});
+
+test('action links round-trip and reject foreign values', () => {
+  const task = '66666666-6666-4666-8666-666666666666';
+  for (const [action, request] of [
+    [
+      { kind: 'mail', completes: true, mailTemplateId: null },
+      { area: 'mails', taskId: task, mail: { templateId: null } },
+    ],
+    [
+      { kind: 'document', completes: true, documentKind: 'invoice' },
+      { area: 'files', taskId: task, create: 'invoice' },
+    ],
+    [
+      { kind: 'status', completes: true, status: 'booked' },
+      { area: 'details', taskId: task, status: 'booked' },
+    ],
+    [
+      { kind: 'area', completes: false, area: 'resources' },
+      { area: 'resources', taskId: task },
+    ],
+  ] as const)
+    expect(readActionRequest(actionSearch(action, task))).toEqual(request);
+  for (const search of [
+    '',
+    'ta_area=garage',
+    'ta_create=contract',
+    'ta_status=Gebucht!',
+  ])
+    expect(readActionRequest(new URLSearchParams(search))).toBeNull();
+  expect(
+    readActionRequest(new URLSearchParams('mail=new&ta_template=x&ta_task=y')),
+  ).toEqual({ area: 'mails', taskId: null, mail: { templateId: null } });
+  expect(actionLabel({ kind: 'checklist', completes: true, items: [] })).toBe(
+    '',
+  );
+  expect(
+    actionLabel({ kind: 'document', completes: true, documentKind: 'offer' }),
+  ).toBe('Angebot erstellen');
+  expect(actionLabel({ kind: 'status', completes: true, status: 'x' })).toBe(
+    'Status „x“ setzen',
+  );
+  expect(actionProblem(null)).toBe('');
+  expect(
+    actionProblem({ kind: 'link', completes: false, url: 'ftp://x' }),
+  ).not.toBe('');
 });
