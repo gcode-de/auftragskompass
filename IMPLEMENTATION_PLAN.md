@@ -88,10 +88,21 @@ CalDAV-Server); stattdessen erscheinen Aufgaben im Kalender-Abo.
       (Regelzeile, Aufklappbereich, Grenzen der Zahlen, Speichern und
       Abschalten, Runde und „Entfallen“) und Chromium. Die bisherigen
       Erinnerungen ER-01/ER-02 bleiben vorerst zusätzlich bestehen.
-- [ ] **TASKS-05 — Benachrichtigung.** Einstellungen für Kanal (E-Mail,
+- [x] **TASKS-05 — Benachrichtigung.** Einstellungen für Kanal (E-Mail,
       Telegram), Uhrzeit (Standard 9 Uhr), Wochentage und „nur wenn etwas
       fällig ist“; tägliche Zusammenfassung über die bestehende Warteschlange
-      (ER-04, TD-12).
+      (ER-04, TD-12). Offene Aufgaben bis heute und fällige Erinnerungen,
+      einmal je Ortstag; E-Mail über die Mail-Warteschlange, Telegram über
+      `telegram_digest_jobs` mit Wiederholung. Speichern nach der Uhrzeit
+      sendet erst am nächsten Tag. Migration
+      `0101_task_notifications.sql`, Commit
+      `feat: send a daily task summary`. Abnahme mit Unit (Gruppen, nichts
+      fällig, Kürzung), Integration
+      (Standardwerte, Prüfung, Version, Rechte, Datenbankregeln, Uhrzeit und
+      Ortszeit, einmal je Tag, Wochentage, leere Tage, ohne Konto, späte
+      Speicherung, Erinnerungen, Telegram mit Wiederholung, Routen),
+      Component (Speichern, Prüfung, Fehler) und Chromium (Formular bei 1280
+      und 390, axe). [Aufgaben](docs/tasks.md)
 - [ ] **TASKS-06 — Aufgaben im Kalender-Abo** als ganztägige Einträge.
 
 ## Quick Wins (Nutzauftrag 02.12.2026)

@@ -30,6 +30,7 @@ import { UndeliveredMailNotice } from './EventMails.js';
 import { TaskBoard } from './Tasks.js';
 import { DueReminders } from './Reminders.js';
 import { WorkflowSettings } from './Workflows.js';
+import { TaskNotificationSettings } from './TaskNotifications.js';
 import { MailSignaturesPanel } from './MailSignaturesPanel.js';
 import { MasterDataSettings } from './MasterDataPanel.js';
 import { PasswordPanel } from './PasswordPanel.js';
@@ -233,7 +234,10 @@ export function AuthPanel() {
               <MasterDataSettings csrfToken={user.csrfToken} />
             </div>
             {route === 'workflows' && (
-              <WorkflowSettings csrfToken={user.csrfToken} />
+              <div>
+                <WorkflowSettings csrfToken={user.csrfToken} />
+                <TaskNotificationSettings csrfToken={user.csrfToken} />
+              </div>
             )}
             <div hidden={route !== 'resource-settings'}>
               <ResourceSettingsPanel csrfToken={user.csrfToken} />

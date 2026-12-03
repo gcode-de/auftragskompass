@@ -3658,6 +3658,30 @@ carries the alert colour and its cause, never colour alone. */
 .reminder-settings button {
   justify-self: start;
 }
+/* TASKS-05: the daily summary; one column of plain controls. */
+.task-notification-settings > fieldset {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 36rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.task-notification-settings fieldset > div {
+  display: grid;
+  gap: 0.35rem;
+}
+.task-notification-settings .workflow-rule-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.task-notification-settings button {
+  justify-self: start;
+}
 /* TASKS-01: one quiet list; overdue is named in words and colour. */
 .task-board {
   display: grid;

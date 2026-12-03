@@ -11,6 +11,7 @@ import {
   loadWebsiteOptionConfig,
   startTelegramNotifications,
   startMailOutbox,
+  startTaskDigest,
   smtpMailSender,
   localStorageAdapter,
   type InquirySyncConfig,
@@ -50,6 +51,8 @@ export type WorkerRuntimeDependencies = {
     store: StorageAdapter | null,
     noticeOrigin: string,
   ): Loop;
+  // TASKS-05: the daily task summary; it only orders mail and Telegram jobs.
+  startDigest?(pool: Pool, report: () => void, noticeOrigin: string): Loop;
   // Returned loops stop in reverse: the drain first, then sync, expiry, pool.
   startExpiry(pool: Pool, report: () => void): Loop & { stop(): Promise<void> };
   // Null means the drain is deliberately unconfigured, not broken.
@@ -96,6 +99,8 @@ export const workerRuntimeDependencies: WorkerRuntimeDependencies = {
       store,
       noticeOrigin,
     }),
+  startDigest: (pool, report, noticeOrigin) =>
+    startTaskDigest(pool, report, { origin: noticeOrigin }),
   loadOptionConfig: (env) => loadWebsiteOptionConfig(env),
   optionDrainActive: (env) => loadWebsiteOptionDrainActivation(env),
   startDrain: (pool, dependencies, config, entry, error) =>
@@ -172,6 +177,13 @@ export async function startWorkerRuntime(
         },
         telegramKey,
         localStorageAdapter({ root: config.documentStorage }),
+        env.AK_AUTH_ORIGIN ?? '',
+      )
+    : null;
+  const digest = dependencies.startDigest
+    ? dependencies.startDigest(
+        pool,
+        () => app.log.error('task_digest_failed'),
         env.AK_AUTH_ORIGIN ?? '',
       )
     : null;
@@ -263,6 +275,7 @@ export async function startWorkerRuntime(
     refreshSync,
     async close() {
       if (drain) await drain.stop();
+      if (digest) await digest.stop();
       if (telegram) await telegram.stop();
       if (mail) await mail.stop();
       if (sync) await sync.stop();

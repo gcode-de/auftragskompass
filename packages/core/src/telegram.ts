@@ -120,6 +120,8 @@ export function registerTelegramSettingsRoutes(
             ON CONFLICT(tenant_id) DO UPDATE SET token_ciphertext=EXCLUDED.token_ciphertext, token_nonce=EXCLUDED.token_nonce, token_tag=EXCLUDED.token_tag, chat_id=EXCLUDED.chat_id, topic_id=EXCLUDED.topic_id, enabled=true, updated_at=now()`);
           await tx.execute(sql`UPDATE telegram_notification_jobs SET attempts=0, available_at=now()
             WHERE tenant_id=${tenantId} AND delivered_at IS NULL AND cancelled_at IS NULL AND locked_at IS NULL`);
+          await tx.execute(sql`UPDATE telegram_digest_jobs SET attempts=0, available_at=now()
+            WHERE tenant_id=${tenantId} AND delivered_at IS NULL AND cancelled_at IS NULL AND locked_at IS NULL`);
         });
         return reply.code(204).send();
       } catch (error) {
@@ -145,6 +147,9 @@ export function registerTelegramSettingsRoutes(
         );
         await tx.execute(
           sql`UPDATE telegram_notification_jobs SET cancelled_at=now(), locked_at=NULL WHERE tenant_id=${tenantId} AND delivered_at IS NULL AND cancelled_at IS NULL`,
+        );
+        await tx.execute(
+          sql`UPDATE telegram_digest_jobs SET cancelled_at=now(), locked_at=NULL WHERE tenant_id=${tenantId} AND delivered_at IS NULL AND cancelled_at IS NULL`,
         );
       });
       return reply.code(204).send();
@@ -210,15 +215,34 @@ export function startTelegramNotifications(
         }>(
           "WITH picked AS (SELECT j.tenant_id,j.inquiry_id FROM telegram_notification_jobs j WHERE j.delivered_at IS NULL AND j.cancelled_at IS NULL AND j.available_at <= now() AND (j.locked_at IS NULL OR j.locked_at < now()-interval '2 minutes') AND EXISTS (SELECT 1 FROM telegram_settings s WHERE s.tenant_id=j.tenant_id AND s.enabled) ORDER BY j.created_at FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE telegram_notification_jobs j SET locked_at=now(), attempts=j.attempts+1 FROM picked p,telegram_settings s,website_inquiry_deliveries d WHERE j.tenant_id=p.tenant_id AND j.inquiry_id=p.inquiry_id AND s.tenant_id=j.tenant_id AND s.enabled AND d.tenant_id=j.tenant_id AND d.id=j.inquiry_id RETURNING j.tenant_id,j.inquiry_id,s.chat_id,s.topic_id,s.token_ciphertext,s.token_nonce,s.token_tag,d.payload",
         );
+        // TASKS-05: with no inquiry waiting, the daily task summary goes next.
+        const digest = claim.rows[0]
+          ? null
+          : await client.query<{
+              tenant_id: string;
+              day: string;
+              chat_id: string;
+              topic_id: string | null;
+              body: string;
+              token_ciphertext: Buffer;
+              token_nonce: Buffer;
+              token_tag: Buffer;
+            }>(
+              "WITH picked AS (SELECT j.tenant_id,j.day FROM telegram_digest_jobs j WHERE j.delivered_at IS NULL AND j.cancelled_at IS NULL AND j.available_at <= now() AND (j.locked_at IS NULL OR j.locked_at < now()-interval '2 minutes') AND EXISTS (SELECT 1 FROM telegram_settings s WHERE s.tenant_id=j.tenant_id AND s.enabled) ORDER BY j.created_at FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE telegram_digest_jobs j SET locked_at=now(), attempts=j.attempts+1 FROM picked p,telegram_settings s WHERE j.tenant_id=p.tenant_id AND j.day=p.day AND s.tenant_id=j.tenant_id AND s.enabled RETURNING j.tenant_id,j.day::text AS day,s.chat_id,s.topic_id,s.token_ciphertext,s.token_nonce,s.token_tag,j.body",
+            );
         await client.query('COMMIT');
-        const job = claim.rows[0];
+        const job = claim.rows[0] ?? digest?.rows[0];
         if (!job) return;
+        const [table, keyColumn, keyValue] =
+          'day' in job
+            ? ['telegram_digest_jobs', 'day', job.day]
+            : ['telegram_notification_jobs', 'inquiry_id', job.inquiry_id];
         const retry = async (failure: TelegramNotificationFailure) => {
           reportError(failure);
           try {
             await client!.query(
-              "UPDATE telegram_notification_jobs SET locked_at=NULL, available_at=now()+least(interval '6 hours', interval '15 seconds' * power(2,least(attempts,10))) WHERE tenant_id=$1 AND inquiry_id=$2 AND delivered_at IS NULL AND cancelled_at IS NULL",
-              [job.tenant_id, job.inquiry_id],
+              `UPDATE ${table} SET locked_at=NULL, available_at=now()+least(interval '6 hours', interval '15 seconds' * power(2,least(attempts,10))) WHERE tenant_id=$1 AND ${keyColumn}=$2 AND delivered_at IS NULL AND cancelled_at IS NULL`,
+              [job.tenant_id, keyValue],
             );
           } catch {
             reportError({ type: 'database', stage: 'schedule_retry' });
@@ -250,10 +274,13 @@ export function startTelegramNotifications(
                 ...(job.topic_id
                   ? { message_thread_id: Number(job.topic_id) }
                   : {}),
-                text: renderWebsiteInquiryTelegramMessage(
-                  job.payload,
-                  await noticeExtrasFor(job),
-                ),
+                text:
+                  'body' in job
+                    ? job.body
+                    : renderWebsiteInquiryTelegramMessage(
+                        job.payload,
+                        await noticeExtrasFor(job),
+                      ),
               }),
               signal: AbortSignal.timeout(10000),
               redirect: 'error',
@@ -297,8 +324,8 @@ export function startTelegramNotifications(
         }
         try {
           await client.query(
-            'UPDATE telegram_notification_jobs SET delivered_at=now(),locked_at=NULL WHERE tenant_id=$1 AND inquiry_id=$2',
-            [job.tenant_id, job.inquiry_id],
+            `UPDATE ${table} SET delivered_at=now(),locked_at=NULL WHERE tenant_id=$1 AND ${keyColumn}=$2`,
+            [job.tenant_id, keyValue],
           );
         } catch {
           reportError({ type: 'database', stage: 'mark_delivered' });

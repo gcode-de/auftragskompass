@@ -74,3 +74,36 @@ Hauptkontakts) für die Anrufaktion.
 
 Es gibt keine Zuweisung an Personen (TD-13) und kein Löschen; „Verwerfen“
 ersetzt es.
+
+## Tägliche Zusammenfassung (TASKS-05)
+
+Einstellungen → Abläufe → „Tägliche Zusammenfassung“ (TD-12, ER-04): einmal
+am Tag eine Nachricht mit allen offenen Aufgaben, die heute oder früher fällig
+sind, gruppiert in Überfällig und Heute, dazu die fälligen Erinnerungen und ein
+Link auf die Aufgabenliste. Einstellbar sind:
+
+- **Kanal:** E-Mail und/oder Telegram. Die E-Mail geht an die angegebenen
+  Zieladressen über das erste aktive E-Mail-Konto und die Mail-Warteschlange
+  (Schlüssel `task-digest:<Tag>`, einmal je Tag). Telegram nutzt die
+  Verbindung unter Integrationen und eine eigene Job-Tabelle mit denselben
+  Wiederholungen wie die Anfrage-Meldung. Ohne aktives Konto oder ohne
+  Telegram-Verbindung entsteht für diesen Kanal nichts.
+- **Uhrzeit** (Standard 9:00) in der Zeitzone des Mandanten und
+  **Wochentage** (Standard alle).
+- **Nur senden, wenn etwas fällig ist** (Standard an); sonst kommt auch
+  „Heute ist nichts fällig.“
+
+Ausgeschaltet ist sie, bis der Betreiber sie aktiviert. Der Worker prüft jede
+Minute; ein Tag zählt höchstens einmal (`last_sent_on`), auch wenn der Worker
+später startet. Wer nach der Uhrzeit speichert, bekommt die nächste
+Zusammenfassung am folgenden gewählten Tag, nicht sofort. Der Text wird zum
+Zeitpunkt der Zusammenfassung festgehalten und kürzt bei mehr als 4096 Zeichen
+mit „… und n weitere“.
+
+Migration `0101_task_notifications.sql` legt `task_notification_settings`
+und `telegram_digest_jobs` an.
+
+| Route                                     | Zugriff              | Verhalten                                                                                                                                                     |
+| ----------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/settings/task-notifications` | Administrator        | `{ enabled, channels, recipients, time, weekdays, onlyWhenDue, version }`; Version 0 heißt „nie gespeichert“                                                  |
+| `PUT /api/v1/settings/task-notifications` | Administrator + CSRF | dieselben Felder; 400 `channel_required`, `recipients_required`, `invalid_recipients` oder ungültige Felder, 409 `conflict` bei veralteter Version, 403 sonst |

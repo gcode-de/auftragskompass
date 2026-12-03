@@ -15,6 +15,7 @@ import {
   registerCancellationReportRoutes,
   registerReminderRoutes,
   registerTaskRoutes,
+  registerTaskNotificationRoutes,
   registerWorkflowRoutes,
   registerResourceRoutes,
   registerProductRoutes,
@@ -144,6 +145,7 @@ try {
     registerCancellationReportRoutes(app, pool, auth.tenantId);
     registerReminderRoutes(app, pool, auth.tenantId);
     registerTaskRoutes(app, pool, auth.tenantId);
+    registerTaskNotificationRoutes(app, pool, auth.tenantId);
     registerWorkflowRoutes(app, pool, auth.tenantId);
     registerResourceRoutes(app, pool, auth.tenantId);
     registerProductRoutes(app, pool, auth.tenantId);
