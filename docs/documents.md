@@ -751,10 +751,12 @@ ausgestellte Belege.
 Unter Einstellungen → Dokumentvorlagen erscheinen zuerst die Liste und
 „Vorlage anlegen“. Anlegen, Bearbeiten und Duplizieren öffnen genau einen
 Inline-Editor mit dem bestehenden Feld-/Positionsmodell. Platzhalter lassen
-sich in Betreff, Einleitungstext und Schlusstext über kompakte Einfügewerkzeuge
-wählen (Umschalter mit Klartextbeschreibung je Platzhalter und „Einfügen“ an
-der Cursorposition; die Auswahl allein verändert weder Text noch Vorschau,
-das Einfügen verwirft eine gültige Vorschau genau einmal). Passt ein
+sich in Betreff, Einleitungstext und Schlusstext über ein #-Menü wie in
+Bookitup einfügen (PLACEHOLDER-MENU-01): Der #-Knopf unter dem Feld öffnet
+eine schwebende, scrollbare Liste mit Name und Bedeutung je Platzhalter; ein
+Klick fügt ihn an der Cursorposition ein, schließt die Liste und setzt den
+Cursor dahinter. Das Öffnen allein verändert weder Text noch Vorschau, das
+Einfügen verwirft eine gültige Vorschau genau einmal. Passt ein
 vollständiger Platzhalter nicht mehr ins Feld, wird nichts eingefügt und der
 Feldwert bleibt erhalten. Die Werkzeuge werden erst im Editor angezeigt. Abbrechen und erfolgreich abgeschlossener Speicherablauf
 führen zurück zur Liste. Ungespeicherte Texte und Positionen werden vor

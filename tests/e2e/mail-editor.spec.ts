@@ -444,32 +444,32 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
     );
 
     // Compose: real typing, a formatted selection and two placeholders from
-    // the described picker - the contact first name and a value that will
-    // stay visible because none is stored.
+    // the # menu - the contact first name and a value that will stay visible
+    // because none is stored. One click inserts and closes the menu.
     const editor = dialog.getByRole('textbox', {
       name: 'Begleittext (optional)',
     });
-    const insertPlaceholder = async (name: string) => {
+    const insertPlaceholder = async (label: string) => {
       await dialog
         .getByRole('button', { name: 'Platzhalter einfügen' })
         .click();
-      // Scope to the picker group: the wrapped label text would also contain
-      // every option, and the dialog now has a template combobox as well.
-      await dialog
-        .getByRole('group', { name: 'Platzhalter für den Begleittext' })
-        .getByRole('combobox')
-        .selectOption(name);
-      await dialog.getByRole('button', { name: 'Einfügen' }).click();
+      const menu = page.getByRole('menu', {
+        name: 'Platzhalter für den Begleittext',
+      });
+      await menu
+        .getByRole('menuitem', { name: new RegExp(`^${label} `) })
+        .click();
+      await expect(menu).toHaveCount(0);
     };
     await editor.click();
     await editor.pressSequentially('Hallo ');
-    await insertPlaceholder('contactFirstName');
+    await insertPlaceholder('Kontakt-Vorname');
     // Explicitly continue at the line end: after a trailing space the
     // restored selection may otherwise sit before it and the next insert
     // lands at the wrong place.
     await editor.press('End');
     await editor.pressSequentially(' ');
-    await insertPlaceholder('package');
+    await insertPlaceholder('Paket');
     // Enter starts a new paragraph (its own spacing); Shift+Enter stays in
     // the same paragraph with a plain line break.
     await editor.press('Enter');

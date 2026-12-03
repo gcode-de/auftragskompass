@@ -8,6 +8,7 @@ import {
 import { parseHundredths, formatHundredths } from './decimal.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
 import { DiscountField } from './DiscountField.js';
+import { PlaceholderMenu } from './PlaceholderMenu.js';
 import { PositionRemoveDialog } from './PositionRemoveDialog.js';
 import {
   ProductPickerDialog,
@@ -418,95 +419,31 @@ const placeholderFields: Record<PlaceholderField, string> = {
   outroText: 'Schlusstext',
 };
 
-// Explicit user requirement; no Bookitup placeholder menu was observed. The
-// interaction mirrors the product picker: a disclosure, a described choice and
-// a separate insert action, so nothing is written before the user confirms.
+// PLACEHOLDER-MENU-01: the # menu of the field above; choosing inserts at
+// the remembered caret at once, a full field says so instead.
 function PlaceholderPicker({
   field,
   label,
-  open,
-  selected,
   notice,
-  onToggle,
-  onSelect,
-  onInsert,
-  onEscape,
-  toggleRef,
+  onOpen,
+  onPick,
 }: {
   field: PlaceholderField;
   label: string;
-  open: boolean;
-  selected: string;
   notice: string;
-  onToggle: () => void;
-  onSelect: (name: string) => void;
-  onInsert: () => void;
-  onEscape: () => void;
-  toggleRef: (element: HTMLButtonElement | null) => void;
+  onOpen: () => void;
+  onPick: (name: string) => void;
 }) {
-  const panelId = `template-placeholder-${field}`,
-    descriptionId = `${panelId}-description`,
-    chosen = templatePlaceholderOffers.find((offer) => offer.name === selected);
   return (
     <div className="template-placeholder-picker">
-      <button
-        ref={toggleRef}
-        type="button"
-        className="secondary-action"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={onToggle}
-      >
-        {open
-          ? 'Platzhalterauswahl schließen'
-          : `Platzhalter in den ${label} einfügen`}
-      </button>
-      {open && (
-        <div
-          id={panelId}
-          role="group"
-          aria-label={`Platzhalter für den ${label}`}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape') return;
-            event.stopPropagation();
-            onEscape();
-          }}
-        >
-          <label>
-            Platzhalter
-            <select
-              value={selected}
-              aria-describedby={descriptionId}
-              onChange={(event) => {
-                // Choosing is not editing: without stopping here the change
-                // bubbles to the form handler and discards a valid preview.
-                event.stopPropagation();
-                onSelect(event.currentTarget.value);
-              }}
-            >
-              <option value="">Platzhalter auswählen</option>
-              {templatePlaceholderOffers.map((offer) => (
-                <option key={offer.name} value={offer.name}>
-                  {offer.label} — {offer.meaning}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p id={descriptionId}>
-            {chosen
-              ? chosen.description
-              : 'Wähle einen Platzhalter aus, um seine Bedeutung zu lesen.'}
-          </p>
-          <button
-            type="button"
-            className="secondary-action"
-            disabled={!chosen}
-            onClick={onInsert}
-          >
-            Einfügen
-          </button>
-        </div>
-      )}
+      <PlaceholderMenu
+        id={`template-placeholder-${field}`}
+        label={`Platzhalter in den ${label} einfügen`}
+        menuLabel={`Platzhalter für den ${label}`}
+        offers={templatePlaceholderOffers}
+        onOpen={onOpen}
+        onPick={onPick}
+      />
       {notice && <p className="document-hint">{notice}</p>}
     </div>
   );
@@ -546,9 +483,6 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
   const [search, setSearch] = useState('');
   const [kindFilter, setKindFilter] = useState('');
   const [stateFilter, setStateFilter] = useState('');
-  const [openPlaceholderPicker, setOpenPlaceholderPicker] =
-    useState<PlaceholderField | null>(null);
-  const [selectedPlaceholder, setSelectedPlaceholder] = useState('');
   const [placeholderNotice, setPlaceholderNotice] = useState<{
     field: PlaceholderField;
     text: string;
@@ -596,9 +530,6 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const placeholderCaret = useRef(
     new Map<PlaceholderField, { start: number; end: number }>(),
-  );
-  const placeholderToggleRefs = useRef(
-    new Map<PlaceholderField, HTMLButtonElement>(),
   );
   // A narrowing filter removes rows from the list. An open disclosure whose row
   // disappeared would keep aria-expanded pointing at nothing, so it closes with
@@ -887,11 +818,9 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
     }
     invalidatePreview(false);
     placeholderCaret.current.clear();
-    setOpenPlaceholderPicker(null);
     setProductPickerOpen(false);
     // A fresh editor starts with its value groups folded, as a phone shows it.
     setOpenPriceFields([]);
-    setSelectedPlaceholder('');
     setPlaceholderNotice(null);
     const nextDraft =
       template && copy
@@ -1015,9 +944,9 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
       end: element.selectionEnd ?? start,
     });
   }
-  function insertPlaceholder(field: PlaceholderField) {
+  function insertPlaceholder(field: PlaceholderField, name: string) {
     const offer = templatePlaceholderOffers.find(
-      (entry) => entry.name === selectedPlaceholder,
+      (entry) => entry.name === name,
     );
     const element = editorFormRef.current?.querySelector<
       HTMLInputElement | HTMLTextAreaElement
@@ -1065,8 +994,6 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
     const caretAfter = start + text.length;
     placeholderCaret.current.set(field, { start: caretAfter, end: caretAfter });
     setPlaceholderNotice(null);
-    setOpenPlaceholderPicker(null);
-    setSelectedPlaceholder('');
     element.focus();
     element.setSelectionRange(caretAfter, caretAfter);
   }
@@ -1779,33 +1706,15 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
     setStateFilter('');
   }
   function placeholderPickerFor(field: PlaceholderField) {
-    const open = openPlaceholderPicker === field;
-    const label = placeholderFields[field];
     return (
       <PlaceholderPicker
         field={field}
-        label={label}
-        open={open}
-        selected={open ? selectedPlaceholder : ''}
+        label={placeholderFields[field]}
         notice={
           placeholderNotice?.field === field ? placeholderNotice.text : ''
         }
-        toggleRef={(element) => {
-          if (element) placeholderToggleRefs.current.set(field, element);
-          else placeholderToggleRefs.current.delete(field);
-        }}
-        onToggle={() => {
-          setPlaceholderNotice(null);
-          setSelectedPlaceholder('');
-          setOpenPlaceholderPicker(open ? null : field);
-        }}
-        onSelect={setSelectedPlaceholder}
-        onInsert={() => insertPlaceholder(field)}
-        onEscape={() => {
-          setOpenPlaceholderPicker(null);
-          setSelectedPlaceholder('');
-          placeholderToggleRefs.current.get(field)?.focus();
-        }}
+        onOpen={() => setPlaceholderNotice(null)}
+        onPick={(name) => insertPlaceholder(field, name)}
       />
     );
   }

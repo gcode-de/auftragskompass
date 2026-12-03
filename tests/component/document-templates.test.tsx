@@ -3017,24 +3017,29 @@ test.each([
   },
 );
 
-// Placeholder pickers: an explicit user requirement. No Bookitup placeholder
-// menu was observed, so the interaction follows the product picker pattern of
-// this codebase and only offers the eight server-side tokens.
+// PLACEHOLDER-MENU-01: each text field has a # menu like Bookitup's; choosing
+// an entry inserts it at once and closes the menu. Only the eight server-side
+// tokens are offered.
 function openPlaceholderPicker(field: string) {
   fireEvent.click(
     screen.getByRole('button', {
       name: `Platzhalter in den ${field} einfügen`,
     }),
   );
-  return screen.getByRole('group', { name: `Platzhalter für den ${field}` });
+  return screen.getByRole('menu', { name: `Platzhalter für den ${field}` });
 }
-function choosePlaceholder(group: HTMLElement, name: string) {
-  fireEvent.change(within(group).getByLabelText('Platzhalter'), {
-    target: { value: name },
-  });
-}
-function insertChosenPlaceholder(group: HTMLElement) {
-  fireEvent.click(within(group).getByRole('button', { name: 'Einfügen' }));
+function pickPlaceholder(field: string, name: string) {
+  const menu =
+    screen.queryByRole('menu', { name: `Platzhalter für den ${field}` }) ??
+    openPlaceholderPicker(field);
+  const label = templatePlaceholderOffers.find(
+    (offer) => offer.name === name,
+  )!.label;
+  fireEvent.click(
+    within(menu)
+      .getAllByRole('menuitem')
+      .find((item) => item.firstChild?.textContent === label)!,
+  );
 }
 
 test('the placeholder picker inserts at the caret and leaves a dirty draft', async () => {
@@ -3052,9 +3057,7 @@ test('the placeholder picker inserts at the caret and leaves a dirty draft', asy
   fireEvent.select(subject);
   expect(hasUnsavedChanges()).toBe(true);
 
-  const group = openPlaceholderPicker('Betreff');
-  choosePlaceholder(group, 'contact');
-  insertChosenPlaceholder(group);
+  pickPlaceholder('Betreff', 'contact');
 
   expect(subject.value).toBe('Fiktiver Betreff {{contact}}');
   expect(subject.selectionStart).toBe('Fiktiver Betreff {{contact}}'.length);
@@ -3063,11 +3066,11 @@ test('the placeholder picker inserts at the caret and leaves a dirty draft', asy
   expect(hasUnsavedChanges()).toBe(true);
   expect(writes).toHaveLength(0);
   expect(
-    screen.queryByRole('group', { name: 'Platzhalter für den Betreff' }),
+    screen.queryByRole('menu', { name: 'Platzhalter für den Betreff' }),
   ).toBeNull();
 });
 
-test('choosing a placeholder without inserting keeps the draft clean and the preview valid', async () => {
+test('opening the placeholder menu without choosing keeps the draft clean and the preview valid', async () => {
   setupPreview(() => pdfResponse());
   const create = vi.fn(() => 'blob:fictional-preview');
   const revoke = vi.fn();
@@ -3085,8 +3088,7 @@ test('choosing a placeholder without inserting keeps the draft clean and the pre
   ).toBeTruthy();
   expect(hasUnsavedChanges()).toBe(false);
 
-  const group = openPlaceholderPicker('Einleitungstext');
-  choosePlaceholder(group, 'event');
+  openPlaceholderPicker('Einleitungstext');
 
   expect(
     screen.getByRole('link', { name: 'Vorschau-PDF herunterladen' }),
@@ -3097,7 +3099,7 @@ test('choosing a placeholder without inserting keeps the draft clean and the pre
   expect(revoke).not.toHaveBeenCalled();
   expect(hasUnsavedChanges()).toBe(false);
 
-  insertChosenPlaceholder(group);
+  pickPlaceholder('Einleitungstext', 'event');
 
   expect(
     screen.queryByRole('link', { name: 'Vorschau-PDF herunterladen' }),
@@ -3123,9 +3125,7 @@ test('inserting a placeholder invalidates a current preview exactly once', async
   );
   await screen.findByRole('link', { name: 'Vorschau-PDF herunterladen' });
 
-  const group = openPlaceholderPicker('Schlusstext');
-  choosePlaceholder(group, 'date');
-  insertChosenPlaceholder(group);
+  pickPlaceholder('Schlusstext', 'date');
   await act(async () => {
     await Promise.resolve();
   });
@@ -3151,9 +3151,7 @@ test('inserting into a full field is refused without changing the value', async 
   const full = 'x'.repeat(200);
   fireEvent.change(subject, { target: { value: full } });
 
-  const group = openPlaceholderPicker('Betreff');
-  choosePlaceholder(group, 'contact');
-  insertChosenPlaceholder(group);
+  pickPlaceholder('Betreff', 'contact');
 
   expect(subject.value).toBe(full);
   expect(
@@ -3162,8 +3160,8 @@ test('inserting into a full field is refused without changing the value', async 
     ),
   ).toBeTruthy();
   expect(
-    screen.getByRole('group', { name: 'Platzhalter für den Betreff' }),
-  ).toBeTruthy();
+    screen.queryByRole('menu', { name: 'Platzhalter für den Betreff' }),
+  ).toBeNull();
   expect(requests).toHaveLength(0);
 });
 
@@ -3175,9 +3173,7 @@ test('inserting without a prior caret appends at the end', async () => {
   const intro = screen.getByLabelText('Einleitungstext') as HTMLTextAreaElement;
   expect(intro.value).toBe('');
 
-  const group = openPlaceholderPicker('Einleitungstext');
-  choosePlaceholder(group, 'documentLink');
-  insertChosenPlaceholder(group);
+  pickPlaceholder('Einleitungstext', 'documentLink');
 
   expect(intro.value).toBe('{{documentLink}}');
   expect(document.activeElement).toBe(intro);
@@ -3185,7 +3181,7 @@ test('inserting without a prior caret appends at the end', async () => {
   expect(hasUnsavedChanges()).toBe(true);
 });
 
-test('choosing a placeholder alone never changes the submitted payload', async () => {
+test('opening the placeholder menu alone never changes the submitted payload', async () => {
   const writes = setup();
   render(<DocumentTemplatesPanel csrfToken="fictional-csrf" />);
   await screen.findAllByText(/Fictional offer/);
@@ -3194,8 +3190,7 @@ test('choosing a placeholder alone never changes the submitted payload', async (
   );
   expect(hasUnsavedChanges()).toBe(false);
 
-  const group = openPlaceholderPicker('Betreff');
-  choosePlaceholder(group, 'contact');
+  openPlaceholderPicker('Betreff');
   expect(hasUnsavedChanges()).toBe(false);
 
   fireEvent.submit(
@@ -3216,9 +3211,7 @@ test('a saved template carries the inserted placeholder', async () => {
   fireEvent.click(
     screen.getByRole('button', { name: 'Vorlage bearbeiten: Fictional offer' }),
   );
-  const group = openPlaceholderPicker('Betreff');
-  choosePlaceholder(group, 'contact');
-  insertChosenPlaceholder(group);
+  pickPlaceholder('Betreff', 'contact');
   expect(hasUnsavedChanges()).toBe(true);
 
   fireEvent.submit(
@@ -3231,64 +3224,56 @@ test('a saved template carries the inserted placeholder', async () => {
   expect(hasUnsavedChanges()).toBe(false);
 });
 
-test('every text field owns a distinct, keyboard reachable picker', async () => {
+test('every text field owns a distinct, keyboard reachable placeholder menu', async () => {
   setup();
   render(<DocumentTemplatesPanel csrfToken="fictional-csrf" />);
   await screen.findAllByText(/Fictional offer/);
   openCreate();
   expect(document.activeElement).toBe(screen.getByLabelText('Bezeichnung'));
-  expect(
-    screen.getAllByRole('button', { name: /^Platzhalter in den / }).length,
-  ).toBe(3);
-
-  const [subjectToggle, introToggle, outroToggle] = [
-    'Betreff',
-    'Einleitungstext',
-    'Schlusstext',
-  ].map(
+  const toggles = ['Betreff', 'Einleitungstext', 'Schlusstext'].map(
     (field) =>
       screen.getByRole('button', {
         name: `Platzhalter in den ${field} einfügen`,
       }) as HTMLButtonElement,
   );
-  for (const toggle of [subjectToggle!, introToggle!, outroToggle!])
+  expect(new Set(toggles).size).toBe(3);
+  for (const toggle of toggles) {
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
-
-  fireEvent.click(subjectToggle!);
-  expect(subjectToggle!.getAttribute('aria-expanded')).toBe('true');
-  const panelId = subjectToggle!.getAttribute('aria-controls')!;
-  expect(panelId).toBeTruthy();
-  const group = document.getElementById(panelId)!;
-  expect(group).toBeTruthy();
+    expect(toggle.getAttribute('aria-haspopup')).toBe('menu');
+  }
+  const subjectToggle = toggles[0]!;
+  const menu = openPlaceholderPicker('Betreff');
+  expect(subjectToggle.getAttribute('aria-expanded')).toBe('true');
+  expect(menu.id).toBe('template-placeholder-subject');
+  const items = within(menu).getAllByRole('menuitem');
+  expect(items.map((item) => item.firstChild?.textContent)).toEqual(
+    templatePlaceholderOffers.map((offer) => offer.label),
+  );
+  // The list takes the focus; arrows wrap, Home and End jump.
+  expect(document.activeElement).toBe(items[0]);
+  fireEvent.keyDown(menu, { key: 'ArrowDown' });
+  expect(document.activeElement).toBe(items[1]);
+  fireEvent.keyDown(menu, { key: 'ArrowUp' });
+  fireEvent.keyDown(menu, { key: 'ArrowUp' });
+  expect(document.activeElement).toBe(items.at(-1));
+  fireEvent.keyDown(menu, { key: 'Home' });
+  expect(document.activeElement).toBe(items[0]);
+  fireEvent.keyDown(menu, { key: 'End' });
+  expect(document.activeElement).toBe(items.at(-1));
+  fireEvent.keyDown(menu, { key: 'x' });
+  expect(document.activeElement).toBe(items.at(-1));
+  fireEvent.keyDown(menu, { key: 'Escape' });
   expect(
-    screen.getByRole('group', { name: 'Platzhalter für den Betreff' }),
-  ).toBe(group);
-  expect(within(group).getByLabelText('Platzhalter')).toBeTruthy();
-  expect(
-    within(group)
-      .getByRole('button', { name: 'Einfügen' })
-      .hasAttribute('disabled'),
-  ).toBe(true);
-
-  fireEvent.click(introToggle!);
-  expect(subjectToggle!.getAttribute('aria-expanded')).toBe('false');
-  expect(document.getElementById(panelId)).toBeNull();
-
-  const outroGroup = openPlaceholderPicker('Schlusstext');
-  expect(outroGroup).toBeTruthy();
-  expect(introToggle!.getAttribute('aria-expanded')).toBe('false');
-
-  const introGroup = openPlaceholderPicker('Einleitungstext');
-  fireEvent.keyDown(within(introGroup).getByLabelText('Platzhalter'), {
-    key: 'Escape',
-  });
-  expect(
-    screen.queryByRole('group', {
-      name: 'Platzhalter für den Einleitungstext',
-    }),
+    screen.queryByRole('menu', { name: 'Platzhalter für den Betreff' }),
   ).toBeNull();
-  expect(introToggle!.getAttribute('aria-expanded')).toBe('false');
-  expect(document.activeElement).toBe(introToggle);
+  expect(subjectToggle.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(subjectToggle);
+  // Tab leaves the menu and closes it.
+  const outro = openPlaceholderPicker('Schlusstext');
+  fireEvent.keyDown(outro, { key: 'Tab' });
+  expect(
+    screen.queryByRole('menu', { name: 'Platzhalter für den Schlusstext' }),
+  ).toBeNull();
 });
 
 test('deleting an inserted placeholder makes the draft clean again', async () => {
@@ -3300,9 +3285,7 @@ test('deleting an inserted placeholder makes the draft clean again', async () =>
   );
   expect(hasUnsavedChanges()).toBe(false);
 
-  const group = openPlaceholderPicker('Betreff');
-  choosePlaceholder(group, 'contact');
-  insertChosenPlaceholder(group);
+  pickPlaceholder('Betreff', 'contact');
   expect(hasUnsavedChanges()).toBe(true);
 
   fireEvent.change(screen.getByLabelText('Betreff'), {

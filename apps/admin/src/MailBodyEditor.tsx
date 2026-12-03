@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
+import { PlaceholderMenu } from './PlaceholderMenu.js';
 import Blockquote from '@tiptap/extension-blockquote';
 import HardBreak from '@tiptap/extension-hard-break';
 import Heading from '@tiptap/extension-heading';
@@ -302,12 +303,9 @@ export function MailBodyEditor({
     [label],
   );
   const [, force] = useReducer((count: number) => count + 1, 0),
-    [pickerOpen, setPickerOpen] = useState(false),
-    [selected, setSelected] = useState(''),
     [notice, setNotice] = useState(''),
     [linkOpen, setLinkOpen] = useState(false),
     [href, setHref] = useState(''),
-    pickerToggle = useRef<HTMLButtonElement>(null),
     savedBodyPos = useRef<number | null>(null);
   // MAIL-UX-02: the document is replaced only on an explicit `replaceKey`
   // bump (template load, new draft) - never by a value echo. A stale render
@@ -332,12 +330,11 @@ export function MailBodyEditor({
   useEffect(() => {
     editor?.setEditable(!disabled);
   }, [editor, disabled]);
-  const chosen = placeholderOffers.find((offer) => offer.name === selected);
   function run(command: (editor: Editor) => boolean) {
     if (editor) command(editor);
   }
-  function insertPlaceholder() {
-    if (!editor || !chosen) return;
+  function insertPlaceholder(name: string) {
+    if (!editor) return;
     // BKP015.10: the target is the last caret position in the body - taken
     // when the picker opened, never the picker's own focus. The position is
     // written explicitly and the DOM focus returns synchronously: the
@@ -345,7 +342,7 @@ export function MailBodyEditor({
     // picker unmounted (focus fell to the page) and the browser's refocus
     // caret landed at the document start - the root of inserts landing
     // wrongly. A plain insert then continued from there and reordered text.
-    const text = `{{${chosen.name}}}`,
+    const text = `{{${name}}}`,
       at = savedBodyPos.current ?? editor.state.selection.from;
     editor
       .chain()
@@ -354,11 +351,7 @@ export function MailBodyEditor({
       .run();
     editor.view.focus();
     setNotice(`${text} eingefügt.`);
-    setSelected('');
-    setPickerOpen(false);
   }
-  const panelId = 'mail-placeholder-panel',
-    descriptionId = 'mail-placeholder-description';
   return (
     <div className="mail-body-editor-block">
       <div
@@ -446,6 +439,21 @@ export function MailBodyEditor({
             if (!wasOpen) setHref(editor?.getAttributes('link').href ?? '');
           }}
         />
+        {withPlaceholderPicker && (
+          <PlaceholderMenu
+            id="mail-placeholder-menu"
+            label="Platzhalter einfügen"
+            menuLabel="Platzhalter für den Begleittext"
+            offers={placeholderOffers}
+            disabled={disabled}
+            onOpen={() => {
+              // BKP015.10: insert where the caret was, not at the menu.
+              if (editor) savedBodyPos.current = editor.state.selection.from;
+              setNotice('');
+            }}
+            onPick={insertPlaceholder}
+          />
+        )}
         <ToolButton
           icon="undo"
           label="Rückgängig"
@@ -512,74 +520,9 @@ export function MailBodyEditor({
         </div>
       )}
       <EditorContent editor={editor} />
-      {/* Explicit user requirement, same interaction as the document template
-      picker (BKP015.10): a described choice and a separate insert action. */}
-      {withPlaceholderPicker && (
-        <div className="mail-placeholder-picker">
-          <button
-            ref={pickerToggle}
-            type="button"
-            className="secondary-action"
-            aria-expanded={pickerOpen}
-            aria-controls={panelId}
-            onClick={() => {
-              if (!pickerOpen && editor)
-                savedBodyPos.current = editor.state.selection.from;
-              setPickerOpen(!pickerOpen);
-            }}
-          >
-            {pickerOpen
-              ? 'Platzhalterauswahl schließen'
-              : 'Platzhalter einfügen'}
-          </button>
-          {pickerOpen && (
-            <div
-              id={panelId}
-              role="group"
-              aria-label="Platzhalter für den Begleittext"
-              onKeyDown={(event) => {
-                if (event.key !== 'Escape') return;
-                event.stopPropagation();
-                setPickerOpen(false);
-                pickerToggle.current?.focus();
-              }}
-            >
-              <label>
-                Platzhalter
-                <select
-                  value={selected}
-                  aria-describedby={descriptionId}
-                  onChange={(event) => {
-                    setSelected(event.currentTarget.value);
-                    setNotice('');
-                  }}
-                >
-                  <option value="">Platzhalter auswählen</option>
-                  {placeholderOffers.map((offer) => (
-                    <option key={offer.name} value={offer.name}>
-                      {offer.label} — {offer.meaning}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p id={descriptionId}>
-                {chosen
-                  ? chosen.description
-                  : 'Wähle einen Platzhalter aus, um seine Bedeutung zu lesen.'}
-              </p>
-              <button
-                type="button"
-                className="secondary-action"
-                disabled={!chosen}
-                onClick={insertPlaceholder}
-              >
-                Einfügen
-              </button>
-            </div>
-          )}
-          {notice && <p className="document-hint">{notice}</p>}
-        </div>
-      )}
+      <p className="sr-only" role="status">
+        {notice}
+      </p>
     </div>
   );
 }

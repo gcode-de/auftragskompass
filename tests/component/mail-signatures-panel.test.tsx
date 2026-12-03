@@ -85,13 +85,13 @@ test('a new signature with logo, link and standard is saved and uploaded', async
   ).toHaveProperty('checked', true);
   // The editor offers exactly the logo building block.
   fireEvent.click(screen.getByRole('button', { name: 'Platzhalter einfügen' }));
-  const options = within(screen.getByLabelText('Platzhalter')).getAllByRole(
-    'option',
-  );
+  const options = within(
+    screen.getByRole('menu', { name: 'Platzhalter für den Begleittext' }),
+  ).getAllByRole('menuitem');
   expect(options.map((option) => option.textContent)).toEqual([
-    'Platzhalter auswählen',
-    'Logo — Logo dieser Signatur',
+    'Logo Logo dieser Signatur',
   ]);
+  fireEvent.keyDown(options[0]!, { key: 'Escape' });
   fireEvent.change(screen.getByLabelText('Bezeichnung'), {
     target: { value: 'Neue Signatur' },
   });
