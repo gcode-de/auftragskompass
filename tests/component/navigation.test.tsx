@@ -406,6 +406,13 @@ test('mobile menu opens as a modal and closes on selection or Escape', () => {
     name: 'AK – AuftragsKompass – zur Eventübersicht',
   });
   expect(menuBrand.getAttribute('href')).toBe('#events');
+  // BRAND-02: the drawn mark leads the wordmark and stays decorative.
+  const mark = menuBrand.querySelector('svg.brand-mark')!;
+  expect(mark.getAttribute('aria-hidden')).toBe('true');
+  expect(mark.querySelector('linearGradient')?.id).toBeTruthy();
+  expect(mark.querySelector('path[fill^="url(#"]')?.getAttribute('fill')).toBe(
+    `url(#${mark.querySelector('linearGradient')!.id})`,
+  );
   expect(clickLink(menuBrand)).toBe(true);
   expect(dialog.hasAttribute('open')).toBe(false);
   fireEvent.click(trigger);

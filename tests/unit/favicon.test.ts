@@ -4,13 +4,16 @@ import { expect, test } from 'vitest';
 const read = (path: string) => readFileSync(new URL(path, import.meta.url));
 const html = () => read('../../apps/admin/index.html').toString('utf8');
 
-test('admin HTML declares the original SVG compass favicon and PNG fallback', () => {
+test('admin HTML declares the original SVG compass favicon, PNG fallback and touch icon', () => {
   const source = html();
   expect(source).toContain(
     '<link rel="icon" type="image/svg+xml" href="/favicon.svg" />',
   );
   expect(source).toContain(
     '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />',
+  );
+  expect(source).toContain(
+    '<link rel="apple-touch-icon" href="/apple-touch-icon.png" />',
   );
   expect(source).toContain('<title>AuftragsKompass</title>');
 });
@@ -19,14 +22,23 @@ test('SVG favicon is self-contained 32-unit compass geometry with a title', () =
   const svg = read('../../apps/admin/public/favicon.svg').toString('utf8');
   expect(svg).toContain('viewBox="0 0 32 32"');
   expect(svg).toContain('<title>AuftragsKompass</title>');
-  expect(svg).not.toMatch(/<image\b|href=|url\(/i);
-  expect(svg).toMatch(/<path[^>]+M16 5/);
-  expect(svg).toMatch(/<path[^>]+M16 26/);
+  // Self-contained: no embedded images and no reference outside the file;
+  // the needle's gradient is a local fragment reference.
+  expect(svg).not.toMatch(/<image\b|href=|url\((?!#needle\))/i);
+  expect(svg).toContain('<linearGradient id="needle"');
+  // BRAND-02 geometry: the open ring and the needle out of its gap.
+  expect(svg).toMatch(/<path[^>]+M16 7a9 9 0 1 1-9 9/);
+  expect(svg).toMatch(/<path[^>]+M7\.5 7\.5 19 13l-6 6Z[^>]+url\(#needle\)/);
 });
 
-test('PNG fallback is a real 32x32 PNG', () => {
-  const png = read('../../apps/admin/public/favicon-32.png');
-  expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
-  expect(png.readUInt32BE(16)).toBe(32);
-  expect(png.readUInt32BE(20)).toBe(32);
+test('PNG fallback and touch icon are real PNGs of their declared size', () => {
+  for (const [file, size] of [
+    ['favicon-32.png', 32],
+    ['apple-touch-icon.png', 180],
+  ] as const) {
+    const png = read('../../apps/admin/public/' + file);
+    expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+    expect(png.readUInt32BE(16)).toBe(size);
+    expect(png.readUInt32BE(20)).toBe(size);
+  }
 });

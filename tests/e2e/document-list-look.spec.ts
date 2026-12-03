@@ -155,6 +155,8 @@ test('switching between documents and mail reapplies the active workspace inset'
   }
 
   await expectDocumentInset();
+  // POLISH-01: nothing sits above the toolbar, so it draws no top rule.
+  await expect(toolbar).toHaveCSS('border-top-width', '0px');
   await follow('Mails');
   await expect(inbox).toBeVisible();
   await expect(workspace).toHaveCSS('padding-inline-start', '0px');
