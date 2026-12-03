@@ -594,7 +594,7 @@ test('the reload warning retries the list without a second mutation', async () =
   const dialog = await screen.findByRole('dialog', {
     name: 'Kontakt bearbeiten',
   });
-  fireEvent.change(within(dialog).getByLabelText('Name / Firma'), {
+  fireEvent.change(within(dialog).getByLabelText('Nachname'), {
     target: { value: 'Synthetic saved' },
   });
   failList = true;

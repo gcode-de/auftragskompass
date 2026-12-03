@@ -123,11 +123,16 @@ bearbeiten.
       Component (Einfügen an der Cursorposition, Vorschau, volles Feld,
       Tastatur, Signatur nur mit Logo) und Chromium (Vorlage, Mail-Editor,
       Mail-Vorlagen; Scrollen in der Liste, Schließen durch Klick daneben).
-- [ ] **CONTACT-EDIT-01 — Kontakt aus dem Event bearbeiten.** ⋯-Menü am
+- [x] **CONTACT-EDIT-01 — Kontakt aus dem Event bearbeiten.** ⋯-Menü am
       Kontakt im Event mit „Bearbeiten“; Dialog „Kontakt bearbeiten“ mit
-      Umschalter Privat/Firma, Feld „Firma“ nur bei Firma und
+      Umschalter Privat/Firma, Feld „Firmenname“ nur bei Firma und
       Haupt-Ansprechpartner mit Vor- und Nachname, der beim Wechsel auf
-      Privat zur Hauptperson wird.
+      Privat zur Hauptperson wird. Ohne Migration: `name`, `contactPerson`
+      und `firstName` werden aus Vor- und Nachname gebildet. Commit
+      `feat: edit event contacts like Bookitup`. Abnahme mit Component
+      (Wechsel in beide Richtungen, unveränderte Schreibweise, Pflichtname,
+      Eventmenü mit Neuladen und Ladefehler) und Chromium (Eventakte,
+      Pfeiltasten im Umschalter, Axe in beiden Themes).
 
 ## Quick Wins (Nutzauftrag 02.12.2026)
 

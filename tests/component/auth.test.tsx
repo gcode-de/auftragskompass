@@ -269,16 +269,16 @@ test('shows one workspace and preserves unsaved input across section changes', a
   fireEvent.click(
     await screen.findByRole('button', { name: 'Kontakt anlegen' }),
   );
-  const input = await screen.findByLabelText('Name / Firma');
+  const input = await screen.findByLabelText('Nachname');
   fireEvent.change(input, { target: { value: 'Fictional unsaved contact' } });
   window.history.replaceState(null, '', '/#calendar');
   fireEvent(window, new HashChangeEvent('hashchange'));
   expect(screen.queryByRole('region', { name: 'Kontakte' })).toBeNull();
   window.history.replaceState(null, '', '/#contacts');
   fireEvent(window, new PopStateEvent('popstate'));
-  expect(
-    (screen.getByLabelText('Name / Firma') as HTMLInputElement).value,
-  ).toBe('Fictional unsaved contact');
+  expect((screen.getByLabelText('Nachname') as HTMLInputElement).value).toBe(
+    'Fictional unsaved contact',
+  );
 });
 
 // UI-BKP-09: the file library is a settings page with one page heading;

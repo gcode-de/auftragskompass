@@ -8,14 +8,17 @@ import { registerUnsavedChanges } from './unsaved-changes.js';
 export type Contact = ContactRecord & { version: number };
 type ContactInput = Omit<Contact, 'id' | 'version' | 'addressAttribution'>;
 
-const fields = [
-  ['name', 'Name / Firma', 200],
+const personFields = [
   ['firstName', 'Vorname', 200],
-  ['contactPerson', 'Ansprechpartner', 200],
+  ['lastName', 'Nachname', 200],
+] as const;
+const addressFields = [
   ['street', 'Straße und Hausnummer', 200],
   ['postalCode', 'Postleitzahl', 20],
   ['city', 'Ort', 120],
   ['country', 'Ländercode', 2],
+] as const;
+const reachFields = [
   ['email', 'E-Mail-Adresse', 254],
   ['phone', 'Festnetz', 60],
   ['mobile', 'Mobilnummer', 60],
@@ -29,12 +32,22 @@ export function contactDialogTitleId(idPrefix = 'contact') {
   return `${idPrefix}-contact-dialog-title`;
 }
 
-function blankContact(): ContactInput {
+// CONTACT-EDIT-01 (Bookitup, observed 03.12.2026): the form edits one person
+// (Vorname + Nachname). A private contact is that person; a company keeps its
+// name in Firma and the person as its Haupt-Ansprechpartner. Switching the kind
+// therefore moves the person over unchanged. The stored model stays as is:
+// `name` (person or Firma), `contactPerson` (company only), `firstName`.
+type ContactForm = Omit<ContactInput, 'name' | 'contactPerson'> & {
+  company: string;
+  lastName: string;
+};
+
+function blankContact(): ContactForm {
   return {
     kind: 'private',
-    name: '',
+    company: '',
     firstName: '',
-    contactPerson: '',
+    lastName: '',
     street: '',
     postalCode: '',
     city: '',
@@ -51,12 +64,29 @@ function blankContact(): ContactInput {
 // server contract stay the single judges of what is acceptable.
 const text = (value: string) => (typeof value === 'string' ? value : '');
 
-function contactInput(row: Contact): ContactInput {
+const joinName = (first: string, last: string) =>
+  [first.trim(), last.trim()].filter(Boolean).join(' ');
+
+function personOf(row: Contact) {
+  return text(row.kind === 'company' ? row.contactPerson : row.name);
+}
+
+function contactForm(row: Contact): ContactForm {
+  const person = personOf(row),
+    firstName = text(row.firstName);
+  // The full name is stored, the first name separately: the rest is the last
+  // name. A full name that does not start with it stays whole as Nachname.
+  const lastName =
+    firstName && person.startsWith(firstName + ' ')
+      ? person.slice(firstName.length + 1)
+      : person === firstName
+        ? ''
+        : person;
   return {
     kind: row.kind,
-    name: text(row.name),
-    firstName: text(row.firstName),
-    contactPerson: text(row.contactPerson),
+    company: row.kind === 'company' ? text(row.name) : '',
+    firstName,
+    lastName,
     street: text(row.street),
     postalCode: text(row.postalCode),
     city: text(row.city),
@@ -66,6 +96,32 @@ function contactInput(row: Contact): ContactInput {
     mobile: text(row.mobile),
     state: row.state,
   };
+}
+
+function contactInput(
+  form: ContactForm,
+  initial: ContactForm,
+  contact: Contact | null,
+): ContactInput {
+  const { company, lastName, ...rest } = form;
+  // An untouched person keeps its stored spelling, even when it does not
+  // split cleanly into first and last name.
+  const person =
+    contact &&
+    form.firstName === initial.firstName &&
+    lastName === initial.lastName
+      ? personOf(contact)
+      : joinName(form.firstName, lastName);
+  return form.kind === 'company'
+    ? { ...rest, name: company, contactPerson: person }
+    : {
+        ...rest,
+        name: person,
+        // A private contact has no contact person; one already stored on a
+        // private contact is kept, but switching the kind clears it.
+        contactPerson:
+          contact?.kind === 'private' ? text(contact.contactPerson) : '',
+      };
 }
 
 /**
@@ -100,11 +156,11 @@ export function ContactDialog({
   const dialog = useRef<HTMLElement>(null);
   const saving = useRef(false);
   const errorMessage = useRef<HTMLParagraphElement>(null);
-  const [values, setValues] = useState<ContactInput>(() =>
-      contact ? contactInput(contact) : blankContact(),
+  const [values, setValues] = useState<ContactForm>(() =>
+      contact ? contactForm(contact) : blankContact(),
     ),
-    [baseline] = useState<ContactInput>(() =>
-      contact ? contactInput(contact) : blankContact(),
+    [baseline] = useState<ContactForm>(() =>
+      contact ? contactForm(contact) : blankContact(),
     ),
     [formError, setFormError] = useState(''),
     [formStatus, setFormStatus] = useState(''),
@@ -120,7 +176,7 @@ export function ContactDialog({
   useEffect(() => registerUnsavedChanges(() => dirty), [dirty]);
   useEffect(() => {
     dialog.current
-      ?.querySelector<HTMLElement>('select[name="kind"], input[name="name"]')
+      ?.querySelector<HTMLElement>('input[name="kind"]:checked')
       ?.focus();
   }, []);
   useEffect(() => {
@@ -135,7 +191,7 @@ export function ContactDialog({
     if (dirty && !window.confirm(discardMessage)) return;
     onClose();
   }
-  function update(key: keyof ContactInput, value: string) {
+  function update(key: keyof ContactForm, value: string) {
     setValues((current) => ({ ...current, [key]: value }));
     setFormStatus('');
     setDuplicates([]);
@@ -150,7 +206,9 @@ export function ContactDialog({
     setFormStatus('');
     setDuplicates([]);
     const input = Object.fromEntries(
-      Object.entries(values).map(([key, value]) => [key, value.trim()]),
+      Object.entries(contactInput(values, baseline, contact)).map(
+        ([key, value]) => [key, value.trim()],
+      ),
     ) as ContactInput;
     try {
       const response = await fetch(
@@ -241,6 +299,32 @@ export function ContactDialog({
     event.stopPropagation();
     close();
   }
+  function inputs(
+    list: readonly (readonly [
+      Exclude<keyof ContactForm, 'kind' | 'state'>,
+      string,
+      number,
+    ])[],
+  ) {
+    return list.map(([key, label, maxLength]) => (
+      <label key={key}>
+        {label}
+        <input
+          name={key}
+          maxLength={maxLength}
+          required={
+            key === 'country' ||
+            // A private contact needs a name: a first or a last name.
+            (key === 'lastName' &&
+              values.kind === 'private' &&
+              !values.firstName.trim())
+          }
+          value={values[key]}
+          onChange={(event) => update(key, event.target.value)}
+        />
+      </label>
+    ));
+  }
   const body = (
     <>
       <header className="form-dialog-header">
@@ -266,25 +350,44 @@ export function ContactDialog({
       >
         <fieldset disabled={busy}>
           <legend className="sr-only">{title}</legend>
-          <label>
-            Kontaktart
-            <select
-              name="kind"
-              value={values.kind}
-              onChange={(event) => update('kind', event.target.value)}
-            >
-              <option value="private">Privatperson</option>
-              <option value="company">Firma</option>
-            </select>
-          </label>
-          {fields.map(([key, label, maxLength]) =>
-            key === 'name' && !contact && values.kind === 'company' ? (
+          <fieldset className="contact-kind">
+            <legend className="sr-only">Kontaktart</legend>
+            {(
+              [
+                ['private', 'Privat'],
+                ['company', 'Firma'],
+              ] as const
+            ).map(([kind, label]) => (
+              <label key={kind}>
+                <input
+                  type="radio"
+                  name="kind"
+                  value={kind}
+                  checked={values.kind === kind}
+                  onChange={() => update('kind', kind)}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          {values.kind === 'company' &&
+            (contact ? (
+              <label>
+                Firmenname
+                <input
+                  name="name"
+                  maxLength={200}
+                  required
+                  value={values.company}
+                  onChange={(event) => update('company', event.target.value)}
+                />
+              </label>
+            ) : (
               <AddressNameField
-                key={key}
-                label={label}
-                value={values.name}
+                label="Firmenname"
+                value={values.company}
                 csrfToken={csrfToken}
-                onChange={(value) => update('name', value)}
+                onChange={(value) => update('company', value)}
                 onSelect={({
                   name,
                   street,
@@ -296,7 +399,7 @@ export function ContactDialog({
                   setAddressAttribution(attribution);
                   setValues((current) => ({
                     ...current,
-                    name: name || current.name,
+                    company: name || current.company,
                     street,
                     postalCode,
                     city,
@@ -306,19 +409,23 @@ export function ContactDialog({
                   setDuplicates([]);
                 }}
               />
-            ) : (
-              <label key={key}>
-                {label}
-                <input
-                  name={key}
-                  maxLength={maxLength}
-                  required={key === 'name' || key === 'country'}
-                  value={values[key]}
-                  onChange={(event) => update(key, event.target.value)}
-                />
-              </label>
-            ),
+            ))}
+          {values.kind === 'company' ? (
+            <>
+              {inputs(addressFields)}
+              {/* Bookitup order: Firma, address, then the person in charge. */}
+              <fieldset className="contact-person">
+                <legend>Haupt-Ansprechpartner</legend>
+                {inputs(personFields)}
+              </fieldset>
+            </>
+          ) : (
+            <>
+              {inputs(personFields)}
+              {inputs(addressFields)}
+            </>
           )}
+          {inputs(reachFields)}
           <label>
             Kontaktzustand
             <select

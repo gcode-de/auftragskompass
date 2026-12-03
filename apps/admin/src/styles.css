@@ -2258,6 +2258,51 @@ time {
 .contact-dialog-inline {
   margin-top: 0.75rem;
 }
+/* CONTACT-EDIT-01: Bookitup's Privat/Firma switch above the contact form,
+   drawn like the files status segments; native radios keep arrow keys. */
+.form-dialog fieldset.contact-kind,
+.contact-dialog-inline fieldset.contact-kind {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: var(--radius-field);
+  background: var(--filled-field);
+}
+.contact-kind > label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-field);
+  color: var(--ink);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.contact-kind > label > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.contact-kind > label:has(:checked) {
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  font-weight: 700;
+}
+.contact-kind > label:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.contact-person > legend {
+  padding-top: 0.25rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
 .form-dialog-footer {
   display: flex;
   flex-wrap: wrap;
@@ -3377,6 +3422,16 @@ summary {
   display: flex;
   align-items: center;
   min-height: 44px;
+}
+/* CONTACT-EDIT-01: Bookitup's ⋯ menu sits at the top right of each contact. */
+.event-aside-contact li:has(> .event-contact-menu) {
+  position: relative;
+  padding-inline-end: 44px;
+}
+.event-contact-menu {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
 }
 @media (min-width: 64rem) {
   /* The wide record always shows contact and place; the disclosure title is

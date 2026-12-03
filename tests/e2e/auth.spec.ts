@@ -4292,7 +4292,7 @@ async function signInScenario(
         );
       }),
     ).toBe(true);
-    await expect(contacts.getByLabel('Name / Firma')).toHaveCount(0);
+    await expect(contacts.getByLabel('Nachname')).toHaveCount(0);
     const contactCreate = contacts.getByRole('button', {
       name: 'Kontakt anlegen',
     });
@@ -4302,7 +4302,7 @@ async function signInScenario(
       name: 'Kontakt anlegen',
     });
     await expect(contactDialog).toBeVisible();
-    await expect(contacts.getByLabel('Kontaktart')).toBeFocused();
+    await expect(contacts.getByLabel('Privat')).toBeFocused();
     const desktopContactDialog = (await contactDialog.boundingBox())!;
     expect(desktopContactDialog.x).toBeGreaterThanOrEqual(0);
     expect(
@@ -4341,8 +4341,8 @@ async function signInScenario(
       ).toBe(true);
     }
     await page.setViewportSize({ width: 1280, height: 720 });
-    await contacts.getByLabel('Name / Firma').fill('Synthetic browser contact');
-    await contacts.getByLabel('Kontaktart').selectOption('company');
+    await contacts.getByLabel('Firma').check();
+    await contacts.getByLabel('Firmenname').fill('Synthetic browser contact');
     await contacts.getByLabel('E-Mail-Adresse').fill('browser@example.invalid');
     await contacts.getByRole('button', { name: 'Kontakt speichern' }).click();
     await expect(contactDialog).toBeHidden();
@@ -4446,7 +4446,7 @@ async function signInScenario(
       name: 'Kontakt bearbeiten',
     });
     await expect(contactEditDialog).toBeVisible();
-    await expect(contacts.getByLabel('Name / Firma')).toHaveValue(
+    await expect(contacts.getByLabel('Firmenname')).toHaveValue(
       'Synthetic browser contact',
     );
     await page.keyboard.press('Escape');
@@ -4458,10 +4458,10 @@ async function signInScenario(
       discardPrompt = dialog.message();
       void dialog.dismiss();
     });
-    await contacts.getByLabel('Name / Firma').fill('Synthetic browser dirty');
+    await contacts.getByLabel('Firmenname').fill('Synthetic browser dirty');
     await page.keyboard.press('Escape');
     await expect(contactEditDialog).toBeVisible();
-    await expect(contacts.getByLabel('Name / Firma')).toHaveValue(
+    await expect(contacts.getByLabel('Firmenname')).toHaveValue(
       'Synthetic browser dirty',
     );
     expect(discardPrompt).toContain('Ungespeicherte Eingaben verwerfen');
@@ -4469,7 +4469,7 @@ async function signInScenario(
     await page.keyboard.press('Escape');
     await expect(contactEditDialog).toBeHidden();
     await contactEdit.click();
-    await expect(contacts.getByLabel('Name / Firma')).toHaveValue(
+    await expect(contacts.getByLabel('Firmenname')).toHaveValue(
       'Synthetic browser contact',
     );
     let releaseSave: (() => void) | undefined;
@@ -4487,7 +4487,7 @@ async function signInScenario(
       });
     };
     await page.route(contactMutationUrl, failContactMutation);
-    await contacts.getByLabel('Name / Firma').fill('Synthetic browser pending');
+    await contacts.getByLabel('Firmenname').fill('Synthetic browser pending');
     await contacts.getByRole('button', { name: 'Kontakt speichern' }).click();
     await expect(contactEditDialog).toHaveAttribute('aria-busy', 'true');
     expect(
@@ -4508,11 +4508,11 @@ async function signInScenario(
     releaseSave!();
     await expect(contacts.getByText(/Speichern fehlgeschlagen/)).toBeVisible();
     await expect(contacts.getByRole('alert')).toBeFocused();
-    await expect(contacts.getByLabel('Name / Firma')).toHaveValue(
+    await expect(contacts.getByLabel('Firmenname')).toHaveValue(
       'Synthetic browser pending',
     );
     await page.unroute(contactMutationUrl, failContactMutation);
-    await contacts.getByLabel('Name / Firma').fill('Synthetic browser contact');
+    await contacts.getByLabel('Firmenname').fill('Synthetic browser contact');
     await contacts.getByRole('button', { name: 'Kontakt speichern' }).click();
     await expect(contactEditDialog).toBeHidden();
     await contactEdit.click();
@@ -4717,7 +4717,7 @@ async function signInScenario(
     await expect(events.getByRole('dialog')).toHaveCount(1);
     await expect(events.getByLabel('Eventdatum')).toBeHidden();
     await expect(events.getByLabel('Kunde suchen')).toBeHidden();
-    await expect(events.getByLabel('Kontaktart')).toBeFocused();
+    await expect(events.getByLabel('Privat')).toBeFocused();
     await audit('event-create-inline-contact');
     await events
       .getByRole('button', { name: 'Kontaktanlage schließen' })

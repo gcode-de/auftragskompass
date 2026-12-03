@@ -443,11 +443,11 @@ test('editing from the record reuses the dialog and a conflict keeps draft and r
   const dialog = await screen.findByRole('dialog', {
     name: 'Kontakt bearbeiten',
   });
-  expect(
-    (screen.getByLabelText('Name / Firma') as HTMLInputElement).value,
-  ).toBe('Synthetic Company');
-  expect(screen.getByLabelText('Kontaktart')).toBeTruthy();
-  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+  expect((screen.getByLabelText('Firmenname') as HTMLInputElement).value).toBe(
+    'Synthetic Company',
+  );
+  expect(screen.getByRole('radio', { name: 'Firma' })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Firmenname'), {
     target: { value: 'Synthetic draft' },
   });
   fireEvent.submit(
@@ -456,9 +456,9 @@ test('editing from the record reuses the dialog and a conflict keeps draft and r
       .closest('form')!,
   );
   await screen.findByText(/Inzwischen geändert/);
-  expect(
-    (screen.getByLabelText('Name / Firma') as HTMLInputElement).value,
-  ).toBe('Synthetic draft');
+  expect((screen.getByLabelText('Firmenname') as HTMLInputElement).value).toBe(
+    'Synthetic draft',
+  );
   expect(record()).toBeTruthy();
   expect(hasUnsavedChanges()).toBe(true);
   fireEvent.keyDown(dialog, { key: 'Escape' });
