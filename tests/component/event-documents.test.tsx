@@ -5750,10 +5750,11 @@ test('the mail dialog prefills the contact address and keeps it correctable', as
   fireEvent.click(
     within(dialog).getByRole('button', { name: 'Platzhalter einfügen' }),
   );
-  fireEvent.change(within(dialog).getByLabelText('Platzhalter'), {
-    target: { value: 'contact' },
-  });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Einfügen' }));
+  fireEvent.click(
+    within(dialog).getByRole('menuitem', {
+      name: 'Kunde Name des Hauptkontakts',
+    }),
+  );
   fireEvent.click(within(dialog).getByRole('button', { name: 'Senden' }));
   await screen.findByText(
     'Mail in der Warteschlange. Den Versandstatus zeigt der Bereich „E-Mails“.',
@@ -5901,44 +5902,45 @@ test('the mail editor exposes accessible formatting and a described placeholder 
     'Link',
   ])
     expect(within(dialog).getByRole('button', { name })).toBeTruthy();
-  // Selecting a placeholder alone changes nothing; the separate insert
-  // action writes the token at the cursor (BKP015.10).
+  // PLACEHOLDER-MENU-01: the # tool opens a list; one click inserts the
+  // token at the cursor and closes the list (Bookitup).
   const pickerToggle = within(dialog).getByRole('button', {
     name: 'Platzhalter einfügen',
   });
-  fireEvent.click(pickerToggle);
-  fireEvent.keyDown(
-    within(dialog).getByRole('group', {
-      name: 'Platzhalter für den Begleittext',
-    }),
-    { key: 'a' },
-  );
-  fireEvent.change(within(dialog).getByLabelText('Platzhalter'), {
-    target: { value: 'contactFirstName' },
-  });
   expect(
-    within(dialog).getByText(/hinterlegten Vornamen des Hauptkontakts/),
-  ).toBeTruthy();
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Einfügen' }));
+    pickerToggle.closest('[role="group"]')?.getAttribute('aria-label'),
+  ).toBe('Text formatieren');
+  fireEvent.click(pickerToggle);
+  const menu = within(dialog).getByRole('menu', {
+    name: 'Platzhalter für den Begleittext',
+  });
+  fireEvent.click(
+    within(menu).getByRole('menuitem', {
+      name: 'Kontakt-Vorname Vorname des Hauptkontakts',
+    }),
+  );
   expect(editor.textContent).toContain('{{contactFirstName}}');
   expect(
     within(dialog).getByText('{{contactFirstName}} eingefügt.'),
   ).toBeTruthy();
-  // The focus stays in the body so the user keeps writing.
-  await waitFor(() => expect(editor).toBe(document.activeElement));
-  // Escape closes the picker and returns the keyboard to its toggle.
-  fireEvent.click(pickerToggle);
-  fireEvent.keyDown(
-    within(dialog).getByRole('group', {
+  expect(
+    within(dialog).queryByRole('menu', {
       name: 'Platzhalter für den Begleittext',
     }),
-    {
-      key: 'Escape',
-    },
+  ).toBeNull();
+  // The focus stays in the body so the user keeps writing.
+  await waitFor(() => expect(editor).toBe(document.activeElement));
+  // Escape closes the list and returns the keyboard to its toggle.
+  fireEvent.click(pickerToggle);
+  fireEvent.keyDown(
+    within(dialog).getByRole('menu', {
+      name: 'Platzhalter für den Begleittext',
+    }),
+    { key: 'Escape' },
   );
   await waitFor(() =>
     expect(
-      within(dialog).queryByRole('group', {
+      within(dialog).queryByRole('menu', {
         name: 'Platzhalter für den Begleittext',
       }),
     ).toBeNull(),
@@ -6020,10 +6022,11 @@ test('the mail preview shows the resolved content and honest missing values with
   fireEvent.click(
     within(dialog).getByRole('button', { name: 'Platzhalter einfügen' }),
   );
-  fireEvent.change(within(dialog).getByLabelText('Platzhalter'), {
-    target: { value: 'contact' },
-  });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Einfügen' }));
+  fireEvent.click(
+    within(dialog).getByRole('menuitem', {
+      name: 'Kunde Name des Hauptkontakts',
+    }),
+  );
   fireEvent.click(
     within(dialog).getByRole('button', { name: 'Vorschau anzeigen' }),
   );

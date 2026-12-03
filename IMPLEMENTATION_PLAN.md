@@ -104,6 +104,30 @@ CalDAV-Server); stattdessen erscheinen Aufgaben im Kalender-Abo.
       Component (Speichern, Prüfung, Fehler) und Chromium (Formular bei 1280
       und 390, axe). [Aufgaben](docs/tasks.md)
 - [ ] **TASKS-06 — Aufgaben im Kalender-Abo** als ganztägige Einträge.
+      Auf Wunsch des Betreibers (03.12.2026) zurückgestellt; erst auf
+      ausdrückliche Anforderung umsetzen.
+
+## Bookitup-Bedienung nachgezogen (Nutzauftrag 03.12.2026)
+
+Nach Bookitup-Screenshots des Betreibers (echte Daten, nicht im Repository):
+Platzhalter über ein schwebendes Menü und Kontakte direkt aus dem Event
+bearbeiten.
+
+- [x] **PLACEHOLDER-MENU-01 — Platzhalter als #-Menü.** Ein #-Knopf (im
+      Mail-Editor in der Werkzeugleiste, in Dokumentvorlagen unter Betreff,
+      Einleitungs- und Schlusstext) öffnet eine schwebende, scrollbare Liste
+      (natives Popover); ein Klick fügt den Platzhalter an der
+      Cursorposition ein und schließt die Liste. Pfeile, Pos1/Ende, Escape
+      und Tab; ersetzt Auswahlfeld plus „Einfügen“. Commit
+      `feat: insert placeholders from a floating menu`. Abnahme mit
+      Component (Einfügen an der Cursorposition, Vorschau, volles Feld,
+      Tastatur, Signatur nur mit Logo) und Chromium (Vorlage, Mail-Editor,
+      Mail-Vorlagen; Scrollen in der Liste, Schließen durch Klick daneben).
+- [ ] **CONTACT-EDIT-01 — Kontakt aus dem Event bearbeiten.** ⋯-Menü am
+      Kontakt im Event mit „Bearbeiten“; Dialog „Kontakt bearbeiten“ mit
+      Umschalter Privat/Firma, Feld „Firma“ nur bei Firma und
+      Haupt-Ansprechpartner mit Vor- und Nachname, der beim Wechsel auf
+      Privat zur Hauptperson wird.
 
 ## Quick Wins (Nutzauftrag 02.12.2026)
 

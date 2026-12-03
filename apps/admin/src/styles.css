@@ -2906,7 +2906,8 @@ summary {
   .product-row,
   .document-template-actions,
   .offer-draft-position-actions,
-  .files-menu-cell
+  .files-menu-cell,
+  .placeholder-menu-anchor
 ) {
   anchor-scope: --menu;
 }
@@ -2914,7 +2915,8 @@ summary {
 .row-menu-toggle,
 .product-row > [aria-expanded],
 .document-template-action-toggle,
-.offer-draft-actions-toggle {
+.offer-draft-actions-toggle,
+.placeholder-menu-toggle {
   anchor-name: --menu;
 }
 [popover]:is(.popover-menu, .files-row-menu) {
@@ -2962,6 +2964,42 @@ summary {
 }
 [popover].popover-menu > button.danger {
   color: var(--danger-ink);
+}
+/* PLACEHOLDER-MENU-01: the placeholder list scrolls inside its own panel;
+   each entry names the value and, quieter, what it stands for. */
+.placeholder-menu-anchor {
+  display: inline-flex;
+}
+[popover].popover-menu.placeholder-menu {
+  width: min(20rem, calc(100vw - 1rem));
+  max-height: min(22rem, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: 0.125rem;
+}
+.placeholder-menu > [role='menuitem'] {
+  display: grid;
+  gap: 0.1rem;
+}
+.placeholder-menu > [role='menuitem'] > small {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.placeholder-menu > [role='menuitem']:focus-visible {
+  background: var(--hover-surface);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [popover].popover-menu.placeholder-menu:popover-open {
+    transform-origin: top left;
+    animation: placeholder-menu-in 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+}
+@keyframes placeholder-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
 }
 .section-heading {
   display: flex;
@@ -4244,11 +4282,6 @@ img.ProseMirror-separator {
 }
 .mail-editor-link-row label {
   flex: 1 1 16rem;
-}
-.mail-placeholder-picker {
-  display: grid;
-  justify-items: start;
-  gap: 0.4rem;
 }
 /* ATTACH-01b: the text area is the drop zone; the drag state is shown by a
    stronger border and never by colour alone. */

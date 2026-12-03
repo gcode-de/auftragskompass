@@ -238,14 +238,14 @@ test('mail templates are managed in the settings in Chromium', async ({
     await section.getByLabel('Name').fill('Fictionale Erinnerung');
     await section.getByLabel('Betreff').fill('Erinnerung für {{contact}}');
     await section.getByRole('button', { name: 'Platzhalter einfügen' }).click();
-    const placeholderPicker = section
-      .getByRole('group', { name: 'Platzhalter für den Begleittext' })
-      .getByRole('combobox');
-    await expect(
-      placeholderPicker.getByRole('option', { name: /^Kontakt-Nachname/ }),
-    ).toHaveCount(1);
-    await placeholderPicker.selectOption('contactLastName');
-    await section.getByRole('button', { name: 'Einfügen' }).click();
+    const placeholderMenu = page.getByRole('menu', {
+      name: 'Platzhalter für den Begleittext',
+    });
+    await expect(placeholderMenu).toBeVisible();
+    await placeholderMenu
+      .getByRole('menuitem', { name: /^Kontakt-Nachname / })
+      .click();
+    await expect(placeholderMenu).toHaveCount(0);
     await expect(
       section.getByRole('textbox', { name: 'Text (optional)' }),
     ).toContainText('{{contactLastName}}');

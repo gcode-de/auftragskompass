@@ -1474,17 +1474,6 @@ test('the template editor inserts a described placeholder and keeps the preview 
   const toggle = region.getByRole('button', {
     name: 'Platzhalter in den Betreff einfügen',
   });
-  await toggle.click();
-  // The same control renames itself while open, so the open state is asserted
-  // through its accessible name.
-  const closeToggle = region.getByRole('button', {
-    name: 'Platzhalterauswahl schließen',
-  });
-  await expect(closeToggle).toHaveCount(1);
-  await expect(closeToggle).toHaveAttribute('aria-expanded', 'true');
-  const panel = region.getByRole('group', {
-    name: 'Platzhalter für den Betreff',
-  });
 
   await page.getByRole('button', { name: 'Inhaltsvorschau erstellen' }).click();
   await expect(
@@ -1495,14 +1484,12 @@ test('the template editor inserts a described placeholder and keeps the preview 
   });
   await expect(downloadLink).toBeVisible();
 
-  // Choosing alone is not an edit and must keep the valid preview.
-  await panel.getByLabel('Platzhalter').selectOption('contact');
-  await expect(
-    panel.getByText(
-      'Ersetzt durch den Namen des Hauptkontakts, zum Beispiel Alex Beispiel.',
-      { exact: true },
-    ),
-  ).toBeVisible();
+  // PLACEHOLDER-MENU-01: the # menu floats over the form; opening it alone is
+  // not an edit and keeps the valid preview.
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  const menu = page.getByRole('menu', { name: 'Platzhalter für den Betreff' });
+  await expect(menu).toBeVisible();
   await expect(downloadLink).toBeVisible();
   await expect(
     page.getByText('Entwurf geändert. Bitte Vorschau erneut erstellen.', {
@@ -1510,9 +1497,12 @@ test('the template editor inserts a described placeholder and keeps the preview 
     }),
   ).toHaveCount(0);
 
-  await panel.getByRole('button', { name: 'Einfügen' }).click();
+  // One click inserts at the caret and closes the menu.
+  await menu
+    .getByRole('menuitem', { name: 'Kunde Name des Hauptkontakts' })
+    .click();
   await expect(subject).toHaveValue(inserted);
-  await expect(closeToggle).toHaveCount(0);
+  await expect(menu).toHaveCount(0);
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(downloadLink).toHaveCount(0);
   await expect(
@@ -1530,24 +1520,33 @@ test('the template editor inserts a described placeholder and keeps the preview 
     ),
   ).toBe(inserted.length);
 
-  // The disclosure is keyboard reachable: Enter opens it, Escape closes it and
-  // returns focus to its toggle.
+  // Keyboard: Enter opens with the first entry focused, arrows move, Escape
+  // closes and returns focus to the toggle; a click elsewhere closes too.
   const introToggle = region.getByRole('button', {
     name: 'Platzhalter in den Einleitungstext einfügen',
   });
   await introToggle.focus();
   await page.keyboard.press('Enter');
-  await expect(closeToggle).toHaveCount(1);
-  await expect(closeToggle).toHaveAttribute('aria-expanded', 'true');
-  await page.keyboard.press('Tab');
-  await expect(
-    region
-      .getByRole('group', { name: 'Platzhalter für den Einleitungstext' })
-      .getByLabel('Platzhalter'),
-  ).toBeFocused();
+  const introMenu = page.getByRole('menu', {
+    name: 'Platzhalter für den Einleitungstext',
+  });
+  const introItems = introMenu.getByRole('menuitem');
+  await expect(introItems.first()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(introItems.nth(1)).toBeFocused();
+  // The list scrolls inside its own panel instead of growing the page.
+  expect(
+    await introMenu.evaluate(
+      (element) => element.scrollHeight > element.clientHeight,
+    ),
+  ).toBe(true);
   await page.keyboard.press('Escape');
   await expect(introToggle).toHaveAttribute('aria-expanded', 'false');
   await expect(introToggle).toBeFocused();
+  await introToggle.click();
+  await expect(introMenu).toBeVisible();
+  await subject.click();
+  await expect(introMenu).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Vorlage speichern' }).click();
   await expect(page.getByText('Gespeichert.', { exact: true })).toBeVisible();
