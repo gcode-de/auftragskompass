@@ -269,11 +269,11 @@ kontaktlosen Option-Semantik (BKP002) und dem fairen Drain (BKP003) ausrollen,
 aber ein bereits konfigurierter Worker konvertiert echte Rückstände nicht ohne
 Betreiberentscheid.
 
-| Wert | Wirkung auf den automatischen Takt |
-|---|---|
-| fehlt | aus, einmalige Warnung `website_option_drain_inactive`, Worker bleibt bereit |
-| `off` | wie „fehlt“ |
-| `on` | startet wie bisher (BKP003-Semantik unverändert) |
+| Wert                                                     | Wirkung auf den automatischen Takt                                            |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| fehlt                                                    | aus, einmalige Warnung `website_option_drain_inactive`, Worker bleibt bereit  |
+| `off`                                                    | wie „fehlt“                                                                   |
+| `on`                                                     | startet wie bisher (BKP003-Semantik unverändert)                              |
 | jeder andere Wert (`1`, `true`, `ON`, Leerstring, `on `) | Konfigurationsfehler `website_option_config_invalid`, kein Takt, nicht bereit |
 
 Es wird bewusst nicht getrimmt und nicht groß-/kleingeschrieben ausgelegt:
@@ -559,6 +559,28 @@ betriebene öffentliche Gateway samt erlaubtem Website-Origin zusammenpassen.
 Core wird nicht als öffentliche Formular-API verwendet. Ein automatischer lokaler
 Abhol-/Quittierungslauf ist weiterhin separat einzurichten. Die echte Website
 bleibt unverändert; es wurden ausschließlich synthetische Einsendungen geprüft.
+
+Tracking für den Google Tag Manager: Nach einem bestätigten Eingang (Gateway
+antwortet `202`, das Formular zeigt die Bestätigung) pusht das Widget genau
+einmal je Absendung ein Ereignis in `window.dataLayer` und legt das Array an,
+falls es fehlt:
+
+```js
+{
+  event: 'anfrage_gesendet',
+  inquiryFormId: 'fotobox-bw-main', // inquiryFormV1.id
+  inquiryFormVersion: 1, // inquiryFormV1.version
+  pagePath: location.pathname,
+}
+```
+
+Es enthält keine Formularangaben (Name, E-Mail, Telefon, Datum, Ort, Paket,
+Kommentar) und keine Einsendungs-ID. Bei Ablehnung, Konflikt, Ratenbegrenzung,
+Serverfehler, Zeitüberschreitung oder einem fehlgeschlagenen erneuten Versuch
+wird nichts gepusht. Ein Fehler beim Tracking bleibt still und ändert das
+Formular nicht. Das Widget lädt weder `gtag` noch regelt es Einwilligungen; der
+GTM-Trigger auf das benutzerdefinierte Ereignis `anfrage_gesendet` und der
+Consent-Modus liegen beim Tag-Manager-Container der Website.
 
 Chromium prüft native Pflichtangaben, alle acht übermittelten Werte, echten
 verschlüsselten Gateway-Eingang, verlorenen Empfangsbeleg ohne Dublette,
