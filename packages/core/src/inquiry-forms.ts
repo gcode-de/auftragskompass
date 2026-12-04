@@ -5,139 +5,23 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
 import { inquiryFormV1 } from './inquiry-form-definition.js';
+import {
+  defaultInquiryFormSettings,
+  inquiryFormSettingsSchema,
+  type InquiryFormSettings,
+} from './inquiry-form-settings.js';
+
+export {
+  defaultInquiryFormSettings,
+  inquiryFormSettingsSchema,
+  type InquiryFormSettings,
+};
 
 type Tx = Pick<NodePgDatabase, 'execute' | 'insert'>;
 
 // FORM-01: Bookitup's "Kontaktformulare" settings. A form keeps a name, the
-// website domain and its settings - submit label, thank-you text or page and
-// the styles of form, fields and button. Saved changes are a draft; the
-// website follows only a published version (FORM-02).
-
-const color = { type: 'string', pattern: '^(#[0-9a-fA-F]{6})?$' } as const;
-const size = (maximum: number) =>
-  ({ type: 'integer', minimum: 0, maximum }) as const;
-const strict = <P extends Record<string, unknown>>(properties: P) =>
-  ({
-    type: 'object',
-    additionalProperties: false,
-    required: Object.keys(properties),
-    properties,
-  }) as const;
-
-export const inquiryFormSettingsSchema = strict({
-  submitLabel: { type: 'string', minLength: 1, maxLength: 60, pattern: '\\S' },
-  thankYouText: { type: 'string', maxLength: 1000 },
-  thankYouUrl: {
-    type: 'string',
-    maxLength: 500,
-    pattern: '^(|https://[^\\s<>"]+)$',
-  },
-  style: strict({
-    fontFamily: {
-      type: 'string',
-      maxLength: 200,
-      pattern: '^[A-Za-z0-9 ,\'"-]*$',
-    },
-    fontSize: { type: 'integer', minimum: 12, maximum: 24 },
-    form: strict({
-      background: color,
-      labelColor: color,
-      choiceColor: color,
-      linkColor: color,
-      radius: size(40),
-      padding: size(64),
-    }),
-    field: strict({
-      labelWeight: { enum: ['normal', 'bold'] },
-      radius: size(40),
-      border: { enum: ['none', 'thin', 'medium', 'thick'] },
-      background: color,
-      textColor: color,
-      borderColor: color,
-      focusColor: color,
-      requiredColor: color,
-    }),
-    button: strict({
-      align: { enum: ['left', 'center', 'right', 'stretch'] },
-      radius: size(40),
-      background: color,
-      textColor: color,
-      hoverColor: color,
-    }),
-  }),
-});
-
-export type InquiryFormSettings = {
-  submitLabel: string;
-  thankYouText: string;
-  thankYouUrl: string;
-  style: {
-    fontFamily: string;
-    fontSize: number;
-    form: {
-      background: string;
-      labelColor: string;
-      choiceColor: string;
-      linkColor: string;
-      radius: number;
-      padding: number;
-    };
-    field: {
-      labelWeight: 'normal' | 'bold';
-      radius: number;
-      border: 'none' | 'thin' | 'medium' | 'thick';
-      background: string;
-      textColor: string;
-      borderColor: string;
-      focusColor: string;
-      requiredColor: string;
-    };
-    button: {
-      align: 'left' | 'center' | 'right' | 'stretch';
-      radius: number;
-      background: string;
-      textColor: string;
-      hoverColor: string;
-    };
-  };
-};
-
-/** The published widget's look and texts, so nothing changes on adoption. */
-export const defaultInquiryFormSettings: InquiryFormSettings = {
-  submitLabel: inquiryFormV1.submitLabel,
-  thankYouText:
-    'Vielen Dank. Ihre Anfrage ist eingegangen. Wir melden uns innerhalb von 24 Stunden!',
-  thankYouUrl: '',
-  style: {
-    fontFamily: '',
-    fontSize: 16,
-    form: {
-      background: '#ffffff',
-      labelColor: '#202d29',
-      choiceColor: '#176b52',
-      linkColor: '#176b52',
-      radius: 0,
-      padding: 24,
-    },
-    field: {
-      labelWeight: 'normal',
-      radius: 6,
-      border: 'thin',
-      background: '#fafcfd',
-      textColor: '#202d29',
-      borderColor: '#9facbb',
-      focusColor: '#137a69',
-      requiredColor: '#a62c22',
-    },
-    button: {
-      align: 'left',
-      radius: 6,
-      background: '#176b52',
-      textColor: '#ffffff',
-      hoverColor: '#0b5144',
-    },
-  },
-};
+// website domain and its settings; saved changes are a draft until they are
+// published (FORM-02).
 
 export type InquiryFormSummary = {
   id: string;
@@ -154,6 +38,13 @@ export type InquiryForm = {
   settings: InquiryFormSettings;
   fields: { name: string; label: string; type: string; required: boolean }[];
   version: number;
+  /** FORM-02: the newest publication and whether the draft differs. */
+  publication: {
+    revision: number;
+    publishedAt: string;
+    deliveredAt: string | null;
+  } | null;
+  changed: boolean;
 };
 
 class FormError extends Error {}
@@ -202,8 +93,20 @@ async function readForm(tx: Tx, tenantId: string, id: string) {
     domain: string;
     settings: InquiryFormSettings;
     version: number;
-  }>(sql`SELECT id, public_id, name, domain, settings, version
-           FROM inquiry_forms WHERE tenant_id = ${tenantId} AND id = ${id}`);
+    revision: number | null;
+    published_at: Date | null;
+    delivered_at: Date | null;
+    changed: boolean;
+  }>(sql`SELECT f.id, f.public_id, f.name, f.domain, f.settings, f.version,
+                p.revision, p.published_at, p.delivered_at,
+                p.settings IS DISTINCT FROM f.settings AS changed
+           FROM inquiry_forms f
+           LEFT JOIN LATERAL (
+             SELECT revision, published_at, delivered_at, settings
+               FROM inquiry_form_publications
+              WHERE tenant_id = f.tenant_id AND form_id = f.id
+              ORDER BY revision DESC LIMIT 1) p ON true
+          WHERE f.tenant_id = ${tenantId} AND f.id = ${id}`);
   const row = rows[0];
   if (!row) throw new FormError('not_found');
   return {
@@ -214,6 +117,16 @@ async function readForm(tx: Tx, tenantId: string, id: string) {
     settings: row.settings,
     fields: fieldsOf(row.public_id),
     version: row.version,
+    publication: row.revision
+      ? {
+          revision: row.revision,
+          publishedAt: new Date(row.published_at!).toISOString(),
+          deliveredAt: row.delivered_at
+            ? new Date(row.delivered_at).toISOString()
+            : null,
+        }
+      : null,
+    changed: row.changed,
   } satisfies InquiryForm;
 }
 
@@ -337,6 +250,64 @@ export function registerInquiryFormRoutes(
                    version = version + 1, updated_at = now()
              WHERE tenant_id = ${tenantId} AND id = ${id}`);
           await appendAudit(tx, tenantId, 'inquiry_form.updated', actor, id);
+          return readForm(tx, tenantId, id);
+        });
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+
+  // FORM-02: freeze the saved settings as the next revision; the worker
+  // delivers it to the public gateway. Unchanged settings add nothing.
+  app.post<{ Params: { id: string }; Body: { version: number } }>(
+    '/api/v1/inquiry-forms/:id/publish',
+    {
+      schema: {
+        params,
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['version'],
+          properties: { version: { type: 'integer', minimum: 1 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const actor = request.authSession!.userId,
+        { id } = request.params;
+      try {
+        return await drizzle(pool).transaction(async (tx) => {
+          await lockTenant(tx, tenantId);
+          await requireAdministrator(tx, tenantId, actor);
+          const { rows } = await tx.execute<{ version: number }>(sql`
+            SELECT version FROM inquiry_forms
+             WHERE tenant_id = ${tenantId} AND id = ${id} FOR UPDATE`);
+          if (!rows[0]) throw new FormError('not_found');
+          if (rows[0].version !== request.body.version)
+            throw new FormError('conflict');
+          const { rows: added } = await tx.execute<{ revision: number }>(sql`
+            INSERT INTO inquiry_form_publications
+              (tenant_id, form_id, revision, settings, published_by)
+            SELECT f.tenant_id, f.id,
+                   coalesce((SELECT max(revision) FROM inquiry_form_publications
+                              WHERE tenant_id = f.tenant_id AND form_id = f.id), 0) + 1,
+                   f.settings, ${actor}
+              FROM inquiry_forms f
+             WHERE f.tenant_id = ${tenantId} AND f.id = ${id}
+               AND f.settings IS DISTINCT FROM (
+                 SELECT settings FROM inquiry_form_publications
+                  WHERE tenant_id = f.tenant_id AND form_id = f.id
+                  ORDER BY revision DESC LIMIT 1)
+            RETURNING revision`);
+          if (added[0])
+            await appendAudit(
+              tx,
+              tenantId,
+              'inquiry_form.published',
+              actor,
+              id,
+            );
           return readForm(tx, tenantId, id);
         });
       } catch (error) {

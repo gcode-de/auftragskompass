@@ -5341,10 +5341,6 @@ a.offer-draft-preview {
 /* FORM-01: Bookitup's Kontaktformulare - list, area tabs and the settings
    with each style group's live sample beside its controls. */
 .inquiry-forms-intro,
-.inquiry-form-note {
-  max-width: 70ch;
-  color: var(--muted);
-}
 .inquiry-forms-table th a {
   display: inline-flex;
   align-items: center;
@@ -5386,8 +5382,41 @@ nav.inquiry-form-areas {
   color: var(--ink);
   font-weight: 600;
 }
-.inquiry-form-note {
+.inquiry-publish {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  max-width: 62rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-card);
+  background: var(--status-surface);
+}
+.inquiry-publish[data-pending] {
+  background: var(--selected-surface);
+  color: var(--selected-ink);
+}
+.inquiry-publish > p {
+  flex: 1 1 24rem;
   margin: 0;
+}
+/* The bar is the surface; its live text needs no second box. */
+.inquiry-publish > [role='status'] {
+  padding: 0;
+  background: none;
+}
+.inquiry-publish > [role='alert'] {
+  flex-basis: 100%;
+}
+.inquiry-publish-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+.inquiry-publish-action > span {
+  color: var(--ink);
+  font-size: 0.875rem;
 }
 .inquiry-form-settings {
   display: grid;

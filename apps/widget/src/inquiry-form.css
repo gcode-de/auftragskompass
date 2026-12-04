@@ -27,7 +27,8 @@
   box-sizing: border-box;
   max-inline-size: 52rem;
   margin-inline: auto;
-  padding: 1.5rem;
+  padding: var(--ak-form-padding, 1.5rem);
+  border-radius: var(--ak-form-radius, 0);
   background: var(--ak-surface);
   overflow-wrap: anywhere;
 }
@@ -69,6 +70,7 @@
 }
 .ak-inquiry label {
   display: block;
+  font-weight: var(--ak-label-weight, 400);
   margin-block-end: 0.4rem;
 }
 .ak-inquiry input,
@@ -77,10 +79,10 @@
   font: inherit;
   inline-size: 100%;
   min-block-size: 44px;
-  border: 1px solid var(--ak-border);
-  border-radius: 0.4rem;
+  border: var(--ak-border-width, 1px) solid var(--ak-border);
+  border-radius: var(--ak-field-radius, 0.4rem);
   padding: 0.6rem 0.7rem;
-  color: var(--ak-ink);
+  color: var(--ak-field-ink, var(--ak-ink));
   background: var(--ak-field);
   caret-color: var(--ak-accent);
   accent-color: var(--ak-accent);
@@ -88,6 +90,9 @@
 }
 .ak-inquiry [aria-invalid='true'] {
   border-color: var(--ak-alert-ink);
+}
+.ak-required {
+  color: var(--ak-required, inherit);
 }
 .ak-field-error {
   color: var(--ak-alert-ink);
@@ -101,7 +106,7 @@
 .ak-inquiry textarea:disabled,
 .ak-inquiry select:disabled {
   opacity: 1;
-  -webkit-text-fill-color: var(--ak-ink);
+  -webkit-text-fill-color: var(--ak-field-ink, var(--ak-ink));
 }
 .ak-privacy {
   color: var(--ak-muted);
@@ -109,7 +114,7 @@
   max-inline-size: 70ch;
 }
 .ak-inquiry a {
-  color: var(--ak-accent);
+  color: var(--ak-link, var(--ak-accent));
   text-underline-offset: 0.2em;
   text-decoration-thickness: 0.08em;
 }
@@ -123,10 +128,13 @@
   font-weight: 600;
   min-block-size: 44px;
   padding: 0.7rem 1.25rem;
-  background: var(--ak-accent);
+  display: block;
+  margin: var(--ak-button-margin, 0);
+  inline-size: var(--ak-button-width, auto);
+  background: var(--ak-action, var(--ak-accent));
   color: var(--ak-action-ink);
   border: 0;
-  border-radius: 0.4rem;
+  border-radius: var(--ak-button-radius, 0.4rem);
   cursor: pointer;
 }
 .ak-inquiry button:disabled {

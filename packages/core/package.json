@@ -22,7 +22,8 @@
   },
   "exports": {
     ".": "./dist/index.js",
-    "./inquiry-form-definition": "./dist/inquiry-form-definition.js"
+    "./inquiry-form-definition": "./dist/inquiry-form-definition.js",
+    "./inquiry-form-settings": "./dist/inquiry-form-settings.js"
   },
   "types": "./dist/index.d.ts",
   "devDependencies": {

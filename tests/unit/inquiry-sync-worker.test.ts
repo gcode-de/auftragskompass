@@ -3,6 +3,10 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   pull: vi.fn(),
   acknowledge: vi.fn(),
+  deliver: vi.fn(),
+}));
+vi.mock('../../packages/core/src/inquiry-form-delivery.js', () => ({
+  deliverInquiryForms: mocks.deliver,
 }));
 
 vi.mock('../../packages/core/src/website-inquiry-pull.js', () => ({

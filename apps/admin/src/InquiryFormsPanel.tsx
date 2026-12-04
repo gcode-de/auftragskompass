@@ -8,7 +8,8 @@ import {
 
 // FORM-01: Bookitup's settings -> Integrationen -> Kontaktformulare. A list of
 // forms; a form opens with the areas Einstellungen, Formular and
-// Webseitenansicht. Saved settings are a draft until publishing (FORM-02).
+// Webseitenansicht. Saved settings are a draft until they are published
+// (FORM-02); the worker then delivers them to the public gateway.
 
 type Summary = {
   id: string;
@@ -23,6 +24,12 @@ type Form = {
   settings: FormSettings;
   fields: { name: string; label: string; type: string; required: boolean }[];
   version: number;
+  publication: {
+    revision: number;
+    publishedAt: string;
+    deliveredAt: string | null;
+  } | null;
+  changed: boolean;
 };
 type Colors = Pick<Style['form'], 'background' | 'labelColor'> &
   Pick<Style['form'], 'choiceColor' | 'linkColor'> & {
@@ -226,6 +233,8 @@ function InquiryFormRecord({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState('');
   useEffect(() => {
     let active = true;
     void fetch('/api/v1/inquiry-forms/' + id)
@@ -294,6 +303,41 @@ function InquiryFormRecord({
     }
   }
 
+  async function publish() {
+    if (!form) return;
+    setPublishing(true);
+    setPublishError('');
+    try {
+      const response = await fetch('/api/v1/inquiry-forms/' + id + '/publish', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-csrf-token': csrfToken,
+        },
+        body: JSON.stringify({ version: form.version }),
+      });
+      if (!response.ok) {
+        setPublishError(
+          response.status === 409
+            ? 'Das Formular wurde inzwischen geändert. Bitte die Seite neu laden.'
+            : response.status === 403
+              ? 'Nur Administratoren können Formulare veröffentlichen.'
+              : 'Veröffentlichen fehlgeschlagen. Bitte erneut versuchen.',
+        );
+        return;
+      }
+      const published = (await response.json()) as Form;
+      setForm(published);
+      setDraft(published);
+    } catch {
+      setPublishError(
+        'Veröffentlichen fehlgeschlagen. Bitte erneut versuchen.',
+      );
+    } finally {
+      setPublishing(false);
+    }
+  }
+
   return (
     <section className="inquiry-form-record" aria-label="Kontaktformular">
       <nav className="contact-record-crumbs" aria-label="Brotkrume">
@@ -329,10 +373,13 @@ function InquiryFormRecord({
               </button>
             ))}
           </nav>
-          <p className="inquiry-form-note">
-            Gespeicherte Änderungen erscheinen erst nach dem Veröffentlichen auf
-            der Webseite; das Veröffentlichen folgt als nächster Schritt.
-          </p>
+          <PublishBar
+            form={form!}
+            dirty={dirty}
+            busy={publishing}
+            error={publishError}
+            onPublish={() => void publish()}
+          />
           {area === 'settings' && (
             <form
               className="inquiry-form-settings"
@@ -679,6 +726,60 @@ function InquiryFormRecord({
         </>
       )}
     </section>
+  );
+}
+
+// Bookitup shows "Änderungen entdeckt" with a publish button above the form.
+function PublishBar({
+  form,
+  dirty,
+  busy,
+  error,
+  onPublish,
+}: {
+  form: Form;
+  dirty: boolean;
+  busy: boolean;
+  error: string;
+  onPublish: () => void;
+}) {
+  const { publication, changed } = form;
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString('de-DE', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  const pending = !publication || changed;
+  const text = !publication
+    ? 'Noch nicht veröffentlicht. Die Webseite zeigt das Standardformular.'
+    : changed
+      ? 'Änderungen entdeckt. Veröffentliche sie, damit sie auf der Webseite erscheinen.'
+      : publication.deliveredAt
+        ? `Veröffentlicht am ${when(publication.deliveredAt)} (Stand ${publication.revision}).`
+        : `Stand ${publication.revision} veröffentlicht. Er wird bei der nächsten Synchronisierung an die Webseite übertragen.`;
+  return (
+    <div className="inquiry-publish" data-pending={pending || undefined}>
+      <p role="status">{text}</p>
+      {pending && (
+        <div className="inquiry-publish-action">
+          <button
+            type="button"
+            disabled={busy || dirty}
+            aria-describedby={dirty ? 'inquiry-publish-hint' : undefined}
+            onClick={onPublish}
+          >
+            {busy ? 'Wird veröffentlicht …' : 'Veröffentlichen'}
+          </button>
+          {dirty && (
+            <span id="inquiry-publish-hint">Bitte zuerst speichern.</span>
+          )}
+        </div>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </div>
   );
 }
 

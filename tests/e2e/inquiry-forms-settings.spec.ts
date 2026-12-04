@@ -203,6 +203,29 @@ test('contact form settings are edited and previewed in Chromium', async ({
         });
       }
     }
+    // FORM-02: publishing freezes the saved state as revision 1.
+    await page
+      .getByRole('navigation', { name: 'Formular-Bereiche' })
+      .getByRole('button', { name: 'Einstellungen' })
+      .click();
+    await expect(page.getByText(/Noch nicht veröffentlicht/)).toBeVisible();
+    await page.getByRole('button', { name: 'Veröffentlichen' }).click();
+    await expect(page.getByText(/Stand 1 veröffentlicht/)).toBeVisible();
+    const published = await pool.query(
+      "SELECT revision, settings->>'submitLabel' AS label FROM inquiry_form_publications WHERE tenant_id=$1",
+      [tenantId],
+    );
+    expect(published.rows).toEqual([
+      { revision: 1, label: 'Jetzt unverbindlich anfragen' },
+    ]);
+    expect(
+      (await new AxeBuilder({ page }).include('#settings').analyze())
+        .violations,
+    ).toEqual([]);
+    await page.screenshot({
+      path: 'tests/test-results/inquiry-forms-veroeffentlicht-390-light.png',
+      animations: 'disabled',
+    });
   } finally {
     await context.close();
     await app.close();

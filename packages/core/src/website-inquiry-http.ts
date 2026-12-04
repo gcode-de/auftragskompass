@@ -40,10 +40,14 @@ export function inquirySyncOptions(options: InquirySyncOptions) {
 }
 export async function postInquiryGatewayPacket(
   origin: string,
-  kind: 'pull' | 'ack',
+  kind: 'pull' | 'ack' | 'publish',
   packet: ReturnType<typeof signGatewayMessage>,
 ) {
-  const response = await fetch(origin + '/sync/v1/inquiries/' + kind, {
+  const path =
+    kind === 'publish'
+      ? '/sync/v1/forms/publish'
+      : '/sync/v1/inquiries/' + kind;
+  const response = await fetch(origin + path, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(packet),

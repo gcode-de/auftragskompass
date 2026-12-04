@@ -692,3 +692,8 @@ Absendebutton) zeigt rechts eine mitlaufende Vorschau, unter 48rem darunter.
 Farben sind native Farbwähler mit „Keine“ (Schachbrettfeld). Vorschauen
 (`.inquiry-site`) tragen die Farben der Website über `--site-*`-Variablen und
 bleiben in hellem und dunklem Admin-Theme gleich.
+FORM-02 ersetzt den Hinweistext unter den Reitern durch eine Hinweisleiste
+(`.inquiry-publish`): ruhig (`--status-surface`) für den zugestellten Stand,
+hervorgehoben (`--selected-surface`) mit „Veröffentlichen“, solange nichts
+veröffentlicht ist oder Änderungen vorliegen. Bei ungespeicherten Änderungen
+ist der Button gesperrt und nennt den Grund.

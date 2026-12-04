@@ -27,6 +27,9 @@ import {
   type GatewayMessage,
 } from './gateway-message.js';
 import AjvCompiler from '@fastify/ajv-compiler';
+import { database } from './database.js';
+import { gatewayForms } from './gateway-schema.js';
+import { inquiryFormSettingsSchema } from './inquiry-form-settings.js';
 
 type Options = {
   pool: Pool;
@@ -95,6 +98,19 @@ const pull = compile({
     properties: { limit: { type: 'integer', minimum: 1, maximum: 100 } },
   },
 });
+// FORM-02: a published revision of the form's texts and styles.
+const publication = compile({
+  schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['formId', 'revision', 'settings'],
+    properties: {
+      formId: { type: 'string', const: inquiryFormV1.id },
+      revision: { type: 'integer', minimum: 1, maximum: 2147483647 },
+      settings: inquiryFormSettingsSchema,
+    },
+  },
+});
 const ack = compile({
   schema: {
     type: 'object',
@@ -143,6 +159,8 @@ const definitionSchema = {
     submitLabel: { type: 'string' },
     privacyNotice: { type: 'string' },
     privacyUrl: { type: 'string' },
+    revision: { type: 'integer' },
+    settings: inquiryFormSettingsSchema,
     fields: {
       type: 'array',
       items: {
@@ -373,7 +391,17 @@ export async function createInquiryGateway(options: Options) {
     async (request, reply) => {
       if (request.params.formId !== inquiryFormV1.id)
         return reply.code(404).send({ error: 'not_found' });
-      return inquiryFormV1;
+      // FORM-02: the newest published texts and styles, if any.
+      const { rows } = await pool.query<{
+        revision: number;
+        settings: Record<string, unknown>;
+      }>(
+        `SELECT revision, settings FROM ak_gateway_forms
+          WHERE tenant_id = $1 AND form_id = $2
+          ORDER BY revision DESC LIMIT 1`,
+        [tenantId, inquiryFormV1.id],
+      );
+      return rows[0] ? { ...inquiryFormV1, ...rows[0] } : inquiryFormV1;
     },
   );
   app.options(
@@ -435,6 +463,49 @@ export async function createInquiryGateway(options: Options) {
         at,
       );
       return reply.code(202).send({ status: 'received' });
+    },
+  );
+  app.post(
+    '/sync/v1/forms/publish',
+    {
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      schema: { response: { 200: packetSchema, ...responseErrors } },
+    },
+    async (request, reply) => {
+      const at = now();
+      checkKeys(at);
+      const context = {
+        tenantId,
+        direction: 'core-to-gateway' as const,
+        kind: 'forms.publish' as const,
+        keys,
+        now: Math.floor(at.getTime() / 1000),
+      };
+      const message = verifyGatewayMessage(request.body, context);
+      if (!message) throw new GatewayOperationError('unauthorized');
+      if (!publication(message.payload))
+        return reply.code(400).send({ error: 'invalid_request' });
+      const { formId, revision, settings } = message.payload as {
+        formId: string;
+        revision: number;
+        settings: unknown;
+      };
+      // Revisions are immutable; a retried one is stored only once.
+      await processGatewayOperation(pool, request.body, context, async (tx) => {
+        const stored = await database(tx)
+          .insert(gatewayForms)
+          .values({ tenantId, formId, revision, settings })
+          .onConflictDoNothing()
+          .returning({ revision: gatewayForms.revision });
+        return stored.length;
+      });
+      return signGatewayMessage(
+        {
+          ...probe('forms.receipt', context.now),
+          payload: { requestId: message.messageId, formId, revision },
+        },
+        responseKey,
+      );
     },
   );
   for (const kind of ['inquiries.pull', 'inquiries.ack'] as const) {
