@@ -12,16 +12,22 @@
   dasselbe Runtime-Image gesetzt; beim Start lief `gateway-0004-forms.sql`
   (`ak_gateway_forms` vorhanden). Vorher: Datenbank-Dump
   `/var/backups/auftragskompass-test/pregateway-20261204T202627Z.dump` und
-  Quadlet-Sicherung `ak-test-gateway.container.bak-20261204T202627Z` im LXC
-  114. Dabei die verstümmelte Zeile `AK_BUILD_…ISION=REV` im Gateway-Quadlet
+  Quadlet-Sicherung `ak-test-gateway.container.bak-20261204T202627Z` im LXC 114. Dabei die verstümmelte Zeile `AK_BUILD_…ISION=REV` im Gateway-Quadlet
   zu `AK_BUILD_REVISION` korrigiert. Die API hat das Drop-in
   `ak-test-api.container.d/30-inquiry-embed.conf` mit `AK_GATEWAY_ORIGIN`
   und `AK_INQUIRY_WIDGET_URL` (öffentliche Adressen, keine Geheimnisse) für
   den Code-Bereich. Öffentlich geprüft: Formulardefinition 200, unbekanntes
   Formular 404, ungültige Kennung 400, Widget-Datei ausgeliefert.
-- **Offen:** Noch kein Formularstand veröffentlicht; die Website bindet das
-  neue Widget noch nicht ein. Gateway-Updates bleiben manuell, bis der
-  Updater es mitführt.
+- **Produktivbetrieb:** AuftragsKompass ist seit etwa 20.11.2026 das einzige
+  Arbeitssystem; Bookitup wird nicht mehr genutzt. Das Kontaktformular läuft
+  in der neuesten Fassung auf der Website. LXC 114 ist damit Produktion:
+  Migrationen rückwärtskompatibel halten und jede Auslieferung prüfen.
+- **Updater mit Gateway (04.12.2026):** `scripts/auto_update.py` führt jetzt
+  auch `ak-test-gateway` mit und erlaubt `main` als Ziel (bisher nur auf dem
+  Host so geändert). Das Gateway läuft während des Dumps weiter und wird nach
+  dem Start der Administration neu gestartet.
+- **Offen (Lastenheft):** IMAP-Posteingang, Online-Verträge und Fragebögen,
+  öffentlicher Verfügbarkeitskalender; formales Release bei Gelegenheit.
 
 ## Aktueller Stand, 02.12.2026 (Bestandsaufnahme nach PR #182)
 
@@ -339,7 +345,7 @@ Abschnitt beschreibt den aktuellen Stand.
 - **Modellverfügbarkeit geprüft (20.11.2026):** MiMo V2.6 Pro koordiniert über
   OpenCode (`opencode-go`, diese Sitzung); DeepSeek V4.1 Flash ist als
   Coding-Subagent über `hermes -z … -m deepseek-v4.1-flash --provider
-  opencode-go` tatsächlich verfügbar (Antwort mit Marker bestätigt). Keine
+opencode-go` tatsächlich verfügbar (Antwort mit Marker bestätigt). Keine
   stillschweigende Ausweichlösung. Ehrlicher Hinweis: ein Delegat nannte sich
   im Freitext abweichend („Claude (Anthropic)“), während das Runtime-Feld
   `deepseek-v4.1-flash` meldete; hermes hat keine Fallback-Provider
@@ -354,7 +360,7 @@ Abschnitt beschreibt den aktuellen Stand.
   und Produkt-Icon Lucide `package-plus` statt der Zahnrad-Lesart
   (EDITOR-ACTIONS-01-Feinschliff). Implementierung als begrenzte Delegation an
   DeepSeek V4.1 Flash (`hermes -z -m deepseek-v4.1-flash --provider
-  opencode-go`, tatsächlich eingesetzt, RED 8 → component 1033/1033), Review
+opencode-go`, tatsächlich eingesetzt, RED 8 → component 1033/1033), Review
   und Gates durch MiMo V2.6 Pro: unit 360/360, typecheck/lint/format/docs/
   build grün, volle lokale E2E 52/52. **Visuelle Abnahme offen:** die
   macOS-Sitzung war überwiegend gesperrt; gesehen wurde nur B25 (Bookitup-
