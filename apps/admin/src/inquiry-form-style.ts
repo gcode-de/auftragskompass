@@ -30,6 +30,8 @@ export type Style = {
     hoverColor: string;
   };
 };
+/** FORM-05c: show only when an earlier own choice has this answer. */
+export type Condition = { key: string; value: string };
 /** FORM-03: the form's order, texts and widths. */
 export type LayoutItem =
   | {
@@ -39,6 +41,7 @@ export type LayoutItem =
       placeholder: string;
       required: boolean;
       width: 'full' | 'half';
+      when?: Condition;
     }
   | {
       kind: 'custom';
@@ -49,6 +52,7 @@ export type LayoutItem =
       placeholder: string;
       required: boolean;
       width: 'full' | 'half';
+      when?: Condition;
     }
   | {
       kind: 'heading' | 'label' | 'paragraph' | 'step';

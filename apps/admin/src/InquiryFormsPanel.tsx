@@ -965,6 +965,7 @@ function EmbedCode({ form }: { form: Form }) {
           onFocus={(event) => event.currentTarget.select()}
         />
       </div>
+      <PrefillParameters layout={form.settings.layout} />
       <div className="inquiry-form-actions">
         <button
           type="button"
@@ -981,6 +982,49 @@ function EmbedCode({ form }: { form: Form }) {
         </button>
         <p role="status">{copied}</p>
       </div>
+    </section>
+  );
+}
+
+// FORM-05c: the page address prefills fields by these parameter names.
+function PrefillParameters({ layout }: { layout: FormSettings['layout'] }) {
+  const rows = (layout ?? []).flatMap((item) =>
+    item.kind === 'field'
+      ? [[item.label, item.name]]
+      : item.kind === 'custom'
+        ? [[item.label, item.key]]
+        : [],
+  );
+  if (!rows.length) return null;
+  return (
+    <section className="inquiry-prefill" aria-labelledby="inquiry-prefill">
+      <h3 id="inquiry-prefill">Vorausfüllen über die Seitenadresse</h3>
+      <p>
+        Hängt die Seite mit dem Formular diese Parameter an ihre Adresse an,
+        sind die Felder schon ausgefüllt, zum Beispiel{' '}
+        <code>?{rows[0]![1]}=…</code>. Auswahlfelder übernehmen nur angebotene
+        Möglichkeiten, Checkboxen <code>ja</code>, Datumsangaben das Format{' '}
+        <code>JJJJ-MM-TT</code>; eine Mehrfachauswahl darf den Parameter
+        mehrfach nennen.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Feld</th>
+            <th scope="col">Parameter</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([label, name]) => (
+            <tr key={name}>
+              <td>{label}</td>
+              <td>
+                <code>{name}</code>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }

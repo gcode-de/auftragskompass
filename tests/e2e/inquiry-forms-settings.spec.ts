@@ -394,6 +394,41 @@ test('contact form settings are edited and previewed in Chromium', async ({
         animations: 'disabled',
       });
     }
+    // FORM-05c: the comment shows only when the guest book is chosen.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    if ((await toggle.getAttribute('aria-pressed')) === 'true')
+      await toggle.click();
+    const comment = record.getByRole('button', {
+      name: 'Details zur Veranstaltung bearbeiten',
+    });
+    for (let i = 0; i < 2; i += 1)
+      await record
+        .getByRole('button', { name: 'Details zur Veranstaltung nach unten' })
+        .click();
+    await comment.click();
+    await record
+      .getByLabel('Anzeigen')
+      .selectOption({ label: 'Nur wenn „Extras“ …' });
+    await record.getByLabel('… diese Antwort hat').selectOption('Gästebuch');
+    await expect(record.getByText(/Optional · Bedingt/)).toBeVisible();
+    expect(
+      (await new AxeBuilder({ page }).include('#settings').analyze())
+        .violations,
+    ).toEqual([]);
+    await page.screenshot({
+      path: 'tests/test-results/inquiry-forms-bedingt-1280-light.png',
+      fullPage: true,
+      animations: 'disabled',
+    });
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await expect(page.getByText('Gespeichert.')).toBeVisible();
+    await areas.getByRole('button', { name: 'Code' }).click();
+    await expect(record.getByRole('table')).toContainText('c_');
+    await page.screenshot({
+      path: 'tests/test-results/inquiry-forms-Code-parameter-1280-light.png',
+      fullPage: true,
+      animations: 'disabled',
+    });
   } finally {
     await context.close();
     await app.close();

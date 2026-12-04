@@ -1,9 +1,10 @@
 import { sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { InquirySubmission } from './inquiry-form-definition.js';
-import type {
-  CustomInquiryField,
-  InquiryFormSettings,
+import {
+  inquiryConditionMet,
+  type CustomInquiryField,
+  type InquiryFormSettings,
 } from './inquiry-form-settings.js';
 
 /**
@@ -11,6 +12,7 @@ import type {
  * options come from the form's published revisions (newest first), never
  * from the visitor; unknown keys, wrong types and unlisted options are
  * dropped, empty answers left out.
+ * FORM-05c: an answer to a field whose condition is not met is dropped too.
  */
 export async function customAnswers(
   tx: Pick<NodePgDatabase, 'execute'>,
@@ -30,7 +32,9 @@ export async function customAnswers(
     for (const item of settings.layout ?? [])
       if (item.kind === 'custom' && !known.has(item.key))
         known.set(item.key, item);
-  return [...known.values()].flatMap((field) => {
+  const fields = [...known.values()];
+  return fields.flatMap((field) => {
+    if (!inquiryConditionMet(fields, field, custom)) return [];
     const value = answer(field, custom[field.key]);
     return value ? [{ label: field.label, value }] : [];
   });

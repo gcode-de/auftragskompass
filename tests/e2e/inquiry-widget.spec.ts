@@ -332,3 +332,109 @@ test('a stepped form shows one step at a time with its progress', async ({
   await page.getByRole('button', { name: 'Zurück' }).click();
   await expect(page.getByLabel('Vorname *')).toHaveValue('Fictional');
 });
+
+// FORM-05c: a link prefills the form; a choice reveals its follow-up field.
+test('a prefilled form reveals conditional fields in a real browser', async ({
+  page,
+}) => {
+  const { defaultInquiryFormSettings } =
+    await import('../../packages/core/src/inquiry-form-settings.js');
+  const { inquiryFormV1 } =
+    await import('../../packages/core/src/inquiry-form-definition.js');
+  const settings = structuredClone(defaultInquiryFormSettings);
+  const own = {
+    kind: 'custom' as const,
+    placeholder: '',
+    required: false,
+    width: 'full' as const,
+  };
+  settings.layout = [
+    ...settings.layout!.filter(
+      (item) => item.kind !== 'field' || item.name !== 'comment',
+    ),
+    {
+      ...own,
+      key: 'c_art00001',
+      type: 'select',
+      label: 'Anlass',
+      options: ['Hochzeit', 'Firmenfeier'],
+    },
+    {
+      ...own,
+      key: 'c_firma001',
+      type: 'text',
+      label: 'Firmenname',
+      options: [],
+      required: true,
+      when: { key: 'c_art00001', value: 'Firmenfeier' },
+    },
+    {
+      ...own,
+      key: 'c_logo0001',
+      type: 'checkbox',
+      label: 'Firmenlogo auf den Ausdrucken',
+      options: [],
+      when: { key: 'c_art00001', value: 'Firmenfeier' },
+    },
+  ];
+  const html =
+    '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fictional Vorausfüllen</title><style>body{margin:0;background:#e8eee9}main{max-width:56rem;margin:auto;padding:1rem}</style></head><body><main aria-label="Fotobox-Anfrage"><div id="inquiry"></div></main><script type="module">import {mountInquiryForm} from "/inquiry-widget.js"; mountInquiryForm(document.getElementById("inquiry"),{gatewayOrigin:"' +
+    gatewayOrigin +
+    '"});</script></body></html>';
+  await page.route(origin + '/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/')
+      return route.fulfill({ contentType: 'text/html', body: html });
+    if (path === '/inquiry-widget.js' || path === '/inquiry-widget.css')
+      return route.fulfill({
+        contentType: path.endsWith('.css')
+          ? 'text/css'
+          : 'application/javascript',
+        body: await readFile('apps/widget/dist' + path),
+      });
+    return route.fulfill({ status: 404, body: '' });
+  });
+  await page.route(gatewayOrigin + '/**', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': origin },
+      body: JSON.stringify({ ...inquiryFormV1, revision: 1, settings }),
+    }),
+  );
+  await page.goto(
+    origin +
+      '/?firstName=Fictional&email=visitor%40example.invalid&package=easy-print&c_art00001=Hochzeit',
+  );
+  await expect(page.getByLabel('Vorname *')).toHaveValue('Fictional');
+  await expect(
+    page.getByLabel('Gewünschtes Fotobox-Paket (optional)'),
+  ).toHaveValue('easy-print');
+  await expect(page.getByLabel('Firmenname *')).toHaveCount(0);
+  await page.getByLabel('Anlass (optional)').selectOption('Firmenfeier');
+  await expect(page.getByLabel('Firmenname *')).toBeVisible();
+  await expect(
+    page.getByRole('checkbox', {
+      name: 'Firmenlogo auf den Ausdrucken (optional)',
+    }),
+  ).toBeVisible();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+          .analyze()
+      ).violations,
+    ).toEqual([]);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: `tests/test-results/inquiry-widget-bedingt-${width}.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+  }
+});

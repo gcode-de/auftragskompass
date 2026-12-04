@@ -20,8 +20,12 @@ const strict = <P extends Record<string, unknown>>(properties: P) =>
 // stable key; their answers travel in `submission.custom`.
 // FORM-05b: a `step` element starts a new page of the form; its text is
 // the step's title.
+// FORM-05c: a field or own field may show only when an earlier own choice
+// (`when.key`) has the answer `when.value` - an option, or "Ja" for a
+// checkbox. The intake fields never depend on a condition.
 type FieldName = (typeof inquiryFormV1.fields)[number]['name'];
 type Width = 'full' | 'half';
+export type InquiryCondition = { key: string; value: string };
 export type CustomFieldType = 'text' | 'select' | 'checkbox' | 'multiselect';
 export type InquiryFormItem =
   | {
@@ -31,6 +35,7 @@ export type InquiryFormItem =
       placeholder: string;
       required: boolean;
       width: Width;
+      when?: InquiryCondition;
     }
   | {
       kind: 'custom';
@@ -41,6 +46,7 @@ export type InquiryFormItem =
       placeholder: string;
       required: boolean;
       width: Width;
+      when?: InquiryCondition;
     }
   | {
       kind: 'heading' | 'label' | 'paragraph' | 'step';
@@ -88,6 +94,15 @@ const layoutSchema = {
       placeholder: { type: 'string', maxLength: 100 },
       required: { type: 'boolean' },
       text: text(400),
+      when: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['key', 'value'],
+        properties: {
+          key: { type: 'string', pattern: customFieldKeyPattern },
+          value: text(100),
+        },
+      },
     },
     allOf: [
       when(
@@ -103,7 +118,16 @@ const layoutSchema = {
       when(
         ['heading', 'label', 'paragraph', 'step'],
         ['text'],
-        ['name', 'key', 'type', 'options', 'label', 'placeholder', 'required'],
+        [
+          'name',
+          'key',
+          'type',
+          'options',
+          'label',
+          'placeholder',
+          'required',
+          'when',
+        ],
       ),
     ],
   },
@@ -125,10 +149,54 @@ export function inquiryFormPages<T extends { kind: string }>(
   return pages.length ? pages : [{ step: undefined, items: [] }];
 }
 
+/** The answer a condition waits for, from an earlier own choice. */
+function isCondition(
+  layout: readonly InquiryFormItem[],
+  item: InquiryFormItem,
+  index: number,
+) {
+  if (!('when' in item) || !item.when) return true;
+  if (item.kind === 'field' && lockedInquiryFields.includes(item.name))
+    return false;
+  const { key, value } = item.when;
+  const source = layout
+    .slice(0, index)
+    .find((other) => other.kind === 'custom' && other.key === key);
+  if (source?.kind !== 'custom') return false;
+  return source.type === 'checkbox'
+    ? value === 'Ja'
+    : source.type !== 'text' && source.options.includes(value);
+}
+
+/**
+ * Whether an item with a condition is shown for these own answers; a
+ * hidden source hides what depends on it.
+ */
+export function inquiryConditionMet(
+  layout: readonly InquiryFormItem[],
+  item: InquiryFormItem,
+  answers: Record<string, string | boolean | string[]>,
+  depth = 0,
+): boolean {
+  if (!('when' in item) || !item.when) return true;
+  const { key, value } = item.when;
+  const source = layout.find(
+    (other) => other.kind === 'custom' && other.key === key,
+  );
+  if (!source || depth > layout.length) return false;
+  if (!inquiryConditionMet(layout, source, answers, depth + 1)) return false;
+  const answer = answers[key];
+  return Array.isArray(answer)
+    ? answer.includes(value)
+    : typeof answer === 'boolean'
+      ? answer && value === 'Ja'
+      : answer === value;
+}
+
 /**
  * Each field once; the fields the intake needs present and required; at
  * most ten own fields, choices with at least one option; at most ten steps,
- * each page with at least one field.
+ * each page with at least one field; conditions on an earlier own choice.
  */
 export function isInquiryFormLayout(layout: readonly InquiryFormItem[]) {
   const fields = layout.filter((item) => item.kind === 'field');
@@ -148,6 +216,7 @@ export function isInquiryFormLayout(layout: readonly InquiryFormItem[]) {
           : item.options.length === 0),
     ) &&
     layout.filter((item) => item.kind === 'step').length <= inquiryStepLimit &&
+    layout.every((item, index) => isCondition(layout, item, index)) &&
     inquiryFormPages(layout).every((page) =>
       page.items.some(
         (item) => item.kind === 'field' || item.kind === 'custom',

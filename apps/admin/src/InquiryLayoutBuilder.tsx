@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import type { LayoutItem } from './inquiry-form-style.js';
+import type { Condition, LayoutItem } from './inquiry-form-style.js';
 
 // FORM-03: Bookitup's Formular tab. Elements are reordered by dragging or
 // with the arrow buttons, edited inline and removed; removed fields, text
@@ -20,6 +20,27 @@ const texts = {
 } as const;
 // FORM-05b: a step starts a new page of the form; at most ten.
 const stepLimit = 10;
+// FORM-05c: conditions wait for an earlier own choice.
+type Choice = Extract<LayoutItem, { kind: 'custom' }>;
+const answersOf = (source: Choice) =>
+  source.type === 'checkbox' ? ['Ja'] : source.options;
+const sourcesBefore = (layout: LayoutItem[], index: number) =>
+  layout
+    .slice(0, index)
+    .filter(
+      (item): item is Choice => item.kind === 'custom' && item.type !== 'text',
+    );
+/** Items whose condition lost its source or answer; the server refuses them. */
+export function brokenConditions(layout: LayoutItem[]) {
+  return layout.flatMap((item, index) => {
+    if (!('when' in item) || !item.when) return [];
+    const { key, value } = item.when;
+    const source = sourcesBefore(layout, index).find(
+      (other) => other.key === key,
+    );
+    return source && answersOf(source).includes(value) ? [] : [item.label];
+  });
+}
 /** Pages without a field; the server refuses such a layout. */
 export function emptySteps(layout: LayoutItem[]) {
   const pages: { title: string; inputs: number }[] = [];
@@ -146,6 +167,7 @@ export function InquiryLayoutBuilder({
   const owned = layout.filter((item) => item.kind === 'custom').length;
   const steps = layout.filter((item) => item.kind === 'step').length;
   const empty = emptySteps(layout);
+  const broken = brokenConditions(layout);
   const available = fields.filter(
     (f) =>
       !layout.some((item) => item.kind === 'field' && item.name === f.name),
@@ -179,7 +201,17 @@ export function InquiryLayoutBuilder({
   }
   function remove(index: number) {
     const item = layout[index]!;
-    onChange(layout.filter((_, i) => i !== index));
+    const key = item.kind === 'custom' ? item.key : null;
+    // What depended on a removed choice is shown always again.
+    onChange(
+      layout
+        .filter((_, i) => i !== index)
+        .map((other) =>
+          'when' in other && other.when && other.when.key === key
+            ? withWhen(other, undefined)
+            : other,
+        ),
+    );
     setOpen(null);
     setAnnouncement(`${title(item)} wurde entfernt.`);
   }
@@ -381,6 +413,7 @@ export function InquiryLayoutBuilder({
                     {item.width === 'half' && item.kind !== 'step'
                       ? ' · Halbe Breite'
                       : ''}
+                    {'when' in item && item.when ? ' · Bedingt' : ''}
                   </span>
                 </span>
                 <span className="inquiry-item-actions">
@@ -433,10 +466,18 @@ export function InquiryLayoutBuilder({
               {open === index && (
                 <div className="inquiry-item-editor" id={`${id}-item-${index}`}>
                   {item.kind === 'custom' ? (
-                    <OwnEditor
-                      item={item}
-                      onChange={(next) => update(index, next)}
-                    />
+                    <>
+                      <OwnEditor
+                        item={item}
+                        onChange={(next) => update(index, next)}
+                      />
+                      <ConditionEditor
+                        layout={layout}
+                        index={index}
+                        when={item.when}
+                        onChange={(when) => update(index, withWhen(item, when))}
+                      />
+                    </>
                   ) : item.kind === 'field' ? (
                     <>
                       <Input
@@ -474,6 +515,16 @@ export function InquiryLayoutBuilder({
                           Der Eingang braucht dieses Feld; es bleibt Pflicht.
                         </p>
                       )}
+                      {!known?.locked && (
+                        <ConditionEditor
+                          layout={layout}
+                          index={index}
+                          when={item.when}
+                          onChange={(when) =>
+                            update(index, withWhen(item, when))
+                          }
+                        />
+                      )}
                     </>
                   ) : (
                     <Input
@@ -509,6 +560,12 @@ export function InquiryLayoutBuilder({
           );
         })}
       </ol>
+      {broken.length > 0 && (
+        <p className="inquiry-builder-warning" role="alert">
+          Eine Bedingung braucht davor die gewählte Auswahl mit dieser Antwort.
+          Bitte prüfen: {broken.join(', ')}.
+        </p>
+      )}
       {empty.length > 0 && (
         <p className="inquiry-builder-warning" role="alert">
           Jeder Schritt braucht mindestens ein Feld. Ohne Feld:{' '}
@@ -519,6 +576,81 @@ export function InquiryLayoutBuilder({
         {announcement}
       </p>
     </section>
+  );
+}
+
+function withWhen<T extends LayoutItem>(item: T, when: Condition | undefined) {
+  const next = { ...item } as T & { when?: Condition };
+  if (when) next.when = when;
+  else delete next.when;
+  return next;
+}
+
+/** FORM-05c: "Anzeigen: Immer / Nur wenn …" with the awaited answer. */
+function ConditionEditor({
+  layout,
+  index,
+  when,
+  onChange,
+}: {
+  layout: LayoutItem[];
+  index: number;
+  when: Condition | undefined;
+  onChange: (when: Condition | undefined) => void;
+}) {
+  const id = useId();
+  const sources = sourcesBefore(layout, index);
+  const source = sources.find((item) => item.key === when?.key);
+  if (!sources.length && !when)
+    return (
+      <p className="field-hint">
+        Bedingt anzeigen lässt sich ein Feld, wenn davor eine eigene Auswahl,
+        Checkbox oder Mehrfachauswahl steht.
+      </p>
+    );
+  return (
+    <div className="inquiry-condition">
+      <label className="field" htmlFor={id + '-source'}>
+        <span>Anzeigen</span>
+        <select
+          id={id + '-source'}
+          value={when?.key ?? ''}
+          onChange={(event) => {
+            const next = sources.find(
+              (item) => item.key === event.target.value,
+            );
+            onChange(
+              next ? { key: next.key, value: answersOf(next)[0]! } : undefined,
+            );
+          }}
+        >
+          <option value="">Immer</option>
+          {sources.map((item) => (
+            <option key={item.key} value={item.key}>
+              Nur wenn „{item.label}“ …
+            </option>
+          ))}
+        </select>
+      </label>
+      {when && source && (
+        <label className="field" htmlFor={id + '-value'}>
+          <span>… diese Antwort hat</span>
+          <select
+            id={id + '-value'}
+            value={when.value}
+            onChange={(event) =>
+              onChange({ key: when.key, value: event.target.value })
+            }
+          >
+            {answersOf(source).map((answer) => (
+              <option key={answer} value={answer}>
+                {answer}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </div>
   );
 }
 
