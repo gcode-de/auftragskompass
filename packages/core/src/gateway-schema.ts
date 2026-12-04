@@ -1,6 +1,7 @@
 import {
   bigint,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -56,4 +57,16 @@ export const gatewayInquiries = pgTable(
     tag: text('tag'),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+// FORM-02: published contact form settings, one immutable row per revision.
+export const gatewayForms = pgTable(
+  'ak_gateway_forms',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    formId: text('form_id').notNull(),
+    revision: integer('revision').notNull(),
+    settings: jsonb('settings').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.formId, t.revision] })],
 );

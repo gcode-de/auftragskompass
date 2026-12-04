@@ -1,0 +1,174 @@
+import { inquiryFormV1 } from './inquiry-form-definition.js';
+
+// FORM-01/02: a contact form's settings - submit label, thank-you text or
+// page and the styles of form, fields and button. Shared by the core, the
+// public gateway and the widget; free of database code.
+const color = { type: 'string', pattern: '^(#[0-9a-fA-F]{6})?$' } as const;
+const size = (maximum: number) =>
+  ({ type: 'integer', minimum: 0, maximum }) as const;
+const strict = <P extends Record<string, unknown>>(properties: P) =>
+  ({
+    type: 'object',
+    additionalProperties: false,
+    required: Object.keys(properties),
+    properties,
+  }) as const;
+
+export const inquiryFormSettingsSchema = strict({
+  submitLabel: { type: 'string', minLength: 1, maxLength: 60, pattern: '\\S' },
+  thankYouText: { type: 'string', maxLength: 1000 },
+  thankYouUrl: {
+    type: 'string',
+    maxLength: 500,
+    pattern: '^(|https://[^\\s<>"]+)$',
+  },
+  style: strict({
+    fontFamily: {
+      type: 'string',
+      maxLength: 200,
+      pattern: '^[A-Za-z0-9 ,\'"-]*$',
+    },
+    fontSize: { type: 'integer', minimum: 12, maximum: 24 },
+    form: strict({
+      background: color,
+      labelColor: color,
+      choiceColor: color,
+      linkColor: color,
+      radius: size(40),
+      padding: size(64),
+    }),
+    field: strict({
+      labelWeight: { enum: ['normal', 'bold'] },
+      radius: size(40),
+      border: { enum: ['none', 'thin', 'medium', 'thick'] },
+      background: color,
+      textColor: color,
+      borderColor: color,
+      focusColor: color,
+      requiredColor: color,
+    }),
+    button: strict({
+      align: { enum: ['left', 'center', 'right', 'stretch'] },
+      radius: size(40),
+      background: color,
+      textColor: color,
+      hoverColor: color,
+    }),
+  }),
+});
+
+export type InquiryFormSettings = {
+  submitLabel: string;
+  thankYouText: string;
+  thankYouUrl: string;
+  style: {
+    fontFamily: string;
+    fontSize: number;
+    form: {
+      background: string;
+      labelColor: string;
+      choiceColor: string;
+      linkColor: string;
+      radius: number;
+      padding: number;
+    };
+    field: {
+      labelWeight: 'normal' | 'bold';
+      radius: number;
+      border: 'none' | 'thin' | 'medium' | 'thick';
+      background: string;
+      textColor: string;
+      borderColor: string;
+      focusColor: string;
+      requiredColor: string;
+    };
+    button: {
+      align: 'left' | 'center' | 'right' | 'stretch';
+      radius: number;
+      background: string;
+      textColor: string;
+      hoverColor: string;
+    };
+  };
+};
+
+/** The published widget's look and texts, so nothing changes on adoption. */
+export const defaultInquiryFormSettings: InquiryFormSettings = {
+  submitLabel: inquiryFormV1.submitLabel,
+  thankYouText:
+    'Vielen Dank. Ihre Anfrage ist eingegangen. Wir melden uns innerhalb von 24 Stunden!',
+  thankYouUrl: '',
+  style: {
+    fontFamily: '',
+    fontSize: 16,
+    form: {
+      background: '#ffffff',
+      labelColor: '#202d29',
+      choiceColor: '#176b52',
+      linkColor: '#176b52',
+      radius: 0,
+      padding: 24,
+    },
+    field: {
+      labelWeight: 'normal',
+      radius: 6,
+      border: 'thin',
+      background: '#fafcfd',
+      textColor: '#202d29',
+      borderColor: '#9facbb',
+      focusColor: '#137a69',
+      requiredColor: '#a62c22',
+    },
+    button: {
+      align: 'left',
+      radius: 6,
+      background: '#176b52',
+      textColor: '#ffffff',
+      hoverColor: '#0b5144',
+    },
+  },
+};
+
+const borderWidths = { none: '0', thin: '1px', medium: '2px', thick: '3px' };
+/**
+ * FORM-02: the widget's custom properties for published settings. Every
+ * value is schema-checked by the gateway; the widget sets them only as
+ * custom property values, never as markup.
+ */
+export function inquiryFormStyle(
+  style: InquiryFormSettings['style'],
+): Record<string, string> {
+  const { form, field, button } = style;
+  const vars: Record<string, string> = {
+    '--ak-surface': form.background || 'transparent',
+    '--ak-ink': form.labelColor || 'inherit',
+    '--ak-muted': form.labelColor || 'inherit',
+    '--ak-accent': form.choiceColor || 'auto',
+    '--ak-link': form.linkColor || 'inherit',
+    '--ak-form-radius': form.radius + 'px',
+    '--ak-form-padding': form.padding + 'px',
+    '--ak-label-weight': field.labelWeight === 'bold' ? '700' : '400',
+    '--ak-field': field.background || 'transparent',
+    '--ak-field-ink': field.textColor || 'inherit',
+    '--ak-border': field.borderColor || 'transparent',
+    '--ak-border-width': borderWidths[field.border],
+    '--ak-field-radius': field.radius + 'px',
+    '--ak-focus': field.focusColor || 'currentColor',
+    '--ak-required': field.requiredColor || 'inherit',
+    '--ak-action': button.background || 'transparent',
+    '--ak-action-ink': button.textColor || 'inherit',
+    '--ak-action-hover':
+      button.hoverColor || button.background || 'transparent',
+    '--ak-button-radius': button.radius + 'px',
+    '--ak-button-margin': {
+      left: '0 auto 0 0',
+      center: '0 auto',
+      right: '0 0 0 auto',
+      stretch: '0',
+    }[button.align],
+    '--ak-button-width': button.align === 'stretch' ? '100%' : 'auto',
+    'font-size': style.fontSize + 'px',
+  };
+  if (style.fontFamily) vars['font-family'] = style.fontFamily;
+  return vars;
+}

@@ -625,4 +625,41 @@ Anführungszeichen und Bindestrich begrenzt, damit kein CSS eingeschleust wird.
 Speichern ist versioniert (`409 conflict` bei veraltetem Stand) und
 auditiert. Die Felder bleiben bis zum Formular-Baukasten (FORM-03) die
 Code-Definition. Gespeicherte Einstellungen sind ein Entwurf: Website, Widget
-und Gateway ändern sich erst mit dem Veröffentlichen (FORM-02).
+und Gateway ändern sich erst mit dem Veröffentlichen (siehe FORM-02).
+
+## Kontaktformulare veröffentlichen (FORM-02)
+
+`POST /api/v1/inquiry-forms/:id/publish` mit `{ version }` (Administrator,
+CSRF) friert die gespeicherten Einstellungen als nächsten unveränderlichen
+Stand in `inquiry_form_publications` ein und auditiert
+`inquiry_form.published`. Unveränderte Einstellungen erzeugen keinen neuen
+Stand; ein veralteter `version` ergibt `409 conflict`. `GET` liefert dazu
+`publication` (`revision`, `publishedAt`, `deliveredAt`) und `changed`
+(Entwurf weicht vom letzten Stand ab). Die Formularseite zeigt das als
+Hinweisleiste mit „Veröffentlichen“; ungespeicherte Änderungen müssen zuerst
+gespeichert werden.
+
+Übertragung: Nach Abholen und Quittieren sendet der Worker je Formular den
+neuesten nicht zugestellten Stand als signierte Nachricht `forms.publish`
+(core-to-gateway) an `POST /sync/v1/forms/publish`. Die `operationId` ist je
+Stand fest, die `messageId` je Versuch neu; das Gateway dedupliziert über die
+Operation, speichert `ak_gateway_forms` (Gateway-Migration
+`gateway-0004-forms.sql`) mit `ON CONFLICT DO NOTHING` und antwortet mit einer
+signierten `forms.receipt` (`requestId` = `messageId`, `formId`, `revision`).
+Erst eine gültige Quittung setzt `delivered_at`; jeder Fehler bricht den Zyklus
+ab und wird beim nächsten Lauf wiederholt. Gateway-Schlüssel bleiben im Worker,
+die lokale API hat keinen Zugriff auf das Gateway.
+
+Auslieferung: `GET /public/v1/forms/fotobox-bw-main` liefert die feste
+Felddefinition plus `revision` und `settings` des neuesten Stands. Das Widget
+lädt sie beim Einbinden (nur `https`, ohne Cookies, 3 s Zeitlimit) und setzt
+Texte und Stile als `--ak-*`-Variablen; ohne gültige Antwort erscheint das
+eingebaute Formular. Felder und `formVersion` der Einsendung bleiben 1 bis
+zum Formular-Baukasten (FORM-03). Ist eine Danke-Seite (`https://`) gesetzt,
+öffnet das Widget sie nach dem `eventCallback` des Ereignisses
+`anfrage_gesendet`, spätestens nach 2 Sekunden, damit Tag-Manager-Tags vorher
+feuern.
+
+Betrieb: Vor dem Ausrollen muss auf dem öffentlichen Gateway
+`gateway-0004-forms.sql` laufen, sonst lehnt das Gateway `forms.publish` ab und
+der Worker wiederholt die Zustellung.

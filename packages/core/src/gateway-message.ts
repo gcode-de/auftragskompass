@@ -3,7 +3,12 @@ import AjvCompiler from '@fastify/ajv-compiler';
 
 export type GatewayDirection = 'core-to-gateway' | 'gateway-to-core';
 export type GatewayKind =
-  'inquiries.pull' | 'inquiries.batch' | 'inquiries.ack' | 'inquiries.receipt';
+  | 'inquiries.pull'
+  | 'inquiries.batch'
+  | 'inquiries.ack'
+  | 'inquiries.receipt'
+  | 'forms.publish'
+  | 'forms.receipt';
 export type GatewayKey = {
   id: string;
   tenantId: string;
@@ -86,6 +91,8 @@ const validMessage = compile({
           'inquiries.batch',
           'inquiries.ack',
           'inquiries.receipt',
+          'forms.publish',
+          'forms.receipt',
         ],
       },
       payload: { type: 'object' },
@@ -111,8 +118,8 @@ function keyActive(key: GatewayKey, time: number) {
 }
 function permitted(direction: GatewayDirection, kind: GatewayKind) {
   return direction === 'gateway-to-core'
-    ? kind === 'inquiries.batch' || kind === 'inquiries.receipt'
-    : kind === 'inquiries.pull' || kind === 'inquiries.ack';
+    ? ['inquiries.batch', 'inquiries.receipt', 'forms.receipt'].includes(kind)
+    : ['inquiries.pull', 'inquiries.ack', 'forms.publish'].includes(kind);
 }
 function mac(body: string, key: GatewayKey) {
   return createHmac('sha256', key.secret)

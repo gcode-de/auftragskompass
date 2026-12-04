@@ -28,8 +28,17 @@ const form = {
     { name: 'comment', label: 'Kommentar', type: 'textarea', required: false },
   ],
   version: 1,
+  publication: null as {
+    revision: number;
+    publishedAt: string;
+    deliveredAt: string | null;
+  } | null,
+  changed: true,
 };
-function server(put?: (body: Record<string, unknown>) => Response) {
+function server(
+  put?: (body: Record<string, unknown>) => Response,
+  publish?: (body: Record<string, unknown>) => Response,
+) {
   const calls: { url: string; init?: RequestInit }[] = [];
   vi.stubGlobal(
     'fetch',
@@ -37,6 +46,10 @@ function server(put?: (body: Record<string, unknown>) => Response) {
       calls.push({ url, ...(init ? { init } : {}) });
       if (init?.method === 'PUT')
         return put!(JSON.parse(init.body as string) as Record<string, unknown>);
+      if (init?.method === 'POST')
+        return publish!(
+          JSON.parse(init.body as string) as Record<string, unknown>,
+        );
       if (url === '/api/v1/inquiry-forms')
         return Response.json([
           {
@@ -179,6 +192,118 @@ test('the Formular area lists the sent fields and the Webseitenansicht uses the 
   expect(
     await screen.findByRole('button', { name: 'Termin anfragen' }),
   ).toBeTruthy();
+});
+
+test('FORM-02: publishing freezes the saved state and the bar shows each stage', async () => {
+  let answer: Response | (() => Response) = () =>
+    Response.json({
+      ...form,
+      publication: {
+        revision: 1,
+        publishedAt: '2026-12-04T10:00:00.000Z',
+        deliveredAt: null,
+      },
+      changed: false,
+    });
+  const calls = server(
+    (body) => Response.json({ ...form, ...body, version: 2 }),
+    () => (typeof answer === 'function' ? answer() : answer),
+  );
+  await open();
+  expect(
+    screen.getByText(/Noch nicht veröffentlicht. Die Webseite zeigt/),
+  ).toBeTruthy();
+  const publish = screen.getByRole('button', { name: 'Veröffentlichen' });
+  // Unsaved changes block publishing and say why.
+  fireEvent.change(screen.getByLabelText('Absende-Button-Beschriftung *'), {
+    target: { value: 'Jetzt anfragen' },
+  });
+  expect((publish as HTMLButtonElement).disabled).toBe(true);
+  expect(publish.getAttribute('aria-describedby')).toBe('inquiry-publish-hint');
+  expect(screen.getByText('Bitte zuerst speichern.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }));
+  answer = new Response('{}', { status: 409 });
+  fireEvent.click(publish);
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    'inzwischen geändert',
+  );
+  answer = new Response('{}', { status: 403 });
+  fireEvent.click(publish);
+  expect(
+    await screen.findByText(
+      /Nur Administratoren können Formulare veröffentlichen/,
+    ),
+  ).toBeTruthy();
+  answer = new Response('{}', { status: 500 });
+  fireEvent.click(publish);
+  expect(
+    await screen.findByText(/Veröffentlichen fehlgeschlagen/),
+  ).toBeTruthy();
+  answer = () =>
+    Response.json({
+      ...form,
+      publication: {
+        revision: 1,
+        publishedAt: '2026-12-04T10:00:00.000Z',
+        deliveredAt: null,
+      },
+      changed: false,
+    });
+  fireEvent.click(publish);
+  expect(
+    await screen.findByText(
+      /Stand 1 veröffentlicht. Er wird bei der nächsten Synchronisierung/,
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Veröffentlichen' })).toBeNull();
+  const post = calls.find((call) => call.init?.method === 'POST')!;
+  expect(post.url).toBe('/api/v1/inquiry-forms/' + id + '/publish');
+  expect((post.init!.headers as Record<string, string>)['x-csrf-token']).toBe(
+    'fictional-csrf',
+  );
+  expect(JSON.parse(post.init!.body as string)).toEqual({ version: 1 });
+});
+
+test('FORM-02: a delivered state is calm; new changes ask to publish again', async () => {
+  const delivered = {
+    revision: 3,
+    publishedAt: '2026-12-04T10:00:00.000Z',
+    deliveredAt: '2026-12-04T10:05:00.000Z',
+  };
+  for (const [changed, text] of [
+    [false, /Veröffentlicht am 04\.12\.2026, \d\d:05 \(Stand 3\)/],
+    [true, /Änderungen entdeckt/],
+  ] as const) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') throw new TypeError('offline');
+        if (url === '/api/v1/inquiry-forms')
+          return Response.json([
+            {
+              id,
+              publicId: 'fotobox-bw-main',
+              name: 'Website-Anfrage',
+              createdAt: '2026-12-04T10:00:00.000Z',
+              submissions: 7,
+            },
+          ]);
+        return Response.json({ ...form, publication: delivered, changed });
+      }),
+    );
+    await open();
+    expect(screen.getByText(text)).toBeTruthy();
+    if (changed) {
+      fireEvent.click(screen.getByRole('button', { name: 'Veröffentlichen' }));
+      expect(
+        await screen.findByText(/Veröffentlichen fehlgeschlagen/),
+      ).toBeTruthy();
+    } else
+      expect(
+        screen.queryByRole('button', { name: 'Veröffentlichen' }),
+      ).toBeNull();
+    cleanup();
+  }
 });
 
 test('loading failures offer a retry', async () => {

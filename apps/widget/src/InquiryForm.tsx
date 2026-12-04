@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import {
   inquiryFormV1,
   phonePattern,
@@ -9,6 +9,11 @@ import {
   InquiryClientError,
 } from './inquiry-client.js';
 import { trackInquirySent } from './data-layer.js';
+import { openThankYouPage } from './published-settings.js';
+import {
+  inquiryFormStyle,
+  type InquiryFormSettings,
+} from '@auftragskompass/core/inquiry-form-settings';
 const lengths: Partial<Record<keyof InquirySubmission['fields'], number>> = {
   firstName: 100,
   lastName: 100,
@@ -54,7 +59,17 @@ function fieldError(control: Control): string | undefined {
   if (!control.validity.valid) return 'Bitte prüfen Sie Ihre Eingabe.';
   return undefined;
 }
-export function InquiryForm({ gatewayOrigin }: { gatewayOrigin: string }) {
+/** FORM-02: published settings change texts, look and the thank-you page. */
+export function InquiryForm({
+  gatewayOrigin,
+  settings,
+}: {
+  gatewayOrigin: string;
+  settings?: InquiryFormSettings | undefined;
+}) {
+  const look = settings
+    ? (inquiryFormStyle(settings.style) as CSSProperties)
+    : undefined;
   const id = useId(),
     attempt = useRef<ReturnType<typeof createInquirySubmission> | null>(null),
     active = useRef(true),
@@ -82,15 +97,15 @@ export function InquiryForm({ gatewayOrigin }: { gatewayOrigin: string }) {
   }, [fieldErrors]);
   if (state === 'received')
     return (
-      <section className="ak-inquiry" aria-label="Fotobox-Anfrage">
+      <section className="ak-inquiry" aria-label="Fotobox-Anfrage" style={look}>
         <p role="status" ref={feedback} tabIndex={-1} className="ak-feedback">
-          Vielen Dank. Ihre Anfrage ist eingegangen. Wir melden uns innerhalb
-          von 24 Stunden!
+          {settings?.thankYouText ||
+            'Vielen Dank. Ihre Anfrage ist eingegangen. Wir melden uns innerhalb von 24 Stunden!'}
         </p>
       </section>
     );
   return (
-    <section className="ak-inquiry" aria-label="Fotobox anfragen">
+    <section className="ak-inquiry" aria-label="Fotobox anfragen" style={look}>
       <form
         noValidate
         aria-busy={state === 'sending'}
@@ -176,7 +191,11 @@ export function InquiryForm({ gatewayOrigin }: { gatewayOrigin: string }) {
               form.reset();
               attempt.current = null;
               setState('received');
-              trackInquirySent();
+              const page = settings?.thankYouUrl;
+              // The thank-you page follows once the tag manager took the event.
+              if (page?.startsWith('https://'))
+                trackInquirySent(() => openThankYouPage(page));
+              else trackInquirySent();
             })
             .catch((failure: unknown) => {
               if (!active.current) return;
@@ -212,7 +231,14 @@ export function InquiryForm({ gatewayOrigin }: { gatewayOrigin: string }) {
                   {field.name === 'comment'
                     ? 'Details zur Veranstaltung'
                     : field.label}
-                  {field.required ? ' *' : ' (optional)'}
+                  {field.required ? (
+                    <>
+                      {' '}
+                      <span className="ak-required">*</span>
+                    </>
+                  ) : (
+                    ' (optional)'
+                  )}
                 </label>
                 {field.type === 'textarea' ? (
                   <textarea
@@ -314,7 +340,7 @@ export function InquiryForm({ gatewayOrigin }: { gatewayOrigin: string }) {
             ? 'Wird gesendet …'
             : state === 'uncertain'
               ? 'Erneut senden'
-              : inquiryFormV1.submitLabel}
+              : (settings?.submitLabel ?? inquiryFormV1.submitLabel)}
         </button>
         <p role="status" className="ak-progress">
           {state === 'sending'
