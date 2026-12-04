@@ -54,6 +54,17 @@ function canonical(input: InquirySubmission) {
         .filter((f) => Object.hasOwn(input.fields, f.name))
         .map((f) => [f.name, input.fields[f.name]]),
     ),
+    // FORM-04: own-field answers in key order; absent before FORM-04, so
+    // earlier submissions keep their fingerprint.
+    ...(input.custom && Object.keys(input.custom).length
+      ? {
+          custom: Object.fromEntries(
+            Object.keys(input.custom)
+              .sort()
+              .map((key) => [key, input.custom![key]]),
+          ),
+        }
+      : {}),
   });
 }
 function requireTime(at: Date) {

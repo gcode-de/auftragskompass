@@ -494,3 +494,136 @@ test('the style map gives every website setting a custom property', () => {
     '--site-label-weight': '700',
   });
 });
+
+test('FORM-04: own fields are added with a stable key, options and required flag', async () => {
+  const calls = server((body) =>
+    Response.json({ ...form, ...body, version: 2 }),
+  );
+  await open();
+  const areas = screen.getByRole('navigation', { name: 'Formular-Bereiche' });
+  fireEvent.click(within(areas).getByRole('button', { name: 'Formular' }));
+  const addition = screen.getByLabelText('Element hinzufügen');
+  const add = screen.getByRole('button', { name: 'Hinzufügen' });
+  for (const value of [
+    'own-multiselect',
+    'own-checkbox',
+    'own-text',
+    'own-select',
+  ]) {
+    fireEvent.change(addition, { target: { value } });
+    fireEvent.click(add);
+  }
+  // The last one stays open: an own choice with two starting options.
+  expect(screen.getByText('Eigenes Feld: Auswahl · Optional')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Beschriftung *'), {
+    target: { value: 'Hintergrund' },
+  });
+  fireEvent.change(screen.getByLabelText('Platzhalter'), {
+    target: { value: 'Farbe wählen' },
+  });
+  const options = screen.getByLabelText('Möglichkeiten *');
+  expect(options.getAttribute('aria-describedby')).toBeTruthy();
+  fireEvent.change(options, {
+    target: { value: ' Weiß \n\nGold\nGold\n' + 'x'.repeat(120) },
+  });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Pflichtfeld' }));
+  // A checkbox has neither placeholder nor options.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Eigene Checkbox bearbeiten' }),
+  );
+  expect(screen.queryByLabelText('Platzhalter')).toBeNull();
+  expect(screen.queryByLabelText('Möglichkeiten *')).toBeNull();
+  fireEvent.submit(
+    screen.getByRole('button', { name: 'Speichern' }).closest('form')!,
+  );
+  expect(await screen.findByText('Gespeichert.')).toBeTruthy();
+  const put = calls.find((call) => call.init?.method === 'PUT')!;
+  const layout = (JSON.parse(put.init!.body as string) as typeof form).settings
+    .layout!;
+  const added = layout.slice(-4) as Record<string, unknown>[];
+  expect(added.map((item) => item.type)).toEqual([
+    'multiselect',
+    'checkbox',
+    'text',
+    'select',
+  ]);
+  for (const item of added) expect(item.key).toMatch(/^c_[a-z0-9]{8}$/);
+  expect(new Set(added.map((item) => item.key)).size).toBe(4);
+  expect(added[1]).toMatchObject({ options: [], label: 'Eigene Checkbox' });
+  expect(added[3]).toMatchObject({
+    kind: 'custom',
+    label: 'Hintergrund',
+    placeholder: 'Farbe wählen',
+    options: ['Weiß', 'Gold', 'x'.repeat(100)],
+    required: true,
+  });
+  // The website view shows them as the widget will.
+  fireEvent.click(
+    within(areas).getByRole('button', { name: 'Webseitenansicht' }),
+  );
+  const select = (await screen.findByLabelText(
+    'Hintergrund *',
+  )) as HTMLSelectElement;
+  expect(select.options[0]!.textContent).toBe('Farbe wählen');
+  expect(
+    screen.getByRole('group', { name: 'Eigene Mehrfachauswahl (optional)' }),
+  ).toBeTruthy();
+  expect(screen.getByRole('checkbox', { name: 'Möglichkeit 2' })).toBeTruthy();
+  expect(
+    screen.getByRole('checkbox', { name: 'Eigene Checkbox (optional)' }),
+  ).toBeTruthy();
+  expect(screen.getByLabelText('Eigenes Textfeld (optional)')).toBeTruthy();
+});
+
+test('FORM-04: at most ten own fields', async () => {
+  const many = structuredClone(form);
+  many.settings = {
+    ...many.settings,
+    layout: [
+      ...many.settings.layout!,
+      ...Array.from({ length: 10 }, (_, index) => ({
+        kind: 'custom' as const,
+        key: 'c_' + String(index).padStart(8, 'a'),
+        type: 'text' as const,
+        label: 'Eigenes ' + index,
+        options: [],
+        placeholder: '',
+        required: false,
+        width: 'full' as const,
+      })),
+    ],
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      url === '/api/v1/inquiry-forms'
+        ? Response.json([
+            {
+              id,
+              publicId: 'fotobox-bw-main',
+              name: 'Website-Anfrage',
+              createdAt: '2026-12-04T10:00:00.000Z',
+              submissions: 7,
+            },
+          ])
+        : Response.json(many),
+    ),
+  );
+  await open();
+  fireEvent.click(
+    within(
+      screen.getByRole('navigation', { name: 'Formular-Bereiche' }),
+    ).getByRole('button', { name: 'Formular' }),
+  );
+  const own = within(
+    within(screen.getByLabelText('Element hinzufügen')).getByRole('group', {
+      name: 'Eigene Felder',
+    }),
+  ).getAllByRole('option') as HTMLOptionElement[];
+  expect(own.map((option) => option.disabled)).toEqual([
+    true,
+    true,
+    true,
+    true,
+  ]);
+});

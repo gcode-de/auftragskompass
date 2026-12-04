@@ -336,3 +336,73 @@ test('FORM-03: the layout keeps the intake fields; older settings read with the 
     defaultInquiryFormSettings.layout,
   );
 });
+
+test('FORM-04: own fields need a unique key, fitting options and stay within ten', async () => {
+  const [form] = await list();
+  const url = `/api/v1/inquiry-forms/${form!.id}`;
+  const current = (await app.inject({ url, headers })).json() as {
+    version: number;
+    settings: typeof settings;
+  };
+  const base = defaultInquiryFormSettings.layout!;
+  const own = (key: string, patch: Record<string, unknown> = {}) => ({
+    kind: 'custom',
+    key,
+    type: 'select',
+    label: 'Hintergrund',
+    options: ['Weiß', 'Gold'],
+    placeholder: '',
+    required: false,
+    width: 'full',
+    ...patch,
+  });
+  const put = (extra: unknown[]) =>
+    app.inject({
+      method: 'PUT',
+      url,
+      headers,
+      payload: {
+        name: 'Hochzeit',
+        domain: 'https://fotobox.example.invalid',
+        settings: { ...current.settings, layout: [...base, ...extra] },
+        version: current.version,
+      },
+    });
+  for (const bad of [
+    [own('c_aaaaaaaa'), own('c_aaaaaaaa')],
+    [own('c_aaaaaaaa', { options: [] })],
+    [own('c_aaaaaaaa', { type: 'checkbox' })],
+    [own('c_aaaaaaaa', { options: ['Gold', 'Gold'] })],
+    [own('C_AAAAAAAA')],
+    [own('c_aaaaaaaa', { type: 'date' })],
+    [own('c_aaaaaaaa', { text: 'x' })],
+    [own('c_aaaaaaaa', { name: 'phone' })],
+    [
+      {
+        kind: 'field',
+        key: 'c_aaaaaaaa',
+        name: 'phone',
+        label: 'x',
+        placeholder: '',
+        required: false,
+        width: 'full',
+      },
+    ],
+    [{ kind: 'heading', text: 'x', width: 'full', options: [] }],
+    Array.from({ length: 11 }, (_, index) =>
+      own('c_' + String(index).padStart(8, 'a')),
+    ),
+  ])
+    expect((await put(bad)).statusCode, JSON.stringify(bad).slice(0, 120)).toBe(
+      400,
+    );
+  const fine = [
+    own('c_aaaaaaaa'),
+    own('c_bbbbbbbb', { type: 'checkbox', options: [] }),
+    own('c_cccccccc', { type: 'multiselect' }),
+    own('c_dddddddd', { type: 'text', options: [] }),
+  ];
+  const saved = await put(fine);
+  expect(saved.statusCode).toBe(200);
+  expect(saved.json().settings.layout.slice(-4)).toEqual(fine);
+});

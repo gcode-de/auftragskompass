@@ -4,7 +4,8 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { database } from './database.js';
 import { AccessError, requireAdministrator } from './access.js';
 import { events, websiteInquiries } from './schema.js';
-import { isWebsiteInquiry } from './website-inquiries.js';
+import { isWebsiteInquiry, type WebsiteInquiry } from './website-inquiries.js';
+import { customAnswers } from './inquiry-custom-answers.js';
 import { inquiryFormV1 } from './inquiry-form.js';
 import { registerInquiryFormRoutes } from './inquiry-forms.js';
 
@@ -40,7 +41,10 @@ export const websiteInquiryViewSchema = {
   },
 };
 
-export function websiteInquiryView(input: unknown) {
+export function websiteInquiryView(
+  input: unknown,
+  custom: { label: string; value: string }[] = [],
+) {
   if (!isWebsiteInquiry(input)) throw new Error('Invalid stored inquiry');
   const original = input;
   return {
@@ -49,19 +53,21 @@ export function websiteInquiryView(input: unknown) {
     receivedAt: original.receivedAt,
     privacyNotice: original.privacyNotice,
     privacyUrl: original.privacyUrl,
-    fields: inquiryFormV1.fields.map((field) => {
-      const raw = original.submission.fields[field.name] ?? '';
-      return {
-        label: field.label,
-        value:
-          field.type === 'select'
-            ? (field.options.find((option) => option.value === raw)?.label ??
-              '')
-            : field.type === 'date'
-              ? raw.split('-').reverse().join('.')
-              : raw,
-      };
-    }),
+    fields: inquiryFormV1.fields
+      .map((field): { label: string; value: string } => {
+        const raw = original.submission.fields[field.name] ?? '';
+        return {
+          label: field.label,
+          value:
+            field.type === 'select'
+              ? (field.options.find((option) => option.value === raw)?.label ??
+                '')
+              : field.type === 'date'
+                ? raw.split('-').reverse().join('.')
+                : raw,
+        };
+      })
+      .concat(custom),
   };
 }
 
@@ -119,7 +125,13 @@ export function registerWebsiteInquiryRoutes(
                 ),
               );
             if (!row) return null;
-            return websiteInquiryView(row.payload);
+            const stored = row.payload as WebsiteInquiry;
+            return websiteInquiryView(
+              row.payload,
+              isWebsiteInquiry(stored)
+                ? await customAnswers(tx, tenantId, stored.submission)
+                : [],
+            );
           },
           { isolationLevel: 'repeatable read', accessMode: 'read only' },
         );

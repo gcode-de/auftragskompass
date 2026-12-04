@@ -14,6 +14,7 @@ export function createInquirySubmission(
   origin: string,
   fields: InquirySubmission['fields'],
   website?: string,
+  custom: NonNullable<InquirySubmission['custom']> = {},
 ) {
   let endpoint: string, body: string;
   try {
@@ -35,6 +36,8 @@ export function createInquirySubmission(
         formId: inquiryFormV1.id,
         formVersion: inquiryFormV1.version,
         fields,
+        // FORM-04: answers to own fields, only when the form has some.
+        ...(Object.keys(custom).length ? { custom } : {}),
       },
       ...(website === undefined ? {} : { website }),
     });

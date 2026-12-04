@@ -6,6 +6,7 @@ import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { contactRepository } from './contacts.js';
 import { eventRepository } from './events.js';
 import { eventActivities, websiteInquiries } from './schema.js';
+import { customAnswers } from './inquiry-custom-answers.js';
 import {
   inquiryFormV1,
   inquirySubmissionSchema,
@@ -210,13 +211,22 @@ export async function receiveWebsiteInquiry(
           .find((field) => field.type === 'select')!
           .options.find((option) => option.value === fields.package)?.label ??
         'Nicht angegeben';
+      // FORM-04: answers to own fields follow the package wish.
+      const answers = (await customAnswers(tx, tenantId, value.submission)).map(
+        (item) => '\n' + item.label + ': ' + item.value,
+      );
       const summary = 'Paketwunsch: ' + packageLabel;
       const place = fields.location?.trim();
       const comment = '\nKommentar: ' + (fields.comment ?? 'Nicht angegeben');
-      const description =
-        Array.from(summary + comment).length <= 4000
-          ? summary + comment
-          : summary + '\nKommentar in der vollständigen Anfrage erhalten.';
+      const kept = '\nKommentar in der vollständigen Anfrage erhalten.';
+      const fits = (text: string) => Array.from(text).length <= 4000;
+      const own = answers.join('');
+      const description = fits(summary + own + comment)
+        ? summary + own + comment
+        : fits(summary + own + kept)
+          ? summary + own + kept
+          : summary +
+            '\nWeitere Angaben und Kommentar in der vollständigen Anfrage erhalten.';
       const event = await eventRepository(tx, tenantId).save(actorId, {
         name,
         status: eventStatus,

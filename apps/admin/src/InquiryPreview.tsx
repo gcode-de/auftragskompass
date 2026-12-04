@@ -94,6 +94,15 @@ export function InquiryPreview({ settings }: { settings?: FormSettings }) {
                       {item.text}
                     </h4>
                   );
+                if (item.kind === 'custom')
+                  return (
+                    <OwnPreview
+                      key={item.key}
+                      item={item}
+                      id={id + '-' + item.key}
+                      wide={wide}
+                    />
+                  );
                 if (item.kind !== 'field')
                   return (
                     <p key={index} className={'site-' + item.kind + wide}>
@@ -199,5 +208,83 @@ export function InquiryPreview({ settings }: { settings?: FormSettings }) {
         </form>
       )}
     </section>
+  );
+}
+
+/** FORM-04: an own field as the website shows it. */
+function OwnPreview({
+  item,
+  id,
+  wide,
+}: {
+  item: Extract<LayoutItem, { kind: 'custom' }>;
+  id: string;
+  wide: string;
+}) {
+  const mark = item.required ? (
+    <>
+      {' '}
+      <span className="site-required">*</span>
+    </>
+  ) : (
+    ' (optional)'
+  );
+  if (item.type === 'multiselect')
+    return (
+      <fieldset className={'inquiry-field site-choices' + wide}>
+        <legend>
+          {item.label}
+          {mark}
+        </legend>
+        {item.options.map((option) => (
+          <label key={option} className="site-check">
+            <input type="checkbox" name={item.key} value={option} />
+            <span>{option}</span>
+          </label>
+        ))}
+      </fieldset>
+    );
+  if (item.type === 'checkbox')
+    return (
+      <div className={'inquiry-field' + wide}>
+        <label className="site-check">
+          <input type="checkbox" name={item.key} required={item.required} />
+          <span>
+            {item.label}
+            {mark}
+          </span>
+        </label>
+      </div>
+    );
+  return (
+    <div className={'inquiry-field' + wide}>
+      <label htmlFor={id}>
+        {item.label}
+        {mark}
+      </label>
+      {item.type === 'select' ? (
+        <select
+          id={id}
+          name={item.key}
+          required={item.required}
+          defaultValue=""
+        >
+          <option value="">{item.placeholder || 'Bitte wählen'}</option>
+          {item.options.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input
+          id={id}
+          name={item.key}
+          required={item.required}
+          maxLength={1000}
+          placeholder={item.placeholder || undefined}
+        />
+      )}
+    </div>
   );
 }

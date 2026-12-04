@@ -41,6 +41,16 @@ export type LayoutItem =
       width: 'full' | 'half';
     }
   | {
+      kind: 'custom';
+      key: string;
+      type: 'text' | 'select' | 'checkbox' | 'multiselect';
+      label: string;
+      options: string[];
+      placeholder: string;
+      required: boolean;
+      width: 'full' | 'half';
+    }
+  | {
       kind: 'heading' | 'label' | 'paragraph';
       text: string;
       width: 'full' | 'half';

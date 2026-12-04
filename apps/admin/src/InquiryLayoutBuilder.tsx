@@ -18,6 +18,20 @@ const texts = {
   label: 'Etikette',
   paragraph: 'Absatz',
 } as const;
+// FORM-04: own fields with a stable random key; at most ten per form.
+const own = {
+  text: 'Eigenes Textfeld',
+  select: 'Eigene Auswahl',
+  checkbox: 'Eigene Checkbox',
+  multiselect: 'Eigene Mehrfachauswahl',
+} as const;
+type Own = Extract<LayoutItem, { kind: 'custom' }>;
+const ownLimit = 10;
+function ownKey() {
+  const digits = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return 'c_' + Array.from(bytes, (byte) => digits[byte % 36]).join('');
+}
 const typeNames: Record<string, string> = {
   text: 'Text',
   email: 'E-Mail',
@@ -25,6 +39,8 @@ const typeNames: Record<string, string> = {
   tel: 'Telefon',
   select: 'Auswahl',
   textarea: 'Mehrzeiliger Text',
+  checkbox: 'Checkbox',
+  multiselect: 'Mehrfachauswahl',
 };
 const field = (
   definition: DefinitionField,
@@ -110,7 +126,8 @@ export function InquiryLayoutBuilder({
   const list = useRef<HTMLOListElement>(null);
   const definition = (name: string) => fields.find((f) => f.name === name);
   const title = (item: LayoutItem) =>
-    item.kind === 'field' ? item.label : item.text;
+    item.kind === 'field' || item.kind === 'custom' ? item.label : item.text;
+  const owned = layout.filter((item) => item.kind === 'custom').length;
   const available = fields.filter(
     (f) =>
       !layout.some((item) => item.kind === 'field' && item.name === f.name),
@@ -150,13 +167,29 @@ export function InquiryLayoutBuilder({
   }
   function add() {
     const known = definition(addition);
+    const ownType = addition.startsWith('own-')
+      ? (addition.slice(4) as Own['type'])
+      : null;
     const item: LayoutItem = known
       ? field(known, known.type === 'textarea' ? 'full' : 'half')
-      : {
-          kind: addition as keyof typeof texts,
-          text: texts[addition as keyof typeof texts],
-          width: 'full',
-        };
+      : ownType
+        ? {
+            kind: 'custom',
+            key: ownKey(),
+            type: ownType,
+            label: own[ownType],
+            options: ['select', 'multiselect'].includes(ownType)
+              ? ['Möglichkeit 1', 'Möglichkeit 2']
+              : [],
+            placeholder: '',
+            required: false,
+            width: 'full',
+          }
+        : {
+            kind: addition as keyof typeof texts,
+            text: texts[addition as keyof typeof texts],
+            width: 'full',
+          };
     onChange([...layout, item]);
     setAddition('');
     setOpen(layout.length);
@@ -189,6 +222,17 @@ export function InquiryLayoutBuilder({
                   ))}
                 </optgroup>
               )}
+              <optgroup label="Eigene Felder">
+                {Object.entries(own).map(([type, text]) => (
+                  <option
+                    key={type}
+                    value={'own-' + type}
+                    disabled={owned >= ownLimit}
+                  >
+                    {text.replace('Eigene ', '').replace('Eigenes ', '')}
+                  </option>
+                ))}
+              </optgroup>
               <optgroup label="Text">
                 {Object.entries(texts).map(([kind, text]) => (
                   <option key={kind} value={kind}>
@@ -242,10 +286,22 @@ export function InquiryLayoutBuilder({
         {layout.map((item, index) => {
           const known =
             item.kind === 'field' ? definition(item.name) : undefined;
+          const kind =
+            item.kind === 'field'
+              ? (typeNames[known?.type ?? ''] ?? 'Feld')
+              : item.kind === 'custom'
+                ? 'Eigenes Feld: ' + typeNames[item.type]
+                : texts[item.kind];
           const name = title(item);
           return (
             <li
-              key={item.kind === 'field' ? item.name : `${item.kind}-${index}`}
+              key={
+                item.kind === 'field'
+                  ? item.name
+                  : item.kind === 'custom'
+                    ? item.key
+                    : `${item.kind}-${index}`
+              }
               data-open={open === index || undefined}
               onDragOver={(event) => {
                 if (dragged.current !== null) event.preventDefault();
@@ -289,12 +345,11 @@ export function InquiryLayoutBuilder({
                 <span className="inquiry-item-summary">
                   <strong>{name}</strong>
                   <span>
-                    {item.kind === 'field'
-                      ? [
-                          typeNames[known?.type ?? ''] ?? 'Feld',
-                          item.required ? 'Pflichtfeld' : 'Optional',
-                        ].join(' · ')
-                      : texts[item.kind]}
+                    {item.kind === 'field' || item.kind === 'custom'
+                      ? [kind, item.required ? 'Pflichtfeld' : 'Optional'].join(
+                          ' · ',
+                        )
+                      : kind}
                     {item.width === 'half' ? ' · Halbe Breite' : ''}
                   </span>
                 </span>
@@ -347,7 +402,12 @@ export function InquiryLayoutBuilder({
               </div>
               {open === index && (
                 <div className="inquiry-item-editor" id={`${id}-item-${index}`}>
-                  {item.kind === 'field' ? (
+                  {item.kind === 'custom' ? (
+                    <OwnEditor
+                      item={item}
+                      onChange={(next) => update(index, next)}
+                    />
+                  ) : item.kind === 'field' ? (
                     <>
                       <Input
                         label="Beschriftung"
@@ -422,25 +482,87 @@ export function InquiryLayoutBuilder({
   );
 }
 
+function OwnEditor({
+  item,
+  onChange,
+}: {
+  item: Own;
+  onChange: (item: Own) => void;
+}) {
+  const choice = item.type === 'select' || item.type === 'multiselect';
+  const [options, setOptions] = useState(item.options.join('\n'));
+  return (
+    <>
+      <Input
+        label="Beschriftung"
+        value={item.label}
+        required
+        onChange={(label) => onChange({ ...item, label })}
+      />
+      {(item.type === 'text' || item.type === 'select') && (
+        <Input
+          label="Platzhalter"
+          value={item.placeholder}
+          onChange={(placeholder) => onChange({ ...item, placeholder })}
+        />
+      )}
+      {choice && (
+        <Input
+          label="Möglichkeiten"
+          hint="Eine Möglichkeit pro Zeile, höchstens 20."
+          value={options}
+          required
+          multiline
+          onChange={(text) => {
+            setOptions(text);
+            const lines = [
+              ...new Set(
+                text
+                  .split('\n')
+                  .map((line) => line.trim())
+                  .filter(Boolean),
+              ),
+            ].slice(0, 20);
+            onChange({ ...item, options: lines.map((l) => l.slice(0, 100)) });
+          }}
+        />
+      )}
+      <label className="inquiry-item-check">
+        <input
+          type="checkbox"
+          checked={item.required}
+          onChange={(event) =>
+            onChange({ ...item, required: event.target.checked })
+          }
+        />
+        <span>Pflichtfeld</span>
+      </label>
+    </>
+  );
+}
+
 function Input({
   label,
   value,
   onChange,
   required,
   multiline,
+  hint,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   required?: boolean;
   multiline?: boolean;
+  hint?: string;
 }) {
   const id = useId();
   const props = {
     id,
     value,
     required,
-    maxLength: label === 'Text' ? 400 : 100,
+    'aria-describedby': hint ? id + '-hint' : undefined,
+    maxLength: label === 'Text' ? 400 : label === 'Möglichkeiten' ? 2100 : 100,
     onChange: (event: { target: { value: string } }) =>
       onChange(event.target.value),
   };
@@ -451,6 +573,11 @@ function Input({
         {required ? ' *' : ''}
       </label>
       {multiline ? <textarea rows={3} {...props} /> : <input {...props} />}
+      {hint && (
+        <small id={id + '-hint'} className="field-hint">
+          {hint}
+        </small>
+      )}
     </div>
   );
 }

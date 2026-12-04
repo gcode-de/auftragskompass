@@ -2449,3 +2449,148 @@ test('the notice extras count free units and link the day or the event', async (
     events: 1,
   });
 });
+
+test('FORM-04: own-field answers take labels and options from published revisions and land at the event', async () => {
+  const own = (
+    key: string,
+    type: string,
+    label: string,
+    options: string[] = [],
+  ) => ({
+    kind: 'custom',
+    key,
+    type,
+    label,
+    options,
+    placeholder: '',
+    required: false,
+    width: 'full',
+  });
+  const form = (
+    await pool.query(
+      `INSERT INTO inquiry_forms (tenant_id, public_id, name, domain, settings)
+       VALUES ($1, 'fotobox-bw-main', 'Website-Anfrage', 'https://fictional.example.invalid', '{}')
+       RETURNING id`,
+      [tenantId],
+    )
+  ).rows[0].id;
+  const publish = (revision: number, layout: unknown[]) =>
+    pool.query(
+      `INSERT INTO inquiry_form_publications (tenant_id, form_id, revision, settings, published_by)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [tenantId, form, revision, JSON.stringify({ layout }), actorId],
+    );
+  // Revision 1 knew a field that revision 2 renamed; an old page still sends
+  // its answer, which keeps the newest label.
+  await publish(1, [
+    own('c_aaaaaaaa', 'text', 'Anlass alt'),
+    own('c_dddddddd', 'text', 'Nur alt'),
+  ]);
+  await publish(2, [
+    own('c_aaaaaaaa', 'text', 'Anlass'),
+    own('c_bbbbbbbb', 'select', 'Hintergrund', ['Weiß', 'Gold']),
+    own('c_cccccccc', 'checkbox', 'Gästebuch'),
+    own('c_eeeeeeee', 'multiselect', 'Extras', ['Props', 'Drucker', 'Licht']),
+    own('c_ffffffff', 'checkbox', 'Newsletter'),
+    own('c_gggggggg', 'select', 'Leer', ['A']),
+  ]);
+  const value = entry();
+  (value.submission as Record<string, unknown>).custom = {
+    c_aaaaaaaa: '  Hochzeit  ',
+    c_bbbbbbbb: 'Gold',
+    c_cccccccc: true,
+    c_dddddddd: 'Aus der alten Seite',
+    c_eeeeeeee: ['Licht', 'Props', 'Unbekannt'],
+    c_ffffffff: false,
+    // Wrong types, unlisted options and unknown keys are dropped.
+    c_gggggggg: 'B',
+    c_zzzzzzzz: 'Nicht veröffentlicht',
+  };
+  const result = await receive(value);
+  const [event] = await eventRepository(pool, tenantId).list();
+  expect(event!.description).toBe(
+    'Paketwunsch: easy print+ (400 Ausdrucke, Drucklayout)' +
+      '\nAnlass: Hochzeit\nHintergrund: Gold\nGästebuch: Ja' +
+      '\nExtras: Props, Licht\nNewsletter: Nein\nNur alt: Aus der alten Seite' +
+      '\nKommentar: Fictional <script>comment</script>',
+  );
+  const token = randomUUID();
+  await accessRepository(pool, tenantId).issueSession(
+    { subject: 'fictional', email: 'fictional.owner@example.invalid' },
+    digest(token),
+  );
+  const app = Fastify();
+  await registerAuth(app, pool, {
+    mode: 'password',
+    tenantId,
+    origin: 'https://fictional.example.invalid',
+  });
+  registerWebsiteInquiryRoutes(app, pool, tenantId);
+  try {
+    const response = await app.inject({
+      url: '/api/v1/events/' + result.eventId + '/website-inquiry',
+      headers: { cookie: '__Host-ak-session=' + token },
+    });
+    expect(response.json().fields.slice(8)).toEqual([
+      { label: 'Anlass', value: 'Hochzeit' },
+      { label: 'Hintergrund', value: 'Gold' },
+      { label: 'Gästebuch', value: 'Ja' },
+      { label: 'Extras', value: 'Props, Licht' },
+      { label: 'Newsletter', value: 'Nein' },
+      { label: 'Nur alt', value: 'Aus der alten Seite' },
+    ]);
+  } finally {
+    await app.close();
+  }
+  // Long answers keep the description within its limit.
+  const long = entry();
+  (long.submission as Record<string, unknown>).custom = {
+    c_aaaaaaaa: 'x'.repeat(1000),
+    c_dddddddd: 'y'.repeat(1000),
+  };
+  long.submission.fields.comment = 'z'.repeat(3000);
+  await receive(long);
+  const more = entry();
+  (more.submission as Record<string, unknown>).custom = {
+    c_aaaaaaaa: 'a'.repeat(1000),
+    c_dddddddd: 'b'.repeat(1000),
+  };
+  await pool.query(
+    `UPDATE inquiry_form_publications SET settings = jsonb_set(settings, '{layout}', settings->'layout' || $3::jsonb)
+      WHERE tenant_id = $1 AND form_id = $2 AND revision = 2`,
+    [
+      tenantId,
+      form,
+      JSON.stringify(
+        ['c_hhhhhhhh', 'c_iiiiiiii', 'c_jjjjjjjj'].map((key) =>
+          own(key, 'text', 'Lang ' + key),
+        ),
+      ),
+    ],
+  );
+  (more.submission as Record<string, unknown>).custom = {
+    ...Object.fromEntries(
+      [
+        'c_aaaaaaaa',
+        'c_dddddddd',
+        'c_hhhhhhhh',
+        'c_iiiiiiii',
+        'c_jjjjjjjj',
+      ].map((key) => [key, 'v'.repeat(1000)]),
+    ),
+  };
+  await receive(more);
+  const descriptions = (await eventRepository(pool, tenantId).list()).map(
+    (row) => row.description,
+  );
+  expect(descriptions).toContainEqual(
+    expect.stringMatching(
+      /\nNur alt: y+\nKommentar in der vollständigen Anfrage erhalten\.$/,
+    ),
+  );
+  expect(descriptions).toContainEqual(
+    'Paketwunsch: easy print+ (400 Ausdrucke, Drucklayout)\nWeitere Angaben und Kommentar in der vollständigen Anfrage erhalten.',
+  );
+  for (const text of descriptions)
+    expect(Array.from(text).length).toBeLessThanOrEqual(4000);
+});

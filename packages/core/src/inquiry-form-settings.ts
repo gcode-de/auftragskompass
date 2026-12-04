@@ -16,7 +16,11 @@ const strict = <P extends Record<string, unknown>>(properties: P) =>
 
 // FORM-03: the order and texts of the form. Only the fields of the form
 // definition exist; the fields the intake needs stay required.
+// FORM-04: own fields (text, choice, checkbox, multiple choice) with a
+// stable key; their answers travel in `submission.custom`.
 type FieldName = (typeof inquiryFormV1.fields)[number]['name'];
+type Width = 'full' | 'half';
+export type CustomFieldType = 'text' | 'select' | 'checkbox' | 'multiselect';
 export type InquiryFormItem =
   | {
       kind: 'field';
@@ -24,19 +28,38 @@ export type InquiryFormItem =
       label: string;
       placeholder: string;
       required: boolean;
-      width: 'full' | 'half';
+      width: Width;
+    }
+  | {
+      kind: 'custom';
+      key: string;
+      type: CustomFieldType;
+      label: string;
+      options: string[];
+      placeholder: string;
+      required: boolean;
+      width: Width;
     }
   | {
       kind: 'heading' | 'label' | 'paragraph';
       text: string;
-      width: 'full' | 'half';
+      width: Width;
     };
+export type CustomInquiryField = Extract<InquiryFormItem, { kind: 'custom' }>;
+export const customFieldKeyPattern = '^c_[a-z0-9]{8}$';
+export const customFieldLimit = 10;
 export const lockedInquiryFields: readonly FieldName[] = inquiryFormV1.fields
   .filter((f) => f.required)
   .map((f) => f.name);
 const text = (maxLength: number) =>
   ({ type: 'string', minLength: 1, maxLength, pattern: '\\S' }) as const;
-const fieldKeys = ['name', 'label', 'placeholder', 'required'];
+const none = (keys: string[]) => ({
+  not: { anyOf: keys.map((key) => ({ required: [key] })) },
+});
+const when = (kinds: string[], required: string[], forbidden: string[]) => ({
+  if: { properties: { kind: { enum: kinds } } },
+  then: { required, ...none(forbidden) },
+});
 const layoutSchema = {
   type: 'array',
   maxItems: 30,
@@ -45,30 +68,62 @@ const layoutSchema = {
     additionalProperties: false,
     required: ['kind', 'width'],
     properties: {
-      kind: { enum: ['field', 'heading', 'label', 'paragraph'] },
+      kind: { enum: ['field', 'custom', 'heading', 'label', 'paragraph'] },
       width: { enum: ['full', 'half'] },
       name: { enum: inquiryFormV1.fields.map((f) => f.name) },
+      key: { type: 'string', pattern: customFieldKeyPattern },
+      type: { enum: ['text', 'select', 'checkbox', 'multiselect'] },
+      options: {
+        type: 'array',
+        maxItems: 20,
+        uniqueItems: true,
+        items: text(100),
+      },
       label: text(100),
       placeholder: { type: 'string', maxLength: 100 },
       required: { type: 'boolean' },
       text: text(400),
     },
-    if: { properties: { kind: { const: 'field' } } },
-    then: { required: fieldKeys, not: { required: ['text'] } },
-    else: {
-      required: ['text'],
-      not: { anyOf: fieldKeys.map((key) => ({ required: [key] })) },
-    },
+    allOf: [
+      when(
+        ['field'],
+        ['name', 'label', 'placeholder', 'required'],
+        ['text', 'key', 'type', 'options'],
+      ),
+      when(
+        ['custom'],
+        ['key', 'type', 'label', 'options', 'placeholder', 'required'],
+        ['text', 'name'],
+      ),
+      when(
+        ['heading', 'label', 'paragraph'],
+        ['text'],
+        ['name', 'key', 'type', 'options', 'label', 'placeholder', 'required'],
+      ),
+    ],
   },
 } as const;
 
-/** Each field once; the fields the intake needs present and required. */
+/**
+ * Each field once; the fields the intake needs present and required; at
+ * most ten own fields, choices with at least one option.
+ */
 export function isInquiryFormLayout(layout: readonly InquiryFormItem[]) {
   const fields = layout.filter((item) => item.kind === 'field');
+  const custom = layout.filter((item) => item.kind === 'custom');
   return (
     new Set(fields.map((item) => item.name)).size === fields.length &&
     lockedInquiryFields.every((name) =>
       fields.some((item) => item.name === name && item.required),
+    ) &&
+    custom.length <= customFieldLimit &&
+    new Set(custom.map((item) => item.key)).size === custom.length &&
+    custom.every(
+      (item) =>
+        Array.isArray(item.options) &&
+        (['select', 'multiselect'].includes(item.type)
+          ? item.options.length > 0
+          : item.options.length === 0),
     )
   );
 }

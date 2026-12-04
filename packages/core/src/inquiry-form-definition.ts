@@ -57,4 +57,6 @@ export type InquirySubmission = {
     package?: '' | 'easy-digital' | 'easy-print' | 'easy-print-plus';
     comment?: string;
   };
+  /** FORM-04: answers to own fields by key; labels come from the core. */
+  custom?: Record<string, string | boolean | string[]>;
 };
