@@ -171,7 +171,7 @@ test('settings navigation groups its areas like Bookitup in links and select', a
     ['', 'Abläufe', '#settings-workflows'],
     ['Integrationen', 'Kalender-Abos', '#settings-calendar'],
     ['Integrationen', 'Telegram', '#settings-telegram'],
-    ['Integrationen', 'Website-Formular', '#settings-inquiry'],
+    ['Integrationen', 'Kontaktformulare', '#settings-inquiry'],
     ['Integrationen', 'Website-Eingänge', '#settings-website'],
     ['', 'Ressourcen', '#settings-resources'],
     ['E-Mail', 'Vorlagen', '#settings-mail-templates'],
@@ -201,7 +201,7 @@ test('settings navigation groups its areas like Bookitup in links and select', a
   ).toEqual([
     [
       'Integrationen',
-      ['Kalender-Abos', 'Telegram', 'Website-Formular', 'Website-Eingänge'],
+      ['Kalender-Abos', 'Telegram', 'Kontaktformulare', 'Website-Eingänge'],
     ],
     ['E-Mail', ['Vorlagen', 'Ein- & Ausgangsserver', 'Signatur']],
     [

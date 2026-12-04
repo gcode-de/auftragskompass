@@ -82,7 +82,7 @@ with relative due dates`. Abnahme mit Integration (Vorlagen mit
       startet bei jeder Anfrage mit „Auf Anfrage antworten“ (ER-01) und
       „Angebot nachfassen“ (ER-02); die Vorbereitung wartet auf „Gebucht“.
       Migration `0100_task_rules.sql`, Commit `feat: add rules to workflow
-  steps`. Abnahme mit Integration (Status, Ende durch Antwort und
+steps`. Abnahme mit Integration (Status, Ende durch Antwort und
       Kundenmail vor und nach dem Bezugspunkt, drei Runden, Wiederöffnen,
       Datenbankregeln, ungültige Regeln und Routen), Component
       (Regelzeile, Aufklappbereich, Grenzen der Zahlen, Speichern und
@@ -852,6 +852,16 @@ nach, je ein PR. Aufgaben (M6) sind vorerst ausgeklammert.
       Sammelzeile „noch nicht implementiert“ ersetzt eine belegte Bereichstabelle
       (umgesetzt über welche Slices, was offen ist); keine formale Abnahme.
       Commit `docs: record the real state of the commit plan`.
+
+## Nutzauftrag 04.12.2026 (Kontaktformular-Builder wie Bookitup, BKP028)
+
+Referenz: Bookitup Einstellungen → Integrationen → Kontaktformulare, am 04.12.2026 angemeldet nur lesend beobachtet. Liste mit Bezeichnung, Erstellungsdatum, Einsendungen; Detail mit den Tabs Einstellungen, Formular, Webseitenansicht und Code. Einstellungen umfassen Allgemein (Bezeichnung, Domain), Formular absenden (Button-Beschriftung, Dankestext, Danke-Seite, Webhook) und Stile (Farbvorlage, Schrift, Formular, Feld, Absendebutton, jeweils mit Live-Vorschau). Der Tab Formular bietet vorgefertigte Layouts, verfügbare Felder nach Gruppen und je Feld eine Seitenleiste mit Beschriftung, Platzhalter, Pflichtfeld, Vorausfüllparameter und Bedingung. reCAPTCHA wird bewusst nicht übernommen (nicht DSGVO-konform, Honeypot und Ratenbegrenzung bleiben).
+
+- [x] **FORM-01 — `feat: manage contact form settings`**: Seite „Kontaktformulare“ mit Formularliste (Bezeichnung, Erstellungsdatum, Einsendungen) und den Bereichen Einstellungen, Formular und Webseitenansicht. Einstellungen speichert Bezeichnung, Domain, Button-Beschriftung, Dankestext, Danke-Seite und die Stile von Formular, Feld und Absendebutton samt Farbvorlagen (Hell, Dunkel, Natur) versioniert im Core (Migration 0102, `GET/PUT /api/v1/inquiry-forms[/:id]`); jede Stilgruppe hat eine Live-Vorschau, die Webseitenansicht zeigt das Formular im Entwurfsstil, Formular die gesendeten Felder nur lesend. Das bestehende Formular wird als erstes Formular angelegt; Änderungen gelten als unveröffentlicht. Abnahme: Integrationstests für Validierung, Versionskonflikt, Mandantentrennung und Adminrecht; Komponententests für Bearbeiten, Vorschau und Fehler.
+- [ ] **FORM-02 — `feat: publish contact forms to the gateway`**: Veröffentlichen erzeugt eine unveränderliche Formularversion, die der Core signiert an das Gateway überträgt. Das Gateway liefert sie aus und prüft Einsendungen gegen ihre Version, ältere Versionen bleiben gültig. Das Widget lädt Definition und Stile zur Laufzeit; der Bereich Code zeigt den Einbettcode. Abnahme: Vertrags- und Gatewaytests, Widget mit alter und neuer Version, Webseiten-Einbettung unverändert.
+- [ ] **FORM-03 — `feat: build contact form fields`**: Tab Formular: Felder sortieren (Ziehen und Tastatur), bearbeiten (Beschriftung, Platzhalter, Pflichtfeld), entfernen, aus verfügbaren Feldgruppen und vorgefertigten Layouts hinzufügen sowie Überschrift, Etikette, Absatz und zweispaltige Zeilen. E-Mail bleibt Pflicht.
+- [ ] **FORM-04 — `feat: map custom contact form fields`**: Eigene Felder (Auswahl, Checkbox, Mehrfachauswahl, Text) im Formular nutzen und beim Eingang am Event speichern.
+- [ ] **FORM-05 — `feat: run several contact forms`**: Mehrere Formulare anlegen, duplizieren, archivieren; eigene Quelle je Formular, mehrstufige Formulare mit Fortschrittsanzeige, Vorausfüllen über Parameter und bedingte Felder.
 
 ## Nutzauftrag 25.11.2026 (UI wie Bookitup, Laufzeitabgleich)
 

@@ -6434,7 +6434,17 @@ async function signInScenario(
       ).toBeLessThanOrEqual(391);
       await page.setViewportSize({ width: 1280, height: 720 });
     }
-    await navigate('Einstellungen', 'Website-Formular');
+    // FORM-01: the form opens from the Kontaktformulare list; its
+    // Webseitenansicht is the former preview in the form's own look.
+    const openInquiryPreview = async () => {
+      await navigate('Einstellungen', 'Kontaktformulare');
+      await page.getByRole('link', { name: 'Website-Anfrage' }).click();
+      await page
+        .getByRole('navigation', { name: 'Formular-Bereiche' })
+        .getByRole('button', { name: 'Webseitenansicht' })
+        .click();
+    };
+    await openInquiryPreview();
     const inquiryPreview = page.getByRole('region', {
       name: 'Website-Formularvorschau',
     });
@@ -6447,7 +6457,7 @@ async function signInScenario(
     };
     page.on('request', recordPreviewPost);
     await inquiryPreview
-      .getByRole('button', { name: 'Eingaben prüfen' })
+      .getByRole('button', { name: 'Anfrage senden' })
       .click();
     await expect(inquiryPreview.getByRole('status')).toHaveCount(0);
     await inquiryPreview
@@ -6466,7 +6476,7 @@ async function signInScenario(
       .getByLabel('Gewünschtes Fotobox-Paket (optional)', { exact: true })
       .selectOption('easy-print-plus');
     await inquiryPreview
-      .getByRole('button', { name: 'Eingaben prüfen' })
+      .getByRole('button', { name: 'Anfrage senden' })
       .click();
     await expect(inquiryPreview.getByRole('status')).toContainText(
       'nichts versendet',
@@ -6475,7 +6485,7 @@ async function signInScenario(
     page.off('request', recordPreviewPost);
     // Navigating away drops the unsaved preview inputs.
     await navigate('Einstellungen', 'Datenexport');
-    await navigate('Einstellungen', 'Website-Formular');
+    await openInquiryPreview();
     await expect(
       inquiryPreview.getByLabel('Vorname *', { exact: true }),
     ).toHaveValue('');

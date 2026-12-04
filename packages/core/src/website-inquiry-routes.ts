@@ -6,6 +6,7 @@ import { AccessError, requireAdministrator } from './access.js';
 import { events, websiteInquiries } from './schema.js';
 import { isWebsiteInquiry } from './website-inquiries.js';
 import { inquiryFormV1 } from './inquiry-form.js';
+import { registerInquiryFormRoutes } from './inquiry-forms.js';
 
 export const websiteInquiryViewSchema = {
   type: 'object',
@@ -69,6 +70,8 @@ export function registerWebsiteInquiryRoutes(
   pool: Pool,
   tenantId: string,
 ) {
+  // FORM-01: the managed contact forms belong to the website inquiries.
+  registerInquiryFormRoutes(app, pool, tenantId);
   app.get<{ Params: { id: string } }>(
     '/api/v1/events/:id/website-inquiry',
     {

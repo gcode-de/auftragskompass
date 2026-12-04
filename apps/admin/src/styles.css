@@ -5338,6 +5338,268 @@ a.offer-draft-preview {
   min-width: 0;
 }
 
+/* FORM-01: Bookitup's Kontaktformulare - list, area tabs and the settings
+   with each style group's live sample beside its controls. */
+.inquiry-forms-intro,
+.inquiry-form-note {
+  max-width: 70ch;
+  color: var(--muted);
+}
+.inquiry-forms-table th a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+.inquiry-form-record {
+  display: grid;
+  gap: 1rem;
+}
+nav.inquiry-form-areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.inquiry-form-areas > button {
+  min-height: 44px;
+  padding: 0 0.9rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+.inquiry-form-areas > button:hover:not(:disabled) {
+  background: var(--hover-surface);
+  color: var(--ink);
+}
+.inquiry-form-areas > button[aria-current='page'] {
+  border-bottom-color: var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+.inquiry-form-note {
+  margin: 0;
+}
+.inquiry-form-settings {
+  display: grid;
+  gap: 1rem;
+  max-width: 62rem;
+}
+.inquiry-form-settings > h3 {
+  margin: 1rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.inquiry-form-settings > h3:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.inquiry-form-settings .field {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 34rem;
+}
+.inquiry-form-settings .field > label,
+.inquiry-form-settings .field > span:first-child {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+fieldset.inquiry-style-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 18rem);
+  gap: 1rem 2rem;
+  align-items: start;
+  margin: 0.5rem 0 0;
+  padding: 1rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+fieldset.inquiry-style-group > legend {
+  float: left;
+  grid-column: 1 / -1;
+  padding: 0;
+}
+.inquiry-style-controls {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.inquiry-style-preview {
+  position: sticky;
+  top: 1rem;
+}
+.pixel-input {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.pixel-input > input {
+  max-width: 7rem;
+}
+.color-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 0.5rem 1rem;
+}
+.color-field {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+.color-field > input[type='color'] {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0.2rem;
+  cursor: pointer;
+}
+/* No colour: Bookitup's checkered swatch. */
+.color-field[data-empty] > input[type='color'] {
+  background: repeating-conic-gradient(var(--border) 0 25%, transparent 0 50%)
+    50% / 0.75rem 0.75rem;
+}
+.color-field[data-empty] > input[type='color']::-webkit-color-swatch {
+  opacity: 0;
+}
+.color-field > label {
+  font-size: 0.875rem;
+  color: var(--ink);
+}
+.inquiry-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.inquiry-form-actions > p {
+  margin: 0;
+}
+.inquiry-form-fields {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 40rem;
+  padding: 0;
+  list-style: none;
+}
+.inquiry-form-fields > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem 6rem;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding: 0.25rem 0.75rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-field);
+}
+.inquiry-form-fields > li > span {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+/* The website's look: the form's own colours, independent of the admin
+   theme, so light and dark admin show the same website. */
+.inquiry-site {
+  color-scheme: light;
+  padding: var(--site-form-padding);
+  border-radius: var(--site-form-radius);
+  background: var(--site-surface);
+  color: var(--site-label);
+}
+.inquiry-site :is(label, legend, .site-label) {
+  display: block;
+  color: var(--site-label);
+  font-size: 1em;
+  font-weight: var(--site-label-weight);
+}
+.inquiry-site :is(input, select, textarea) {
+  border: var(--site-border-width) solid var(--site-border);
+  border-radius: var(--site-field-radius);
+  background: var(--site-field);
+  color: var(--site-field-ink);
+  font-size: 1em;
+  accent-color: var(--site-choice);
+}
+.inquiry-site :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--site-focus);
+  outline-offset: 1px;
+  border-color: var(--site-focus);
+}
+.inquiry-site input[type='checkbox'] {
+  border: 0;
+}
+.inquiry-site a {
+  color: var(--site-link);
+}
+.inquiry-site .site-required {
+  color: var(--site-required);
+}
+.inquiry-site button[type='submit'],
+.site-button-sample > button {
+  display: block;
+  min-height: 44px;
+  padding: 0.7rem 1.25rem;
+  border: 0;
+  border-radius: var(--site-button-radius);
+  margin-inline: var(--site-button-margin);
+  width: var(--site-button-width);
+  background: var(--site-action);
+  color: var(--site-action-ink);
+  font-weight: 600;
+}
+@media (hover: hover) and (pointer: fine) {
+  .inquiry-site button[type='submit']:hover,
+  .site-button-sample > button:hover {
+    background: var(--site-action-hover);
+  }
+}
+.inquiry-site label > span {
+  color: inherit;
+  font-size: inherit;
+}
+.inquiry-site label.site-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.site-form-sample > p,
+.site-field-sample > p {
+  margin: 0.25rem 0;
+}
+.site-field-sample {
+  display: grid;
+  gap: 0.4rem;
+}
+.site-field-sample > p {
+  font-size: 0.8125rem;
+  opacity: 0.75;
+}
+@media (max-width: 47.99rem) {
+  fieldset.inquiry-style-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .inquiry-style-preview {
+    position: static;
+  }
+  .inquiry-form-fields > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .inquiry-form-fields > li > span:last-child {
+    grid-column: 2;
+  }
+}
+
 .inquiry-field {
   display: grid;
   gap: 0.35rem;
