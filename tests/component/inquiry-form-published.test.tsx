@@ -594,3 +594,191 @@ test('FORM-05b: sending with an error on an earlier step returns to that step', 
   expect(document.activeElement).toBe(screen.getByLabelText('E-Mail *'));
   expect(sent).not.toHaveBeenCalled();
 });
+
+// FORM-05c: conditional fields and values from the page address.
+test('FORM-05c: a conditional field shows with its answer and is neither checked nor sent while hidden', async () => {
+  const bodies: Record<string, unknown>[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init!.body)));
+      return Response.json({ status: 'received' }, { status: 202 });
+    }),
+  );
+  const settings = published();
+  const own = {
+    kind: 'custom' as const,
+    placeholder: '',
+    width: 'full' as const,
+  };
+  settings.layout = [
+    ...settings.layout!.filter(
+      (item) => item.kind !== 'field' || item.name !== 'location',
+    ),
+    {
+      ...own,
+      key: 'c_art00001',
+      type: 'select',
+      label: 'Anlass',
+      options: ['Hochzeit', 'Firmenfeier'],
+      required: false,
+    },
+    {
+      ...own,
+      key: 'c_firma001',
+      type: 'text',
+      label: 'Firmenname',
+      options: [],
+      required: true,
+      when: { key: 'c_art00001', value: 'Firmenfeier' },
+    },
+    {
+      kind: 'field',
+      name: 'location',
+      label: 'Ort der Feier',
+      placeholder: '',
+      required: false,
+      width: 'full',
+      when: { key: 'c_art00001', value: 'Firmenfeier' },
+    },
+  ];
+  render(<InquiryForm gatewayOrigin={origin} settings={settings} />);
+  expect(screen.queryByLabelText('Firmenname *')).toBeNull();
+  expect(screen.queryByLabelText('Ort der Feier (optional)')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Anlass (optional)'), {
+    target: { value: 'Firmenfeier' },
+  });
+  expect(screen.getByLabelText('Firmenname *')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Ort der Feier (optional)'), {
+    target: { value: 'Fiktive Halle' },
+  });
+  fill();
+  // Shown, the required own field is checked.
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt anfragen' }));
+  expect(
+    await screen.findByText('Bitte füllen Sie dieses Pflichtfeld aus.'),
+  ).toBeTruthy();
+  expect(bodies).toHaveLength(0);
+  // Hidden again, it is neither checked nor sent.
+  fireEvent.change(screen.getByLabelText('Anlass (optional)'), {
+    target: { value: 'Hochzeit' },
+  });
+  expect(screen.queryByLabelText('Firmenname *')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt anfragen' }));
+  expect(await screen.findByText('Danke! Wir melden uns bald.')).toBeTruthy();
+  expect(bodies[0]).toMatchObject({
+    submission: {
+      fields: { location: '' },
+      custom: { c_art00001: 'Hochzeit' },
+    },
+  });
+  expect(
+    (bodies[0]!.submission as { custom: object }).custom,
+  ).not.toHaveProperty('c_firma001');
+});
+
+test('FORM-05c: the page address prefills matching fields and ignores the rest', async () => {
+  const settings = published();
+  const own = {
+    kind: 'custom' as const,
+    placeholder: '',
+    required: false,
+    width: 'full' as const,
+  };
+  settings.layout = [
+    ...settings.layout!,
+    {
+      ...own,
+      key: 'c_art00001',
+      type: 'select',
+      label: 'Anlass',
+      options: ['Hochzeit', 'Firmenfeier'],
+    },
+    {
+      ...own,
+      key: 'c_extras01',
+      type: 'multiselect',
+      label: 'Extras',
+      options: ['Gästebuch', 'Requisiten'],
+    },
+    {
+      ...own,
+      key: 'c_box00001',
+      type: 'checkbox',
+      label: 'Rückruf',
+      options: [],
+    },
+    { ...own, key: 'c_note0001', type: 'text', label: 'Notiz', options: [] },
+    {
+      ...own,
+      key: 'c_firma001',
+      type: 'text',
+      label: 'Firmenname',
+      options: [],
+      when: { key: 'c_art00001', value: 'Firmenfeier' },
+    },
+  ];
+  const { readPrefill } = await import('../../apps/widget/src/InquiryForm.js');
+  expect(
+    readPrefill(
+      settings.layout,
+      '?email=+visitor%40example.invalid+&eventDate=27.10.2030&package=premium&c_art00001=Verein&c_box00001=Nein&firstName=' +
+        'x'.repeat(150),
+    ),
+  ).toEqual({
+    email: 'visitor@example.invalid',
+    firstName: 'x'.repeat(100),
+    c_box00001: false,
+  });
+  history.replaceState(
+    null,
+    '',
+    '/?firstName=Fictional&eventDate=2030-10-27&package=easy-print&c_art00001=Firmenfeier&c_extras01=Requisiten&c_extras01=Konfetti&c_box00001=ja&c_note0001=Bis%20bald&website=bot',
+  );
+  try {
+    render(<InquiryForm gatewayOrigin={origin} settings={settings} />);
+    expect((screen.getByLabelText('Vorname *') as HTMLInputElement).value).toBe(
+      'Fictional',
+    );
+    expect(
+      (screen.getByLabelText('Veranstaltungsdatum *') as HTMLInputElement)
+        .value,
+    ).toBe('2030-10-27');
+    expect(
+      (
+        screen.getByLabelText(
+          'Gewünschtes Fotobox-Paket (optional)',
+        ) as HTMLSelectElement
+      ).value,
+    ).toBe('easy-print');
+    expect(
+      (screen.getByLabelText('Anlass (optional)') as HTMLSelectElement).value,
+    ).toBe('Firmenfeier');
+    // The prefilled answer already shows the conditional field.
+    expect(screen.getByLabelText('Firmenname (optional)')).toBeTruthy();
+    expect(
+      (screen.getByRole('checkbox', { name: 'Requisiten' }) as HTMLInputElement)
+        .checked,
+    ).toBe(true);
+    expect(
+      (screen.getByRole('checkbox', { name: 'Gästebuch' }) as HTMLInputElement)
+        .checked,
+    ).toBe(false);
+    expect(
+      (
+        screen.getByRole('checkbox', {
+          name: 'Rückruf (optional)',
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(true);
+    expect(
+      (screen.getByLabelText('Notiz (optional)') as HTMLInputElement).value,
+    ).toBe('Bis bald');
+    expect(
+      (document.querySelector('input[name="website"]') as HTMLInputElement)
+        .value,
+    ).toBe('');
+  } finally {
+    history.replaceState(null, '', '/');
+  }
+});

@@ -12,6 +12,7 @@ import { trackInquirySent } from './data-layer.js';
 import { openThankYouPage } from './published-settings.js';
 import {
   defaultInquiryFormLayout,
+  inquiryConditionMet,
   inquiryFormPages,
   inquiryFormStyle,
   type CustomInquiryField,
@@ -89,6 +90,54 @@ function ownAnswers(form: HTMLFormElement, own: Own[]) {
     ]),
   ) as NonNullable<InquirySubmission['custom']>;
 }
+type Answers = NonNullable<InquirySubmission['custom']>;
+type Item = InquiryFormSettings['layout'] extends (infer T)[] | undefined
+  ? T
+  : never;
+const yes = ['1', 'true', 'ja', 'on'];
+/**
+ * FORM-05c: values from the host page's address (`?email=…&c_ab12cd34=…`)
+ * for the fields in the layout. Only values a visitor could enter are
+ * taken; dates, choices and options must match, lengths are capped.
+ */
+export function readPrefill(layout: readonly Item[], search: string) {
+  const params = new URLSearchParams(search);
+  const values: Record<string, string | boolean | string[]> = {};
+  for (const item of layout) {
+    if (item.kind === 'field') {
+      const raw = params.get(item.name)?.trim();
+      if (!raw) continue;
+      const field = inquiryFormV1.fields.find((f) => f.name === item.name)!;
+      if (field.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(raw)) continue;
+      if (
+        field.type === 'select' &&
+        !field.options.some((option) => option.value === raw)
+      )
+        continue;
+      values[item.name] = raw.slice(0, lengths[item.name] ?? 200);
+    } else if (item.kind === 'custom') {
+      const raw = params.getAll(item.key).map((value) => value.trim());
+      if (!raw.length) continue;
+      if (item.type === 'checkbox')
+        values[item.key] = yes.includes(raw[0]!.toLowerCase());
+      else if (item.type === 'multiselect')
+        values[item.key] = item.options.filter((option) =>
+          raw.includes(option),
+        );
+      else if (item.type === 'select') {
+        if (item.options.includes(raw[0]!)) values[item.key] = raw[0]!;
+      } else if (raw[0]) values[item.key] = raw[0].slice(0, 1000);
+    }
+  }
+  return values;
+}
+function search() {
+  try {
+    return location.search;
+  } catch {
+    return '';
+  }
+}
 /** FORM-02: published settings change texts, look and the thank-you page. */
 export function InquiryForm({
   gatewayOrigin,
@@ -105,7 +154,19 @@ export function InquiryForm({
   // FORM-03: the published order, labels and widths; removed fields are
   // neither shown nor sent.
   const layout = settings?.layout ?? defaultInquiryFormLayout;
-  const shown = layout.flatMap((item) =>
+  // FORM-05c: prefilled values and the own answers conditions wait for.
+  const [prefill] = useState(() => readPrefill(layout, search()));
+  const [answers, setAnswers] = useState<Answers>(() =>
+    Object.fromEntries(
+      layout.flatMap((item) =>
+        item.kind === 'custom' && prefill[item.key] !== undefined
+          ? [[item.key, prefill[item.key]!]]
+          : [],
+      ),
+    ),
+  );
+  const isShown = (item: Item) => inquiryConditionMet(layout, item, answers);
+  const shown = layout.filter(isShown).flatMap((item) =>
     item.kind === 'field'
       ? [
           {
@@ -116,15 +177,19 @@ export function InquiryForm({
         ]
       : [],
   );
-  const own = layout.filter((item): item is Own => item.kind === 'custom');
-  // Controls in layout order, for focusing the first error.
-  const order = layout.flatMap((item) =>
-    item.kind === 'field'
-      ? [item.name as string]
-      : item.kind === 'custom'
-        ? [item.key]
-        : [],
+  const own = layout.filter(
+    (item): item is Own => item.kind === 'custom' && isShown(item),
   );
+  // Controls in layout order, for focusing the first error.
+  const order = layout
+    .filter(isShown)
+    .flatMap((item) =>
+      item.kind === 'field'
+        ? [item.name as string]
+        : item.kind === 'custom'
+          ? [item.key]
+          : [],
+    );
   // FORM-05b: one page per step; the controls each page validates.
   const pages = inquiryFormPages(layout);
   const names = (items: typeof layout) =>
@@ -253,6 +318,7 @@ export function InquiryForm({
             [control.name]: message,
           }));
         }}
+        onChange={(event) => setAnswers(ownAnswers(event.currentTarget, own))}
         onInput={(event) => {
           const control = event.target as unknown as Control;
           const item = own.find((o) => o.key === control.name);
@@ -375,6 +441,7 @@ export function InquiryForm({
               <div className="ak-fields">
                 {page.items.map((item) => {
                   const index = layout.indexOf(item);
+                  if (!isShown(item)) return null;
                   const wide = item.width === 'full' ? ' ak-wide' : '';
                   if (item.kind === 'heading')
                     return (
@@ -392,6 +459,7 @@ export function InquiryForm({
                         error={fieldErrors[item.key]}
                         required={id + '-required'}
                         locked={state === 'uncertain'}
+                        initial={prefill[item.key]}
                       />
                     );
                   if (item.kind !== 'field')
@@ -434,6 +502,7 @@ export function InquiryForm({
                         <textarea
                           {...common}
                           readOnly={state === 'uncertain'}
+                          defaultValue={prefill[field.name] as string}
                           rows={4}
                           maxLength={lengths[field.name]}
                           placeholder={item.placeholder || undefined}
@@ -441,7 +510,7 @@ export function InquiryForm({
                       ) : field.type === 'select' ? (
                         <select
                           {...common}
-                          defaultValue=""
+                          defaultValue={(prefill[field.name] as string) ?? ''}
                           disabled={state === 'uncertain'}
                         >
                           <option value="">
@@ -458,6 +527,7 @@ export function InquiryForm({
                           {...common}
                           type={field.type}
                           readOnly={state === 'uncertain'}
+                          defaultValue={prefill[field.name] as string}
                           maxLength={lengths[field.name]}
                           placeholder={item.placeholder || undefined}
                           autoComplete={autocomplete[field.name]}
@@ -543,6 +613,7 @@ function OwnField({
   error,
   required,
   locked,
+  initial,
 }: {
   item: Own;
   id: string;
@@ -550,6 +621,7 @@ function OwnField({
   error: string | undefined;
   required: string;
   locked: boolean;
+  initial?: string | boolean | string[] | undefined;
 }) {
   const mark = item.required ? (
     <>
@@ -586,6 +658,9 @@ function OwnField({
               name={item.key}
               value={option}
               id={index ? undefined : id}
+              defaultChecked={
+                Array.isArray(initial) && initial.includes(option)
+              }
             />
             <span>{option}</span>
           </label>
@@ -603,6 +678,7 @@ function OwnField({
             name={item.key}
             required={item.required}
             disabled={locked}
+            defaultChecked={initial === true}
             aria-invalid={error ? true : undefined}
             aria-describedby={described}
           />
@@ -628,7 +704,11 @@ function OwnField({
         {mark}
       </label>
       {item.type === 'select' ? (
-        <select {...common} defaultValue="" disabled={locked}>
+        <select
+          {...common}
+          defaultValue={typeof initial === 'string' ? initial : ''}
+          disabled={locked}
+        >
           <option value="">{item.placeholder || 'Bitte wählen'}</option>
           {item.options.map((option) => (
             <option key={option} value={option}>
@@ -642,6 +722,7 @@ function OwnField({
           type="text"
           maxLength={1000}
           readOnly={locked}
+          defaultValue={typeof initial === 'string' ? initial : undefined}
           placeholder={item.placeholder || undefined}
         />
       )}

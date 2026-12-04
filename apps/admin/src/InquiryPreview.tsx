@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { Fragment, useEffect, useId, useState } from 'react';
 import {
   formStyle,
   type FormSettings,
@@ -50,6 +50,110 @@ export function InquiryPreview({ settings }: { settings?: FormSettings }) {
       active = false;
     };
   }, [revision]);
+  const render = (item: LayoutItem, index: number) => {
+    const wide = item.width === 'full' ? ' inquiry-wide' : '';
+    if (item.kind === 'heading')
+      return (
+        <h4 key={index} className={'site-heading' + wide}>
+          {item.text}
+        </h4>
+      );
+    // FORM-05b: the site shows one step at a time; the preview
+    // shows all of them with a divider.
+    if (item.kind === 'step')
+      return (
+        <p key={index} className="site-step inquiry-wide">
+          Neuer Schritt: {item.text}
+        </p>
+      );
+    if (item.kind === 'custom')
+      return (
+        <OwnPreview
+          key={item.key}
+          item={item}
+          id={id + '-' + item.key}
+          wide={wide}
+        />
+      );
+    if (item.kind !== 'field')
+      return (
+        <p key={index} className={'site-' + item.kind + wide}>
+          {item.text}
+        </p>
+      );
+    const known = definition!.fields.find((f) => f.name === item.name);
+    if (!known) return null;
+    const field = {
+      ...known,
+      label: item.label,
+      required: item.required,
+    };
+    const placeholder = item.placeholder || undefined;
+    return (
+      <div key={field.name} className={'inquiry-field' + wide}>
+        <label htmlFor={id + '-' + field.name}>
+          {field.label}
+          {field.required ? (
+            <>
+              {' '}
+              <span className="site-required">*</span>
+            </>
+          ) : (
+            ' (optional)'
+          )}
+        </label>
+        {field.type === 'textarea' ? (
+          <textarea
+            id={id + '-' + field.name}
+            name={field.name}
+            required={field.required}
+            placeholder={placeholder}
+            maxLength={5000}
+            rows={4}
+          />
+        ) : field.type === 'select' ? (
+          <select
+            id={id + '-' + field.name}
+            name={field.name}
+            required={field.required}
+            defaultValue=""
+          >
+            <option value="">{placeholder ?? 'Noch nicht entschieden'}</option>
+            {field.options!.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input
+            id={id + '-' + field.name}
+            name={field.name}
+            type={field.type}
+            required={field.required}
+            placeholder={placeholder}
+            maxLength={
+              (
+                {
+                  firstName: 100,
+                  lastName: 100,
+                  email: 254,
+                  phone: 60,
+                  location: 200,
+                } as Record<string, number>
+              )[field.name]
+            }
+            pattern={
+              ['firstName', 'lastName'].includes(field.name)
+                ? '.*\\S.*'
+                : undefined
+            }
+            aria-describedby={field.required ? id + '-required' : undefined}
+          />
+        )}
+      </div>
+    );
+  };
   return (
     <section className="inquiry-preview" aria-label="Website-Formularvorschau">
       <h3>Webseitenansicht</h3>
@@ -86,114 +190,28 @@ export function InquiryPreview({ settings }: { settings?: FormSettings }) {
               Mit * markierte Felder sind Pflichtangaben.
             </p>
             {(settings?.layout ?? defaultLayout(definition)).map(
-              (item, index) => {
-                const wide = item.width === 'full' ? ' inquiry-wide' : '';
-                if (item.kind === 'heading')
-                  return (
-                    <h4 key={index} className={'site-heading' + wide}>
-                      {item.text}
-                    </h4>
-                  );
-                // FORM-05b: the site shows one step at a time; the preview
-                // shows all of them with a divider.
-                if (item.kind === 'step')
-                  return (
-                    <p key={index} className="site-step inquiry-wide">
-                      Neuer Schritt: {item.text}
+              (item, index, all) => {
+                // FORM-05c: the website shows these only under their
+                // condition; the preview shows all with a note.
+                const source =
+                  'when' in item && item.when
+                    ? all.find(
+                        (other) =>
+                          other.kind === 'custom' &&
+                          other.key === item.when!.key,
+                      )
+                    : undefined;
+                const content = render(item, index);
+                return source && 'when' in item && item.when ? (
+                  <Fragment key={'when-' + index}>
+                    <p className="site-condition inquiry-wide">
+                      Nur sichtbar, wenn „{(source as { label: string }).label}
+                      “: {item.when.value}
                     </p>
-                  );
-                if (item.kind === 'custom')
-                  return (
-                    <OwnPreview
-                      key={item.key}
-                      item={item}
-                      id={id + '-' + item.key}
-                      wide={wide}
-                    />
-                  );
-                if (item.kind !== 'field')
-                  return (
-                    <p key={index} className={'site-' + item.kind + wide}>
-                      {item.text}
-                    </p>
-                  );
-                const known = definition.fields.find(
-                  (f) => f.name === item.name,
-                );
-                if (!known) return null;
-                const field = {
-                  ...known,
-                  label: item.label,
-                  required: item.required,
-                };
-                const placeholder = item.placeholder || undefined;
-                return (
-                  <div key={field.name} className={'inquiry-field' + wide}>
-                    <label htmlFor={id + '-' + field.name}>
-                      {field.label}
-                      {field.required ? (
-                        <>
-                          {' '}
-                          <span className="site-required">*</span>
-                        </>
-                      ) : (
-                        ' (optional)'
-                      )}
-                    </label>
-                    {field.type === 'textarea' ? (
-                      <textarea
-                        id={id + '-' + field.name}
-                        name={field.name}
-                        required={field.required}
-                        placeholder={placeholder}
-                        maxLength={5000}
-                        rows={4}
-                      />
-                    ) : field.type === 'select' ? (
-                      <select
-                        id={id + '-' + field.name}
-                        name={field.name}
-                        required={field.required}
-                        defaultValue=""
-                      >
-                        <option value="">
-                          {placeholder ?? 'Noch nicht entschieden'}
-                        </option>
-                        {field.options!.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        id={id + '-' + field.name}
-                        name={field.name}
-                        type={field.type}
-                        required={field.required}
-                        placeholder={placeholder}
-                        maxLength={
-                          (
-                            {
-                              firstName: 100,
-                              lastName: 100,
-                              email: 254,
-                              phone: 60,
-                              location: 200,
-                            } as Record<string, number>
-                          )[field.name]
-                        }
-                        pattern={
-                          ['firstName', 'lastName'].includes(field.name)
-                            ? '.*\\S.*'
-                            : undefined
-                        }
-                        aria-describedby={
-                          field.required ? id + '-required' : undefined
-                        }
-                      />
-                    )}
-                  </div>
+                    {content}
+                  </Fragment>
+                ) : (
+                  content
                 );
               },
             )}

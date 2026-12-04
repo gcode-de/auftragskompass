@@ -768,3 +768,32 @@ den Titel des nächsten Schritts; „Zurück“ prüft nichts. Gesendet wird nur
 der letzten Seite. Ist dabei ein Feld einer früheren Seite ungültig, springt
 das Widget dorthin und fokussiert das Feld. Ausgeblendete Seiten bleiben Teil
 des Formulars; die Einsendung ist dieselbe wie ohne Schritte.
+
+## Vorausfüllen und bedingte Felder (FORM-05c)
+
+**Vorausfüllen:** Das Widget liest einmal beim Laden die Parameter der
+Seitenadresse (`location.search`) der einbindenden Seite. Parametername ist
+der Feldname (`firstName`, `email`, `eventDate`, `package`, …) beziehungsweise
+der Schlüssel eines eigenen Felds (`c_…`); nur Felder im Layout werden
+befüllt. Text wird gekürzt (Feldlänge, eigene Felder 1000 Zeichen), ein Datum
+muss `JJJJ-MM-TT` sein, Auswahlfelder übernehmen nur angebotene Werte
+(Paket: technischer Wert), Checkboxen `1`/`true`/`ja`/`on`, eine
+Mehrfachauswahl den mehrfach genannten Parameter. Das Honeypot-Feld wird nie
+befüllt. Der Bereich „Code“ listet alle Parameter des gespeicherten Layouts.
+Die Werte bleiben in der Seite; der Core sieht nur die abgeschickte Anfrage.
+
+**Bedingte Felder:** Ein Feld oder eigenes Feld kann im Baukasten „Anzeigen:
+Nur wenn „…“ …“ mit „… diese Antwort hat“ erhalten. Gespeichert wird
+`when: { key, value }`; Quelle ist eine eigene Auswahl, Mehrfachauswahl oder
+Checkbox (Antwort „Ja“), die im Layout davor steht. Die Pflichtfelder des
+Eingangs, Text-Elemente und Schritte sind nie bedingt; ungültige Bedingungen
+lehnen Speichern und Veröffentlichen mit 400 ab, und der Baukasten nennt sie.
+Wird die Quelle entfernt, gilt das abhängige Feld wieder immer.
+
+Das Widget blendet ein bedingtes Feld erst bei passender Antwort ein; ist die
+Quelle selbst ausgeblendet, bleibt auch das abhängige Feld verborgen.
+Ausgeblendete Felder werden weder geprüft noch gesendet (Standardfelder als
+leerer Wert). Der Core verwirft beim Eingang zusätzlich Antworten eigener
+Felder, deren Bedingung laut veröffentlichtem Stand nicht erfüllt ist. Die
+Webseitenansicht im Admin zeigt alle Felder mit dem Hinweis „Nur sichtbar,
+wenn …“.

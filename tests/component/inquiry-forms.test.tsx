@@ -897,3 +897,107 @@ test('FORM-05b: a step is added, titled and moved; a step without a field is fla
     await screen.findByText('Neuer Schritt: Deine Veranstaltung'),
   ).toBeTruthy();
 });
+
+test('FORM-05c: a field shows only under an earlier own answer; moving or removing the source is handled', async () => {
+  const calls = server((body) =>
+    Response.json({ ...form, ...body, version: 2 }),
+  );
+  await open();
+  const areas = screen.getByRole('navigation', { name: 'Formular-Bereiche' });
+  fireEvent.click(within(areas).getByRole('button', { name: 'Formular' }));
+  // Without an own choice before it, a field explains how conditions work.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Telefonnummer bearbeiten' }),
+  );
+  expect(screen.getByText(/Bedingt anzeigen lässt sich ein Feld/)).toBeTruthy();
+  for (const value of ['own-select', 'own-text']) {
+    fireEvent.change(screen.getByLabelText('Element hinzufügen'), {
+      target: { value },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Hinzufügen' }));
+  }
+  // The own text field (open now) follows the choice.
+  fireEvent.change(screen.getByLabelText('Anzeigen'), {
+    target: {
+      value: screen
+        .getByRole('option', { name: 'Nur wenn „Eigene Auswahl“ …' })
+        .getAttribute('value'),
+    },
+  });
+  fireEvent.change(screen.getByLabelText('… diese Antwort hat'), {
+    target: { value: 'Möglichkeit 2' },
+  });
+  expect(
+    screen.getByText(/Eigenes Feld: Text · Optional · Bedingt/),
+  ).toBeTruthy();
+  // Moving it above its source breaks the condition.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Eigenes Textfeld nach oben' }),
+  );
+  expect(screen.getByRole('alert').textContent).toContain(
+    'Bitte prüfen: Eigenes Textfeld.',
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Eigenes Textfeld nach unten' }),
+  );
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.submit(
+    screen.getByRole('button', { name: 'Speichern' }).closest('form')!,
+  );
+  expect(await screen.findByText('Gespeichert.')).toBeTruthy();
+  const put = calls.find((call) => call.init?.method === 'PUT')!;
+  const layout = (JSON.parse(put.init!.body as string) as typeof form).settings
+    .layout! as Record<string, unknown>[];
+  const [source, target] = layout.slice(-2);
+  expect(target!.when).toEqual({ key: source!.key, value: 'Möglichkeit 2' });
+  // The website view notes the condition.
+  fireEvent.click(
+    within(areas).getByRole('button', { name: 'Webseitenansicht' }),
+  );
+  expect(
+    await screen.findByText(
+      'Nur sichtbar, wenn „Eigene Auswahl“: Möglichkeit 2',
+    ),
+  ).toBeTruthy();
+  fireEvent.click(within(areas).getByRole('button', { name: 'Formular' }));
+  // Removing the source shows the field always again.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Eigene Auswahl entfernen' }),
+  );
+  expect(screen.queryByText(/· Bedingt/)).toBeNull();
+});
+
+test('FORM-05c: the Code area lists the prefill parameter of every field', async () => {
+  const layout = [
+    ...defaultInquiryFormSettings.layout!,
+    {
+      kind: 'custom',
+      key: 'c_art00001',
+      type: 'select',
+      label: 'Anlass',
+      options: ['Hochzeit'],
+      placeholder: '',
+      required: false,
+      width: 'full',
+    },
+    { kind: 'heading', text: 'Ohne Parameter', width: 'full' },
+  ];
+  many((url) =>
+    url === '/api/v1/inquiry-forms/' + id
+      ? Response.json(
+          full({ settings: { ...defaultInquiryFormSettings, layout } }),
+        )
+      : null,
+  );
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Code' }));
+  const table = screen.getByRole('table');
+  const rows = within(table)
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => row.textContent);
+  expect(rows).toHaveLength(9);
+  expect(rows[0]).toBe('VornamefirstName');
+  expect(rows.at(-1)).toBe('Anlassc_art00001');
+  expect(screen.getByText('?firstName=…')).toBeTruthy();
+});

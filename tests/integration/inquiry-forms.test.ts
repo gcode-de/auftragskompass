@@ -317,6 +317,27 @@ test('FORM-03: the layout keeps the intake fields; older settings read with the 
       ],
       400,
     ],
+    // FORM-05c: only fields depend on a condition, on a valid own choice.
+    [
+      [
+        ...layout,
+        {
+          kind: 'heading',
+          text: 'Titel',
+          width: 'full',
+          when: { key: 'c_aaaaaaaa', value: 'x' },
+        },
+      ],
+      400,
+    ],
+    [
+      layout.map((item) =>
+        item === field('phone')
+          ? { ...item, when: { key: 'c_aaaaaaaa', value: 'x' } }
+          : item,
+      ),
+      400,
+    ],
     // Thirty elements of long text exceed the stored settings' size.
     [
       Array.from({ length: 30 }, (_, index) =>

@@ -2594,3 +2594,64 @@ test('FORM-04: own-field answers take labels and options from published revision
   for (const text of descriptions)
     expect(Array.from(text).length).toBeLessThanOrEqual(4000);
 });
+
+test('FORM-05c: answers to own fields whose condition is not met are dropped', async () => {
+  const form = (
+    await pool.query(
+      `INSERT INTO inquiry_forms (tenant_id, public_id, name, domain, settings)
+       VALUES ($1, 'fotobox-bw-main', 'Website-Anfrage', 'https://fictional.example.invalid', '{}')
+       RETURNING id`,
+      [tenantId],
+    )
+  ).rows[0].id;
+  const own = (key: string, type: string, label: string, extra = {}) => ({
+    kind: 'custom',
+    key,
+    type,
+    label,
+    options: type === 'select' ? ['Hochzeit', 'Firmenfeier'] : [],
+    placeholder: '',
+    required: false,
+    width: 'full',
+    ...extra,
+  });
+  await pool.query(
+    `INSERT INTO inquiry_form_publications (tenant_id, form_id, revision, settings, published_by)
+     VALUES ($1, $2, 1, $3, $4)`,
+    [
+      tenantId,
+      form,
+      JSON.stringify({
+        layout: [
+          own('c_art00001', 'select', 'Anlass'),
+          own('c_firma001', 'text', 'Firmenname', {
+            when: { key: 'c_art00001', value: 'Firmenfeier' },
+          }),
+          own('c_logo0001', 'checkbox', 'Logo drucken', {
+            when: { key: 'c_art00001', value: 'Firmenfeier' },
+          }),
+        ],
+      }),
+      actorId,
+    ],
+  );
+  const send = async (custom: Record<string, unknown>) => {
+    const value = entry();
+    (value.submission as Record<string, unknown>).custom = custom;
+    await receive(value);
+  };
+  // A hand-made request sends hidden answers; they never reach the event.
+  await send({
+    c_art00001: 'Hochzeit',
+    c_firma001: 'Fiktive GmbH',
+    c_logo0001: true,
+  });
+  await send({ c_art00001: 'Firmenfeier', c_firma001: 'Fiktive AG' });
+  const descriptions = (await eventRepository(pool, tenantId).list())
+    .map((event) => event.description.split('\n').slice(1, -1).join(' | '))
+    .sort();
+  expect(descriptions).toEqual([
+    'Anlass: Firmenfeier | Firmenname: Fiktive AG',
+    'Anlass: Hochzeit',
+  ]);
+});
