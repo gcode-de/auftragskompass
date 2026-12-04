@@ -15,6 +15,7 @@ export function createInquirySubmission(
   fields: InquirySubmission['fields'],
   website?: string,
   custom: NonNullable<InquirySubmission['custom']> = {},
+  formId: string = inquiryFormV1.id,
 ) {
   let endpoint: string, body: string;
   try {
@@ -29,11 +30,14 @@ export function createInquirySubmission(
     )
       throw new Error();
     endpoint =
-      url.origin + '/public/v1/forms/' + inquiryFormV1.id + '/inquiries';
+      url.origin +
+      '/public/v1/forms/' +
+      encodeURIComponent(formId) +
+      '/inquiries';
     body = JSON.stringify({
       submissionId: crypto.randomUUID(),
       submission: {
-        formId: inquiryFormV1.id,
+        formId,
         formVersion: inquiryFormV1.version,
         fields,
         // FORM-04: answers to own fields, only when the form has some.

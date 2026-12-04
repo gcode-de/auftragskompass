@@ -4,10 +4,12 @@ import { toUSVString } from 'node:util';
 import { contactFields } from './contacts.js';
 
 import {
+  inquiryFormIdPattern,
   inquiryFormV1,
   type InquirySubmission,
 } from './inquiry-form-definition.js';
 export {
+  inquiryFormIdPattern,
   inquiryFormV1,
   type InquirySubmission,
 } from './inquiry-form-definition.js';
@@ -23,7 +25,7 @@ export const inquirySubmissionSchema = {
   additionalProperties: false,
   required: ['formId', 'formVersion', 'fields'],
   properties: {
-    formId: { const: inquiryFormV1.id, type: 'string' },
+    formId: { type: 'string', pattern: inquiryFormIdPattern },
     formVersion: { const: inquiryFormV1.version, type: 'integer' },
     fields: {
       type: 'object',

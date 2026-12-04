@@ -74,7 +74,9 @@ export type AuditAction =
   | 'resource_settings.updated'
   | 'inquiry_form.created'
   | 'inquiry_form.updated'
-  | 'inquiry_form.published';
+  | 'inquiry_form.published'
+  | 'inquiry_form.archived'
+  | 'inquiry_form.restored';
 export async function appendAudit(
   db: Pick<NodePgDatabase, 'insert'>,
   tenantId: string,

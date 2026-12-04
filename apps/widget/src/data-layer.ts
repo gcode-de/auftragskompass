@@ -11,7 +11,10 @@ declare global {
  * event carries only the form identity and the page path, never an input or
  * the submission id; consent is GTM's job. Tracking never affects the form.
  */
-export function trackInquirySent(then?: () => void) {
+export function trackInquirySent(
+  then?: () => void,
+  formId: string = inquiryFormV1.id,
+) {
   // FORM-02: a thank-you page opens after GTM ran the event's tags (its
   // eventCallback), at the latest after two seconds without GTM.
   let done = false;
@@ -25,7 +28,7 @@ export function trackInquirySent(then?: () => void) {
     window.dataLayer = window.dataLayer || [];
     window.dataLayer.push({
       event: 'anfrage_gesendet',
-      inquiryFormId: inquiryFormV1.id,
+      inquiryFormId: formId,
       inquiryFormVersion: inquiryFormV1.version,
       pagePath: location.pathname,
       ...(then ? { eventCallback: next, eventTimeout: 2000 } : {}),

@@ -308,6 +308,61 @@ test('contact form settings are edited and previewed in Chromium', async ({
       fullPage: true,
       animations: 'disabled',
     });
+    // FORM-05a: the Code area, a new form and its archive.
+    await areas.getByRole('button', { name: 'Code' }).click();
+    await expect(record.getByLabel('Code für Website-Anfrage')).toHaveValue(
+      /formId: 'fotobox-bw-main'/,
+    );
+    for (const [width, theme] of [
+      [1280, 'light'],
+      [1280, 'dark'],
+      [390, 'dark'],
+      [390, 'light'],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      if (
+        (await toggle.getAttribute('aria-pressed')) !== String(theme === 'dark')
+      )
+        await toggle.click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      expect(
+        (await new AxeBuilder({ page }).include('#settings').analyze())
+          .violations,
+      ).toEqual([]);
+      expect(await overflow()).toBe(true);
+      await page.screenshot({
+        path: `tests/test-results/inquiry-forms-Code-${width}-${theme}.png`,
+        fullPage: true,
+        animations: 'disabled',
+      });
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page
+      .getByRole('button', { name: 'Kontaktformulare – Formular schließen' })
+      .click();
+    await page.getByRole('button', { name: 'Neues Kontaktformular' }).click();
+    await page.getByLabel('Bezeichnung *').fill('Hochzeit Ü');
+    await page.getByRole('button', { name: 'Anlegen' }).click();
+    await expect(
+      record.getByRole('heading', { name: 'Hochzeit Ü' }),
+    ).toBeAttached();
+    await record.getByRole('button', { name: 'Archivieren' }).click();
+    await expect(record.getByText(/Archiviert\. Das Formular/)).toBeVisible();
+    await page
+      .getByRole('button', { name: 'Kontaktformulare – Formular schließen' })
+      .click();
+    await expect(page.getByRole('link', { name: 'Hochzeit Ü' })).toHaveCount(0);
+    await page.getByLabel('Archivierte Formulare anzeigen').check();
+    await expect(page.getByRole('link', { name: 'Hochzeit Ü' })).toBeVisible();
+    expect(
+      (await new AxeBuilder({ page }).include('#settings').analyze())
+        .violations,
+    ).toEqual([]);
+    await page.screenshot({
+      path: 'tests/test-results/inquiry-forms-liste-archiviert-1280-light.png',
+      fullPage: true,
+      animations: 'disabled',
+    });
   } finally {
     await context.close();
     await app.close();

@@ -44,8 +44,10 @@ export const inquiryFormV1 = {
   ],
 } as const;
 
+/** FORM-05a: every managed form has its own public id (its source). */
+export const inquiryFormIdPattern = '^[a-z0-9][a-z0-9-]{0,62}$';
 export type InquirySubmission = {
-  formId: typeof inquiryFormV1.id;
+  formId: string;
   formVersion: typeof inquiryFormV1.version;
   fields: {
     firstName: string;

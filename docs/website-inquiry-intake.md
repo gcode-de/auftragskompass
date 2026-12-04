@@ -515,7 +515,7 @@ Veranstaltung“; sein technischer Feldname bleibt unverändert. Das gewählte
 Paket wird nur im Auswahlfeld gezeigt. Die Eingangsbestätigung kündigt die vom
 Betreiber gewünschte Rückmeldung innerhalb von 24 Stunden an.
 
-`mountInquiryForm(element, { gatewayOrigin })` rendert genau die bisherigen acht
+`mountInquiryForm(element, { gatewayOrigin, formId? })` rendert genau die bisherigen acht
 Felder in einem offenen Shadow DOM. Externe Website-Regeln verändern die Eingaben
 nicht; ein vom Modulstandort aufgelöstes externes Stylesheet wird vor dem Formular
 abgewartet. Es braucht keine Inline-Styles. Ladenfehler erhalten eine neutrale
@@ -719,3 +719,34 @@ der Originalanfrage am Event. Überschreitet die Beschreibung 4000 Zeichen,
 verweist sie zuerst für den Kommentar, dann für alle weiteren Angaben auf die
 vollständige Anfrage. Ein eigenes Datenmodell „Eigene Felder“ am Event
 (Bookitup B04) bleibt ein eigenes Parity-Ticket.
+
+## Mehrere Formulare und Code (FORM-05a)
+
+„Neues Kontaktformular“ legt ein Formular mit Bezeichnung (1–120 Zeichen) und
+den Standard-Einstellungen an; `POST /api/v1/inquiry-forms` antwortet mit 201.
+Die öffentliche Kennung (`publicId`) entsteht aus der Bezeichnung (Kleinbuchstaben,
+Umlaute umschrieben, höchstens 40 Zeichen, sonst `formular`) plus zufälligem
+Base36-Suffix und passt zu `inquiryFormIdPattern` (`^[a-z0-9][a-z0-9-]{0,62}$`).
+„Duplizieren“ (`POST …/:id/duplicate`) kopiert Domain und Einstellungen unter
+neuer Kennung, Name mit „(Kopie)“, ohne veröffentlichten Stand.
+
+„Archivieren“ und „Wiederherstellen“ (`POST …/:id/archive|restore` mit
+`version`) erhöhen die Version und schreiben `inquiry_form.archived`
+beziehungsweise `inquiry_form.restored` ins Audit (Migration
+`0104_inquiry_form_archive.sql`: Spalte `archived_at`). Archivierte Formulare
+sind in der Liste nur mit „Archivierte Formulare anzeigen“ sichtbar; Speichern
+und Veröffentlichen antworten 409 `archived`. Bereits eingebundene Formulare
+nehmen weiter Anfragen an, damit keine Website-Anfrage verloren geht.
+
+Das Gateway liefert und nimmt jede gültige `formId` an. `fotobox-bw-main`
+besteht immer; jedes weitere Formular erst ab seinem ersten veröffentlichten
+Stand, sonst 404. Eine Einsendung, deren `submission.formId` nicht zur Route
+passt, wird mit 400 abgelehnt. Das Widget bekommt die Kennung als Option
+`formId`, lädt damit seinen Stand, sendet an die passende Route und meldet sie
+als `inquiryFormId` an den dataLayer. Ein noch nicht veröffentlichtes weiteres
+Formular zeigt „Das Formular ist momentan nicht verfügbar“ statt der Felder.
+
+Der Bereich „Code“ zeigt den Einbettcode je Formular mit Kopierknopf. Die
+Adressen stammen aus `AK_GATEWAY_ORIGIN` (nur `https`-Origin) und
+`AK_INQUIRY_WIDGET_URL` (nur `https`, ohne Zugangsdaten). Fehlen sie, bleiben
+sichtbare `example.invalid`-Platzhalter mit Hinweis stehen.

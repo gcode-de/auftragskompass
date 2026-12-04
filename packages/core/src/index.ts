@@ -312,6 +312,7 @@ export {
 } from './website-inquiries.js';
 
 export { registerWebsiteInquiryRoutes } from './website-inquiry-routes.js';
+export { inquiryEmbedFromEnv } from './inquiry-forms.js';
 export {
   inquiryEmailKey,
   inquiryEmailSubject,

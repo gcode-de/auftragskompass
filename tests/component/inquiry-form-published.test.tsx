@@ -408,3 +408,84 @@ test('FORM-04: a form without own fields sends no custom answers', async () => {
       ).submission,
   ).toBe(false);
 });
+
+// FORM-05a: a further form embeds with its own id.
+test('FORM-05a: a further form loads, sends and reports under its own id', async () => {
+  const calls: string[] = [];
+  const bodies: unknown[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push(url);
+      if (init?.body) {
+        bodies.push(JSON.parse(String(init.body)));
+        return Response.json({ status: 'received' }, { status: 202 });
+      }
+      return Response.json({ revision: 2, settings: published() });
+    }),
+  );
+  const host = document.createElement('div');
+  document.body.append(host);
+  const widget = mountInquiryForm(host, {
+    gatewayOrigin: origin,
+    formId: 'hochzeit-ab12',
+  });
+  const shadow = host.shadowRoot!;
+  await act(async () =>
+    shadow.querySelector('link')!.dispatchEvent(new Event('load')),
+  );
+  await waitFor(() =>
+    expect(shadow.querySelector('button')?.textContent).toBe('Jetzt anfragen'),
+  );
+  expect(calls[0]).toBe(origin + '/public/v1/forms/hochzeit-ab12');
+  await act(async () => widget.unmount());
+  render(
+    <InquiryForm
+      gatewayOrigin={origin}
+      formId="hochzeit-ab12"
+      settings={published()}
+    />,
+  );
+  fill();
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt anfragen' }));
+  expect(await screen.findByText('Danke! Wir melden uns bald.')).toBeTruthy();
+  expect(calls.at(-1)).toBe(
+    origin + '/public/v1/forms/hochzeit-ab12/inquiries',
+  );
+  expect(bodies[0]).toMatchObject({ submission: { formId: 'hochzeit-ab12' } });
+  expect(window.dataLayer?.[0]).toMatchObject({
+    event: 'anfrage_gesendet',
+    inquiryFormId: 'hochzeit-ab12',
+  });
+});
+
+test('FORM-05a: an unpublished further form says it is unavailable; a bad id never mounts', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ error: 'not_found' }, { status: 404 })),
+  );
+  const host = document.createElement('div');
+  document.body.append(host);
+  const widget = mountInquiryForm(host, {
+    gatewayOrigin: origin,
+    formId: 'entwurf-zz99',
+  });
+  const shadow = host.shadowRoot!;
+  await act(async () =>
+    shadow.querySelector('link')!.dispatchEvent(new Event('load')),
+  );
+  await waitFor(() =>
+    expect(shadow.querySelector('[role="alert"]')?.textContent).toContain(
+      'momentan nicht verfügbar',
+    ),
+  );
+  expect(shadow.querySelector('form')).toBeNull();
+  await act(async () => widget.unmount());
+  for (const formId of ['../x', 'Großbuchstaben', ''])
+    expect(() =>
+      mountInquiryForm(document.createElement('div'), {
+        gatewayOrigin: origin,
+        formId,
+      }),
+    ).toThrow('Inquiry form unavailable');
+});

@@ -7,7 +7,10 @@ import { events, websiteInquiries } from './schema.js';
 import { isWebsiteInquiry, type WebsiteInquiry } from './website-inquiries.js';
 import { customAnswers } from './inquiry-custom-answers.js';
 import { inquiryFormV1 } from './inquiry-form.js';
-import { registerInquiryFormRoutes } from './inquiry-forms.js';
+import {
+  registerInquiryFormRoutes,
+  type InquiryEmbed,
+} from './inquiry-forms.js';
 
 export const websiteInquiryViewSchema = {
   type: 'object',
@@ -75,9 +78,10 @@ export function registerWebsiteInquiryRoutes(
   app: FastifyInstance,
   pool: Pool,
   tenantId: string,
+  embed?: InquiryEmbed,
 ) {
   // FORM-01: the managed contact forms belong to the website inquiries.
-  registerInquiryFormRoutes(app, pool, tenantId);
+  registerInquiryFormRoutes(app, pool, tenantId, embed);
   app.get<{ Params: { id: string } }>(
     '/api/v1/events/:id/website-inquiry',
     {

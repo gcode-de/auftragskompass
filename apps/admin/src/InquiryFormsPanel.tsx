@@ -26,9 +26,13 @@ type Summary = {
   name: string;
   createdAt: string;
   submissions: number;
+  archived: boolean;
 };
 type Form = {
   id: string;
+  publicId: string;
+  archived: boolean;
+  embed: { gatewayOrigin: string | null; scriptUrl: string | null };
   name: string;
   domain: string;
   settings: FormSettings;
@@ -127,6 +131,44 @@ export function InquiryFormsPanel({ csrfToken }: { csrfToken: string }) {
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
+  // FORM-05a: new forms and archived ones.
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
+  async function create() {
+    setBusy(true);
+    setCreateError('');
+    try {
+      const response = await fetch('/api/v1/inquiry-forms', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-csrf-token': csrfToken,
+        },
+        body: JSON.stringify({ name }),
+      });
+      if (!response.ok) {
+        setCreateError(
+          response.status === 403
+            ? 'Nur Administratoren können Formulare anlegen.'
+            : 'Das Formular konnte nicht angelegt werden. Bitte erneut versuchen.',
+        );
+        return;
+      }
+      const created = (await response.json()) as { id: string };
+      setCreating(false);
+      setName('');
+      setOpen(created.id);
+    } catch {
+      setCreateError(
+        'Das Formular konnte nicht angelegt werden. Bitte erneut versuchen.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   useEffect(() => {
     let active = true;
     setFailed(false);
@@ -146,8 +188,10 @@ export function InquiryFormsPanel({ csrfToken }: { csrfToken: string }) {
   if (open)
     return (
       <InquiryFormRecord
+        key={open}
         id={open}
         csrfToken={csrfToken}
+        onOpen={setOpen}
         onClose={() => {
           setOpen(null);
           setRevision((value) => value + 1);
@@ -158,7 +202,49 @@ export function InquiryFormsPanel({ csrfToken }: { csrfToken: string }) {
     <section className="inquiry-forms" aria-labelledby="inquiry-forms-heading">
       <div className="section-heading">
         <h2 id="inquiry-forms-heading">Kontaktformulare</h2>
+        {!creating && (
+          <button type="button" onClick={() => setCreating(true)}>
+            Neues Kontaktformular
+          </button>
+        )}
       </div>
+      {creating && (
+        <form
+          className="inquiry-forms-create"
+          aria-label="Neues Kontaktformular"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void create();
+          }}
+        >
+          <div className="field">
+            <label htmlFor="inquiry-form-new-name">Bezeichnung *</label>
+            <input
+              id="inquiry-form-new-name"
+              value={name}
+              required
+              maxLength={120}
+              autoFocus
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
+          <button type="submit" disabled={busy || !name.trim()}>
+            {busy ? 'Wird angelegt …' : 'Anlegen'}
+          </button>
+          <button
+            type="button"
+            className="secondary-action"
+            onClick={() => {
+              setCreating(false);
+              setName('');
+              setCreateError('');
+            }}
+          >
+            Abbrechen
+          </button>
+          {createError && <p role="alert">{createError}</p>}
+        </form>
+      )}
       <p className="inquiry-forms-intro">
         Gestalte das Anfrageformular Deiner Webseite: Texte, Danke-Nachricht und
         Aussehen.
@@ -173,59 +259,79 @@ export function InquiryFormsPanel({ csrfToken }: { csrfToken: string }) {
       ) : !forms ? (
         <p role="status">Formulare werden geladen …</p>
       ) : (
-        <table className="report-table inquiry-forms-table">
-          <thead>
-            <tr>
-              <th scope="col">Bezeichnung</th>
-              <th scope="col">Erstellungsdatum</th>
-              <th scope="col">Einsendungen</th>
-            </tr>
-          </thead>
-          <tbody>
-            {forms.map((form) => (
-              <tr key={form.id}>
-                <th scope="row">
-                  <a
-                    href={'#settings-inquiry'}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      setOpen(form.id);
-                    }}
-                  >
-                    {form.name}
-                  </a>
-                </th>
-                <td>
-                  {new Date(form.createdAt).toLocaleDateString('de-DE', {
-                    day: '2-digit',
-                    month: '2-digit',
-                    year: 'numeric',
-                  })}
-                </td>
-                <td>{form.submissions}</td>
+        <>
+          {forms.some((form) => form.archived) && (
+            <label className="inquiry-forms-archived">
+              <input
+                type="checkbox"
+                checked={showArchived}
+                onChange={(event) => setShowArchived(event.target.checked)}
+              />
+              <span>Archivierte Formulare anzeigen</span>
+            </label>
+          )}
+          <table className="report-table inquiry-forms-table">
+            <thead>
+              <tr>
+                <th scope="col">Bezeichnung</th>
+                <th scope="col">Erstellungsdatum</th>
+                <th scope="col">Einsendungen</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {forms
+                .filter((form) => showArchived || !form.archived)
+                .map((form) => (
+                  <tr key={form.id}>
+                    <th scope="row">
+                      <a
+                        href={'#settings-inquiry'}
+                        onClick={(event) => {
+                          event.preventDefault();
+                          setOpen(form.id);
+                        }}
+                      >
+                        {form.name}
+                      </a>
+                      {form.archived && (
+                        <span className="inquiry-form-badge">Archiviert</span>
+                      )}
+                    </th>
+                    <td>
+                      {new Date(form.createdAt).toLocaleDateString('de-DE', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        year: 'numeric',
+                      })}
+                    </td>
+                    <td>{form.submissions}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </>
       )}
     </section>
   );
 }
 
-type Area = 'settings' | 'fields' | 'site';
+type Area = 'settings' | 'fields' | 'site' | 'code';
 const areas: [Area, string][] = [
   ['settings', 'Einstellungen'],
   ['fields', 'Formular'],
   ['site', 'Webseitenansicht'],
+  ['code', 'Code'],
 ];
 
 function InquiryFormRecord({
   id,
   csrfToken,
+  onOpen,
   onClose,
 }: {
   id: string;
   csrfToken: string;
+  onOpen: (id: string) => void;
   onClose: () => void;
 }) {
   const [form, setForm] = useState<Form | null>(null);
@@ -237,6 +343,48 @@ function InquiryFormRecord({
   const [error, setError] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState('');
+  const [toolError, setToolError] = useState('');
+  // FORM-05a: duplicate, archive and restore from the form's header.
+  async function tool(action: 'duplicate' | 'archive' | 'restore') {
+    if (!form) return;
+    setToolError('');
+    setBusy(true);
+    try {
+      const response = await fetch(
+        '/api/v1/inquiry-forms/' + id + '/' + action,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-csrf-token': csrfToken,
+          },
+          body: JSON.stringify(
+            action === 'duplicate' ? {} : { version: form.version },
+          ),
+        },
+      );
+      if (!response.ok) {
+        setToolError(
+          response.status === 409
+            ? 'Das Formular wurde inzwischen geändert. Bitte die Seite neu laden.'
+            : response.status === 403
+              ? 'Nur Administratoren können Formulare verwalten.'
+              : 'Die Aktion ist fehlgeschlagen. Bitte erneut versuchen.',
+        );
+        return;
+      }
+      const next = (await response.json()) as Form;
+      if (action === 'duplicate') onOpen(next.id);
+      else {
+        setForm(next);
+        setDraft(next);
+      }
+    } catch {
+      setToolError('Die Aktion ist fehlgeschlagen. Bitte erneut versuchen.');
+    } finally {
+      setBusy(false);
+    }
+  }
   useEffect(() => {
     let active = true;
     void fetch('/api/v1/inquiry-forms/' + id)
@@ -382,6 +530,29 @@ function InquiryFormRecord({
         </span>
       </nav>
       <h2 className="sr-only">{form?.name ?? 'Kontaktformular'}</h2>
+      {form && (
+        <div className="inquiry-form-tools">
+          <button
+            type="button"
+            className="secondary-action"
+            disabled={busy}
+            onClick={() => void tool('duplicate')}
+          >
+            Duplizieren
+          </button>
+          {!form.archived && (
+            <button
+              type="button"
+              className="secondary-action"
+              disabled={busy || dirty}
+              onClick={() => void tool('archive')}
+            >
+              Archivieren
+            </button>
+          )}
+          {toolError && <p role="alert">{toolError}</p>}
+        </div>
+      )}
       {failed ? (
         <p role="alert">Das Formular konnte nicht geladen werden.</p>
       ) : !draft || !settings ? (
@@ -400,13 +571,29 @@ function InquiryFormRecord({
               </button>
             ))}
           </nav>
-          <PublishBar
-            form={form!}
-            dirty={dirty}
-            busy={publishing}
-            error={publishError}
-            onPublish={() => void publish()}
-          />
+          {form!.archived ? (
+            <div className="inquiry-publish">
+              <p role="status">
+                Archiviert. Das Formular ist ausgeblendet und nimmt keine
+                Änderungen an; bereits eingebundene Formulare senden weiter.
+              </p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void tool('restore')}
+              >
+                Wiederherstellen
+              </button>
+            </div>
+          ) : (
+            <PublishBar
+              form={form!}
+              dirty={dirty}
+              busy={publishing}
+              error={publishError}
+              onPublish={() => void publish()}
+            />
+          )}
           {area === 'settings' && (
             <form className="inquiry-form-settings" onSubmit={submit}>
               <h3>Allgemein</h3>
@@ -721,8 +908,79 @@ function InquiryFormRecord({
             </form>
           )}
           {area === 'site' && <InquiryPreview settings={settings} />}
+          {area === 'code' && <EmbedCode form={form!} />}
         </>
       )}
+    </section>
+  );
+}
+
+// FORM-05a: Bookitup's Code area - the form's embed code to copy into the
+// website. Addresses not configured stay visible placeholders.
+function EmbedCode({ form }: { form: Form }) {
+  const [copied, setCopied] = useState('');
+  const host = 'ak-anfrage-' + form.publicId;
+  const gateway = form.embed.gatewayOrigin ?? 'https://gateway.example.invalid';
+  const script =
+    form.embed.scriptUrl ??
+    'https://www.example.invalid/inquiry-widget/inquiry-widget.js';
+  const code = [
+    `<div id="${host}"></div>`,
+    '<script type="module">',
+    `  import { mountInquiryForm } from '${script}';`,
+    `  mountInquiryForm(document.getElementById('${host}'), {`,
+    `    gatewayOrigin: '${gateway}',`,
+    `    formId: '${form.publicId}',`,
+    '  });',
+    '</script>',
+  ].join('\n');
+  return (
+    <section className="inquiry-embed" aria-labelledby="inquiry-embed-heading">
+      <h3 id="inquiry-embed-heading">Einbettcode</h3>
+      <p>
+        Füge diesen Code auf Deiner Webseite dort ein, wo das Formular
+        erscheinen soll. Es zeigt den zuletzt veröffentlichten Stand.
+      </p>
+      {(!form.embed.gatewayOrigin || !form.embed.scriptUrl) && (
+        <p className="inquiry-embed-note">
+          Die Adressen von Gateway und Widget sind noch nicht eingerichtet
+          (AK_GATEWAY_ORIGIN, AK_INQUIRY_WIDGET_URL). Ersetze die
+          example.invalid-Adressen vor dem Einbinden.
+        </p>
+      )}
+      {!form.publication && (
+        <p className="inquiry-embed-note">
+          Noch nicht veröffentlicht: Das Formular ist erst nach dem
+          Veröffentlichen auf der Webseite erreichbar.
+        </p>
+      )}
+      <div className="field">
+        <label htmlFor="inquiry-embed-code">Code für {form.name}</label>
+        <textarea
+          id="inquiry-embed-code"
+          readOnly
+          rows={8}
+          spellCheck={false}
+          value={code}
+          onFocus={(event) => event.currentTarget.select()}
+        />
+      </div>
+      <div className="inquiry-form-actions">
+        <button
+          type="button"
+          onClick={() => {
+            const failed = () =>
+              setCopied('Kopieren nicht möglich. Bitte den Code markieren.');
+            if (!('clipboard' in navigator)) return failed();
+            void navigator.clipboard
+              .writeText(code)
+              .then(() => setCopied('Code kopiert.'), failed);
+          }}
+        >
+          Code kopieren
+        </button>
+        <p role="status">{copied}</p>
+      </div>
     </section>
   );
 }
