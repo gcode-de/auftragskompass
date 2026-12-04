@@ -697,3 +697,10 @@ FORM-02 ersetzt den Hinweistext unter den Reitern durch eine Hinweisleiste
 hervorgehoben (`--selected-surface`) mit „Veröffentlichen“, solange nichts
 veröffentlicht ist oder Änderungen vorliegen. Bei ungespeicherten Änderungen
 ist der Button gesperrt und nennt den Grund.
+FORM-03 macht den Bereich Formular zum Baukasten (`.inquiry-builder`): oben
+zwei Werkzeuge (Element hinzufügen, Vorgefertigtes Layout) je mit Auswahl und
+Button, darunter eine Liste flacher Zeilen mit Griff (nur bei feinem Zeiger),
+Titel, grauer Zusammenfassung und festen Aktionsplätzen (↑, ↓, Bearbeiten,
+Entfernen). Nicht nutzbare Pfeile bleiben als Platz unsichtbar, damit die
+Spalten bündig sind; geschützte Felder haben kein Entfernen. Bearbeiten klappt
+das Element innerhalb seiner Zeile auf.

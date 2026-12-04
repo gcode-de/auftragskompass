@@ -11,6 +11,7 @@ import {
 import { trackInquirySent } from './data-layer.js';
 import { openThankYouPage } from './published-settings.js';
 import {
+  defaultInquiryFormLayout,
   inquiryFormStyle,
   type InquiryFormSettings,
 } from '@auftragskompass/core/inquiry-form-settings';
@@ -70,6 +71,20 @@ export function InquiryForm({
   const look = settings
     ? (inquiryFormStyle(settings.style) as CSSProperties)
     : undefined;
+  // FORM-03: the published order, labels and widths; removed fields are
+  // neither shown nor sent.
+  const layout = settings?.layout ?? defaultInquiryFormLayout;
+  const shown = layout.flatMap((item) =>
+    item.kind === 'field'
+      ? [
+          {
+            ...inquiryFormV1.fields.find((f) => f.name === item.name)!,
+            label: item.label,
+            required: item.required,
+          },
+        ]
+      : [],
+  );
   const id = useId(),
     attempt = useRef<ReturnType<typeof createInquirySubmission> | null>(null),
     active = useRef(true),
@@ -111,10 +126,7 @@ export function InquiryForm({
         aria-busy={state === 'sending'}
         onBlur={(event) => {
           const control = event.target as unknown as Control;
-          if (
-            !inquiryFormV1.fields.some((field) => field.name === control.name)
-          )
-            return;
+          if (!shown.some((field) => field.name === control.name)) return;
           setFieldErrors((previous) => ({
             ...previous,
             [control.name]: fieldError(control),
@@ -122,10 +134,7 @@ export function InquiryForm({
         }}
         onInput={(event) => {
           const control = event.target as unknown as Control;
-          if (
-            !inquiryFormV1.fields.some((field) => field.name === control.name)
-          )
-            return;
+          if (!shown.some((field) => field.name === control.name)) return;
           setFieldErrors((previous) =>
             control.value || previous[control.name as FieldName]
               ? { ...previous, [control.name]: fieldError(control) }
@@ -138,7 +147,7 @@ export function InquiryForm({
           const form = event.currentTarget;
           if (!attempt.current) {
             const errors: Partial<Record<FieldName, string>> = {};
-            for (const field of inquiryFormV1.fields) {
+            for (const field of shown) {
               const control = form.elements.namedItem(field.name) as Control;
               const message = fieldError(control);
               if (message) errors[field.name] = message;
@@ -151,9 +160,7 @@ export function InquiryForm({
             )
               errors.lastName =
                 'Vor- und Nachname dürfen zusammen höchstens 200 Zeichen lang sein.';
-            const first = inquiryFormV1.fields.find(
-              (field) => errors[field.name],
-            );
+            const first = shown.find((field) => errors[field.name]);
             if (first) {
               focusError.current = form.elements.namedItem(
                 first.name,
@@ -217,104 +224,101 @@ export function InquiryForm({
             Mit * markierte Felder sind Pflichtangaben.
           </p>
           <div className="ak-fields">
-            {inquiryFormV1.fields.map((field) => (
-              <div
-                key={field.name}
-                className={
-                  'ak-field' +
-                  (['package', 'comment'].includes(field.name)
-                    ? ' ak-wide'
-                    : '')
-                }
-              >
-                <label htmlFor={id + '-' + field.name}>
-                  {field.name === 'comment'
-                    ? 'Details zur Veranstaltung'
-                    : field.label}
-                  {field.required ? (
-                    <>
-                      {' '}
-                      <span className="ak-required">*</span>
-                    </>
-                  ) : (
-                    ' (optional)'
-                  )}
-                </label>
-                {field.type === 'textarea' ? (
-                  <textarea
-                    id={id + '-' + field.name}
-                    name={field.name}
-                    readOnly={state === 'uncertain'}
-                    rows={4}
-                    maxLength={lengths[field.name]}
-                    aria-invalid={fieldErrors[field.name] ? true : undefined}
-                    aria-describedby={
-                      fieldErrors[field.name]
-                        ? id + '-' + field.name + '-error'
-                        : undefined
-                    }
-                  />
-                ) : field.type === 'select' ? (
-                  <>
+            {layout.map((item, index) => {
+              const wide = item.width === 'full' ? ' ak-wide' : '';
+              if (item.kind === 'heading')
+                return (
+                  <h3 key={index} className={'ak-heading' + wide}>
+                    {item.text}
+                  </h3>
+                );
+              if (item.kind !== 'field')
+                return (
+                  <p key={index} className={'ak-' + item.kind + wide}>
+                    {item.text}
+                  </p>
+                );
+              const field = shown.find((f) => f.name === item.name)!;
+              const described =
+                [
+                  field.required ? id + '-required' : '',
+                  fieldErrors[field.name]
+                    ? id + '-' + field.name + '-error'
+                    : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ') || undefined;
+              const common = {
+                id: id + '-' + field.name,
+                name: field.name,
+                required: field.required,
+                'aria-invalid': fieldErrors[field.name] ? true : undefined,
+                'aria-describedby': described,
+              };
+              return (
+                <div key={field.name} className={'ak-field' + wide}>
+                  <label htmlFor={id + '-' + field.name}>
+                    {field.label}
+                    {field.required ? (
+                      <>
+                        {' '}
+                        <span className="ak-required">*</span>
+                      </>
+                    ) : (
+                      ' (optional)'
+                    )}
+                  </label>
+                  {field.type === 'textarea' ? (
+                    <textarea
+                      {...common}
+                      readOnly={state === 'uncertain'}
+                      rows={4}
+                      maxLength={lengths[field.name]}
+                      placeholder={item.placeholder || undefined}
+                    />
+                  ) : field.type === 'select' ? (
                     <select
-                      id={id + '-' + field.name}
-                      name={field.name}
+                      {...common}
                       defaultValue=""
                       disabled={state === 'uncertain'}
-                      aria-invalid={fieldErrors[field.name] ? true : undefined}
-                      aria-describedby={
-                        fieldErrors[field.name]
-                          ? id + '-' + field.name + '-error'
-                          : undefined
-                      }
                     >
-                      <option value="">Noch nicht entschieden</option>
+                      <option value="">
+                        {item.placeholder || 'Noch nicht entschieden'}
+                      </option>
                       {field.options.map((option) => (
                         <option key={option.value} value={option.value}>
                           {option.label}
                         </option>
                       ))}
                     </select>
-                  </>
-                ) : (
-                  <input
-                    id={id + '-' + field.name}
-                    name={field.name}
-                    type={field.type}
-                    readOnly={state === 'uncertain'}
-                    required={field.required}
-                    maxLength={lengths[field.name]}
-                    autoComplete={autocomplete[field.name]}
-                    pattern={
-                      ['firstName', 'lastName'].includes(field.name)
-                        ? '.*\\S.*'
-                        : undefined
-                    }
-                    min={field.type === 'date' ? '0001-01-01' : undefined}
-                    max={field.type === 'date' ? '9999-12-31' : undefined}
-                    aria-describedby={
-                      [
-                        field.required ? id + '-required' : '',
-                        fieldErrors[field.name]
-                          ? id + '-' + field.name + '-error'
-                          : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' ') || undefined
-                    }
-                    aria-invalid={fieldErrors[field.name] ? true : undefined}
-                  />
-                )}
-                {fieldErrors[field.name] && (
-                  <p
-                    className="ak-field-error"
-                    id={id + '-' + field.name + '-error'}
-                  >
-                    {fieldErrors[field.name]}
-                  </p>
-                )}
-              </div>
-            ))}
+                  ) : (
+                    <input
+                      {...common}
+                      type={field.type}
+                      readOnly={state === 'uncertain'}
+                      maxLength={lengths[field.name]}
+                      placeholder={item.placeholder || undefined}
+                      autoComplete={autocomplete[field.name]}
+                      pattern={
+                        ['firstName', 'lastName'].includes(field.name)
+                          ? '.*\\S.*'
+                          : undefined
+                      }
+                      min={field.type === 'date' ? '0001-01-01' : undefined}
+                      max={field.type === 'date' ? '9999-12-31' : undefined}
+                    />
+                  )}
+                  {fieldErrors[field.name] && (
+                    <p
+                      className="ak-field-error"
+                      id={id + '-' + field.name + '-error'}
+                    >
+                      {fieldErrors[field.name]}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
           </div>
           <div className="ak-website" aria-hidden="true">
             <label htmlFor={id + '-website'}>Website</label>

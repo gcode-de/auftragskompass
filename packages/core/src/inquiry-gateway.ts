@@ -29,7 +29,11 @@ import {
 import AjvCompiler from '@fastify/ajv-compiler';
 import { database } from './database.js';
 import { gatewayForms } from './gateway-schema.js';
-import { inquiryFormSettingsSchema } from './inquiry-form-settings.js';
+import {
+  inquiryFormSettingsSchema,
+  isInquiryFormSettings,
+  type InquiryFormSettings,
+} from './inquiry-form-settings.js';
 
 type Options = {
   pool: Pool;
@@ -483,7 +487,12 @@ export async function createInquiryGateway(options: Options) {
       };
       const message = verifyGatewayMessage(request.body, context);
       if (!message) throw new GatewayOperationError('unauthorized');
-      if (!publication(message.payload))
+      if (
+        !publication(message.payload) ||
+        !isInquiryFormSettings(
+          (message.payload as { settings: InquiryFormSettings }).settings,
+        )
+      )
         return reply.code(400).send({ error: 'invalid_request' });
       const { formId, revision, settings } = message.payload as {
         formId: string;

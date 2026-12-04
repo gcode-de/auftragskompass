@@ -23,10 +23,13 @@ const form = {
   name: 'Website-Anfrage',
   domain: 'https://fotobox.example.invalid',
   settings: defaultInquiryFormSettings,
-  fields: [
-    { name: 'firstName', label: 'Vorname', type: 'text', required: true },
-    { name: 'comment', label: 'Kommentar', type: 'textarea', required: false },
-  ],
+  fields: inquiryFormV1.fields.map(({ name, label, type, required }) => ({
+    name,
+    label,
+    type,
+    required,
+    locked: required,
+  })),
   version: 1,
   publication: null as {
     revision: number;
@@ -168,30 +171,176 @@ test('a conflict and a refused value explain themselves; Verwerfen restores the 
   expect(screen.queryByRole('button', { name: 'Verwerfen' })).toBeNull();
 });
 
-test('the Formular area lists the sent fields and the Webseitenansicht uses the draft look', async () => {
-  server();
+test('FORM-03: the Formular area orders, edits, removes and adds elements; the Webseitenansicht follows', async () => {
+  const calls = server((body) =>
+    Response.json({ ...form, ...body, version: 2 }),
+  );
   await open();
-  fireEvent.change(screen.getByLabelText('Absende-Button-Beschriftung *'), {
-    target: { value: 'Termin anfragen' },
-  });
   const areas = screen.getByRole('navigation', { name: 'Formular-Bereiche' });
   fireEvent.click(within(areas).getByRole('button', { name: 'Formular' }));
-  const items = screen.getAllByRole('listitem').map((item) => item.textContent);
-  expect(items).toEqual([
-    'VornameTextPflichtfeld',
-    'KommentarMehrzeiliger TextOptional',
+  const list = () => screen.getByRole('list');
+  const names = () =>
+    within(list())
+      .getAllByRole('listitem')
+      .map((item) => item.querySelector('strong')!.textContent);
+  expect(names()).toEqual([
+    'Vorname',
+    'Nachname',
+    'E-Mail',
+    'Veranstaltungsdatum',
+    'Telefonnummer',
+    'Veranstaltungsort',
+    'Gewünschtes Fotobox-Paket',
+    'Details zur Veranstaltung',
   ]);
+  // Locked fields stay; their required box is fixed and says why.
+  expect(
+    screen.queryByRole('button', { name: 'Vorname entfernen' }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Vorname bearbeiten' }));
+  const locked = screen.getByRole('checkbox', { name: 'Pflichtfeld' });
+  expect((locked as HTMLInputElement).disabled).toBe(true);
+  expect(locked.getAttribute('aria-describedby')).toBeTruthy();
+  expect(
+    (
+      screen.getByRole('button', {
+        name: 'Vorname nach oben',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  // Keyboard reordering announces the new position.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Telefonnummer nach oben' }),
+  );
+  expect(names()[3]).toBe('Telefonnummer');
+  expect(
+    screen.getByText(/Telefonnummer steht jetzt an Position 4 von 8/),
+  ).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Telefonnummer nach unten' }),
+  );
+  expect(names()[4]).toBe('Telefonnummer');
+  // Dragging the grip of the first element onto the third.
+  const rows = within(list()).getAllByRole('listitem');
+  const data = { effectAllowed: '', setData: vi.fn() };
+  fireEvent.dragStart(rows[0]!.querySelector('[draggable]')!, {
+    dataTransfer: data,
+  });
+  fireEvent.dragOver(rows[2]!);
+  fireEvent.drop(rows[2]!);
+  expect(names().slice(0, 3)).toEqual(['Nachname', 'E-Mail', 'Vorname']);
+  // A drop without a drag changes nothing.
+  fireEvent.drop(within(list()).getAllByRole('listitem')[0]!);
+  expect(names()[0]).toBe('Nachname');
+  // Optional fields become required, get a placeholder and a half width.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Telefonnummer bearbeiten' }),
+  );
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Pflichtfeld' }));
+  fireEvent.change(screen.getByLabelText('Platzhalter'), {
+    target: { value: '0711 000000' },
+  });
+  fireEvent.change(screen.getByLabelText('Beschriftung *'), {
+    target: { value: 'Telefon' },
+  });
+  fireEvent.change(screen.getByLabelText('Breite'), {
+    target: { value: 'full' },
+  });
+  // Removing a field offers it again; text elements are added at the end.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Details zur Veranstaltung entfernen' }),
+  );
+  expect(
+    screen.getByText('Details zur Veranstaltung wurde entfernt.'),
+  ).toBeTruthy();
+  const addition = screen.getByLabelText('Element hinzufügen');
+  const add = screen.getByRole('button', { name: 'Hinzufügen' });
+  expect((add as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(addition, { target: { value: 'comment' } });
+  fireEvent.click(add);
+  expect(names().at(-1)).toBe('Kommentar');
+  fireEvent.change(addition, { target: { value: 'heading' } });
+  fireEvent.click(add);
+  fireEvent.change(screen.getByLabelText('Text *'), {
+    target: { value: 'Deine Veranstaltung' },
+  });
+  fireEvent.change(addition, { target: { value: 'paragraph' } });
+  fireEvent.click(add);
+  expect(names().at(-1)).toBe('Absatz');
+  fireEvent.submit(
+    screen.getByRole('button', { name: 'Speichern' }).closest('form')!,
+  );
+  expect(await screen.findByText('Gespeichert.')).toBeTruthy();
+  const put = calls.find((call) => call.init?.method === 'PUT')!;
+  const layout = (JSON.parse(put.init!.body as string) as typeof form).settings
+    .layout!;
+  expect(
+    layout.find((item) => 'name' in item && item.name === 'phone'),
+  ).toEqual({
+    kind: 'field',
+    name: 'phone',
+    label: 'Telefon',
+    placeholder: '0711 000000',
+    required: true,
+    width: 'full',
+  });
+  expect(layout.slice(-3)).toEqual([
+    {
+      kind: 'field',
+      name: 'comment',
+      label: 'Kommentar',
+      placeholder: '',
+      required: false,
+      width: 'full',
+    },
+    { kind: 'heading', text: 'Deine Veranstaltung', width: 'full' },
+    { kind: 'paragraph', text: 'Absatz', width: 'full' },
+  ]);
+  // The Webseitenansicht shows the saved order and texts.
   fireEvent.click(
     within(areas).getByRole('button', { name: 'Webseitenansicht' }),
   );
   expect(
-    within(areas)
-      .getByRole('button', { name: 'Webseitenansicht' })
-      .getAttribute('aria-current'),
-  ).toBe('page');
-  expect(
-    await screen.findByRole('button', { name: 'Termin anfragen' }),
+    await screen.findByRole('heading', { name: 'Deine Veranstaltung' }),
   ).toBeTruthy();
+  const phone = screen.getByLabelText('Telefon *') as HTMLInputElement;
+  expect(phone.required).toBe(true);
+  expect(phone.placeholder).toBe('0711 000000');
+  expect(screen.getByText('Absatz').className).toBe(
+    'site-paragraph inquiry-wide',
+  );
+});
+
+test('FORM-03: a ready-made layout replaces the elements in one step', async () => {
+  server();
+  await open();
+  fireEvent.click(
+    within(
+      screen.getByRole('navigation', { name: 'Formular-Bereiche' }),
+    ).getByRole('button', { name: 'Formular' }),
+  );
+  const apply = screen.getByRole('button', { name: 'Übernehmen' });
+  expect((apply as HTMLButtonElement).disabled).toBe(true);
+  for (const [value, count] of [
+    ['compact', 5],
+    ['sections', 10],
+    ['standard', 8],
+  ] as const) {
+    fireEvent.change(screen.getByLabelText('Vorgefertigtes Layout'), {
+      target: { value },
+    });
+    fireEvent.click(apply);
+    expect(
+      within(screen.getByRole('list')).getAllByRole('listitem'),
+    ).toHaveLength(count);
+  }
+  expect(screen.getByText('Layout „Ausführlich“ übernommen.')).toBeTruthy();
+  // Every field is in the form again, so only text elements can be added.
+  expect(
+    within(screen.getByLabelText('Element hinzufügen')).queryByRole('group', {
+      name: 'Felder',
+    }),
+  ).toBeNull();
 });
 
 test('FORM-02: publishing freezes the saved state and the bar shows each stage', async () => {
