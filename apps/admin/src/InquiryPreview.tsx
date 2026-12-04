@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { formStyle, type FormSettings } from './inquiry-form-style.js';
 type Definition = {
   title: string;
   privacyNotice: string;
@@ -11,7 +12,8 @@ type Definition = {
     options?: { value: string; label: string }[];
   }[];
 };
-export function InquiryPreview() {
+/** FORM-01: with settings it is the form's Webseitenansicht in their look. */
+export function InquiryPreview({ settings }: { settings?: FormSettings }) {
   const id = useId();
   const [definition, setDefinition] = useState<Definition | null>(null);
   const [failed, setFailed] = useState(false);
@@ -35,12 +37,11 @@ export function InquiryPreview() {
   }, [revision]);
   return (
     <section className="inquiry-preview" aria-label="Website-Formularvorschau">
-      <h2>Website-Formular prüfen</h2>
+      <h3>Webseitenansicht</h3>
       <p>
-        Vorschau der acht Felder von fotobox-bw.de. Diese Ansicht sendet keine
-        Anfrage und speichert keine Eingaben.
+        So erscheint das Formular mit den aktuellen Einstellungen. Diese Ansicht
+        sendet keine Anfrage und speichert keine Eingaben.
       </p>
-      <p>Inhalte bearbeiten und mehrere Formulare verwalten folgen später.</p>
       {!definition ? (
         failed ? (
           <div role="alert">
@@ -56,6 +57,8 @@ export function InquiryPreview() {
         )
       ) : (
         <form
+          className={settings ? 'inquiry-site' : undefined}
+          style={settings ? formStyle(settings.style) : undefined}
           onChange={() => setChecked(false)}
           onSubmit={(event) => {
             event.preventDefault();
@@ -80,7 +83,14 @@ export function InquiryPreview() {
                   {field.name === 'comment'
                     ? 'Details zur Veranstaltung'
                     : field.label}
-                  {field.required ? ' *' : ' (optional)'}
+                  {field.required ? (
+                    <>
+                      {' '}
+                      <span className="site-required">*</span>
+                    </>
+                  ) : (
+                    ' (optional)'
+                  )}
                 </label>
                 {field.type === 'textarea' ? (
                   <textarea
@@ -139,7 +149,9 @@ export function InquiryPreview() {
             </p>
           </fieldset>
           <div>
-            <button type="submit">Eingaben prüfen</button>
+            <button type="submit">
+              {settings?.submitLabel ?? 'Eingaben prüfen'}
+            </button>
           </div>
           {checked && (
             <p role="status">

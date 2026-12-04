@@ -682,3 +682,13 @@ Lesebereich. Auf kleinen Bildschirmen öffnet die gewählte Nachricht einen
 eigenen Lesebereich. Über „Zurück“ gelangt der Tastaturfokus zum ausgelösten
 Listeneintrag. Die Ansicht nutzt die bestehenden Formular-, Fokus- und
 Snackbarmuster in beiden Farbschemata.
+
+### Kontaktformulare (FORM-01, 04.12.2026)
+
+Wie Bookitup: Liste, dann Brotkrume und horizontale Bereichsreiter
+(Einstellungen, Formular, Webseitenansicht) mit Unterstrich in Akzentfarbe.
+Die Einstellungen sind eine Spalte; jede Stilgruppe (Formular, Feld,
+Absendebutton) zeigt rechts eine mitlaufende Vorschau, unter 48rem darunter.
+Farben sind native Farbwähler mit „Keine“ (Schachbrettfeld). Vorschauen
+(`.inquiry-site`) tragen die Farben der Website über `--site-*`-Variablen und
+bleiben in hellem und dunklem Admin-Theme gleich.

@@ -1,0 +1,222 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
+import { InquiryFormsPanel } from '../../apps/admin/src/InquiryFormsPanel.js';
+import { formStyle } from '../../apps/admin/src/inquiry-form-style.js';
+import { defaultInquiryFormSettings } from '../../packages/core/src/inquiry-forms.js';
+import { inquiryFormV1 } from '../../packages/core/src/inquiry-form.js';
+
+// FORM-01: the Kontaktformulare settings page.
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+const id = '00000000-0000-4000-8000-00000000f001';
+const form = {
+  id,
+  publicId: 'fotobox-bw-main',
+  name: 'Website-Anfrage',
+  domain: 'https://fotobox.example.invalid',
+  settings: defaultInquiryFormSettings,
+  fields: [
+    { name: 'firstName', label: 'Vorname', type: 'text', required: true },
+    { name: 'comment', label: 'Kommentar', type: 'textarea', required: false },
+  ],
+  version: 1,
+};
+function server(put?: (body: Record<string, unknown>) => Response) {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, ...(init ? { init } : {}) });
+      if (init?.method === 'PUT')
+        return put!(JSON.parse(init.body as string) as Record<string, unknown>);
+      if (url === '/api/v1/inquiry-forms')
+        return Response.json([
+          {
+            id,
+            publicId: 'fotobox-bw-main',
+            name: 'Website-Anfrage',
+            createdAt: '2026-12-04T10:00:00.000Z',
+            submissions: 7,
+          },
+        ]);
+      if (url === '/api/v1/inquiry-forms/' + id) return Response.json(form);
+      if (url === '/api/v1/website-inquiries/form-definition')
+        return Response.json(inquiryFormV1);
+      return new Response('{}', { status: 404 });
+    }),
+  );
+  return calls;
+}
+async function open() {
+  render(<InquiryFormsPanel csrfToken="fictional-csrf" />);
+  const row = (
+    await screen.findByRole('link', { name: 'Website-Anfrage' })
+  ).closest('tr')!;
+  expect(within(row).getByText('04.12.2026')).toBeTruthy();
+  expect(within(row).getByText('7')).toBeTruthy();
+  fireEvent.click(within(row).getByRole('link'));
+  await screen.findByLabelText('Bezeichnung *');
+}
+
+test('a form opens from the list with its areas and saves texts and styles with the CSRF token and version', async () => {
+  const calls = server((body) =>
+    Response.json({
+      ...form,
+      ...body,
+      version: 2,
+    }),
+  );
+  await open();
+  const save = screen.getByRole('button', { name: 'Speichern' });
+  expect((save as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('Absende-Button-Beschriftung *'), {
+    target: { value: 'Jetzt anfragen' },
+  });
+  // The button sample follows the label at once.
+  expect(
+    within(
+      screen.getByRole('group', { name: 'Vorschau Absendebutton' }),
+    ).getByRole('button').textContent,
+  ).toBe('Jetzt anfragen');
+  fireEvent.change(
+    screen.getByLabelText('Vorlagen für oft verwendete Farben'),
+    {
+      target: { value: 'dark' },
+    },
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Linkfarbe: keine Farbe' }),
+  );
+  fireEvent.change(screen.getByLabelText('Ausrichtung'), {
+    target: { value: 'stretch' },
+  });
+  fireEvent.change(
+    screen.getByLabelText('Rundung vom Absendebutton in Pixel'),
+    {
+      target: { value: '99' },
+    },
+  );
+  fireEvent.submit(save.closest('form')!);
+  expect(await screen.findByText('Gespeichert.')).toBeTruthy();
+  const put = calls.find((call) => call.init?.method === 'PUT')!;
+  expect(put.url).toBe('/api/v1/inquiry-forms/' + id);
+  expect((put.init!.headers as Record<string, string>)['x-csrf-token']).toBe(
+    'fictional-csrf',
+  );
+  const body = JSON.parse(put.init!.body as string) as typeof form;
+  expect(body.version).toBe(1);
+  expect(body.settings.submitLabel).toBe('Jetzt anfragen');
+  expect(body.settings.style.form).toMatchObject({
+    background: '#1b1f1d',
+    linkColor: '',
+  });
+  expect(body.settings.style.button).toMatchObject({
+    background: '#91d3b4',
+    align: 'stretch',
+    radius: 40,
+  });
+  expect((save as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Kontaktformulare – Formular schließen',
+    }),
+  );
+  expect(
+    await screen.findByRole('heading', { name: 'Kontaktformulare' }),
+  ).toBeTruthy();
+});
+
+test('a conflict and a refused value explain themselves; Verwerfen restores the saved state', async () => {
+  let status = 409;
+  server(() => new Response('{}', { status }));
+  await open();
+  const name = screen.getByLabelText('Bezeichnung *') as HTMLInputElement;
+  fireEvent.change(name, { target: { value: 'Hochzeit' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    'inzwischen geändert',
+  );
+  status = 400;
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+  expect(await screen.findByText(/Bitte die markierten Angaben/)).toBeTruthy();
+  status = 403;
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+  expect(await screen.findByText(/Nur Administratoren/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }));
+  expect(name.value).toBe('Website-Anfrage');
+  expect(screen.queryByRole('button', { name: 'Verwerfen' })).toBeNull();
+});
+
+test('the Formular area lists the sent fields and the Webseitenansicht uses the draft look', async () => {
+  server();
+  await open();
+  fireEvent.change(screen.getByLabelText('Absende-Button-Beschriftung *'), {
+    target: { value: 'Termin anfragen' },
+  });
+  const areas = screen.getByRole('navigation', { name: 'Formular-Bereiche' });
+  fireEvent.click(within(areas).getByRole('button', { name: 'Formular' }));
+  const items = screen.getAllByRole('listitem').map((item) => item.textContent);
+  expect(items).toEqual([
+    'VornameTextPflichtfeld',
+    'KommentarMehrzeiliger TextOptional',
+  ]);
+  fireEvent.click(
+    within(areas).getByRole('button', { name: 'Webseitenansicht' }),
+  );
+  expect(
+    within(areas)
+      .getByRole('button', { name: 'Webseitenansicht' })
+      .getAttribute('aria-current'),
+  ).toBe('page');
+  expect(
+    await screen.findByRole('button', { name: 'Termin anfragen' }),
+  ).toBeTruthy();
+});
+
+test('loading failures offer a retry', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('{}', { status: 500 })),
+  );
+  render(<InquiryFormsPanel csrfToken="fictional-csrf" />);
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    'nicht geladen',
+  );
+  server();
+  fireEvent.click(screen.getByRole('button', { name: 'Erneut laden' }));
+  expect(
+    await screen.findByRole('link', { name: 'Website-Anfrage' }),
+  ).toBeTruthy();
+});
+
+test('the style map gives every website setting a custom property', () => {
+  const style = structuredClone(defaultInquiryFormSettings.style);
+  style.form.background = '';
+  style.field.border = 'none';
+  style.button.hoverColor = '';
+  style.button.align = 'right';
+  const vars = formStyle(style) as Record<string, string>;
+  expect(vars).toMatchObject({
+    '--site-surface': 'transparent',
+    '--site-border-width': '0',
+    '--site-action-hover': '#176b52',
+    '--site-button-margin': 'auto 0',
+    '--site-button-width': 'auto',
+    fontSize: '16px',
+  });
+  expect(vars.fontFamily).toBeUndefined();
+  style.fontFamily = 'Lato';
+  style.field.labelWeight = 'bold';
+  expect(formStyle(style)).toMatchObject({
+    fontFamily: 'Lato',
+    '--site-label-weight': '700',
+  });
+});

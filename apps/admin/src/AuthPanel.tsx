@@ -1,6 +1,6 @@
 import { BrandMark } from './BrandMark.js';
 import { ThemeToggle } from './ThemeToggle.js';
-import { InquiryPreview } from './InquiryPreview.js';
+import { InquiryFormsPanel } from './InquiryFormsPanel.js';
 import { ExportPanel } from './ExportPanel.js';
 import { CalendarFeedsPanel } from './CalendarFeedsPanel.js';
 import { TelegramSettingsPanel } from './TelegramSettingsPanel.js';
@@ -271,7 +271,9 @@ export function AuthPanel() {
                 onImported={() => setImportRevision((value) => value + 1)}
               />
             </div>
-            {route === 'inquiry' && <InquiryPreview />}
+            {route === 'inquiry' && (
+              <InquiryFormsPanel csrfToken={user.csrfToken} />
+            )}
             {route === 'website' && (
               <WebsiteInbox
                 csrfToken={user.csrfToken}

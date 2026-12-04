@@ -75,7 +75,7 @@ const settingsGroups: readonly (
     links: [
       ['settings-calendar', 'Kalender-Abos'],
       ['settings-telegram', 'Telegram'],
-      ['settings-inquiry', 'Website-Formular'],
+      ['settings-inquiry', 'Kontaktformulare'],
       ['settings-website', 'Website-Eingänge'],
     ],
   },

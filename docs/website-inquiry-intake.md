@@ -610,3 +610,19 @@ Formularkomponente. Die Komponenten-Captures wurden separat visuell geprüft.
 Physische Geräte und eine echte WordPress-Anbindung bleiben offen. Der
 Impeccable-Launcher war nicht direkt ausführbar; der Kontext wurde direkt gelesen,
 die Documenter-Rolle durch einen generischen Ersatzagenten übernommen.
+
+## Kontaktformulare verwalten (FORM-01)
+
+Einstellungen → Integrationen → Kontaktformulare listet die Formulare wie
+Bookitup mit Bezeichnung, Erstellungsdatum und Einsendungen (Eingänge mit
+derselben `formId`). Das bestehende Formular `fotobox-bw-main` wird beim ersten
+Aufruf als „Website-Anfrage“ angelegt. Administratoren speichern Bezeichnung,
+Domain (nur `https://`-Origin), Button-Beschriftung, Dankestext, optionale
+Danke-Seite (`https://`) und die Stile (Schrift, Formular, Feld, Absendebutton;
+Farben als `#rrggbb` oder leer). Der Server prüft alle Werte gegen ein festes
+Schema; Schriftnamen sind auf Buchstaben, Ziffern, Leerzeichen, Komma,
+Anführungszeichen und Bindestrich begrenzt, damit kein CSS eingeschleust wird.
+Speichern ist versioniert (`409 conflict` bei veraltetem Stand) und
+auditiert. Die Felder bleiben bis zum Formular-Baukasten (FORM-03) die
+Code-Definition. Gespeicherte Einstellungen sind ein Entwurf: Website, Widget
+und Gateway ändern sich erst mit dem Veröffentlichen (FORM-02).
