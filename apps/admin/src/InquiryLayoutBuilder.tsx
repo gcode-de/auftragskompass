@@ -18,6 +18,22 @@ const texts = {
   label: 'Etikette',
   paragraph: 'Absatz',
 } as const;
+// FORM-05b: a step starts a new page of the form; at most ten.
+const stepLimit = 10;
+/** Pages without a field; the server refuses such a layout. */
+export function emptySteps(layout: LayoutItem[]) {
+  const pages: { title: string; inputs: number }[] = [];
+  layout.forEach((item, index) => {
+    if (item.kind === 'step')
+      pages.push({ title: item.text || `Schritt ${index + 1}`, inputs: 0 });
+    else {
+      if (!pages.length) pages.push({ title: 'Erster Schritt', inputs: 0 });
+      if (item.kind === 'field' || item.kind === 'custom')
+        pages.at(-1)!.inputs += 1;
+    }
+  });
+  return pages.filter((page) => !page.inputs).map((page) => page.title);
+}
 // FORM-04: own fields with a stable random key; at most ten per form.
 const own = {
   text: 'Eigenes Textfeld',
@@ -128,6 +144,8 @@ export function InquiryLayoutBuilder({
   const title = (item: LayoutItem) =>
     item.kind === 'field' || item.kind === 'custom' ? item.label : item.text;
   const owned = layout.filter((item) => item.kind === 'custom').length;
+  const steps = layout.filter((item) => item.kind === 'step').length;
+  const empty = emptySteps(layout);
   const available = fields.filter(
     (f) =>
       !layout.some((item) => item.kind === 'field' && item.name === f.name),
@@ -185,11 +203,13 @@ export function InquiryLayoutBuilder({
             required: false,
             width: 'full',
           }
-        : {
-            kind: addition as keyof typeof texts,
-            text: texts[addition as keyof typeof texts],
-            width: 'full',
-          };
+        : addition === 'step'
+          ? { kind: 'step', text: `Schritt ${steps + 2}`, width: 'full' }
+          : {
+              kind: addition as keyof typeof texts,
+              text: texts[addition as keyof typeof texts],
+              width: 'full',
+            };
     onChange([...layout, item]);
     setAddition('');
     setOpen(layout.length);
@@ -239,6 +259,11 @@ export function InquiryLayoutBuilder({
                     {text}
                   </option>
                 ))}
+              </optgroup>
+              <optgroup label="Aufbau">
+                <option value="step" disabled={steps >= stepLimit}>
+                  Neuer Schritt
+                </option>
               </optgroup>
             </select>
           </label>
@@ -291,7 +316,9 @@ export function InquiryLayoutBuilder({
               ? (typeNames[known?.type ?? ''] ?? 'Feld')
               : item.kind === 'custom'
                 ? 'Eigenes Feld: ' + typeNames[item.type]
-                : texts[item.kind];
+                : item.kind === 'step'
+                  ? 'Neuer Schritt – beginnt eine neue Seite'
+                  : texts[item.kind];
           const name = title(item);
           return (
             <li
@@ -303,6 +330,7 @@ export function InquiryLayoutBuilder({
                     : `${item.kind}-${index}`
               }
               data-open={open === index || undefined}
+              data-step={item.kind === 'step' || undefined}
               onDragOver={(event) => {
                 if (dragged.current !== null) event.preventDefault();
               }}
@@ -350,7 +378,9 @@ export function InquiryLayoutBuilder({
                           ' · ',
                         )
                       : kind}
-                    {item.width === 'half' ? ' · Halbe Breite' : ''}
+                    {item.width === 'half' && item.kind !== 'step'
+                      ? ' · Halbe Breite'
+                      : ''}
                   </span>
                 </span>
                 <span className="inquiry-item-actions">
@@ -447,34 +477,44 @@ export function InquiryLayoutBuilder({
                     </>
                   ) : (
                     <Input
-                      label="Text"
+                      label={
+                        item.kind === 'step' ? 'Titel des Schritts' : 'Text'
+                      }
                       value={item.text}
                       required
                       multiline={item.kind === 'paragraph'}
                       onChange={(text) => update(index, { ...item, text })}
                     />
                   )}
-                  <label className="field">
-                    <span>Breite</span>
-                    <select
-                      value={item.width}
-                      onChange={(event) =>
-                        update(index, {
-                          ...item,
-                          width: event.target.value as LayoutItem['width'],
-                        })
-                      }
-                    >
-                      <option value="full">Ganze Zeile</option>
-                      <option value="half">Halbe Zeile (zweispaltig)</option>
-                    </select>
-                  </label>
+                  {item.kind !== 'step' && (
+                    <label className="field">
+                      <span>Breite</span>
+                      <select
+                        value={item.width}
+                        onChange={(event) =>
+                          update(index, {
+                            ...item,
+                            width: event.target.value as LayoutItem['width'],
+                          })
+                        }
+                      >
+                        <option value="full">Ganze Zeile</option>
+                        <option value="half">Halbe Zeile (zweispaltig)</option>
+                      </select>
+                    </label>
+                  )}
                 </div>
               )}
             </li>
           );
         })}
       </ol>
+      {empty.length > 0 && (
+        <p className="inquiry-builder-warning" role="alert">
+          Jeder Schritt braucht mindestens ein Feld. Ohne Feld:{' '}
+          {empty.join(', ')}.
+        </p>
+      )}
       <p className="sr-only" role="status">
         {announcement}
       </p>

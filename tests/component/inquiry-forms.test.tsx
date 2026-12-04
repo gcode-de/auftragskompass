@@ -849,3 +849,51 @@ test('FORM-05a: without configured addresses the code keeps placeholders; no cli
     ),
   ).toBeTruthy();
 });
+
+test('FORM-05b: a step is added, titled and moved; a step without a field is flagged', async () => {
+  const calls = server((body) =>
+    Response.json({ ...form, ...body, version: 2 }),
+  );
+  await open();
+  const areas = screen.getByRole('navigation', { name: 'Formular-Bereiche' });
+  fireEvent.click(within(areas).getByRole('button', { name: 'Formular' }));
+  fireEvent.change(screen.getByLabelText('Element hinzufügen'), {
+    target: { value: 'step' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Hinzufügen' }));
+  // At the end the new step has no field yet.
+  expect(
+    screen.getByText('Neuer Schritt – beginnt eine neue Seite'),
+  ).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Jeder Schritt braucht mindestens ein Feld. Ohne Feld: Schritt 2.',
+  );
+  // A step has a title but no width.
+  expect(screen.queryByLabelText('Breite')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Titel des Schritts *'), {
+    target: { value: 'Deine Veranstaltung' },
+  });
+  for (let i = 0; i < 2; i += 1)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Deine Veranstaltung nach oben' }),
+    );
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.submit(
+    screen.getByRole('button', { name: 'Speichern' }).closest('form')!,
+  );
+  expect(await screen.findByText('Gespeichert.')).toBeTruthy();
+  const put = calls.find((call) => call.init?.method === 'PUT')!;
+  const layout = (JSON.parse(put.init!.body as string) as typeof form).settings
+    .layout!;
+  expect(layout.at(-3)).toEqual({
+    kind: 'step',
+    text: 'Deine Veranstaltung',
+    width: 'full',
+  });
+  fireEvent.click(
+    within(areas).getByRole('button', { name: 'Webseitenansicht' }),
+  );
+  expect(
+    await screen.findByText('Neuer Schritt: Deine Veranstaltung'),
+  ).toBeTruthy();
+});

@@ -5620,6 +5620,14 @@ fieldset.inquiry-style-group > legend {
 .inquiry-builder-items > li[data-open] {
   border-color: var(--field-border);
 }
+/* FORM-05b: a step starts a new page; its row reads as a divider. */
+.inquiry-builder-items > li[data-step] {
+  border-inline-start: 4px solid var(--accent);
+  background: var(--status-surface);
+}
+.inquiry-builder-warning {
+  margin: 0.75rem 0 0;
+}
 .inquiry-item-head {
   display: flex;
   align-items: center;
@@ -5731,6 +5739,15 @@ fieldset.inquiry-style-group > legend {
 }
 .inquiry-site .site-label {
   font-weight: 650;
+}
+.inquiry-site .site-step {
+  margin: 0.5rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px dashed currentColor;
+  color: var(--site-label);
+  font-size: 0.875em;
+  font-weight: 650;
+  letter-spacing: 0.02em;
 }
 .inquiry-site button[type='submit'],
 .site-button-sample > button {

@@ -308,6 +308,15 @@ test('FORM-03: the layout keeps the intake fields; older settings read with the 
       ],
       400,
     ],
+    // FORM-05b: every step needs a field; a step is text only.
+    [[...layout, { kind: 'step', text: 'Leer', width: 'full' }], 400],
+    [
+      [
+        { kind: 'step', text: 'Eins', width: 'full', required: true },
+        ...layout,
+      ],
+      400,
+    ],
     // Thirty elements of long text exceed the stored settings' size.
     [
       Array.from({ length: 30 }, (_, index) =>
@@ -326,6 +335,8 @@ test('FORM-03: the layout keeps the intake fields; older settings read with the 
     ...layout.filter(
       (item) => item.kind === 'field' && item.name !== 'location',
     ),
+    { kind: 'step', text: 'Ort', width: 'full' },
+    field('location'),
   ];
   const saved = await put(trimmed);
   expect(saved.statusCode).toBe(200);

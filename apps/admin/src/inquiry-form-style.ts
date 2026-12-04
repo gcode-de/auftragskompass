@@ -51,7 +51,7 @@ export type LayoutItem =
       width: 'full' | 'half';
     }
   | {
-      kind: 'heading' | 'label' | 'paragraph';
+      kind: 'heading' | 'label' | 'paragraph' | 'step';
       text: string;
       width: 'full' | 'half';
     };

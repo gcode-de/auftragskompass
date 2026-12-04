@@ -18,6 +18,8 @@ const strict = <P extends Record<string, unknown>>(properties: P) =>
 // definition exist; the fields the intake needs stay required.
 // FORM-04: own fields (text, choice, checkbox, multiple choice) with a
 // stable key; their answers travel in `submission.custom`.
+// FORM-05b: a `step` element starts a new page of the form; its text is
+// the step's title.
 type FieldName = (typeof inquiryFormV1.fields)[number]['name'];
 type Width = 'full' | 'half';
 export type CustomFieldType = 'text' | 'select' | 'checkbox' | 'multiselect';
@@ -41,13 +43,14 @@ export type InquiryFormItem =
       width: Width;
     }
   | {
-      kind: 'heading' | 'label' | 'paragraph';
+      kind: 'heading' | 'label' | 'paragraph' | 'step';
       text: string;
       width: Width;
     };
 export type CustomInquiryField = Extract<InquiryFormItem, { kind: 'custom' }>;
 export const customFieldKeyPattern = '^c_[a-z0-9]{8}$';
 export const customFieldLimit = 10;
+export const inquiryStepLimit = 10;
 export const lockedInquiryFields: readonly FieldName[] = inquiryFormV1.fields
   .filter((f) => f.required)
   .map((f) => f.name);
@@ -68,7 +71,9 @@ const layoutSchema = {
     additionalProperties: false,
     required: ['kind', 'width'],
     properties: {
-      kind: { enum: ['field', 'custom', 'heading', 'label', 'paragraph'] },
+      kind: {
+        enum: ['field', 'custom', 'heading', 'label', 'paragraph', 'step'],
+      },
       width: { enum: ['full', 'half'] },
       name: { enum: inquiryFormV1.fields.map((f) => f.name) },
       key: { type: 'string', pattern: customFieldKeyPattern },
@@ -96,7 +101,7 @@ const layoutSchema = {
         ['text', 'name'],
       ),
       when(
-        ['heading', 'label', 'paragraph'],
+        ['heading', 'label', 'paragraph', 'step'],
         ['text'],
         ['name', 'key', 'type', 'options', 'label', 'placeholder', 'required'],
       ),
@@ -105,8 +110,25 @@ const layoutSchema = {
 } as const;
 
 /**
+ * FORM-05b: the pages of a form - split at each `step`; items before the
+ * first step form a page of their own when there are any.
+ */
+export function inquiryFormPages<T extends { kind: string }>(
+  layout: readonly T[],
+) {
+  type Step = T & { text: string };
+  const pages: { step: Step | undefined; items: T[] }[] = [];
+  for (const item of layout)
+    if (item.kind === 'step') pages.push({ step: item as Step, items: [] });
+    else if (pages.length) pages.at(-1)!.items.push(item);
+    else pages.push({ step: undefined, items: [item] });
+  return pages.length ? pages : [{ step: undefined, items: [] }];
+}
+
+/**
  * Each field once; the fields the intake needs present and required; at
- * most ten own fields, choices with at least one option.
+ * most ten own fields, choices with at least one option; at most ten steps,
+ * each page with at least one field.
  */
 export function isInquiryFormLayout(layout: readonly InquiryFormItem[]) {
   const fields = layout.filter((item) => item.kind === 'field');
@@ -124,6 +146,12 @@ export function isInquiryFormLayout(layout: readonly InquiryFormItem[]) {
         (['select', 'multiselect'].includes(item.type)
           ? item.options.length > 0
           : item.options.length === 0),
+    ) &&
+    layout.filter((item) => item.kind === 'step').length <= inquiryStepLimit &&
+    inquiryFormPages(layout).every((page) =>
+      page.items.some(
+        (item) => item.kind === 'field' || item.kind === 'custom',
+      ),
     )
   );
 }

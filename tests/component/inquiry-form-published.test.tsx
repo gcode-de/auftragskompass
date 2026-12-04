@@ -489,3 +489,108 @@ test('FORM-05a: an unpublished further form says it is unavailable; a bad id nev
       }),
     ).toThrow('Inquiry form unavailable');
 });
+
+// FORM-05b: steps with a progress bar; each step checks its own fields.
+test('FORM-05b: a stepped form moves on only with valid fields and sends on the last step', async () => {
+  const bodies: unknown[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init!.body)));
+      return Response.json({ status: 'received' }, { status: 202 });
+    }),
+  );
+  const settings = published();
+  const items = settings.layout!;
+  const by = (name: string) =>
+    items.find((item) => item.kind === 'field' && item.name === name)!;
+  settings.layout = [
+    by('firstName'),
+    by('lastName'),
+    { kind: 'step', text: 'Kontakt', width: 'full' },
+    by('email'),
+    by('phone'),
+    { kind: 'step', text: 'Veranstaltung', width: 'full' },
+    by('eventDate'),
+    by('comment'),
+  ];
+  render(<InquiryForm gatewayOrigin={origin} settings={settings} />);
+  const progress = () => screen.getByRole('progressbar');
+  expect(screen.getByText('Schritt 1 von 3')).toBeTruthy();
+  expect(progress().getAttribute('value')).toBe('1');
+  expect(screen.queryByRole('button', { name: 'Jetzt anfragen' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Zurück' })).toBeNull();
+  // Later steps stay hidden but in the form.
+  expect(screen.getByLabelText('E-Mail *').closest('[hidden]')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
+  expect(screen.getByText('Schritt 1 von 3')).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByLabelText('Vorname *'));
+  expect(
+    screen.getAllByText('Bitte füllen Sie dieses Pflichtfeld aus.'),
+  ).toHaveLength(2);
+  fireEvent.change(screen.getByLabelText('Vorname *'), {
+    target: { value: 'Fictional' },
+  });
+  fireEvent.change(screen.getByLabelText('Nachname *'), {
+    target: { value: 'Visitor' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
+  expect(screen.getByText('Schritt 2 von 3')).toBeTruthy();
+  expect(document.activeElement).toBe(
+    screen.getByRole('heading', { name: 'Kontakt' }),
+  );
+  expect(progress().getAttribute('value')).toBe('2');
+  expect(screen.getByRole('heading', { name: 'Kontakt' })).toBeTruthy();
+  expect(screen.getByLabelText('Vorname *').closest('[hidden]')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
+  expect(screen.getByText('Schritt 1 von 3')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
+  fireEvent.change(screen.getByLabelText('E-Mail *'), {
+    target: { value: 'visitor@example.invalid' },
+  });
+  // Enter on an earlier step moves on instead of sending.
+  fireEvent.submit(screen.getByLabelText('E-Mail *').closest('form')!);
+  expect(screen.getByText('Schritt 3 von 3')).toBeTruthy();
+  expect(bodies).toHaveLength(0);
+  fireEvent.change(screen.getByLabelText('Veranstaltungsdatum *'), {
+    target: { value: '2030-10-27' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt anfragen' }));
+  expect(await screen.findByText('Danke! Wir melden uns bald.')).toBeTruthy();
+  expect(bodies[0]).toMatchObject({
+    submission: {
+      fields: {
+        firstName: 'Fictional',
+        lastName: 'Visitor',
+        email: 'visitor@example.invalid',
+        eventDate: '2030-10-27',
+      },
+    },
+  });
+});
+
+test('FORM-05b: sending with an error on an earlier step returns to that step', async () => {
+  const sent = vi.fn();
+  vi.stubGlobal('fetch', sent);
+  const settings = published();
+  const items = settings.layout!;
+  settings.layout = [
+    ...items.filter(
+      (item) => item.kind === 'field' && item.name !== 'eventDate',
+    ),
+    { kind: 'step', text: 'Datum', width: 'full' },
+    items.find((item) => item.kind === 'field' && item.name === 'eventDate')!,
+  ];
+  render(<InquiryForm gatewayOrigin={origin} settings={settings} />);
+  fill();
+  fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
+  expect(screen.getByText('Schritt 2 von 2')).toBeTruthy();
+  // The first step's field was emptied meanwhile (e.g. by the browser).
+  fireEvent.change(screen.getByLabelText('E-Mail *'), {
+    target: { value: '' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt anfragen' }));
+  expect(screen.getByText('Schritt 1 von 2')).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByLabelText('E-Mail *'));
+  expect(sent).not.toHaveBeenCalled();
+});

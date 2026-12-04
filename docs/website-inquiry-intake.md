@@ -750,3 +750,21 @@ Der Bereich „Code“ zeigt den Einbettcode je Formular mit Kopierknopf. Die
 Adressen stammen aus `AK_GATEWAY_ORIGIN` (nur `https`-Origin) und
 `AK_INQUIRY_WIDGET_URL` (nur `https`, ohne Zugangsdaten). Fehlen sie, bleiben
 sichtbare `example.invalid`-Platzhalter mit Hinweis stehen.
+
+## Mehrstufige Formulare (FORM-05b)
+
+„Element hinzufügen → Aufbau → Neuer Schritt“ setzt ein Layout-Element
+`kind: 'step'` mit `text` (Titel des Schritts) in den Baukasten. Jeder Schritt
+beginnt eine neue Seite; Elemente vor dem ersten Schritt bilden die erste
+Seite. Höchstens zehn Schritte; jede Seite braucht mindestens ein Feld oder
+eigenes Feld, sonst antworten Speichern und Veröffentlichen mit 400 und der
+Baukasten nennt die leeren Schritte. Die Webseitenansicht im Admin zeigt alle
+Seiten untereinander mit einer Trennlinie „Neuer Schritt: …“.
+
+Das Widget zeigt eine Seite auf einmal mit „Schritt X von N“ und einem
+Fortschrittsbalken (`<progress>`), darunter den Titel des Schritts. „Weiter“
+(auch Enter) prüft nur die Felder der aktuellen Seite und setzt den Fokus auf
+den Titel des nächsten Schritts; „Zurück“ prüft nichts. Gesendet wird nur auf
+der letzten Seite. Ist dabei ein Feld einer früheren Seite ungültig, springt
+das Widget dorthin und fokussiert das Feld. Ausgeblendete Seiten bleiben Teil
+des Formulars; die Einsendung ist dieselbe wie ohne Schritte.

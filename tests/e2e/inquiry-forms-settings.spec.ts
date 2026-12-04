@@ -363,6 +363,37 @@ test('contact form settings are edited and previewed in Chromium', async ({
       fullPage: true,
       animations: 'disabled',
     });
+    // FORM-05b: a step row in the builder; a step without a field is flagged.
+    await page.getByRole('link', { name: 'Website-Anfrage' }).click();
+    await areas.getByRole('button', { name: 'Formular' }).click();
+    await page.getByLabel('Element hinzufügen').selectOption('step');
+    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await expect(record.getByRole('alert')).toContainText(
+      'Jeder Schritt braucht mindestens ein Feld.',
+    );
+    await page.getByLabel('Titel des Schritts *').fill('Deine Veranstaltung');
+    const stepUp = record.getByRole('button', {
+      name: 'Deine Veranstaltung nach oben',
+    });
+    for (let i = 0; i < 4; i += 1) await stepUp.click();
+    await expect(record.getByRole('alert')).toHaveCount(0);
+    for (const theme of ['light', 'dark'] as const) {
+      await page.setViewportSize({ width: 390, height: 900 });
+      if (
+        (await toggle.getAttribute('aria-pressed')) !== String(theme === 'dark')
+      )
+        await toggle.click();
+      expect(
+        (await new AxeBuilder({ page }).include('#settings').analyze())
+          .violations,
+      ).toEqual([]);
+      expect(await overflow()).toBe(true);
+      await page.screenshot({
+        path: `tests/test-results/inquiry-forms-schritt-390-${theme}.png`,
+        fullPage: true,
+        animations: 'disabled',
+      });
+    }
   } finally {
     await context.close();
     await app.close();
