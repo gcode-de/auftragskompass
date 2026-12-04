@@ -16,15 +16,17 @@ import urllib.request
 REPO = 'gcode-de/auftragskompass'
 DEFAULT_BRANCH = 'codex/local-runtime-ci'
 # Hard publication allowlist; a configuration can only select one of these exact refs.
-BRANCHES = frozenset({'codex/local-runtime-ci', 'codex/ux-event-simplification'})
+BRANCHES = frozenset({'main', 'codex/local-runtime-ci', 'codex/ux-event-simplification'})
 CONFIG_KEYS = frozenset({'container', 'image', 'state_dir', 'branch'})
-NAMES = ['api', 'worker', 'admin']
+# The public gateway runs the runtime image too; it follows the core but may lag one manual rollout.
+NAMES = ['api', 'worker', 'admin', 'gateway']
 SHA = r'[a-f0-9]{40}'
 
 
 def configured_branch(config):
     value = config.get('branch', DEFAULT_BRANCH)
-    if (type(value) is not str or not re.fullmatch(r'codex/[a-z0-9][a-z0-9-]{0,40}', value)
+    if (type(value) is not str
+            or not (value == 'main' or re.fullmatch(r'codex/[a-z0-9][a-z0-9-]{0,40}', value))
             or value not in BRANCHES):
         raise ValueError('Unsupported update branch')
     return value
@@ -98,10 +100,10 @@ def states(config):
     result = remote(config, ['podman', 'inspect', *['ak-test-' + name for name in NAMES],
                             '--format', '{{index .Config.Labels "org.opencontainers.image.revision"}} {{.State.Health.Status}}'])
     values = result.splitlines()
-    if (len(values) != 3 or len(set(values)) != 1
-            or not re.fullmatch(SHA + r' healthy', values[0])):
+    if (len(values) != len(NAMES) or len(set(values[:3])) != 1
+            or not all(re.fullmatch(SHA + r' healthy', value) for value in values)):
         raise RuntimeError('Healthy consistent stack required')
-    return values[0].split()[0]
+    return values[0].split()[0], values[3].split()[0]
 
 
 def update(config, *, check_only=False):
@@ -121,11 +123,12 @@ def update(config, *, check_only=False):
         'path': '.github/workflows/quality.yml',
     }.items()):
         return 'waiting-for-green-head'
-    current = states(config)
-    if current == head:
+    revisions = states(config)
+    if revisions == (head, head):
         return 'current'
-    if github('compare/' + current + '...' + head).get('status') != 'ahead':
-        raise RuntimeError('Only forward updates allowed')
+    for current in set(revisions) - {head}:
+        if github('compare/' + current + '...' + head).get('status') != 'ahead':
+            raise RuntimeError('Only forward updates allowed')
     if check_only:
         return 'update-available'
     images = {}
@@ -169,7 +172,9 @@ def update(config, *, check_only=False):
         remote(config, ['python3', '-c', writer, unit_dir + 'ak-test-' + name + '.container'], input=contents)
     remote(config, ['systemctl', 'daemon-reload'])
     remote(config, ['systemctl', 'start', 'ak-test-admin.service'])
-    if states(config) != head:
+    # The checkpoint leaves the gateway serving public forms; restart it only now.
+    remote(config, ['systemctl', 'restart', 'ak-test-gateway.service'])
+    if states(config) != (head, head):
         raise RuntimeError('New stack not confirmed')
     record = state_dir / (basename + '-success.json')
     write_private(record, {'revision': head, 'images': images, 'backup': backup})

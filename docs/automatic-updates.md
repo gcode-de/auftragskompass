@@ -1,8 +1,9 @@
 # Automatische Podman-Testupdates (H020)
 
 Auf ausdrücklichen Nutzerwunsch wird der bisher manuelle, koordinierte Updateweg
-automatisiert. Das betrifft nur API, Worker und Admin von AuftragsKompass im
-Testbetrieb. Datenbankimage, Gateway und andere Anwendungen werden nicht umgestellt.
+automatisiert. Das betrifft API, Worker, Admin und (seit 04.12.2026) das
+öffentliche Gateway von AuftragsKompass. Datenbankimage und andere Anwendungen
+werden nicht umgestellt.
 
 ## Ablauf
 
@@ -13,8 +14,8 @@ des jeweils letzten Laufs. Der Rechner des Betreibers muss dafür nicht laufen.
 1. Öffentliche GitHub-API lesen: Nur der aktuelle Head des konfigurierten
    Zielbranches mit vollständig erfolgreichem Push-Lauf von `quality.yml` kommt
    infrage. Ohne `branch`-Schlüssel gilt unverändert `codex/local-runtime-ci`;
-   ausdrücklich freigegeben sind ausschließlich `codex/local-runtime-ci` und
-   `codex/ux-event-simplification`. Laufende/fehlgeschlagene Builds, Läufe einer
+   ausdrücklich freigegeben sind ausschließlich `main`, `codex/local-runtime-ci`
+   und `codex/ux-event-simplification`. Laufende/fehlgeschlagene Builds, Läufe einer
    anderen Branch und alte erfolgreiche Revisionen werden übersprungen; der Lauf
    muss zusätzlich exakt die abgefragte Branch und den abgefragten Head melden.
    Bei Netzwerk-/Rate-Limit-Fehlern werden keine Images umgestellt.
@@ -26,9 +27,14 @@ des jeweils letzten Laufs. Der Rechner des Betreibers muss dafür nicht laufen.
    Vorhandenen `update_checkpoint.py` im App-CT ausführen: App-Dienste pausieren,
    konsistenten Datenbank-Dump erstellen und prüfen.
 5. Dump aus dem CT auf den Proxmox-Host kopieren, Größe und SHA-256 vergleichen.
-   Erst danach die drei Quadlets atomar ersetzen, systemd neu laden und die
-   Administration mit ihren API-/Worker-Abhängigkeiten starten.
-6. Alle drei Container müssen gesund sein und exakt die Zielrevision melden.
+   Erst danach die vier Quadlets atomar ersetzen, systemd neu laden, die
+   Administration mit ihren API-/Worker-Abhängigkeiten starten und danach das
+   Gateway neu starten. Das Gateway bedient Website-Formulare bis zu diesem
+   Neustart weiter; seine Tabellenmigrationen laufen beim Start.
+6. Alle vier Container müssen gesund sein und exakt die Zielrevision melden.
+   API, Worker und Admin müssen vorher dieselbe Revision tragen; das Gateway darf
+   einer älteren, aber nur vorwärts erreichbaren Revision folgen und wird dann
+   mitgezogen.
    Dann `last-success.json` schreiben und die Fehlersperre entfernen.
 
 Ein Fehler nach Setzen des Markers blockiert alle weiteren automatischen Updates.
@@ -62,8 +68,8 @@ Externe `/etc/auftragskompass-update.json` mit Modus 600 enthält nur diese Wert
 ```
 
 `branch` ist optional und muss, wenn vorhanden, exakt einem freigegebenen
-Branch-Ref entsprechen (`codex/local-runtime-ci` oder
-`codex/ux-event-simplification`). Fehlt der Schlüssel, gilt die bisherige Branch
+Branch-Ref entsprechen (`main`, `codex/local-runtime-ci` oder
+`codex/ux-event-simplification`; der Betrieb folgt seit November `main`). Fehlt der Schlüssel, gilt die bisherige Branch
 `codex/local-runtime-ci`; ältere Konfigurationsdateien bleiben damit gültig.
 Andere Schlüssel, fremde Branches, URLs, Pfadanteile, Leerraum und abweichende
 Schreibweise werden vor jedem GitHub-Aufruf abgewiesen. Die Freigabe gilt nur für
@@ -168,4 +174,3 @@ Seite geändert hat (ETag), und lädt dann die neuen, per Inhalts-Hash benannten
 Skripte. Diese Assets unter `/assets/` sowie API, Anmeldung und Feeds behalten
 ihr eigenes Caching. Ob eine Version läuft, zeigt die Revision neben dem
 Seitentitel bzw. `AK_BUILD_REVISION` in den Quadlets.
-

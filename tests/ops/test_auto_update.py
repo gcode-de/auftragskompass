@@ -29,6 +29,7 @@ class AutoUpdateTests(unittest.TestCase):
         self.events = []
         self.paths = []
         self.run_branch = 'codex/local-runtime-ci'
+        self.gateway = None
 
     def api(self, path):
         self.paths.append(path)
@@ -54,8 +55,10 @@ class AutoUpdateTests(unittest.TestCase):
     def remote(self, config, args, **kwargs):
         self.events.append(args)
         if args[:2] == ['podman', 'inspect']:
-            revision = self.new if ['systemctl', 'start', 'ak-test-admin.service'] in self.events else self.old
-            return '\n'.join([revision + ' healthy'] * 3)
+            started = ['systemctl', 'restart', 'ak-test-gateway.service'] in self.events
+            core = self.new if started else self.old
+            gateway = self.new if started else (self.gateway or core)
+            return '\n'.join([core + ' healthy'] * 3 + [gateway + ' healthy'])
         if args[:3] == ['podman', 'image', 'inspect']:
             return 'sha256:' + 'c' * 64 + ' ' + self.new
         if args[0] == 'cat':
@@ -68,11 +71,16 @@ class AutoUpdateTests(unittest.TestCase):
                 patch.object(self.module, 'copy_backup', side_effect=lambda *args: self.events.append(['verified-copy'])):
             return self.module.update(self.config, **kwargs)
 
-    def test_update_backs_up_before_replacing_three_pinned_images(self):
+    def test_update_backs_up_before_replacing_four_pinned_images(self):
         self.assertEqual(self.execute(), 'updated')
         copy = self.events.index(['verified-copy'])
         writes = [i for i, args in enumerate(self.events) if args[:2] == ['python3', '-c']]
-        self.assertEqual(len(writes), 3)
+        self.assertEqual(len(writes), 4)
+        self.assertEqual([args[-1] for args in self.events if args[:2] == ['python3', '-c']],
+                         ['/etc/containers/systemd/ak-test-' + name + '.container'
+                          for name in ['api', 'worker', 'admin', 'gateway']])
+        self.assertLess(self.events.index(['systemctl', 'start', 'ak-test-admin.service']),
+                        self.events.index(['systemctl', 'restart', 'ak-test-gateway.service']))
         self.assertTrue(all(i > copy for i in writes))
         self.assertTrue(any('update_checkpoint.py' in ' '.join(args) for args in self.events[:copy]))
         self.assertFalse((self.root / 'needs-attention').exists())
@@ -161,7 +169,7 @@ class AutoUpdateTests(unittest.TestCase):
         original = self.remote
         def remote(config, args, **kwargs):
             if args[:2] == ['podman', 'inspect'] and ['systemctl', 'start', 'ak-test-admin.service'] in self.events:
-                return '\n'.join([self.new + ' unhealthy'] * 3)
+                return '\n'.join([self.new + ' healthy'] * 3 + [self.new + ' unhealthy'])
             return original(config, args, **kwargs)
         with patch.object(self.module, 'github', side_effect=self.api), \
                 patch.object(self.module, 'remote', side_effect=remote), patch.object(self.module, 'copy_backup'):
@@ -189,7 +197,7 @@ class AutoUpdateTests(unittest.TestCase):
         self.assertFalse(any('local-runtime-ci' in path for path in self.paths))
         self.assertEqual(json.loads((self.root / 'last-success.json').read_text())['revision'], self.new)
         unit_writes = [args for args in self.events if args[:2] == ['python3', '-c']]
-        self.assertEqual(len(unit_writes), 3)
+        self.assertEqual(len(unit_writes), 4)
 
     def test_run_of_another_allowed_branch_or_revision_never_pulls(self):
         self.run_branch = 'codex/ux-event-simplification'
@@ -212,7 +220,7 @@ class AutoUpdateTests(unittest.TestCase):
             self.assertFalse(self.events)
 
     def test_unknown_malformed_or_foreign_branch_configuration_is_rejected_before_github(self):
-        rejected = ['main', 'codex/unknown-feature', 'codex/', 'codex/-leading-dash',
+        rejected = ['Main', 'main ', 'mainline', 'codex/unknown-feature', 'codex/', 'codex/-leading-dash',
                     'codex/ux-event-simplification/../main', 'refs/heads/codex/ux-event-simplification',
                     'codex/UX-event-simplification', ' codex/ux-event-simplification',
                     'codex/ux-event-simplification\n', 'https://evil.invalid/codex/ux-event-simplification',
@@ -225,6 +233,43 @@ class AutoUpdateTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.module.update(self.configured(branch))
                 self.assertEqual(self.events, [])
+
+    def test_main_branch_configuration_is_allowed(self):
+        self.run_branch = 'main'
+        with patch.object(self.module, 'github', side_effect=self.api), \
+                patch.object(self.module, 'remote', side_effect=self.remote), \
+                patch.object(self.module, 'copy_backup'):
+            self.assertEqual(self.module.update(self.configured('main')), 'updated')
+        self.assertEqual(self.paths[0], 'git/ref/heads/main')
+        self.assertTrue(any('branch=main' in path for path in self.paths))
+
+    def test_lagging_gateway_is_brought_forward_with_a_current_core(self):
+        self.gateway = 'd' * 40
+        self.old = self.new
+        self.assertEqual(self.execute(), 'updated')
+        self.assertIn('compare/' + 'd' * 40 + '...' + self.new, self.paths)
+        self.assertNotIn('compare/' + self.new + '...' + self.new, self.paths)
+        self.assertIn(['systemctl', 'restart', 'ak-test-gateway.service'], self.events)
+
+    def test_gateway_must_be_healthy_and_not_ahead_before_anything_changes(self):
+        original = self.remote
+        def unhealthy(config, args, **kwargs):
+            if args[:2] == ['podman', 'inspect']:
+                return '\n'.join([self.old + ' healthy'] * 3 + [self.old + ' starting'])
+            return original(config, args, **kwargs)
+        with patch.object(self.module, 'github', side_effect=self.api), \
+                patch.object(self.module, 'remote', side_effect=unhealthy):
+            with self.assertRaises(RuntimeError):
+                self.module.update(self.config)
+        self.gateway = 'e' * 40
+        self.events.clear()
+        with patch.object(self.module, 'github', side_effect=lambda path: {'status': 'behind'}
+                          if path.startswith('compare/' + 'e' * 40) else self.api(path)), \
+                patch.object(self.module, 'remote', side_effect=self.remote):
+            with self.assertRaises(RuntimeError):
+                self.module.update(self.config)
+        self.assertFalse(any(args[:2] == ['podman', 'pull'] for args in self.events))
+        self.assertFalse((self.root / 'needs-attention').exists())
 
     def test_operator_configuration_rejects_extra_keys_before_locking(self):
         config_file = self.root / 'operator.json'
