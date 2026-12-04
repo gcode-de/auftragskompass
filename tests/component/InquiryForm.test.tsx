@@ -190,3 +190,80 @@ test('a concurrent submit gesture does not create a second attempt; a conflict k
   ).toBe(true);
   expect(screen.getByLabelText('Vorname *').matches(':disabled')).toBe(false);
 });
+test('a confirmed inquiry pushes exactly one anonymous anfrage_gesendet event to the GTM dataLayer', async () => {
+  window.dataLayer = [{ event: 'gtm.js' }];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ status: 'received' }, { status: 202 })),
+  );
+  render(<InquiryForm gatewayOrigin={origin} />);
+  fill();
+  submit();
+  await screen.findByText(/Ihre Anfrage ist eingegangen/);
+  const events = window.dataLayer.filter(
+    (entry) => (entry as { event?: string }).event === 'anfrage_gesendet',
+  );
+  expect(events).toEqual([
+    {
+      event: 'anfrage_gesendet',
+      inquiryFormId: 'fotobox-bw-main',
+      inquiryFormVersion: 1,
+      pagePath: location.pathname,
+    },
+  ]);
+  expect(JSON.stringify(window.dataLayer)).not.toMatch(
+    /Fictional|Visitor|example\.invalid|2030|submission/i,
+  );
+  delete window.dataLayer;
+});
+test('a missing dataLayer is created; a throwing one never disturbs the confirmation', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ status: 'received' }, { status: 202 })),
+  );
+  render(<InquiryForm gatewayOrigin={origin} />);
+  fill();
+  submit();
+  await screen.findByText(/Ihre Anfrage ist eingegangen/);
+  expect(window.dataLayer).toHaveLength(1);
+  cleanup();
+  Object.defineProperty(window, 'dataLayer', {
+    configurable: true,
+    get() {
+      throw new Error('fictional tracking failure');
+    },
+  });
+  render(<InquiryForm gatewayOrigin={origin} />);
+  fill();
+  submit();
+  await screen.findByText(/Ihre Anfrage ist eingegangen/);
+  delete window.dataLayer;
+});
+test.each([
+  ['rejected', () => new Response('{}', { status: 400 })],
+  ['conflict', () => new Response('{}', { status: 409 })],
+  ['rate limited', () => new Response('{}', { status: 429 })],
+  ['server error', () => new Response('{}', { status: 500 })],
+  [
+    'timeout',
+    () => {
+      throw new DOMException('fictional timeout', 'TimeoutError');
+    },
+  ],
+])(
+  'no anfrage_gesendet event after a %s answer or its failed retry',
+  async (_name, answer) => {
+    window.dataLayer = [];
+    const fetcher = vi.fn(async () => answer());
+    vi.stubGlobal('fetch', fetcher);
+    render(<InquiryForm gatewayOrigin={origin} />);
+    fill();
+    submit();
+    await screen.findByRole('alert');
+    submit();
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+    await screen.findByRole('alert');
+    expect(window.dataLayer).toEqual([]);
+    delete window.dataLayer;
+  },
+);

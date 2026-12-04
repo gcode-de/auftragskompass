@@ -44,7 +44,7 @@ CalDAV-Server); stattdessen erscheinen Aufgaben im Kalender-Abo.
       nach Eventart und Paket; anlegen, bearbeiten, duplizieren, aktivieren
       und archivieren; Mitwandern bei Datumsänderung (TD-04 bis TD-10).
       Migration `0098_workflows.sql`, Commit `feat: add workflow templates
-  with relative due dates`. Abnahme mit Integration (Vorlagen mit
+with relative due dates`. Abnahme mit Integration (Vorlagen mit
       Version, Duplikat, Archiv, Rechte, Mandanten; alle Einheiten und
       Bezugspunkte inklusive Angebot, Versand und vollständiger Zahlung;
       Verschieben mit Eventdatum, feste Daten, erledigte und entfernte
@@ -82,7 +82,7 @@ CalDAV-Server); stattdessen erscheinen Aufgaben im Kalender-Abo.
       startet bei jeder Anfrage mit „Auf Anfrage antworten“ (ER-01) und
       „Angebot nachfassen“ (ER-02); die Vorbereitung wartet auf „Gebucht“.
       Migration `0100_task_rules.sql`, Commit `feat: add rules to workflow
-    steps`. Abnahme mit Integration (Status, Ende durch Antwort und
+  steps`. Abnahme mit Integration (Status, Ende durch Antwort und
       Kundenmail vor und nach dem Bezugspunkt, drei Runden, Wiederöffnen,
       Datenbankregeln, ungültige Regeln und Routen), Component
       (Regelzeile, Aufklappbereich, Grenzen der Zahlen, Speichern und
@@ -167,7 +167,7 @@ bearbeiten.
       geplante Mails, Status, gelöschte Events, Mandanten, Angebotsstatus,
       Überarbeitung, verlorenes Event, Entscheidungen, Fristen mit Version,
       Routen), Component und Chromium. Commit `feat: remind of unanswered
-  inquiries and offers`. [Erinnerungen](docs/reminders.md)
+inquiries and offers`. [Erinnerungen](docs/reminders.md)
 
 ## Priorisierter Slice 27.11.2026
 
@@ -1185,6 +1185,8 @@ Gesamtrahmen bleiben vorerst aus.
       Commit `feat: shape the document overview like bookitup`.
 
 ## Aktueller Nachtrag: Bookitup-Parität (22.10.2026)
+
+- [x] **WIDGET-GTM-01 — `feat: report sent inquiries to the tag manager`**: Nach bestätigtem Eingang (202) pusht das Anfrage-Widget genau einmal `anfrage_gesendet` mit Formular-ID, -Version und Seitenpfad in `window.dataLayer`, ohne Formularangaben oder Einsendungs-ID. Bei Ablehnung, Konflikt, Ratenbegrenzung, Serverfehler, Zeitüberschreitung und fehlgeschlagenem Retry nichts; Trackingfehler bleiben still. Kein gtag, kein Consent im Widget. Abnahme: Komponententests für Erfolg, fehlendes/werfendes dataLayer und alle Fehlerfälle.
 
 - [x] **DOC-OPTION-01 — `feat: support optional document positions`**: Positionen in Dokumententwürfen als optional markieren. Im PDF „Optional:“ vor dem Titel und bei der Summe einen Hinweis anzeigen; optionale Positionen samt Rabatten und Steuern nicht in Netto-, Steuer- oder Bruttosummen aufnehmen. Auswahl und Infotexte speichern, in Folgebelegen erhalten und bestehende finale PDFs unverändert lassen. Abnahme mit gemischten Steuersätzen und Rabatten, Preisen, Vorschau/PDF, Mandanten- und Versionsschutz und fehlenden regulären Positionen.
 

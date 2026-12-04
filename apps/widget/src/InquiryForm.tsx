@@ -8,6 +8,7 @@ import {
   createInquirySubmission,
   InquiryClientError,
 } from './inquiry-client.js';
+import { trackInquirySent } from './data-layer.js';
 const lengths: Partial<Record<keyof InquirySubmission['fields'], number>> = {
   firstName: 100,
   lastName: 100,
@@ -175,6 +176,7 @@ export function InquiryForm({ gatewayOrigin }: { gatewayOrigin: string }) {
               form.reset();
               attempt.current = null;
               setState('received');
+              trackInquirySent();
             })
             .catch((failure: unknown) => {
               if (!active.current) return;
