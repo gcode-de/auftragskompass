@@ -169,7 +169,7 @@ test('unsigned, foreign, unknown or unsafe publications change nothing', async (
     ).statusCode,
   ).toBe(401);
   for (const payload of [
-    { formId: 'other-form', revision: 1, settings },
+    { formId: 'Other_Form!', revision: 1, settings },
     { formId: 'fotobox-bw-main', revision: 0, settings },
     {
       formId: 'fotobox-bw-main',
@@ -209,4 +209,40 @@ test('unsigned, foreign, unknown or unsafe publications change nothing', async (
   });
   expect(browser.statusCode).toBe(403);
   expect((await definition()).revision).toBeUndefined();
+});
+
+// FORM-05a: further forms exist publicly once a revision is published.
+test('a further form is served and accepts submissions only after publication', async () => {
+  const id = 'hochzeit-ab12';
+  const get = () =>
+    app.inject({ url: `/public/v1/forms/${id}`, headers: { origin } });
+  const submit = (formId = id) =>
+    app.inject({
+      method: 'POST',
+      url: `/public/v1/forms/${id}/inquiries`,
+      headers: { origin },
+      payload: {
+        submissionId: randomUUID(),
+        submission: {
+          formId,
+          formVersion: 1,
+          fields: {
+            firstName: 'Fictional',
+            lastName: 'Example',
+            email: 'fictional@example.invalid',
+            eventDate: '2030-10-27',
+          },
+        },
+      },
+    });
+  expect((await get()).statusCode).toBe(404);
+  expect((await submit()).statusCode).toBe(404);
+  await publish({ formId: id, revision: 1, settings });
+  expect((await get()).json()).toMatchObject({ id, revision: 1, settings });
+  expect((await submit('fotobox-bw-main')).statusCode).toBe(400);
+  expect((await submit()).statusCode).toBe(202);
+  expect(
+    (await app.inject({ url: '/public/v1/forms/Bad_Id', headers: { origin } }))
+      .statusCode,
+  ).toBe(400);
 });

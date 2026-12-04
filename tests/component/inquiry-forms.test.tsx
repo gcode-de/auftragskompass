@@ -627,3 +627,225 @@ test('FORM-04: at most ten own fields', async () => {
     true,
   ]);
 });
+
+// FORM-05a: several forms - create, duplicate, archive, restore and the Code area.
+function many(record: (url: string, init?: RequestInit) => Response | null) {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, ...(init ? { init } : {}) });
+      const answer = record(url, init);
+      if (answer) return answer;
+      if (url === '/api/v1/inquiry-forms')
+        return Response.json([
+          {
+            id,
+            publicId: 'fotobox-bw-main',
+            name: 'Website-Anfrage',
+            createdAt: '2026-12-04T10:00:00.000Z',
+            submissions: 7,
+            archived: false,
+          },
+          {
+            id: copyId,
+            publicId: 'alt-x1',
+            name: 'Altes Formular',
+            createdAt: '2026-12-01T10:00:00.000Z',
+            submissions: 0,
+            archived: true,
+          },
+        ]);
+      return new Response('{}', { status: 404 });
+    }),
+  );
+  return calls;
+}
+const copyId = '00000000-0000-4000-8000-00000000f002';
+const full = (over: Record<string, unknown> = {}) => ({
+  ...form,
+  archived: false,
+  embed: { gatewayOrigin: null, scriptUrl: null },
+  ...over,
+});
+
+test('FORM-05a: a new form is created with its name and opens at once', async () => {
+  const calls = many((url, init) =>
+    init?.method === 'POST'
+      ? Response.json(full({ id: copyId, name: 'Hochzeit' }), { status: 201 })
+      : url === '/api/v1/inquiry-forms/' + copyId
+        ? Response.json(full({ id: copyId, name: 'Hochzeit' }))
+        : null,
+  );
+  render(<InquiryFormsPanel csrfToken="fictional-csrf" />);
+  await screen.findByRole('link', { name: 'Website-Anfrage' });
+  // Archived forms stay hidden until asked for.
+  expect(screen.queryByText('Altes Formular')).toBeNull();
+  fireEvent.click(screen.getByLabelText('Archivierte Formulare anzeigen'));
+  expect(screen.getByText('Archiviert')).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Neues Kontaktformular' }),
+  );
+  const create = screen.getByRole('form', { name: 'Neues Kontaktformular' });
+  const submit = within(create).getByRole('button', { name: 'Anlegen' });
+  expect((submit as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(within(create).getByLabelText('Bezeichnung *'), {
+    target: { value: 'Hochzeit' },
+  });
+  fireEvent.submit(create);
+  expect(
+    await screen.findByText('Hochzeit', {
+      selector: '.contact-record-crumb-current',
+    }),
+  ).toBeTruthy();
+  const post = calls.find((call) => call.init?.method === 'POST')!;
+  expect(post.url).toBe('/api/v1/inquiry-forms');
+  expect(JSON.parse(post.init!.body as string)).toEqual({ name: 'Hochzeit' });
+  expect((post.init!.headers as Record<string, string>)['x-csrf-token']).toBe(
+    'fictional-csrf',
+  );
+});
+
+test('FORM-05a: a refused new form explains itself and can be cancelled', async () => {
+  many((_url, init) =>
+    init?.method === 'POST' ? new Response('{}', { status: 403 }) : null,
+  );
+  render(<InquiryFormsPanel csrfToken="fictional-csrf" />);
+  await screen.findByRole('link', { name: 'Website-Anfrage' });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Neues Kontaktformular' }),
+  );
+  fireEvent.change(screen.getByLabelText('Bezeichnung *'), {
+    target: { value: 'Hochzeit' },
+  });
+  fireEvent.submit(screen.getByRole('form', { name: 'Neues Kontaktformular' }));
+  expect(
+    await screen.findByText('Nur Administratoren können Formulare anlegen.'),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+  expect(
+    screen.queryByRole('form', { name: 'Neues Kontaktformular' }),
+  ).toBeNull();
+});
+
+test('FORM-05a: duplicate opens the copy; archive freezes and restore returns the form', async () => {
+  let current = full();
+  const calls = many((url) => {
+    if (url.endsWith('/duplicate'))
+      return Response.json(
+        full({ id: copyId, name: 'Website-Anfrage (Kopie)' }),
+        {
+          status: 201,
+        },
+      );
+    if (url.endsWith('/archive') || url.endsWith('/restore')) {
+      current = full({
+        archived: url.endsWith('/archive'),
+        version: current.version + 1,
+      });
+      return Response.json(current);
+    }
+    if (url === '/api/v1/inquiry-forms/' + id) return Response.json(current);
+    if (url === '/api/v1/inquiry-forms/' + copyId)
+      return Response.json(
+        full({ id: copyId, name: 'Website-Anfrage (Kopie)' }),
+      );
+    return null;
+  });
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Archivieren' }));
+  expect(await screen.findByText(/Archiviert\. Das Formular/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Archivieren' })).toBeNull();
+  const archive = calls.find((call) => call.url.endsWith('/archive'))!;
+  expect(JSON.parse(archive.init!.body as string)).toEqual({ version: 1 });
+  fireEvent.click(screen.getByRole('button', { name: 'Wiederherstellen' }));
+  expect(
+    await screen.findByRole('button', { name: 'Archivieren' }),
+  ).toBeTruthy();
+  const restore = calls.find((call) => call.url.endsWith('/restore'))!;
+  expect(JSON.parse(restore.init!.body as string)).toEqual({ version: 2 });
+  fireEvent.click(screen.getByRole('button', { name: 'Duplizieren' }));
+  expect(
+    await screen.findByText('Website-Anfrage (Kopie)', {
+      selector: '.contact-record-crumb-current',
+    }),
+  ).toBeTruthy();
+});
+
+test('FORM-05a: a changed form cannot be archived; a refused action explains itself', async () => {
+  many((url, init) =>
+    url.endsWith('/duplicate')
+      ? new Response('{}', { status: 409 })
+      : url === '/api/v1/inquiry-forms/' + id && !init
+        ? Response.json(full())
+        : null,
+  );
+  await open();
+  fireEvent.change(screen.getByLabelText('Absende-Button-Beschriftung *'), {
+    target: { value: 'Jetzt anfragen' },
+  });
+  expect(
+    (screen.getByRole('button', { name: 'Archivieren' }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Duplizieren' }));
+  expect(
+    await screen.findByText(
+      'Das Formular wurde inzwischen geändert. Bitte die Seite neu laden.',
+    ),
+  ).toBeTruthy();
+});
+
+test('FORM-05a: the Code area shows the embed code with the form id and copies it', async () => {
+  many((url) =>
+    url === '/api/v1/inquiry-forms/' + id
+      ? Response.json(
+          full({
+            embed: {
+              gatewayOrigin: 'https://gateway.example.invalid',
+              scriptUrl: 'https://www.example.invalid/w/inquiry-widget.js',
+            },
+          }),
+        )
+      : null,
+  );
+  const writeText = vi.fn(async () => undefined);
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Code' }));
+  const code = screen.getByLabelText(
+    'Code für Website-Anfrage',
+  ) as HTMLTextAreaElement;
+  expect(code.value).toContain('<div id="ak-anfrage-fotobox-bw-main"></div>');
+  expect(code.value).toContain(
+    "import { mountInquiryForm } from 'https://www.example.invalid/w/inquiry-widget.js';",
+  );
+  expect(code.value).toContain("formId: 'fotobox-bw-main'");
+  expect(screen.queryByText(/noch nicht eingerichtet/)).toBeNull();
+  expect(
+    screen.getByText(/Noch nicht veröffentlicht: Das Formular/),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Code kopieren' }));
+  expect(await screen.findByText('Code kopiert.')).toBeTruthy();
+  expect(writeText).toHaveBeenCalledWith(code.value);
+});
+
+test('FORM-05a: without configured addresses the code keeps placeholders; no clipboard falls back', async () => {
+  many((url) =>
+    url === '/api/v1/inquiry-forms/' + id ? Response.json(full()) : null,
+  );
+  vi.stubGlobal('navigator', {});
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Code' }));
+  expect(
+    (screen.getByLabelText('Code für Website-Anfrage') as HTMLTextAreaElement)
+      .value,
+  ).toContain("gatewayOrigin: 'https://gateway.example.invalid'");
+  expect(screen.getByText(/noch nicht eingerichtet/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Code kopieren' }));
+  expect(
+    await screen.findByText(
+      'Kopieren nicht möglich. Bitte den Code markieren.',
+    ),
+  ).toBeTruthy();
+});

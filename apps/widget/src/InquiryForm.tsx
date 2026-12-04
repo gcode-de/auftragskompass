@@ -91,9 +91,11 @@ function ownAnswers(form: HTMLFormElement, own: Own[]) {
 /** FORM-02: published settings change texts, look and the thank-you page. */
 export function InquiryForm({
   gatewayOrigin,
+  formId = inquiryFormV1.id,
   settings,
 }: {
   gatewayOrigin: string;
+  formId?: string;
   settings?: InquiryFormSettings | undefined;
 }) {
   const look = settings
@@ -240,6 +242,7 @@ export function InquiryForm({
                 fields,
                 String(data.get('website') ?? ''),
                 ownAnswers(form, own),
+                formId,
               );
             }
           } catch {
@@ -258,8 +261,8 @@ export function InquiryForm({
               const page = settings?.thankYouUrl;
               // The thank-you page follows once the tag manager took the event.
               if (page?.startsWith('https://'))
-                trackInquirySent(() => openThankYouPage(page));
-              else trackInquirySent();
+                trackInquirySent(() => openThankYouPage(page), formId);
+              else trackInquirySent(undefined, formId);
             })
             .catch((failure: unknown) => {
               if (!active.current) return;

@@ -10,12 +10,13 @@ import {
  */
 export async function loadPublishedSettings(
   gatewayOrigin: string,
+  formId: string = inquiryFormV1.id,
 ): Promise<InquiryFormSettings | undefined> {
   try {
     const url = new URL(gatewayOrigin);
     if (url.protocol !== 'https:') return undefined;
     const response = await fetch(
-      url.origin + '/public/v1/forms/' + inquiryFormV1.id,
+      url.origin + '/public/v1/forms/' + encodeURIComponent(formId),
       {
         credentials: 'omit',
         redirect: 'error',

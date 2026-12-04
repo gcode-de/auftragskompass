@@ -7,6 +7,7 @@ import rateLimit from '@fastify/rate-limit';
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import {
+  inquiryFormIdPattern,
   inquiryFormV1,
   inquirySubmissionSchema,
   type InquirySubmission,
@@ -109,7 +110,7 @@ const publication = compile({
     additionalProperties: false,
     required: ['formId', 'revision', 'settings'],
     properties: {
-      formId: { type: 'string', const: inquiryFormV1.id },
+      formId: { type: 'string', pattern: inquiryFormIdPattern },
       revision: { type: 'integer', minimum: 1, maximum: 2147483647 },
       settings: inquiryFormSettingsSchema,
     },
@@ -381,9 +382,25 @@ export async function createInquiryGateway(options: Options) {
     type: 'object',
     additionalProperties: false,
     required: ['formId'],
-    properties: { formId: { type: 'string' } },
+    properties: {
+      formId: { type: 'string', pattern: inquiryFormIdPattern },
+    },
   };
   const base = '/public/v1/forms/:formId';
+  // FORM-05a: the built-in form always exists; any other form exists once
+  // a revision of it was published to this gateway.
+  async function newest(formId: string) {
+    const { rows } = await pool.query<{
+      revision: number;
+      settings: Record<string, unknown>;
+    }>(
+      `SELECT revision, settings FROM ak_gateway_forms
+        WHERE tenant_id = $1 AND form_id = $2
+        ORDER BY revision DESC LIMIT 1`,
+      [tenantId, formId],
+    );
+    return rows[0];
+  }
   app.get<{ Params: { formId: string } }>(
     base,
     {
@@ -393,19 +410,12 @@ export async function createInquiryGateway(options: Options) {
       },
     },
     async (request, reply) => {
-      if (request.params.formId !== inquiryFormV1.id)
-        return reply.code(404).send({ error: 'not_found' });
+      const { formId } = request.params;
       // FORM-02: the newest published texts and styles, if any.
-      const { rows } = await pool.query<{
-        revision: number;
-        settings: Record<string, unknown>;
-      }>(
-        `SELECT revision, settings FROM ak_gateway_forms
-          WHERE tenant_id = $1 AND form_id = $2
-          ORDER BY revision DESC LIMIT 1`,
-        [tenantId, inquiryFormV1.id],
-      );
-      return rows[0] ? { ...inquiryFormV1, ...rows[0] } : inquiryFormV1;
+      const published = await newest(formId);
+      if (!published && formId !== inquiryFormV1.id)
+        return reply.code(404).send({ error: 'not_found' });
+      return { ...inquiryFormV1, id: formId, ...published };
     },
   );
   app.options(
@@ -455,7 +465,10 @@ export async function createInquiryGateway(options: Options) {
       },
     },
     async (request, reply) => {
-      if (request.params.formId !== inquiryFormV1.id)
+      const { formId } = request.params;
+      if (request.body.submission.formId !== formId)
+        return reply.code(400).send({ error: 'invalid_request' });
+      if (formId !== inquiryFormV1.id && !(await newest(formId)))
         return reply.code(404).send({ error: 'not_found' });
       const at = now();
       checkKeys(at);

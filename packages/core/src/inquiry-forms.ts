@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Pool } from 'pg';
+import { randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { AccessError, lockTenant, requireAdministrator } from './access.js';
@@ -32,6 +33,37 @@ export type InquiryFormSummary = {
   name: string;
   createdAt: string;
   submissions: number;
+  archived: boolean;
+};
+/**
+ * FORM-05a: the Code area's embed values from the deployment: the public
+ * gateway origin and the widget module URL, both https only. Unset or
+ * invalid values stay placeholders in the embed code.
+ */
+export function inquiryEmbedFromEnv(env: NodeJS.ProcessEnv): InquiryEmbed {
+  const https = (value: string | undefined, origin: boolean) => {
+    try {
+      const url = new URL(value ?? '');
+      if (url.protocol !== 'https:' || url.username || url.password)
+        return null;
+      return origin
+        ? url.pathname === '/' && !url.search && !url.hash
+          ? url.origin
+          : null
+        : url.href;
+    } catch {
+      return null;
+    }
+  };
+  return {
+    gatewayOrigin: https(env.AK_GATEWAY_ORIGIN, true),
+    scriptUrl: https(env.AK_INQUIRY_WIDGET_URL, false),
+  };
+}
+/** FORM-05a: what the Code area needs; unset values stay placeholders. */
+export type InquiryEmbed = {
+  gatewayOrigin: string | null;
+  scriptUrl: string | null;
 };
 export type InquiryForm = {
   id: string;
@@ -48,6 +80,8 @@ export type InquiryForm = {
     locked: boolean;
   }[];
   version: number;
+  archived: boolean;
+  embed: InquiryEmbed;
   /** FORM-02: the newest publication and whether the draft differs. */
   publication: {
     revision: number;
@@ -84,19 +118,41 @@ async function ensureDefault(tx: Tx, tenantId: string) {
     });
 }
 
-function fieldsOf(publicId: string): InquiryForm['fields'] {
-  return publicId === inquiryFormV1.id
-    ? inquiryFormV1.fields.map(({ name, label, type, required }) => ({
-        name,
-        label,
-        type,
-        required,
-        locked: lockedInquiryFields.includes(name),
-      }))
-    : [];
+// Every form shares the definition's fields; layouts choose and order them.
+const fields: InquiryForm['fields'] = inquiryFormV1.fields.map(
+  ({ name, label, type, required }) => ({
+    name,
+    label,
+    type,
+    required,
+    locked: lockedInquiryFields.includes(name),
+  }),
+);
+
+/** A readable, unique-enough public id: the name as a slug plus a suffix. */
+function publicIdOf(name: string) {
+  const slug = name
+    .toLowerCase()
+    .replace(/ä/g, 'ae')
+    .replace(/ö/g, 'oe')
+    .replace(/ü/g, 'ue')
+    .replace(/ß/g, 'ss')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '');
+  const suffix = randomBytes(4).readUInt32BE().toString(36).padStart(4, '0');
+  return (slug || 'formular') + '-' + suffix.slice(-6);
 }
 
-async function readForm(tx: Tx, tenantId: string, id: string) {
+async function readForm(
+  tx: Tx,
+  tenantId: string,
+  id: string,
+  embed: InquiryEmbed,
+) {
   const { rows } = await tx.execute<{
     id: string;
     public_id: string;
@@ -104,11 +160,13 @@ async function readForm(tx: Tx, tenantId: string, id: string) {
     domain: string;
     settings: InquiryFormSettings;
     version: number;
+    archived_at: Date | null;
     revision: number | null;
     published_at: Date | null;
     delivered_at: Date | null;
     changed: boolean;
   }>(sql`SELECT f.id, f.public_id, f.name, f.domain, f.settings, f.version,
+                f.archived_at,
                 p.revision, p.published_at, p.delivered_at,
                 p.settings IS DISTINCT FROM f.settings AS changed
            FROM inquiry_forms f
@@ -126,8 +184,10 @@ async function readForm(tx: Tx, tenantId: string, id: string) {
     name: row.name,
     domain: row.domain,
     settings: { ...row.settings, layout: inquiryFormLayout(row.settings) },
-    fields: fieldsOf(row.public_id),
+    fields,
     version: row.version,
+    archived: row.archived_at !== null,
+    embed,
     publication: row.revision
       ? {
           revision: row.revision,
@@ -141,10 +201,31 @@ async function readForm(tx: Tx, tenantId: string, id: string) {
   } satisfies InquiryForm;
 }
 
+/** Locks a form at the expected version and archive state. */
+async function lockForm(
+  tx: Tx,
+  tenantId: string,
+  id: string,
+  version: number,
+  archived: boolean,
+) {
+  const { rows } = await tx.execute<{
+    version: number;
+    archived_at: Date | null;
+  }>(sql`
+    SELECT version, archived_at FROM inquiry_forms
+     WHERE tenant_id = ${tenantId} AND id = ${id} FOR UPDATE`);
+  if (!rows[0]) throw new FormError('not_found');
+  if (rows[0].version !== version) throw new FormError('conflict');
+  if ((rows[0].archived_at !== null) !== archived)
+    throw new FormError(archived ? 'active' : 'archived');
+}
+
 export function registerInquiryFormRoutes(
   app: FastifyInstance,
   pool: Pool,
   tenantId: string,
+  embed: InquiryEmbed = { gatewayOrigin: null, scriptUrl: null },
 ) {
   const params = {
     type: 'object',
@@ -172,8 +253,10 @@ export function registerInquiryFormRoutes(
         name: string;
         created_at: Date;
         submissions: number;
+        archived: boolean;
       }>(sql`
         SELECT f.id, f.public_id, f.name, f.created_at,
+          f.archived_at IS NOT NULL AS archived,
           (SELECT count(*)::int FROM website_inquiries w
             WHERE w.tenant_id = f.tenant_id
               AND w.payload->>'formId' = f.public_id) AS submissions
@@ -185,6 +268,7 @@ export function registerInquiryFormRoutes(
         name: row.name,
         createdAt: new Date(row.created_at).toISOString(),
         submissions: row.submissions,
+        archived: row.archived,
       }));
     });
   });
@@ -197,7 +281,7 @@ export function registerInquiryFormRoutes(
         return reply.code(401).send({ error: 'unauthorized' });
       try {
         return await drizzle(pool).transaction((tx) =>
-          readForm(tx, tenantId, request.params.id),
+          readForm(tx, tenantId, request.params.id, embed),
         );
       } catch (error) {
         return failure(error, reply);
@@ -250,11 +334,7 @@ export function registerInquiryFormRoutes(
         return await drizzle(pool).transaction(async (tx) => {
           await lockTenant(tx, tenantId);
           await requireAdministrator(tx, tenantId, actor);
-          const { rows } = await tx.execute<{ version: number }>(sql`
-            SELECT version FROM inquiry_forms
-             WHERE tenant_id = ${tenantId} AND id = ${id} FOR UPDATE`);
-          if (!rows[0]) throw new FormError('not_found');
-          if (rows[0].version !== body.version) throw new FormError('conflict');
+          await lockForm(tx, tenantId, id, body.version, false);
           await tx.execute(sql`
             UPDATE inquiry_forms
                SET name = ${body.name.trim()},
@@ -263,7 +343,7 @@ export function registerInquiryFormRoutes(
                    version = version + 1, updated_at = now()
              WHERE tenant_id = ${tenantId} AND id = ${id}`);
           await appendAudit(tx, tenantId, 'inquiry_form.updated', actor, id);
-          return readForm(tx, tenantId, id);
+          return readForm(tx, tenantId, id, embed);
         });
       } catch (error) {
         return failure(error, reply);
@@ -293,12 +373,7 @@ export function registerInquiryFormRoutes(
         return await drizzle(pool).transaction(async (tx) => {
           await lockTenant(tx, tenantId);
           await requireAdministrator(tx, tenantId, actor);
-          const { rows } = await tx.execute<{ version: number }>(sql`
-            SELECT version FROM inquiry_forms
-             WHERE tenant_id = ${tenantId} AND id = ${id} FOR UPDATE`);
-          if (!rows[0]) throw new FormError('not_found');
-          if (rows[0].version !== request.body.version)
-            throw new FormError('conflict');
+          await lockForm(tx, tenantId, id, request.body.version, false);
           const { rows: added } = await tx.execute<{ revision: number }>(sql`
             INSERT INTO inquiry_form_publications
               (tenant_id, form_id, revision, settings, published_by)
@@ -321,11 +396,135 @@ export function registerInquiryFormRoutes(
               actor,
               id,
             );
-          return readForm(tx, tenantId, id);
+          return readForm(tx, tenantId, id, embed);
         });
       } catch (error) {
         return failure(error, reply);
       }
     },
   );
+
+  // FORM-05a: several forms. A new form starts from the default settings;
+  // a duplicate copies name, domain and settings; archiving hides a form
+  // and freezes it until it is restored. Nothing is deleted.
+  const versionBody = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['version'],
+    properties: { version: { type: 'integer', minimum: 1 } },
+  } as const;
+  async function create(
+    tx: Tx & Pick<NodePgDatabase, 'execute'>,
+    actor: string,
+    name: string,
+    domain: string,
+    settings: InquiryFormSettings,
+  ) {
+    const { rows } = await tx.execute<{ id: string }>(sql`
+      INSERT INTO inquiry_forms (tenant_id, public_id, name, domain, settings)
+      VALUES (${tenantId}, ${publicIdOf(name)}, ${name}, ${domain},
+              ${JSON.stringify(settings)}::jsonb)
+      RETURNING id`);
+    const id = rows[0]!.id;
+    await appendAudit(tx, tenantId, 'inquiry_form.created', actor, id);
+    return readForm(tx, tenantId, id, embed);
+  }
+  app.post<{ Body: { name: string } }>(
+    '/api/v1/inquiry-forms',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['name'],
+          properties: {
+            name: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 120,
+              pattern: '\\S',
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const actor = request.authSession!.userId;
+      try {
+        const form = await drizzle(pool).transaction(async (tx) => {
+          await lockTenant(tx, tenantId);
+          await requireAdministrator(tx, tenantId, actor);
+          await ensureDefault(tx, tenantId);
+          return create(
+            tx,
+            actor,
+            request.body.name.trim(),
+            new URL(inquiryFormV1.privacyUrl).origin,
+            defaultInquiryFormSettings,
+          );
+        });
+        return reply.code(201).send(form);
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  app.post<{ Params: { id: string } }>(
+    '/api/v1/inquiry-forms/:id/duplicate',
+    { schema: { params } },
+    async (request, reply) => {
+      const actor = request.authSession!.userId;
+      try {
+        const form = await drizzle(pool).transaction(async (tx) => {
+          await lockTenant(tx, tenantId);
+          await requireAdministrator(tx, tenantId, actor);
+          const source = await readForm(tx, tenantId, request.params.id, embed);
+          return create(
+            tx,
+            actor,
+            (source.name.slice(0, 112) + ' (Kopie)').trim(),
+            source.domain,
+            source.settings,
+          );
+        });
+        return reply.code(201).send(form);
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  for (const [action, archive] of [
+    ['archive', true],
+    ['restore', false],
+  ] as const)
+    app.post<{ Params: { id: string }; Body: { version: number } }>(
+      `/api/v1/inquiry-forms/:id/${action}`,
+      { schema: { params, body: versionBody } },
+      async (request, reply) => {
+        const actor = request.authSession!.userId,
+          { id } = request.params;
+        try {
+          return await drizzle(pool).transaction(async (tx) => {
+            await lockTenant(tx, tenantId);
+            await requireAdministrator(tx, tenantId, actor);
+            await lockForm(tx, tenantId, id, request.body.version, !archive);
+            await tx.execute(sql`
+              UPDATE inquiry_forms
+                 SET archived_at = ${archive ? sql`now()` : null},
+                     version = version + 1, updated_at = now()
+               WHERE tenant_id = ${tenantId} AND id = ${id}`);
+            await appendAudit(
+              tx,
+              tenantId,
+              archive ? 'inquiry_form.archived' : 'inquiry_form.restored',
+              actor,
+              id,
+            );
+            return readForm(tx, tenantId, id, embed);
+          });
+        } catch (error) {
+          return failure(error, reply);
+        }
+      },
+    );
 }

@@ -5382,6 +5382,68 @@ nav.inquiry-form-areas {
   color: var(--ink);
   font-weight: 600;
 }
+/* FORM-05a: several forms - create inline, archived toggle and badge, the
+   record's tools and the Code area. */
+.inquiry-forms-create {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  max-width: 48rem;
+  margin-bottom: 1rem;
+}
+.inquiry-forms-create > .field {
+  flex: 1 1 18rem;
+}
+.inquiry-forms-create > [role='alert'] {
+  flex-basis: 100%;
+  margin: 0;
+}
+.inquiry-forms-archived {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  margin-bottom: 0.5rem;
+}
+.inquiry-form-badge {
+  margin-inline-start: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  background: var(--status-surface);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.inquiry-form-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.inquiry-form-tools > [role='alert'] {
+  flex-basis: 100%;
+  margin: 0;
+}
+.inquiry-embed {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 48rem;
+}
+.inquiry-embed > h3,
+.inquiry-embed > p {
+  margin: 0;
+}
+.inquiry-embed-note {
+  color: var(--muted);
+}
+.inquiry-embed textarea {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  white-space: pre;
+  overflow-x: auto;
+}
 .inquiry-publish {
   display: flex;
   flex-wrap: wrap;

@@ -28,6 +28,7 @@ import {
   registerCalendarFeedRoutes,
   registerInquiryPreviewRoute,
   registerWebsiteInquiryRoutes,
+  inquiryEmbedFromEnv,
   registerWebsiteInboxRoutes,
   registerDocumentTemplateRoutes,
   registerDocumentNumberRoutes,
@@ -114,7 +115,12 @@ try {
         executablePath: config.chromiumPath,
       });
     registerInquiryPreviewRoute(app);
-    registerWebsiteInquiryRoutes(app, pool, auth.tenantId);
+    registerWebsiteInquiryRoutes(
+      app,
+      pool,
+      auth.tenantId,
+      inquiryEmbedFromEnv(process.env),
+    );
     registerWebsiteInboxRoutes(app, pool, auth.tenantId);
     let telegramKey: Buffer | null = null;
     try {

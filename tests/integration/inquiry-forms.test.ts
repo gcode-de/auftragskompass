@@ -12,6 +12,7 @@ import { bootstrapPassword } from '../../packages/core/src/password-access.js';
 import { registerAuth } from '../../packages/core/src/auth.js';
 import {
   defaultInquiryFormSettings,
+  inquiryEmbedFromEnv,
   registerInquiryFormRoutes,
 } from '../../packages/core/src/inquiry-forms.js';
 
@@ -81,6 +82,7 @@ type Summary = {
   name: string;
   createdAt: string;
   submissions: number;
+  archived: boolean;
 };
 const list = async () =>
   (
@@ -101,6 +103,7 @@ test('the existing website form becomes the first managed form, once per tenant'
       name: 'Website-Anfrage',
       createdAt: expect.any(String),
       submissions: 0,
+      archived: false,
     },
   ]);
   const { rows } = await pool.query(
@@ -405,4 +408,134 @@ test('FORM-04: own fields need a unique key, fitting options and stay within ten
   const saved = await put(fine);
   expect(saved.statusCode).toBe(200);
   expect(saved.json().settings.layout.slice(-4)).toEqual(fine);
+});
+
+test('FORM-05a: forms are created, duplicated, archived and restored without losing anything', async () => {
+  const post = (url: string, payload: unknown) =>
+    app.inject({ method: 'POST', url, headers, payload: payload as object });
+  const created = await post('/api/v1/inquiry-forms', {
+    name: ' Hochzeit & Gäste Ü ',
+  });
+  expect(created.statusCode).toBe(201);
+  const form = created.json();
+  expect(form).toMatchObject({
+    name: 'Hochzeit & Gäste Ü',
+    archived: false,
+    version: 1,
+    publication: null,
+    embed: { gatewayOrigin: null, scriptUrl: null },
+    settings: defaultInquiryFormSettings,
+  });
+  expect(form.publicId).toMatch(/^hochzeit-gaeste-ue-[a-z0-9]{1,6}$/);
+  expect(form.fields).toHaveLength(8);
+  for (const name of ['   ', '']) {
+    const bad = await post('/api/v1/inquiry-forms', { name });
+    expect(bad.statusCode).toBe(400);
+  }
+  const accent = await post('/api/v1/inquiry-forms', { name: 'Décor Straße' });
+  expect(accent.json().publicId).toMatch(/^decor-strasse-[a-z0-9]{4,6}$/);
+  const fallback = await post('/api/v1/inquiry-forms', { name: '!!!' });
+  expect(fallback.json().publicId).toMatch(/^formular-[a-z0-9]{1,6}$/);
+  // A duplicate copies domain and settings under a new id.
+  const url = `/api/v1/inquiry-forms/${form.id}`;
+  const changed = structuredClone(form.settings);
+  changed.submitLabel = 'Hochzeit anfragen';
+  await app.inject({
+    method: 'PUT',
+    url,
+    headers,
+    payload: {
+      name: form.name,
+      domain: 'https://hochzeit.example.invalid',
+      settings: changed,
+      version: 1,
+    },
+  });
+  const copy = (await post(url + '/duplicate', {})).json();
+  expect(copy).toMatchObject({
+    name: 'Hochzeit & Gäste Ü (Kopie)',
+    domain: 'https://hochzeit.example.invalid',
+    version: 1,
+    publication: null,
+  });
+  expect(copy.settings.submitLabel).toBe('Hochzeit anfragen');
+  expect(copy.publicId).not.toBe(form.publicId);
+  expect(
+    (await post('/api/v1/inquiry-forms/' + randomUUID() + '/duplicate', {}))
+      .statusCode,
+  ).toBe(404);
+  // Archiving needs the current version and freezes the form.
+  expect((await post(url + '/archive', { version: 1 })).statusCode).toBe(409);
+  const archived = await post(url + '/archive', { version: 2 });
+  expect(archived.json()).toMatchObject({ archived: true, version: 3 });
+  expect((await post(url + '/archive', { version: 3 })).json()).toEqual({
+    error: 'archived',
+  });
+  for (const [path, payload] of [[url + '/publish', { version: 3 }]] as const)
+    expect((await post(path, payload)).json()).toEqual({ error: 'archived' });
+  const frozen = await app.inject({
+    method: 'PUT',
+    url,
+    headers,
+    payload: {
+      name: 'Neu',
+      domain: 'https://hochzeit.example.invalid',
+      settings: changed,
+      version: 3,
+    },
+  });
+  expect([frozen.statusCode, frozen.json()]).toEqual([
+    409,
+    { error: 'archived' },
+  ]);
+  const listed = await list();
+  expect(listed.find((row) => row.id === form.id)).toMatchObject({
+    archived: true,
+  });
+  expect(listed.find((row) => row.id === copy.id)).toMatchObject({
+    archived: false,
+  });
+  const restored = await post(url + '/restore', { version: 3 });
+  expect(restored.json()).toMatchObject({ archived: false, version: 4 });
+  expect((await post(url + '/restore', { version: 4 })).json()).toEqual({
+    error: 'active',
+  });
+  const { rows } = await pool.query(
+    `SELECT action, count(*)::int AS n FROM audit_events WHERE tenant_id = $1
+       AND action IN ('inquiry_form.archived', 'inquiry_form.restored') GROUP BY action ORDER BY action`,
+    [tenantId],
+  );
+  expect(rows).toEqual([
+    { action: 'inquiry_form.archived', n: 1 },
+    { action: 'inquiry_form.restored', n: 1 },
+  ]);
+});
+
+test('FORM-05a: only https embed addresses reach the Code area', () => {
+  expect(
+    inquiryEmbedFromEnv({
+      AK_GATEWAY_ORIGIN: 'https://gateway.example.invalid/',
+      AK_INQUIRY_WIDGET_URL: 'https://www.example.invalid/w/inquiry-widget.js',
+    }),
+  ).toEqual({
+    gatewayOrigin: 'https://gateway.example.invalid',
+    scriptUrl: 'https://www.example.invalid/w/inquiry-widget.js',
+  });
+  for (const env of [
+    {},
+    {
+      AK_GATEWAY_ORIGIN: 'http://gateway.example.invalid',
+      AK_INQUIRY_WIDGET_URL: 'javascript:alert(1)',
+    },
+    {
+      AK_GATEWAY_ORIGIN: 'https://gateway.example.invalid/pfad',
+      AK_INQUIRY_WIDGET_URL: 'https://user:pw@www.example.invalid/w.js',
+    },
+    { AK_GATEWAY_ORIGIN: 'https://gateway.example.invalid/?x=1' },
+    { AK_GATEWAY_ORIGIN: 'https://u:p@gateway.example.invalid' },
+  ])
+    expect(inquiryEmbedFromEnv(env)).toEqual({
+      gatewayOrigin: null,
+      scriptUrl: null,
+    });
 });
