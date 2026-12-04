@@ -237,3 +237,98 @@ test('isolated public form is accessible in both themes at mobile, tablet and de
     await page.evaluate(() => [localStorage.length, sessionStorage.length]),
   ).toEqual([0, 0]);
 });
+
+// FORM-05b: a stepped form in a real browser - progress, per-step checks.
+test('a stepped form shows one step at a time with its progress', async ({
+  page,
+}) => {
+  const { defaultInquiryFormSettings } =
+    await import('../../packages/core/src/inquiry-form-settings.js');
+  const { inquiryFormV1 } =
+    await import('../../packages/core/src/inquiry-form-definition.js');
+  const settings = structuredClone(defaultInquiryFormSettings);
+  const by = (name: string) =>
+    settings.layout!.find(
+      (item) => item.kind === 'field' && item.name === name,
+    )!;
+  settings.layout = [
+    { kind: 'step', text: 'Über dich', width: 'full' },
+    by('firstName'),
+    by('lastName'),
+    by('email'),
+    by('phone'),
+    { kind: 'step', text: 'Deine Veranstaltung', width: 'full' },
+    by('eventDate'),
+    by('location'),
+    by('package'),
+    by('comment'),
+  ];
+  const html =
+    '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fictional Schritte</title><style>body{margin:0;background:#e8eee9}main{max-width:56rem;margin:auto;padding:1rem}</style></head><body><main aria-label="Fotobox-Anfrage"><div id="inquiry"></div></main><script type="module">import {mountInquiryForm} from "/inquiry-widget.js"; mountInquiryForm(document.getElementById("inquiry"),{gatewayOrigin:"' +
+    gatewayOrigin +
+    '"});</script></body></html>';
+  await page.route(origin + '/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/')
+      return route.fulfill({ contentType: 'text/html', body: html });
+    if (path === '/inquiry-widget.js' || path === '/inquiry-widget.css')
+      return route.fulfill({
+        contentType: path.endsWith('.css')
+          ? 'text/css'
+          : 'application/javascript',
+        body: await readFile('apps/widget/dist' + path),
+      });
+    return route.fulfill({ status: 404, body: '' });
+  });
+  await page.route(gatewayOrigin + '/**', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': origin },
+      body: JSON.stringify({ ...inquiryFormV1, revision: 1, settings }),
+    }),
+  );
+  await page.goto(origin);
+  await expect(page.getByText('Schritt 1 von 2')).toBeVisible();
+  await expect(page.getByLabel('Veranstaltungsdatum *')).toBeHidden();
+  const shot = async (name: string) => {
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+          .analyze()
+      ).violations,
+    ).toEqual([]);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: `tests/test-results/inquiry-widget-${name}.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
+  };
+  await page.getByRole('button', { name: 'Weiter' }).click();
+  await expect(page.getByLabel('Vorname *')).toBeFocused();
+  await page.getByLabel('Vorname *').fill('Fictional');
+  await page.getByLabel('Nachname *').fill('Visitor');
+  await page.getByLabel('E-Mail *').fill('visitor@example.invalid');
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await shot(`schritt-1-${width}`);
+  }
+  await page.getByLabel('E-Mail *').press('Enter');
+  await expect(page.getByText('Schritt 2 von 2')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Deine Veranstaltung' }),
+  ).toBeFocused();
+  await expect(page.getByLabel('Veranstaltungsdatum *')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Zurück' })).toBeVisible();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await shot(`schritt-2-${width}`);
+  }
+  await page.getByRole('button', { name: 'Zurück' }).click();
+  await expect(page.getByLabel('Vorname *')).toHaveValue('Fictional');
+});

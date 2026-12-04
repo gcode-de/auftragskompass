@@ -94,6 +94,14 @@ export function InquiryPreview({ settings }: { settings?: FormSettings }) {
                       {item.text}
                     </h4>
                   );
+                // FORM-05b: the site shows one step at a time; the preview
+                // shows all of them with a divider.
+                if (item.kind === 'step')
+                  return (
+                    <p key={index} className="site-step inquiry-wide">
+                      Neuer Schritt: {item.text}
+                    </p>
+                  );
                 if (item.kind === 'custom')
                   return (
                     <OwnPreview
