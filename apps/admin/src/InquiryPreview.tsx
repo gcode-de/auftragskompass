@@ -1,5 +1,9 @@
 import { useEffect, useId, useState } from 'react';
-import { formStyle, type FormSettings } from './inquiry-form-style.js';
+import {
+  formStyle,
+  type FormSettings,
+  type LayoutItem,
+} from './inquiry-form-style.js';
 type Definition = {
   title: string;
   privacyNotice: string;
@@ -12,6 +16,17 @@ type Definition = {
     options?: { value: string; label: string }[];
   }[];
 };
+/** The published website order before FORM-03. */
+function defaultLayout(definition: Definition): LayoutItem[] {
+  return definition.fields.map((field) => ({
+    kind: 'field',
+    name: field.name,
+    label: field.name === 'comment' ? 'Details zur Veranstaltung' : field.label,
+    placeholder: '',
+    required: field.required,
+    width: ['package', 'comment'].includes(field.name) ? 'full' : 'half',
+  }));
+}
 /** FORM-01: with settings it is the form's Webseitenansicht in their look. */
 export function InquiryPreview({ settings }: { settings?: FormSettings }) {
   const id = useId();
@@ -70,79 +85,101 @@ export function InquiryPreview({ settings }: { settings?: FormSettings }) {
             <p id={id + '-required'}>
               Mit * markierte Felder sind Pflichtangaben.
             </p>
-            {definition.fields.map((field) => (
-              <div
-                key={field.name}
-                className={
-                  ['package', 'comment'].includes(field.name)
-                    ? 'inquiry-field inquiry-wide'
-                    : 'inquiry-field'
-                }
-              >
-                <label htmlFor={id + '-' + field.name}>
-                  {field.name === 'comment'
-                    ? 'Details zur Veranstaltung'
-                    : field.label}
-                  {field.required ? (
-                    <>
-                      {' '}
-                      <span className="site-required">*</span>
-                    </>
-                  ) : (
-                    ' (optional)'
-                  )}
-                </label>
-                {field.type === 'textarea' ? (
-                  <textarea
-                    id={id + '-' + field.name}
-                    name={field.name}
-                    required={field.required}
-                    maxLength={5000}
-                    rows={4}
-                  />
-                ) : field.type === 'select' ? (
-                  <select
-                    id={id + '-' + field.name}
-                    name={field.name}
-                    required={field.required}
-                    defaultValue=""
-                  >
-                    <option value="">Noch nicht entschieden</option>
-                    {field.options!.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    id={id + '-' + field.name}
-                    name={field.name}
-                    type={field.type}
-                    required={field.required}
-                    maxLength={
-                      (
-                        {
-                          firstName: 100,
-                          lastName: 100,
-                          email: 254,
-                          phone: 60,
-                          location: 200,
-                        } as Record<string, number>
-                      )[field.name]
-                    }
-                    pattern={
-                      ['firstName', 'lastName'].includes(field.name)
-                        ? '.*\\S.*'
-                        : undefined
-                    }
-                    aria-describedby={
-                      field.required ? id + '-required' : undefined
-                    }
-                  />
-                )}
-              </div>
-            ))}
+            {(settings?.layout ?? defaultLayout(definition)).map(
+              (item, index) => {
+                const wide = item.width === 'full' ? ' inquiry-wide' : '';
+                if (item.kind === 'heading')
+                  return (
+                    <h4 key={index} className={'site-heading' + wide}>
+                      {item.text}
+                    </h4>
+                  );
+                if (item.kind !== 'field')
+                  return (
+                    <p key={index} className={'site-' + item.kind + wide}>
+                      {item.text}
+                    </p>
+                  );
+                const known = definition.fields.find(
+                  (f) => f.name === item.name,
+                );
+                if (!known) return null;
+                const field = {
+                  ...known,
+                  label: item.label,
+                  required: item.required,
+                };
+                const placeholder = item.placeholder || undefined;
+                return (
+                  <div key={field.name} className={'inquiry-field' + wide}>
+                    <label htmlFor={id + '-' + field.name}>
+                      {field.label}
+                      {field.required ? (
+                        <>
+                          {' '}
+                          <span className="site-required">*</span>
+                        </>
+                      ) : (
+                        ' (optional)'
+                      )}
+                    </label>
+                    {field.type === 'textarea' ? (
+                      <textarea
+                        id={id + '-' + field.name}
+                        name={field.name}
+                        required={field.required}
+                        placeholder={placeholder}
+                        maxLength={5000}
+                        rows={4}
+                      />
+                    ) : field.type === 'select' ? (
+                      <select
+                        id={id + '-' + field.name}
+                        name={field.name}
+                        required={field.required}
+                        defaultValue=""
+                      >
+                        <option value="">
+                          {placeholder ?? 'Noch nicht entschieden'}
+                        </option>
+                        {field.options!.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        id={id + '-' + field.name}
+                        name={field.name}
+                        type={field.type}
+                        required={field.required}
+                        placeholder={placeholder}
+                        maxLength={
+                          (
+                            {
+                              firstName: 100,
+                              lastName: 100,
+                              email: 254,
+                              phone: 60,
+                              location: 200,
+                            } as Record<string, number>
+                          )[field.name]
+                        }
+                        pattern={
+                          ['firstName', 'lastName'].includes(field.name)
+                            ? '.*\\S.*'
+                            : undefined
+                        }
+                        aria-describedby={
+                          field.required ? id + '-required' : undefined
+                        }
+                      />
+                    )}
+                  </div>
+                );
+              },
+            )}
             <p>
               {definition.privacyNotice}{' '}
               <a href={definition.privacyUrl}>Datenschutzerklärung</a>

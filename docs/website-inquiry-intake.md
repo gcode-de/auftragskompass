@@ -663,3 +663,31 @@ feuern.
 Betrieb: Vor dem Ausrollen muss auf dem öffentlichen Gateway
 `gateway-0004-forms.sql` laufen, sonst lehnt das Gateway `forms.publish` ab und
 der Worker wiederholt die Zustellung.
+
+## Formular-Baukasten (FORM-03)
+
+Der Bereich „Formular“ ordnet die Elemente des Formulars wie Bookitup: Ziehen
+am Griff (Maus) oder die Pfeile „nach oben/unten“ (Tastatur, Ansage der neuen
+Position), „Bearbeiten“ öffnet Beschriftung, Platzhalter, Pflichtfeld und
+Breite (ganze oder halbe Zeile; zwei halbe Elemente teilen sich eine Zeile),
+„Entfernen“ nimmt ein Element heraus. Über „Element hinzufügen“ kommen
+entfernte Felder sowie Überschrift, Etikette und Absatz dazu; „Vorgefertigtes
+Layout“ ersetzt die Elemente durch „Ausführlich“, „Mit Abschnitten“ oder
+„Kompakt“.
+
+Gespeichert wird die Liste als `settings.layout` (höchstens 30 Elemente).
+Ein Feld-Element hat `kind: 'field'`, `name` (nur Felder der Definition),
+`label`, `placeholder`, `required` und `width`; Text-Elemente haben `kind`
+(`heading`, `label`, `paragraph`), `text` und `width`. Core (PUT), Gateway
+(`forms.publish`) und Widget prüfen zusätzlich: jedes Feld höchstens einmal,
+Vorname, Nachname, E-Mail und Veranstaltungsdatum vorhanden und Pflicht, weil
+Kontakt und Event daraus entstehen; die Einstellungen bleiben unter 15000 Byte
+JSON. Einstellungen ohne `layout` (vor FORM-03) gelten als Standardlayout, das
+die bisherige Webseite unverändert abbildet.
+
+Das Widget zeigt Felder und Texte in dieser Reihenfolge; entfernte Felder
+werden weder angezeigt noch gesendet (leerer Wert). Pflicht für die übrigen
+Felder prüft der Browser vor dem Absenden; der Eingang akzeptiert sie
+weiterhin leer, damit eine Seite mit älterem Stand nicht scheitert. Felddaten
+und `formVersion` der Einsendung bleiben unverändert; eigene Felder folgen mit
+FORM-04.

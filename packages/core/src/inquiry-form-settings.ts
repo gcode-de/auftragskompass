@@ -14,7 +14,77 @@ const strict = <P extends Record<string, unknown>>(properties: P) =>
     properties,
   }) as const;
 
-export const inquiryFormSettingsSchema = strict({
+// FORM-03: the order and texts of the form. Only the fields of the form
+// definition exist; the fields the intake needs stay required.
+type FieldName = (typeof inquiryFormV1.fields)[number]['name'];
+export type InquiryFormItem =
+  | {
+      kind: 'field';
+      name: FieldName;
+      label: string;
+      placeholder: string;
+      required: boolean;
+      width: 'full' | 'half';
+    }
+  | {
+      kind: 'heading' | 'label' | 'paragraph';
+      text: string;
+      width: 'full' | 'half';
+    };
+export const lockedInquiryFields: readonly FieldName[] = inquiryFormV1.fields
+  .filter((f) => f.required)
+  .map((f) => f.name);
+const text = (maxLength: number) =>
+  ({ type: 'string', minLength: 1, maxLength, pattern: '\\S' }) as const;
+const fieldKeys = ['name', 'label', 'placeholder', 'required'];
+const layoutSchema = {
+  type: 'array',
+  maxItems: 30,
+  items: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['kind', 'width'],
+    properties: {
+      kind: { enum: ['field', 'heading', 'label', 'paragraph'] },
+      width: { enum: ['full', 'half'] },
+      name: { enum: inquiryFormV1.fields.map((f) => f.name) },
+      label: text(100),
+      placeholder: { type: 'string', maxLength: 100 },
+      required: { type: 'boolean' },
+      text: text(400),
+    },
+    if: { properties: { kind: { const: 'field' } } },
+    then: { required: fieldKeys, not: { required: ['text'] } },
+    else: {
+      required: ['text'],
+      not: { anyOf: fieldKeys.map((key) => ({ required: [key] })) },
+    },
+  },
+} as const;
+
+/** Each field once; the fields the intake needs present and required. */
+export function isInquiryFormLayout(layout: readonly InquiryFormItem[]) {
+  const fields = layout.filter((item) => item.kind === 'field');
+  return (
+    new Set(fields.map((item) => item.name)).size === fields.length &&
+    lockedInquiryFields.every((name) =>
+      fields.some((item) => item.name === name && item.required),
+    )
+  );
+}
+
+/**
+ * The checks a schema cannot express. Stored settings are capped at 16 KiB
+ * as jsonb text; 15000 bytes of compact JSON leave room for its spacing.
+ */
+export function isInquiryFormSettings(settings: InquiryFormSettings) {
+  return (
+    (!settings.layout || isInquiryFormLayout(settings.layout)) &&
+    new TextEncoder().encode(JSON.stringify(settings)).length <= 15000
+  );
+}
+
+const settingsSchema = strict({
   submitLabel: { type: 'string', minLength: 1, maxLength: 60, pattern: '\\S' },
   thankYouText: { type: 'string', maxLength: 1000 },
   thankYouUrl: {
@@ -56,6 +126,11 @@ export const inquiryFormSettingsSchema = strict({
     }),
   }),
 });
+/** Settings saved before FORM-03 have no layout and use the default one. */
+export const inquiryFormSettingsSchema = {
+  ...settingsSchema,
+  properties: { ...settingsSchema.properties, layout: layoutSchema },
+} as const;
 
 export type InquiryFormSettings = {
   submitLabel: string;
@@ -90,7 +165,21 @@ export type InquiryFormSettings = {
       hoverColor: string;
     };
   };
+  layout?: InquiryFormItem[];
 };
+
+/** The published widget's order, labels and widths before FORM-03. */
+export const defaultInquiryFormLayout: InquiryFormItem[] =
+  inquiryFormV1.fields.map((field) => ({
+    kind: 'field',
+    name: field.name,
+    label: field.name === 'comment' ? 'Details zur Veranstaltung' : field.label,
+    placeholder: '',
+    required: field.required,
+    width: ['package', 'comment'].includes(field.name) ? 'full' : 'half',
+  }));
+export const inquiryFormLayout = (settings: InquiryFormSettings) =>
+  settings.layout ?? defaultInquiryFormLayout;
 
 /** The published widget's look and texts, so nothing changes on adoption. */
 export const defaultInquiryFormSettings: InquiryFormSettings = {
@@ -127,6 +216,7 @@ export const defaultInquiryFormSettings: InquiryFormSettings = {
       hoverColor: '#0b5144',
     },
   },
+  layout: defaultInquiryFormLayout,
 };
 
 const borderWidths = { none: '0', thin: '1px', medium: '2px', thick: '3px' };

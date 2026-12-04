@@ -194,3 +194,115 @@ test('the style map covers empty colours and every alignment', () => {
     expect(inquiryFormStyle(style)['--ak-button-margin']).toBe(margin);
   }
 });
+
+test('FORM-03: the published layout orders, labels and trims the form; removed fields are not sent', async () => {
+  const sent = vi.fn(async (_url: string, init?: RequestInit) => {
+    void init;
+    return Response.json({ status: 'received' }, { status: 202 });
+  });
+  vi.stubGlobal('fetch', sent);
+  const settings = published();
+  settings.layout = [
+    { kind: 'heading', text: 'Über dich', width: 'full' },
+    { kind: 'label', text: 'Pflichtangaben', width: 'half' },
+    {
+      kind: 'field',
+      name: 'email',
+      label: 'Deine E-Mail',
+      placeholder: 'name@example.invalid',
+      required: true,
+      width: 'full',
+    },
+    ...(['firstName', 'lastName', 'eventDate'] as const).map((name) => ({
+      kind: 'field' as const,
+      name,
+      label: {
+        firstName: 'Vorname',
+        lastName: 'Nachname',
+        eventDate: 'Veranstaltungsdatum',
+      }[name],
+      placeholder: '',
+      required: true,
+      width: 'half' as const,
+    })),
+    { kind: 'paragraph', text: 'Wir melden uns schnell.', width: 'full' },
+    {
+      kind: 'field',
+      name: 'package',
+      label: 'Paket',
+      placeholder: 'Bitte wählen',
+      required: true,
+      width: 'half',
+    },
+  ];
+  render(<InquiryForm gatewayOrigin={origin} settings={settings} />);
+  expect(screen.getByRole('heading', { name: 'Über dich' })).toBeTruthy();
+  expect(screen.getByText('Pflichtangaben').className).toBe('ak-label');
+  expect(screen.getByText('Wir melden uns schnell.').className).toBe(
+    'ak-paragraph ak-wide',
+  );
+  const email = screen.getByLabelText('Deine E-Mail *') as HTMLInputElement;
+  expect(email.placeholder).toBe('name@example.invalid');
+  expect(email.closest('div')!.className).toBe('ak-field ak-wide');
+  // The order follows the layout: the e-mail comes before the name.
+  const labels = Array.from(document.querySelectorAll('label')).map(
+    (label) => label.textContent,
+  );
+  expect(labels.slice(0, 2)).toEqual(['Deine E-Mail *', 'Vorname *']);
+  expect(screen.queryByLabelText(/Telefonnummer/)).toBeNull();
+  expect(screen.queryByLabelText(/Kommentar|Details/)).toBeNull();
+  const select = screen.getByLabelText('Paket *') as HTMLSelectElement;
+  expect(select.options[0]!.textContent).toBe('Bitte wählen');
+  for (const [label, value] of [
+    ['Vorname *', 'Fictional'],
+    ['Nachname *', 'Visitor'],
+    ['Veranstaltungsdatum *', '2030-10-27'],
+  ] as const)
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.change(email, { target: { value: 'visitor@example.invalid' } });
+  // A field made required on the website must be chosen before sending.
+  fireEvent.submit(select.closest('form')!);
+  expect(
+    await screen.findByText('Bitte füllen Sie dieses Pflichtfeld aus.'),
+  ).toBeTruthy();
+  expect(document.activeElement).toBe(select);
+  expect(sent).not.toHaveBeenCalled();
+  fireEvent.change(select, { target: { value: 'easy-print' } });
+  fireEvent.submit(select.closest('form')!);
+  expect(await screen.findByText('Danke! Wir melden uns bald.')).toBeTruthy();
+  const body = JSON.parse(sent.mock.calls[0]![1]!.body as string) as {
+    submission: { fields: Record<string, string> };
+  };
+  expect(body.submission.fields).toMatchObject({
+    email: 'visitor@example.invalid',
+    package: 'easy-print',
+    phone: '',
+    comment: '',
+  });
+});
+
+test('FORM-03: a published layout that breaks the rules is ignored', async () => {
+  const settings = published();
+  for (const layout of [
+    'not a list',
+    settings.layout!.filter(
+      (item) => item.kind !== 'field' || item.name !== 'email',
+    ),
+    [...settings.layout!, settings.layout![0]],
+  ]) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({ revision: 3, settings: { ...settings, layout } }),
+      ),
+    );
+    expect(await loadPublishedSettings(origin)).toBe(undefined);
+  }
+  const { layout, ...older } = settings;
+  void layout;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ revision: 1, settings: older })),
+  );
+  expect(await loadPublishedSettings(origin)).toEqual(older);
+});

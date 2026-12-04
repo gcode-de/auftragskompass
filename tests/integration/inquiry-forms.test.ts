@@ -245,3 +245,94 @@ test('an administrator saves texts and styles; stale, unsafe and incomplete valu
   );
   expect(rows[0].n).toBe(1);
 });
+
+test('FORM-03: the layout keeps the intake fields; older settings read with the default layout', async () => {
+  const [form] = await list();
+  const url = `/api/v1/inquiry-forms/${form!.id}`;
+  const current = (await app.inject({ url, headers })).json() as {
+    version: number;
+    settings: typeof settings;
+  };
+  const layout = structuredClone(defaultInquiryFormSettings.layout!);
+  const put = (next: unknown) =>
+    app.inject({
+      method: 'PUT',
+      url,
+      headers,
+      payload: {
+        name: 'Hochzeit',
+        domain: 'https://fotobox.example.invalid',
+        settings: { ...current.settings, layout: next },
+        version: current.version,
+      },
+    });
+  const field = (name: string) =>
+    layout.find((item) => item.kind === 'field' && item.name === name)!;
+  for (const [bad, status] of [
+    // The intake needs the e-mail; it cannot be removed or made optional.
+    [layout.filter((item) => item !== field('email')), 400],
+    [
+      layout.map((item) =>
+        item === field('email') ? { ...item, required: false } : item,
+      ),
+      400,
+    ],
+    // A field appears once; texts and fields keep their own properties.
+    [[...layout, field('phone')], 400],
+    [
+      [
+        ...layout,
+        { kind: 'heading', text: 'Titel', width: 'full', name: 'phone' },
+      ],
+      400,
+    ],
+    [
+      [...layout, { kind: 'field', name: 'phone', label: 'x', width: 'full' }],
+      400,
+    ],
+    [[...layout, { kind: 'paragraph', text: '   ', width: 'full' }], 400],
+    [
+      [
+        ...layout,
+        {
+          kind: 'field',
+          name: 'website',
+          label: 'x',
+          placeholder: '',
+          required: false,
+          width: 'full',
+        },
+      ],
+      400,
+    ],
+    // Thirty elements of long text exceed the stored settings' size.
+    [
+      Array.from({ length: 30 }, (_, index) =>
+        index < 4
+          ? field(['firstName', 'lastName', 'email', 'eventDate'][index]!)
+          : { kind: 'paragraph', text: 'ä'.repeat(400), width: 'full' },
+      ),
+      400,
+    ],
+  ] as const) {
+    const response = await put(bad);
+    expect(response.statusCode, JSON.stringify(bad).slice(-120)).toBe(status);
+  }
+  const trimmed = [
+    { kind: 'heading', text: 'Über dich', width: 'full' },
+    ...layout.filter(
+      (item) => item.kind === 'field' && item.name !== 'location',
+    ),
+  ];
+  const saved = await put(trimmed);
+  expect(saved.statusCode).toBe(200);
+  expect(saved.json().settings.layout).toEqual(trimmed);
+  // Settings saved before FORM-03 have no layout and read with the default.
+  await pool.query(
+    "UPDATE inquiry_forms SET settings = settings - 'layout' WHERE id = $1",
+    [form!.id],
+  );
+  expect((await app.inject({ url, headers })).json().settings.layout).toEqual(
+    defaultInquiryFormSettings.layout,
+  );
+});

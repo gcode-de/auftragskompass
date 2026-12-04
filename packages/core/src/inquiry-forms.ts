@@ -7,7 +7,10 @@ import { appendAudit } from './audit.js';
 import { inquiryFormV1 } from './inquiry-form-definition.js';
 import {
   defaultInquiryFormSettings,
+  inquiryFormLayout,
   inquiryFormSettingsSchema,
+  isInquiryFormSettings,
+  lockedInquiryFields,
   type InquiryFormSettings,
 } from './inquiry-form-settings.js';
 
@@ -36,7 +39,14 @@ export type InquiryForm = {
   name: string;
   domain: string;
   settings: InquiryFormSettings;
-  fields: { name: string; label: string; type: string; required: boolean }[];
+  /** The definition's fields; locked ones stay in the layout and required. */
+  fields: {
+    name: string;
+    label: string;
+    type: string;
+    required: boolean;
+    locked: boolean;
+  }[];
   version: number;
   /** FORM-02: the newest publication and whether the draft differs. */
   publication: {
@@ -81,6 +91,7 @@ function fieldsOf(publicId: string): InquiryForm['fields'] {
         label,
         type,
         required,
+        locked: lockedInquiryFields.includes(name),
       }))
     : [];
 }
@@ -114,7 +125,7 @@ async function readForm(tx: Tx, tenantId: string, id: string) {
     publicId: row.public_id,
     name: row.name,
     domain: row.domain,
-    settings: row.settings,
+    settings: { ...row.settings, layout: inquiryFormLayout(row.settings) },
     fields: fieldsOf(row.public_id),
     version: row.version,
     publication: row.revision
@@ -233,6 +244,8 @@ export function registerInquiryFormRoutes(
       const actor = request.authSession!.userId,
         { id } = request.params,
         body = request.body;
+      if (!isInquiryFormSettings(body.settings))
+        return reply.code(400).send({ error: 'invalid_layout' });
       try {
         return await drizzle(pool).transaction(async (tx) => {
           await lockTenant(tx, tenantId);

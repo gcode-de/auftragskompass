@@ -185,6 +185,17 @@ test('unsigned, foreign, unknown or unsafe publications change nothing', async (
       },
     },
     { formId: 'fotobox-bw-main', revision: 1 },
+    // FORM-03: a layout without the e-mail field would lose the intake.
+    {
+      formId: 'fotobox-bw-main',
+      revision: 1,
+      settings: {
+        ...settings,
+        layout: settings.layout!.filter(
+          (item) => item.kind !== 'field' || item.name !== 'email',
+        ),
+      },
+    },
   ])
     expect((await publish(payload)).statusCode, JSON.stringify(payload)).toBe(
       400,

@@ -30,11 +30,27 @@ export type Style = {
     hoverColor: string;
   };
 };
+/** FORM-03: the form's order, texts and widths. */
+export type LayoutItem =
+  | {
+      kind: 'field';
+      name: string;
+      label: string;
+      placeholder: string;
+      required: boolean;
+      width: 'full' | 'half';
+    }
+  | {
+      kind: 'heading' | 'label' | 'paragraph';
+      text: string;
+      width: 'full' | 'half';
+    };
 export type FormSettings = {
   submitLabel: string;
   thankYouText: string;
   thankYouUrl: string;
   style: Style;
+  layout: LayoutItem[];
 };
 const borders = { none: '0', thin: '1px', medium: '2px', thick: '3px' };
 

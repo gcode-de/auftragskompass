@@ -1,5 +1,8 @@
 import { inquiryFormV1 } from '@auftragskompass/core/inquiry-form-definition';
-import type { InquiryFormSettings } from '@auftragskompass/core/inquiry-form-settings';
+import {
+  isInquiryFormLayout,
+  type InquiryFormSettings,
+} from '@auftragskompass/core/inquiry-form-settings';
 
 /**
  * FORM-02: the form's published settings from the public gateway. Any
@@ -30,7 +33,10 @@ export async function loadPublishedSettings(
       typeof settings.thankYouUrl === 'string' &&
       typeof settings.style?.form === 'object' &&
       typeof settings.style.field === 'object' &&
-      typeof settings.style.button === 'object'
+      typeof settings.style.button === 'object' &&
+      (settings.layout === undefined ||
+        (Array.isArray(settings.layout) &&
+          isInquiryFormLayout(settings.layout)))
       ? settings
       : undefined;
   } catch {

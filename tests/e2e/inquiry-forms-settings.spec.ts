@@ -226,6 +226,68 @@ test('contact form settings are edited and previewed in Chromium', async ({
       path: 'tests/test-results/inquiry-forms-veroeffentlicht-390-light.png',
       animations: 'disabled',
     });
+    // FORM-03: the Formular area reorders by keyboard and adds a heading.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const areas = page.getByRole('navigation', { name: 'Formular-Bereiche' });
+    await areas.getByRole('button', { name: 'Formular' }).click();
+    const up = page.getByRole('button', { name: 'Telefonnummer nach oben' });
+    await up.focus();
+    await page.keyboard.press('Enter');
+    await expect(
+      page.getByRole('button', { name: 'Telefonnummer nach oben' }),
+    ).toBeFocused();
+    await page
+      .getByRole('button', { name: 'Veranstaltungsort entfernen' })
+      .click();
+    await page.getByLabel('Element hinzufügen').selectOption('heading');
+    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByLabel('Text *').fill('Erzähl uns mehr');
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await expect(page.getByText('Gespeichert.')).toBeVisible();
+    const built = await pool.query(
+      "SELECT jsonb_path_query_array(settings->'layout', '$[*].name') AS names, settings->'layout'->-1->>'text' AS heading FROM inquiry_forms WHERE tenant_id=$1",
+      [tenantId],
+    );
+    expect(built.rows[0]).toEqual({
+      names: [
+        'firstName',
+        'lastName',
+        'email',
+        'phone',
+        'eventDate',
+        'package',
+        'comment',
+      ],
+      heading: 'Erzähl uns mehr',
+    });
+    for (const [width, theme] of [
+      [1280, 'light'],
+      [1280, 'dark'],
+      [390, 'dark'],
+      [390, 'light'],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      if (
+        (await toggle.getAttribute('aria-pressed')) !== String(theme === 'dark')
+      )
+        await toggle.click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      expect(
+        (await new AxeBuilder({ page }).include('#settings').analyze())
+          .violations,
+      ).toEqual([]);
+      expect(await overflow()).toBe(true);
+      await page.screenshot({
+        path: `tests/test-results/inquiry-forms-Formular-${width}-${theme}.png`,
+        fullPage: true,
+        animations: 'disabled',
+      });
+    }
+    await areas.getByRole('button', { name: 'Webseitenansicht' }).click();
+    await expect(
+      record.getByRole('heading', { name: 'Erzähl uns mehr' }),
+    ).toBeVisible();
+    await expect(record.getByLabel(/Veranstaltungsort/)).toHaveCount(0);
   } finally {
     await context.close();
     await app.close();

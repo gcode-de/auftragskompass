@@ -1,5 +1,15 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { InquiryPreview } from './InquiryPreview.js';
+import {
+  InquiryLayoutBuilder,
+  type DefinitionField,
+} from './InquiryLayoutBuilder.js';
 import {
   formStyle,
   type FormSettings,
@@ -22,7 +32,7 @@ type Form = {
   name: string;
   domain: string;
   settings: FormSettings;
-  fields: { name: string; label: string; type: string; required: boolean }[];
+  fields: DefinitionField[];
   version: number;
   publication: {
     revision: number;
@@ -111,14 +121,6 @@ const presets: Record<string, [string, Colors]> = {
   ],
 };
 const fonts = ['Arial', 'Georgia', 'Helvetica', 'Lato', 'Open Sans', 'Roboto'];
-const typeNames: Record<string, string> = {
-  text: 'Text',
-  email: 'E-Mail',
-  date: 'Datum',
-  tel: 'Telefon',
-  select: 'Auswahl',
-  textarea: 'Mehrzeiliger Text',
-};
 
 export function InquiryFormsPanel({ csrfToken }: { csrfToken: string }) {
   const [forms, setForms] = useState<Summary[] | null>(null);
@@ -338,6 +340,31 @@ function InquiryFormRecord({
     }
   }
 
+  const actions = (
+    <>
+      <div className="inquiry-form-actions">
+        <button type="submit" disabled={busy || !dirty}>
+          {busy ? 'Wird gespeichert …' : 'Speichern'}
+        </button>
+        {dirty && (
+          <button
+            type="button"
+            className="secondary-action"
+            onClick={() => setDraft(form)}
+          >
+            Verwerfen
+          </button>
+        )}
+        <p role="status">{message}</p>
+      </div>
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void save();
+  };
+
   return (
     <section className="inquiry-form-record" aria-label="Kontaktformular">
       <nav className="contact-record-crumbs" aria-label="Brotkrume">
@@ -381,13 +408,7 @@ function InquiryFormRecord({
             onPublish={() => void publish()}
           />
           {area === 'settings' && (
-            <form
-              className="inquiry-form-settings"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void save();
-              }}
-            >
+            <form className="inquiry-form-settings" onSubmit={submit}>
               <h3>Allgemein</h3>
               <Text
                 label="Bezeichnung"
@@ -686,41 +707,18 @@ function InquiryFormRecord({
                   ))}
                 </div>
               </StyleGroup>
-              <div className="inquiry-form-actions">
-                <button type="submit" disabled={busy || !dirty}>
-                  {busy ? 'Wird gespeichert …' : 'Speichern'}
-                </button>
-                {dirty && (
-                  <button
-                    type="button"
-                    className="secondary-action"
-                    onClick={() => setDraft(form)}
-                  >
-                    Verwerfen
-                  </button>
-                )}
-                <p role="status">{message}</p>
-              </div>
-              {error && <p role="alert">{error}</p>}
+              {actions}
             </form>
           )}
           {area === 'fields' && (
-            <section aria-labelledby="inquiry-fields-heading">
-              <h3 id="inquiry-fields-heading">Felder</h3>
-              <p>
-                Diese Felder sendet das Formular. Felder hinzufügen, sortieren
-                und bearbeiten folgt mit dem Formular-Baukasten.
-              </p>
-              <ol className="inquiry-form-fields">
-                {draft.fields.map((field) => (
-                  <li key={field.name}>
-                    <strong>{field.label}</strong>
-                    <span>{typeNames[field.type] ?? field.type}</span>
-                    <span>{field.required ? 'Pflichtfeld' : 'Optional'}</span>
-                  </li>
-                ))}
-              </ol>
-            </section>
+            <form className="inquiry-form-settings" onSubmit={submit}>
+              <InquiryLayoutBuilder
+                layout={settings.layout}
+                fields={draft.fields}
+                onChange={(layout) => change((s) => ({ ...s, layout }))}
+              />
+              {actions}
+            </form>
           )}
           {area === 'site' && <InquiryPreview settings={settings} />}
         </>
