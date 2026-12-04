@@ -691,3 +691,31 @@ Felder prüft der Browser vor dem Absenden; der Eingang akzeptiert sie
 weiterhin leer, damit eine Seite mit älterem Stand nicht scheitert. Felddaten
 und `formVersion` der Einsendung bleiben unverändert; eigene Felder folgen mit
 FORM-04.
+
+## Eigene Felder (FORM-04)
+
+Im Baukasten fügt „Element hinzufügen → Eigene Felder“ ein Textfeld, eine
+Auswahl, eine Checkbox oder eine Mehrfachauswahl hinzu (höchstens zehn je
+Formular). Ein eigenes Feld ist ein Layout-Element `kind: 'custom'` mit
+zufälligem, stabilem `key` (`c_` + acht Zeichen `a-z0-9`), `type`, `label`,
+`options` (bei Auswahl und Mehrfachauswahl 1–20 eindeutige Einträge, sonst
+leer), `placeholder`, `required` und `width`.
+
+Das Widget sendet die Antworten als `submission.custom`: Text und Auswahl als
+Text (höchstens 1000 Zeichen), Checkbox als `true`/`false`, Mehrfachauswahl als
+Liste (höchstens 20 eindeutige Einträge à 100 Zeichen); höchstens zehn
+Schlüssel. Das Schema nutzt einen Mehrfach-Typ, damit Fastifys Typumwandlung
+`true` nicht zu `"true"` macht. Ohne eigene Felder entfällt `custom`, und der
+Gateway-Fingerabdruck älterer Einsendungen bleibt gleich (`custom` wird nach
+Schlüsseln sortiert kanonisiert).
+
+Beim Eingang liest der Core Beschriftung, Typ und Möglichkeiten aus den
+veröffentlichten Ständen des Formulars (neuester zuerst), nie aus dem Browser.
+Unbekannte Schlüssel, falsche Typen und nicht angebotene Möglichkeiten fallen
+weg, leere Antworten ebenso. Die übrigen Antworten stehen als
+„Beschriftung: Wert“ zwischen Paketwunsch und Kommentar in der
+Eventbeschreibung (Checkbox „Ja“/„Nein“, Mehrfachauswahl kommagetrennt) und in
+der Originalanfrage am Event. Überschreitet die Beschreibung 4000 Zeichen,
+verweist sie zuerst für den Kommentar, dann für alle weiteren Angaben auf die
+vollständige Anfrage. Ein eigenes Datenmodell „Eigene Felder“ am Event
+(Bookitup B04) bleibt ein eigenes Parity-Ticket.

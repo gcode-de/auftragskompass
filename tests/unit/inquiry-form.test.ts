@@ -195,3 +195,40 @@ test('public text must remain representable as UTF-8 without replacing character
     }),
   ).toBe(true);
 });
+
+test('FORM-04: own-field answers are keyed, typed and bounded', () => {
+  const withCustom = (custom: unknown) => ({ ...submission(), custom });
+  expect(
+    isInquirySubmission(
+      withCustom({
+        c_aaaaaaaa: 'Hochzeit',
+        c_bbbbbbbb: true,
+        c_cccccccc: ['Props', 'Licht'],
+      }),
+    ),
+  ).toBe(true);
+  for (const custom of [
+    { website: 'x' },
+    { c_AAAAAAAA: 'x' },
+    { c_aaaaaaaa: 3 },
+    { c_aaaaaaaa: null },
+    { c_aaaaaaaa: 'x'.repeat(1001) },
+    { c_aaaaaaaa: ['a', 'a'] },
+    { c_aaaaaaaa: [1] },
+    { c_aaaaaaaa: ['x'.repeat(101)] },
+    { c_aaaaaaaa: Array.from({ length: 21 }, (_, i) => String(i)) },
+    { c_aaaaaaaa: 'nul\0' },
+    { c_aaaaaaaa: ['nul\0'] },
+    Object.fromEntries(
+      Array.from({ length: 11 }, (_, i) => [
+        'c_' + String(i).padStart(8, 'a'),
+        'x',
+      ]),
+    ),
+    'not an object',
+  ])
+    expect(
+      isInquirySubmission(withCustom(custom)),
+      JSON.stringify(custom),
+    ).toBe(false);
+});

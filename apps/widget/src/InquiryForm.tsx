@@ -13,6 +13,7 @@ import { openThankYouPage } from './published-settings.js';
 import {
   defaultInquiryFormLayout,
   inquiryFormStyle,
+  type CustomInquiryField,
   type InquiryFormSettings,
 } from '@auftragskompass/core/inquiry-form-settings';
 const lengths: Partial<Record<keyof InquirySubmission['fields'], number>> = {
@@ -42,7 +43,7 @@ const messages: Record<InquiryClientError['reason'], string> = {
   unavailable:
     'Der Eingang ist noch unklar. Ihre Angaben bleiben auf dieser Seite erhalten. Bitte senden Sie dieselbe Anfrage erneut.',
 };
-type FieldName = keyof InquirySubmission['fields'];
+type Own = CustomInquiryField;
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 const phone = new RegExp(phonePattern);
 function fieldError(control: Control): string | undefined {
@@ -59,6 +60,33 @@ function fieldError(control: Control): string | undefined {
     return 'Bitte geben Sie ein gültiges Datum ein.';
   if (!control.validity.valid) return 'Bitte prüfen Sie Ihre Eingabe.';
   return undefined;
+}
+/** FORM-04: own fields; a multiple choice is a group of checkboxes. */
+function ownError(form: HTMLFormElement, item: Own): string | undefined {
+  if (item.type === 'multiselect')
+    return item.required &&
+      !form.querySelector(`input[name="${item.key}"]:checked`)
+      ? 'Bitte wählen Sie mindestens eine Möglichkeit.'
+      : undefined;
+  const control = form.elements.namedItem(item.key) as Control;
+  if (item.type === 'checkbox')
+    return item.required && !(control as HTMLInputElement).checked
+      ? 'Bitte bestätigen Sie diese Angabe.'
+      : undefined;
+  return fieldError(control);
+}
+function ownAnswers(form: HTMLFormElement, own: Own[]) {
+  const data = new FormData(form);
+  return Object.fromEntries(
+    own.map((item) => [
+      item.key,
+      item.type === 'checkbox'
+        ? data.has(item.key)
+        : item.type === 'multiselect'
+          ? data.getAll(item.key).map(String)
+          : String(data.get(item.key) ?? ''),
+    ]),
+  ) as NonNullable<InquirySubmission['custom']>;
 }
 /** FORM-02: published settings change texts, look and the thank-you page. */
 export function InquiryForm({
@@ -85,6 +113,15 @@ export function InquiryForm({
         ]
       : [],
   );
+  const own = layout.filter((item): item is Own => item.kind === 'custom');
+  // Controls in layout order, for focusing the first error.
+  const order = layout.flatMap((item) =>
+    item.kind === 'field'
+      ? [item.name as string]
+      : item.kind === 'custom'
+        ? [item.key]
+        : [],
+  );
   const id = useId(),
     attempt = useRef<ReturnType<typeof createInquirySubmission> | null>(null),
     active = useRef(true),
@@ -94,9 +131,9 @@ export function InquiryForm({
       'editing' | 'sending' | 'uncertain' | 'received'
     >('editing'),
     [error, setError] = useState<InquiryClientError['reason'] | null>(null),
-    [fieldErrors, setFieldErrors] = useState<
-      Partial<Record<FieldName, string>>
-    >({});
+    [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>(
+      {},
+    );
   useEffect(() => {
     active.current = true;
     return () => {
@@ -126,18 +163,33 @@ export function InquiryForm({
         aria-busy={state === 'sending'}
         onBlur={(event) => {
           const control = event.target as unknown as Control;
-          if (!shown.some((field) => field.name === control.name)) return;
+          const item = own.find((o) => o.key === control.name);
+          if (item?.type === 'multiselect') return;
+          if (!item && !shown.some((field) => field.name === control.name))
+            return;
+          const message = item
+            ? ownError(event.currentTarget, item)
+            : fieldError(control);
           setFieldErrors((previous) => ({
             ...previous,
-            [control.name]: fieldError(control),
+            [control.name]: message,
           }));
         }}
         onInput={(event) => {
           const control = event.target as unknown as Control;
-          if (!shown.some((field) => field.name === control.name)) return;
+          const item = own.find((o) => o.key === control.name);
+          if (!item && !shown.some((field) => field.name === control.name))
+            return;
+          const form = event.currentTarget;
           setFieldErrors((previous) =>
-            control.value || previous[control.name as FieldName]
-              ? { ...previous, [control.name]: fieldError(control) }
+            (control.value && item?.type !== 'multiselect') ||
+            previous[control.name]
+              ? {
+                  ...previous,
+                  [control.name]: item
+                    ? ownError(form, item)
+                    : fieldError(control),
+                }
               : previous,
           );
         }}
@@ -146,11 +198,15 @@ export function InquiryForm({
           if (state === 'sending') return;
           const form = event.currentTarget;
           if (!attempt.current) {
-            const errors: Partial<Record<FieldName, string>> = {};
+            const errors: Partial<Record<string, string>> = {};
             for (const field of shown) {
               const control = form.elements.namedItem(field.name) as Control;
               const message = fieldError(control);
               if (message) errors[field.name] = message;
+            }
+            for (const item of own) {
+              const message = ownError(form, item);
+              if (message) errors[item.key] = message;
             }
             const firstName = form.elements.namedItem('firstName') as Control;
             const lastName = form.elements.namedItem('lastName') as Control;
@@ -160,11 +216,11 @@ export function InquiryForm({
             )
               errors.lastName =
                 'Vor- und Nachname dürfen zusammen höchstens 200 Zeichen lang sein.';
-            const first = shown.find((field) => errors[field.name]);
+            const first = order.find((name) => errors[name]);
             if (first) {
-              focusError.current = form.elements.namedItem(
-                first.name,
-              ) as Control;
+              focusError.current = form.querySelector<Control>(
+                `[name="${first}"]`,
+              );
               setFieldErrors(errors);
               return;
             }
@@ -183,6 +239,7 @@ export function InquiryForm({
                 gatewayOrigin,
                 fields,
                 String(data.get('website') ?? ''),
+                ownAnswers(form, own),
               );
             }
           } catch {
@@ -231,6 +288,18 @@ export function InquiryForm({
                   <h3 key={index} className={'ak-heading' + wide}>
                     {item.text}
                   </h3>
+                );
+              if (item.kind === 'custom')
+                return (
+                  <OwnField
+                    key={item.key}
+                    item={item}
+                    id={id + '-' + item.key}
+                    wide={wide}
+                    error={fieldErrors[item.key]}
+                    required={id + '-required'}
+                    locked={state === 'uncertain'}
+                  />
                 );
               if (item.kind !== 'field')
                 return (
@@ -353,5 +422,119 @@ export function InquiryForm({
         </p>
       </form>
     </section>
+  );
+}
+
+function OwnField({
+  item,
+  id,
+  wide,
+  error,
+  required,
+  locked,
+}: {
+  item: Own;
+  id: string;
+  wide: string;
+  error: string | undefined;
+  required: string;
+  locked: boolean;
+}) {
+  const mark = item.required ? (
+    <>
+      {' '}
+      <span className="ak-required">*</span>
+    </>
+  ) : (
+    ' (optional)'
+  );
+  const described =
+    [item.required ? required : '', error ? id + '-error' : '']
+      .filter(Boolean)
+      .join(' ') || undefined;
+  const message = error && (
+    <p className="ak-field-error" id={id + '-error'}>
+      {error}
+    </p>
+  );
+  if (item.type === 'multiselect')
+    return (
+      <fieldset
+        className={'ak-field ak-choices' + wide}
+        aria-describedby={described}
+        disabled={locked}
+      >
+        <legend>
+          {item.label}
+          {mark}
+        </legend>
+        {item.options.map((option, index) => (
+          <label key={option} className="ak-check">
+            <input
+              type="checkbox"
+              name={item.key}
+              value={option}
+              id={index ? undefined : id}
+            />
+            <span>{option}</span>
+          </label>
+        ))}
+        {message}
+      </fieldset>
+    );
+  if (item.type === 'checkbox')
+    return (
+      <div className={'ak-field' + wide}>
+        <label className="ak-check">
+          <input
+            type="checkbox"
+            id={id}
+            name={item.key}
+            required={item.required}
+            disabled={locked}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={described}
+          />
+          <span>
+            {item.label}
+            {mark}
+          </span>
+        </label>
+        {message}
+      </div>
+    );
+  const common = {
+    id,
+    name: item.key,
+    required: item.required,
+    'aria-invalid': error ? true : undefined,
+    'aria-describedby': described,
+  };
+  return (
+    <div className={'ak-field' + wide}>
+      <label htmlFor={id}>
+        {item.label}
+        {mark}
+      </label>
+      {item.type === 'select' ? (
+        <select {...common} defaultValue="" disabled={locked}>
+          <option value="">{item.placeholder || 'Bitte wählen'}</option>
+          {item.options.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input
+          {...common}
+          type="text"
+          maxLength={1000}
+          readOnly={locked}
+          placeholder={item.placeholder || undefined}
+        />
+      )}
+      {message}
+    </div>
   );
 }

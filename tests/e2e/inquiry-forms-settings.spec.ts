@@ -239,6 +239,11 @@ test('contact form settings are edited and previewed in Chromium', async ({
     await page
       .getByRole('button', { name: 'Veranstaltungsort entfernen' })
       .click();
+    // FORM-04: an own multiple choice with its own options.
+    await page.getByLabel('Element hinzufügen').selectOption('own-multiselect');
+    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByLabel('Beschriftung *').fill('Extras');
+    await page.getByLabel('Möglichkeiten *').fill('Requisiten\nGästebuch');
     await page.getByLabel('Element hinzufügen').selectOption('heading');
     await page.getByRole('button', { name: 'Hinzufügen' }).click();
     await page.getByLabel('Text *').fill('Erzähl uns mehr');
@@ -288,6 +293,21 @@ test('contact form settings are edited and previewed in Chromium', async ({
       record.getByRole('heading', { name: 'Erzähl uns mehr' }),
     ).toBeVisible();
     await expect(record.getByLabel(/Veranstaltungsort/)).toHaveCount(0);
+    await expect(
+      record.getByRole('group', { name: 'Extras (optional)' }),
+    ).toBeVisible();
+    await expect(
+      record.getByRole('checkbox', { name: 'Gästebuch' }),
+    ).toBeVisible();
+    expect(
+      (await new AxeBuilder({ page }).include('#settings').analyze())
+        .violations,
+    ).toEqual([]);
+    await page.screenshot({
+      path: 'tests/test-results/inquiry-forms-eigene-felder-390-light.png',
+      fullPage: true,
+      animations: 'disabled',
+    });
   } finally {
     await context.close();
     await app.close();

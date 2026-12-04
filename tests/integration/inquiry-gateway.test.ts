@@ -537,3 +537,47 @@ test('the browser client retries a lost public response without a second encrypt
     vi.unstubAllGlobals();
   }
 });
+
+test('FORM-04: own-field answers pass the gateway with their types; malformed ones are refused', async () => {
+  const custom = {
+    c_aaaaaaaa: 'true',
+    c_bbbbbbbb: true,
+    c_cccccccc: ['Props'],
+    c_dddddddd: '',
+  };
+  const accepted = await post({
+    submissionId: randomUUID(),
+    submission: { ...submission(), custom },
+    website: '',
+  });
+  expect(accepted.statusCode).toBe(202);
+  for (const bad of [
+    { c_aaaaaaaa: 1 },
+    { website: 'x' },
+    { c_aaaaaaaa: [true] },
+  ])
+    expect(
+      (
+        await post({
+          submissionId: randomUUID(),
+          submission: { ...submission(), custom: bad },
+        })
+      ).statusCode,
+    ).toBe(400);
+  const r = await app.inject({
+    method: 'POST',
+    url: '/sync/v1/inquiries/pull',
+    payload: packet('inquiries.pull', { limit: 10 }),
+  });
+  const verified = verifyGatewayMessage(r.json(), {
+    tenantId,
+    direction: 'gateway-to-core',
+    kind: 'inquiries.batch',
+    keys: [gateway],
+    now: epoch,
+  })!;
+  const sent = (
+    verified.payload.inquiries as { submission: { custom?: unknown } }[]
+  ).map((inquiry) => inquiry.submission.custom);
+  expect(sent).toContainEqual(custom);
+});

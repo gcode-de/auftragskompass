@@ -5698,6 +5698,17 @@ fieldset.inquiry-style-group > legend {
   align-items: center;
   gap: 0.5rem;
 }
+.inquiry-site fieldset.site-choices {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.inquiry-site label.site-check {
+  min-height: 44px;
+}
 .site-form-sample > p,
 .site-field-sample > p {
   margin: 0.25rem 0;

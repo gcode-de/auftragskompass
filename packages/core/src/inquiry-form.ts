@@ -58,6 +58,22 @@ export const inquirySubmissionSchema = {
         comment: { type: 'string', maxLength: 5000 },
       },
     },
+    // FORM-04: own fields; the core keeps only keys and values of published
+    // own fields and drops everything else.
+    custom: {
+      type: 'object',
+      maxProperties: 10,
+      propertyNames: { pattern: '^c_[a-z0-9]{8}$' },
+      // One multi-type schema: Fastify's type coercion leaves a value that
+      // already has one of the types alone (anyOf could turn true into "true").
+      additionalProperties: {
+        type: ['string', 'boolean', 'array'],
+        maxLength: 1000,
+        maxItems: 20,
+        uniqueItems: true,
+        items: { type: 'string', maxLength: 100 },
+      },
+    },
   },
 };
 const validate = AjvCompiler()(
@@ -75,9 +91,15 @@ export function isInquirySubmission(
   input: unknown,
 ): input is InquirySubmission {
   if (!validate(input)) return false;
-  const fields = (input as InquirySubmission).fields;
+  const { fields, custom = {} } = input as InquirySubmission;
+  const texts = [
+    ...Object.values(fields),
+    ...Object.values(custom).flatMap((value) =>
+      typeof value === 'boolean' ? [] : value,
+    ),
+  ];
   if (
-    Object.values(fields).some(
+    texts.some(
       (value) =>
         typeof value !== 'string' ||
         value.includes('\0') ||

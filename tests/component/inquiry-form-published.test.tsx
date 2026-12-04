@@ -306,3 +306,105 @@ test('FORM-03: a published layout that breaks the rules is ignored', async () =>
   );
   expect(await loadPublishedSettings(origin)).toEqual(older);
 });
+
+test('FORM-04: own fields render, validate and travel as typed answers', async () => {
+  const sent = vi.fn(async (_url: string, init?: RequestInit) => {
+    void init;
+    return Response.json({ status: 'received' }, { status: 202 });
+  });
+  vi.stubGlobal('fetch', sent);
+  const settings = published();
+  const own = (
+    key: string,
+    type: 'text' | 'select' | 'checkbox' | 'multiselect',
+    label: string,
+    options: string[] = [],
+    required = true,
+  ) => ({
+    kind: 'custom' as const,
+    key,
+    type,
+    label,
+    options,
+    placeholder: type === 'select' ? 'Farbe wählen' : '',
+    required,
+    width: 'full' as const,
+  });
+  settings.layout = [
+    ...settings.layout!,
+    own('c_aaaaaaaa', 'text', 'Anlass'),
+    own('c_bbbbbbbb', 'select', 'Hintergrund', ['Weiß', 'Gold']),
+    own('c_cccccccc', 'checkbox', 'Gästebuch'),
+    own('c_dddddddd', 'multiselect', 'Extras', ['Props', 'Licht']),
+    own('c_eeeeeeee', 'checkbox', 'Newsletter', [], false),
+    own('c_ffffffff', 'multiselect', 'Optional', ['A'], false),
+  ];
+  render(<InquiryForm gatewayOrigin={origin} settings={settings} />);
+  fill();
+  const form = screen
+    .getByRole('button', { name: 'Jetzt anfragen' })
+    .closest('form')!;
+  fireEvent.submit(form);
+  // Every required own field explains itself; the first gets the focus.
+  expect(
+    await screen.findByText('Bitte wählen Sie mindestens eine Möglichkeit.'),
+  ).toBeTruthy();
+  expect(screen.getByText('Bitte bestätigen Sie diese Angabe.')).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByLabelText('Anlass *'));
+  expect(sent).not.toHaveBeenCalled();
+  const group = screen.getByRole('group', { name: 'Extras *' });
+  expect(group.getAttribute('aria-describedby')).toContain('-error');
+  fireEvent.change(screen.getByLabelText('Anlass *'), {
+    target: { value: 'Hochzeit' },
+  });
+  fireEvent.blur(screen.getByLabelText('Anlass *'));
+  fireEvent.change(screen.getByLabelText('Hintergrund *'), {
+    target: { value: 'Gold' },
+  });
+  const guestbook = screen.getByRole('checkbox', { name: 'Gästebuch *' });
+  fireEvent.click(guestbook);
+  fireEvent.input(guestbook);
+  expect(screen.queryByText('Bitte bestätigen Sie diese Angabe.')).toBeNull();
+  const light = screen.getByRole('checkbox', { name: 'Licht' });
+  fireEvent.click(light);
+  fireEvent.input(light);
+  expect(
+    screen.queryByText('Bitte wählen Sie mindestens eine Möglichkeit.'),
+  ).toBeNull();
+  fireEvent.blur(light);
+  fireEvent.submit(form);
+  expect(await screen.findByText('Danke! Wir melden uns bald.')).toBeTruthy();
+  const body = JSON.parse(sent.mock.calls[0]![1]!.body as string) as {
+    submission: { custom: Record<string, unknown> };
+  };
+  expect(body.submission.custom).toEqual({
+    c_aaaaaaaa: 'Hochzeit',
+    c_bbbbbbbb: 'Gold',
+    c_cccccccc: true,
+    c_dddddddd: ['Licht'],
+    c_eeeeeeee: false,
+    c_ffffffff: [],
+  });
+});
+
+test('FORM-04: a form without own fields sends no custom answers', async () => {
+  const sent = vi.fn(async (_url: string, init?: RequestInit) => {
+    void init;
+    return Response.json({ status: 'received' }, { status: 202 });
+  });
+  vi.stubGlobal('fetch', sent);
+  render(<InquiryForm gatewayOrigin={origin} settings={published()} />);
+  fill();
+  fireEvent.submit(
+    screen.getByRole('button', { name: 'Jetzt anfragen' }).closest('form')!,
+  );
+  expect(await screen.findByText('Danke! Wir melden uns bald.')).toBeTruthy();
+  expect(
+    'custom' in
+      (
+        JSON.parse(sent.mock.calls[0]![1]!.body as string) as {
+          submission: object;
+        }
+      ).submission,
+  ).toBe(false);
+});
