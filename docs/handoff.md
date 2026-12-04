@@ -1,5 +1,28 @@
 # Projektübergabe AuftragsKompass
 
+## Aktueller Stand, 04.12.2026 (Kontaktformulare FORM-02 bis FORM-05)
+
+- **Fertig:** Kontaktformulare veröffentlichen (FORM-02), Formular-Baukasten
+  (FORM-03), eigene Felder (FORM-04), mehrere Formulare mit Code-Bereich
+  (FORM-05a), Schritte (FORM-05b), Vorausfüllen und bedingte Felder
+  (FORM-05c); PRs #198–#203 nach grüner CI gemergt. Nutzerentscheid
+  04.12.: nach grüner CI immer mergen; Server-Updates sind erlaubt.
+- **Betrieb (geprüft 04.12.2026):** api/worker/admin laufen über den
+  Updater auf `8d30113`. Das Gateway (nicht im Updater) wurde von Hand auf
+  dasselbe Runtime-Image gesetzt; beim Start lief `gateway-0004-forms.sql`
+  (`ak_gateway_forms` vorhanden). Vorher: Datenbank-Dump
+  `/var/backups/auftragskompass-test/pregateway-20261204T202627Z.dump` und
+  Quadlet-Sicherung `ak-test-gateway.container.bak-20261204T202627Z` im LXC
+  114. Dabei die verstümmelte Zeile `AK_BUILD_…ISION=REV` im Gateway-Quadlet
+  zu `AK_BUILD_REVISION` korrigiert. Die API hat das Drop-in
+  `ak-test-api.container.d/30-inquiry-embed.conf` mit `AK_GATEWAY_ORIGIN`
+  und `AK_INQUIRY_WIDGET_URL` (öffentliche Adressen, keine Geheimnisse) für
+  den Code-Bereich. Öffentlich geprüft: Formulardefinition 200, unbekanntes
+  Formular 404, ungültige Kennung 400, Widget-Datei ausgeliefert.
+- **Offen:** Noch kein Formularstand veröffentlicht; die Website bindet das
+  neue Widget noch nicht ein. Gateway-Updates bleiben manuell, bis der
+  Updater es mitführt.
+
 ## Aktueller Stand, 02.12.2026 (Bestandsaufnahme nach PR #182)
 
 - **Betrieb:** `main` `98c762f` ist grün und läuft auf LXC 114 (Updater
