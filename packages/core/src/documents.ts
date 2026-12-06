@@ -1766,6 +1766,14 @@ export function documentRepository(
         // DOC-RG04-01: the printed tax number travels with the layout. Absent
         // keeps the snapshot of every layout without one byte-identical.
         ...(layout.taxNumber ? { taxNumber: layout.taxNumber } : {}),
+        // KU-01: the § 19 rule is frozen with the snapshot like every layout
+        // field; a layout with the rule off keeps every byte.
+        ...(layout.smallBusiness
+          ? {
+              smallBusiness: true,
+              smallBusinessNote: layout.smallBusinessNote,
+            }
+          : {}),
         ...(correctionReference ? { correctionReference } : {}),
         ...(depositReference ? { depositReference } : {}),
         ...(invoiceDates ? { invoiceDates } : {}),
@@ -2644,6 +2652,12 @@ export function documentRepository(
             footerCenter: layout.footerCenter,
             footerRight: layout.footerRight,
             taxNumber: layout.taxNumber,
+            ...(layout.smallBusiness
+              ? {
+                  smallBusiness: true,
+                  smallBusinessNote: layout.smallBusinessNote,
+                }
+              : {}),
           },
           documentNumber: source.number + '-B' + revision,
           issuedAt: at,

@@ -1,9 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import { database } from './database.js';
-import { documentLayouts, tenants } from './schema.js';
+import {
+  documentLayouts,
+  documentLines,
+  documentTemplatePositions,
+  documents,
+  products,
+  tenants,
+} from './schema.js';
 import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
 import {
@@ -37,6 +44,7 @@ export class DocumentLayoutError extends Error {
       | 'not_found'
       | 'conflict'
       | 'invalid_tax_number'
+      | 'invalid_small_business_note'
       | 'invalid_bank_account'
       | 'invalid_logo'
       | 'logo_too_large'
@@ -56,6 +64,9 @@ export const logoLimit = 512 * 1024;
  * Steuernummer 13; 100 leaves room for a label a business prefixes.
  */
 export const taxNumberMaxLength = 100;
+
+/** KU-01: the statement under the sums is a sentence or two, not a page. */
+export const smallBusinessNoteMaxLength = 500;
 
 // The declared media type only counts when the bytes agree with it; otherwise
 // a renamed text file would end up inside a customer-facing PDF.
@@ -97,6 +108,13 @@ export type DocumentLayoutInput = {
    * `null` and blank text clear it. Absent means no line and no byte of change.
    */
   taxNumber?: string | null;
+  /**
+   * KU-01: the small business rule of § 19 UStG. `undefined` keeps the stored
+   * switch; a document is only printed tax-free when every position is at 0 %.
+   */
+  smallBusiness?: boolean;
+  /** KU-01: the statement printed under the sums while the rule is on. */
+  smallBusinessNote?: string;
   /**
    * BKP019.c2: the printed reference of a correction - a print option, never a
    * stored layout field. `documents.ts` builds it per render and the snapshot
@@ -278,6 +296,28 @@ export function taxNumberOf(value: unknown): string | null {
   return trimmed;
 }
 
+/**
+ * KU-01: the § 19 statement is free text like the tax number: trimmed, bounded,
+ * line breaks as the only control characters - and never blank, because the
+ * rule without its statement would print a document without a tax and without
+ * a reason.
+ */
+export function smallBusinessNoteOf(value: unknown): string {
+  if (typeof value !== 'string')
+    throw new DocumentLayoutError('invalid_small_business_note');
+  const trimmed = value.replace(/\r\n?/g, '\n').trim();
+  if (
+    !trimmed ||
+    trimmed.length > smallBusinessNoteMaxLength ||
+    [...trimmed].some((character) => {
+      const code = character.codePointAt(0)!;
+      return code !== 0x0a && (code < 0x20 || (code >= 0x7f && code <= 0x9f));
+    })
+  )
+    throw new DocumentLayoutError('invalid_small_business_note');
+  return trimmed;
+}
+
 // The event date is independent of the date the document was issued.
 function eventLine(
   values: Partial<Record<TemplatePlaceholder, string>>,
@@ -351,7 +391,15 @@ export function renderDocumentHtml(input: DocumentRenderInput): string {
     // gross magnitude; nothing here is signed and nothing is deducted twice.
     settlement = layout.depositReference,
     sign = reference?.direction === 'credit' ? -1 : 1,
-    printed = (minor: number) => sign * minor;
+    printed = (minor: number) => sign * minor,
+    // KU-01: tax-free paper only when the rule is on *and* nothing is taxed,
+    // so a correction of an older taxed invoice never hides its tax.
+    smallBusinessNote =
+      layout.smallBusiness &&
+      layout.smallBusinessNote?.trim() &&
+      serviceLines.every((line) => line.taxBasisPoints === 0)
+        ? layout.smallBusinessNote.trim()
+        : undefined;
   const subject = renderTemplate(input.subject, input.values);
   const title = input.kind
     ? `${input.kind === 'invoice' && settlement ? 'Schlussrechnung' : documentTitles[input.kind]} Nr. ${input.documentNumber}`
@@ -412,9 +460,13 @@ export function renderDocumentHtml(input: DocumentRenderInput): string {
   const mainTotals =
     serviceLines.length > 0 || input.lines.length === 0
       ? `    <table class="totals totals-main">
-${hasOptional ? '      <caption class="totals-note">Optionale Positionen sind nicht in der Gesamtsumme berücksichtigt.</caption>\n' : ''}      <tr><td>Netto</td><td>${formatMinorUnits(printed(totals.netMinor))} €</td></tr>
+${hasOptional ? '      <caption class="totals-note">Optionale Positionen sind nicht in der Gesamtsumme berücksichtigt.</caption>\n' : ''}${
+          smallBusinessNote
+            ? `      <tr><td>Gesamtbetrag</td><td>${formatMinorUnits(printed(totals.grossMinor))} €</td></tr>`
+            : `      <tr><td>Netto</td><td>${formatMinorUnits(printed(totals.netMinor))} €</td></tr>
 ${taxRows}
-      <tr><td>Brutto</td><td>${formatMinorUnits(printed(totals.grossMinor))} €</td></tr>
+      <tr><td>Brutto</td><td>${formatMinorUnits(printed(totals.grossMinor))} €</td></tr>`
+        }
     </table>
 `
       : '';
@@ -427,7 +479,9 @@ ${taxRows}
   // QW7: below the deduction, net and tax of every rate after its share of the
   // discount - the Entgeltminderung on paper. One rate needs no rate label on
   // the net line.
-  const discountGroups = layout.totalDiscount?.taxGroups ?? [],
+  const discountGroups = smallBusinessNote
+      ? []
+      : (layout.totalDiscount?.taxGroups ?? []),
     discountTaxRows = discountGroups
       .map(
         (group) =>
@@ -629,6 +683,10 @@ ${mainTotals}${discountBlock}`
       )} €</td></tr>
     </table>\n`
       : ''
+  }${
+    smallBusinessNote
+      ? `    <p class="small-business-note">${lines(smallBusinessNote)}</p>\n`
+      : ''
   }    <p>${lines(renderTemplate(input.outroText, input.values))}</p>
 ${hasFooter ? `    <footer class="document-footer" data-page-numbers="${layout.showPageNumbers}">${footer.map((column) => `<div>${lines(column)}</div>`).join('')}</footer>\n` : ''}  </body>
 </html>
@@ -647,6 +705,86 @@ function bankAccountOfLayout(value: string | undefined, previous = '') {
   if (!new RegExp(footerText.pattern, 'u').test(value))
     throw new DocumentLayoutError('invalid_bank_account');
   return value.trim();
+}
+
+type Transaction = Parameters<
+  Parameters<ReturnType<typeof database>['transaction']>[0]
+>[0];
+
+// KU-01: every rate a new document could inherit becomes 0 %, and every open
+// draft is recomputed from its own lines, so its stored sums match its paper.
+async function removeTaxes(tx: Transaction, tenantId: string) {
+  await tx
+    .update(products)
+    .set({ taxBasisPoints: 0 })
+    .where(
+      and(eq(products.tenantId, tenantId), ne(products.taxBasisPoints, 0)),
+    );
+  await tx
+    .update(documentTemplatePositions)
+    .set({ taxBasisPoints: 0 })
+    .where(
+      and(
+        eq(documentTemplatePositions.tenantId, tenantId),
+        ne(documentTemplatePositions.taxBasisPoints, 0),
+      ),
+    );
+  const drafts = await tx
+    .select({ id: documents.id })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.tenantId, tenantId),
+        eq(documents.state, 'draft'),
+        ne(documents.kind, 'correction'),
+      ),
+    );
+  if (!drafts.length) return;
+  const ids = drafts.map((draft) => draft.id);
+  await tx
+    .update(documentLines)
+    .set({ taxBasisPoints: 0 })
+    .where(
+      and(
+        eq(documentLines.tenantId, tenantId),
+        inArray(documentLines.documentId, ids),
+        eq(documentLines.isInformation, false),
+      ),
+    );
+  const lines = await tx
+    .select()
+    .from(documentLines)
+    .where(
+      and(
+        eq(documentLines.tenantId, tenantId),
+        inArray(documentLines.documentId, ids),
+        eq(documentLines.isInformation, false),
+      ),
+    );
+  for (const id of ids) {
+    const totals = documentTotals(
+      lines
+        .filter((line) => line.documentId === id)
+        .map((line) => ({
+          quantity: line.quantity!,
+          unitPriceMinor: line.unitPriceMinor!,
+          taxBasisPoints: 0,
+          discountBasisPoints: line.discountBasisPoints ?? 0,
+          discountAmountMinor: line.discountAmountMinor,
+          priceBasis: line.priceBasis as TotalsLine['priceBasis'],
+          optional: line.isOptional,
+        })),
+    );
+    await tx
+      .update(documents)
+      .set({
+        netMinor: totals.netMinor,
+        taxMinor: totals.taxMinor,
+        grossMinor: totals.grossMinor,
+        version: sql`${documents.version} + 1`,
+      })
+      .where(and(eq(documents.tenantId, tenantId), eq(documents.id, id)));
+  }
 }
 
 export function documentLayoutRepository(
@@ -695,8 +833,22 @@ export function documentLayoutRepository(
             input.taxNumber === undefined
               ? (old?.taxNumber ?? null)
               : taxNumberOf(input.taxNumber),
+          // KU-01: undefined keeps the stored switch and statement.
+          smallBusiness: input.smallBusiness ?? old?.smallBusiness ?? false,
+          ...(input.smallBusinessNote === undefined
+            ? {}
+            : {
+                smallBusinessNote: smallBusinessNoteOf(input.smallBusinessNote),
+              }),
           version: (old?.version ?? 0) + 1,
         };
+        // KU-01: like Bookitup, switching the rule on removes the tax from
+        // everything a new document is made of - products, template positions
+        // and the open drafts - in the same transaction. Final documents keep
+        // their stored paper and sums; corrections keep the tax of the invoice
+        // they correct. Switching off restores nothing, exactly like Bookitup.
+        if (values.smallBusiness && !old?.smallBusiness)
+          await removeTaxes(tx, tenantId);
         const [row] = old
           ? await tx
               .update(documentLayouts)
@@ -769,7 +921,8 @@ export function documentLayoutRepository(
             unit: 'Stück',
             quantity: 1,
             unitPriceMinor: 10000,
-            taxBasisPoints: 1900,
+            // KU-01: under § 19 the sample position carries no tax either.
+            taxBasisPoints: input.smallBusiness ? 0 : 1900,
             discountBasisPoints: 0,
             priceBasis: 'gross',
           },
@@ -942,6 +1095,14 @@ export function registerDocumentLayoutRoutes(
       footerRight: footerText,
       bankAccount: footerText,
       taxNumber: taxNumberText,
+      smallBusiness: { type: 'boolean' },
+      smallBusinessNote: {
+        type: 'string',
+        minLength: 1,
+        maxLength: smallBusinessNoteMaxLength,
+        pattern:
+          '^(?![\\s\\S]*[\\u0000-\\u0009\\u000b-\\u001f\\u007f-\\u009f])[\\s\\S]*\\S[\\s\\S]*$',
+      },
     };
   const version = { type: 'integer', minimum: 1 };
   function failure(error: unknown, reply: FastifyReply) {

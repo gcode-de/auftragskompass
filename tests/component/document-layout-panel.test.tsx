@@ -1454,3 +1454,137 @@ test('the tax number refuses an overlong or control-character value before savin
   );
   expect(calls.filter((call) => call.options?.method)).toHaveLength(0);
 });
+
+const statement =
+  'Aufgrund des Kleinunternehmerstatus gem. § 19 UStG erheben wir keine Umsatzsteuer und weisen diese daher auch nicht aus.';
+
+test('the small business rule asks first, sends the statement and is summarized', async () => {
+  let version = saved.version,
+    stored: Record<string, unknown> = {
+      ...saved,
+      smallBusiness: false,
+      smallBusinessNote: statement,
+    };
+  const calls = api((_url, options) => {
+    if (options?.method === 'PUT') {
+      const body = JSON.parse(String(options.body)) as Record<string, unknown>;
+      version += 1;
+      stored = {
+        ...stored,
+        ...body,
+        smallBusinessNote: String(
+          body.smallBusinessNote ?? stored.smallBusinessNote,
+        ).trim(),
+        version,
+      };
+      return Response.json(stored);
+    }
+    return Response.json(stored);
+  });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
+  render(<DocumentLayoutPanel csrfToken="fictional-csrf" active />);
+  expect(await screen.findByText('Regelbesteuerung')).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Dokumentlayout bearbeiten' }),
+  );
+  const rule = screen.getByLabelText<HTMLInputElement>(
+    'Kleinunternehmerregelung (§ 19 UStG)',
+  );
+  // Declining the warning leaves everything as it was.
+  fireEvent.click(rule);
+  expect(confirm).toHaveBeenCalledWith(
+    expect.stringContaining('auf 0 % gesetzt'),
+  );
+  expect(rule.checked).toBe(false);
+  expect(
+    screen.queryByLabelText('Zusatzerklärung zur Mehrwertsteuer'),
+  ).toBeNull();
+  expect(hasUnsavedChanges()).toBe(false);
+
+  confirm.mockReturnValue(true);
+  fireEvent.click(rule);
+  const note = screen.getByLabelText<HTMLTextAreaElement>(
+    'Zusatzerklärung zur Mehrwertsteuer',
+  );
+  expect(note.value).toBe(statement);
+  fireEvent.change(note, { target: { value: '  Synthetische Erklärung  ' } });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Dokumentlayout speichern' }),
+  );
+  expect(await screen.findByText('Gespeichert.')).toBeTruthy();
+  expect(
+    screen.getByText(
+      'Kleinunternehmerregelung (§ 19 UStG) – ohne Umsatzsteuer',
+    ),
+  ).toBeTruthy();
+
+  // Switching a saved rule off asks nothing and sends an explicit false.
+  confirm.mockClear();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Dokumentlayout bearbeiten' }),
+  );
+  expect(
+    screen.getByLabelText<HTMLTextAreaElement>(
+      'Zusatzerklärung zur Mehrwertsteuer',
+    ).value,
+  ).toBe('Synthetische Erklärung');
+  fireEvent.click(
+    screen.getByLabelText('Kleinunternehmerregelung (§ 19 UStG)'),
+  );
+  expect(confirm).not.toHaveBeenCalled();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Dokumentlayout speichern' }),
+  );
+  expect(await screen.findByText('Regelbesteuerung')).toBeTruthy();
+  const bodies = calls
+    .filter((call) => call.options?.method === 'PUT')
+    .map((call) => JSON.parse(String(call.options?.body)));
+  expect(bodies[0]).toMatchObject({
+    smallBusiness: true,
+    smallBusinessNote: '  Synthetische Erklärung  ',
+    version: 3,
+  });
+  expect(bodies[1]).toMatchObject({ smallBusiness: false, version: 4 });
+  expect(bodies[1]).not.toHaveProperty('smallBusinessNote');
+});
+
+test('the small business statement is required and bounded before any request', async () => {
+  const calls = api(() =>
+    Response.json({
+      ...saved,
+      smallBusiness: true,
+      smallBusinessNote: statement,
+    }),
+  );
+  render(<DocumentLayoutPanel csrfToken="fictional-csrf" active />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Dokumentlayout bearbeiten' }),
+  );
+  for (const value of ['   ', 'Ohne\u0007USt']) {
+    fireEvent.change(
+      screen.getByLabelText('Zusatzerklärung zur Mehrwertsteuer'),
+      {
+        target: { value },
+      },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Vorschau erstellen' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Die Zusatzerklärung braucht Text, höchstens 500 Zeichen und keine Steuerzeichen außer Zeilenumbrüchen.',
+    );
+  }
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Dokumentlayout speichern' }),
+  );
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(calls.filter((call) => call.options?.method)).toHaveLength(0);
+});
+
+test('a row with an invalid statement is not accepted as the saved layout', async () => {
+  api(() =>
+    Response.json({ ...saved, smallBusiness: true, smallBusinessNote: ' ' }),
+  );
+  render(<DocumentLayoutPanel csrfToken="fictional-csrf" active />);
+  expect(
+    await screen.findByRole('button', { name: 'Dokumentlayout erneut laden' }),
+  ).toBeTruthy();
+});

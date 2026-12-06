@@ -971,6 +971,10 @@ a.workspace-title:hover {
 .document-layout-display[open] .document-layout-fields {
   margin-top: 0.75rem;
 }
+.document-layout-fields .document-layout-wide {
+  grid-column: 1 / -1;
+  max-width: 48rem;
+}
 .document-layout-fields .document-layout-check {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
