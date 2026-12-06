@@ -1,6 +1,9 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
-import { MailWorkspace } from '../../apps/admin/src/MailWorkspace.js';
+import {
+  MailWorkspace,
+  mailboxStatusText,
+} from '../../apps/admin/src/MailWorkspace.js';
 
 afterEach(() => {
   cleanup();
@@ -326,4 +329,75 @@ test('the mailbox block under the folders opens the setup and reloads after savi
   expect(
     screen.queryByRole('heading', { name: 'Posteingang einrichten' }),
   ).toBeNull();
+});
+
+// IMAP-02: each inbox shows its last fetch or the operator's next step.
+test('the mailbox block shows the last fetch and a failure as a next step', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.startsWith('/api/v1/website-inquiries'))
+        return Response.json({ items: [], total: 0, offset: 0, limit: 25 });
+      if (url === '/api/v1/mail/accounts')
+        return Response.json([
+          {
+            id: 'a',
+            name: 'a',
+            fromAddress: 'a@example.invalid',
+            imapHost: 'imap.example.invalid',
+          },
+          {
+            id: 'b',
+            name: 'b',
+            fromAddress: 'b@example.invalid',
+            imapHost: 'imap.example.invalid',
+          },
+          {
+            id: 'c',
+            name: 'c',
+            fromAddress: 'c@example.invalid',
+            imapHost: '',
+          },
+        ]);
+      if (url === '/api/v1/mail/mailbox-status')
+        return Response.json([
+          {
+            accountId: 'a',
+            syncedAt: null,
+            errorCode: 'provider_auth_failed',
+            failedAt: '2030-06-15T10:00:00Z',
+          },
+        ]);
+      return Response.json([]);
+    }),
+  );
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  expect(
+    await screen.findByText(
+      /Anmeldung abgelehnt. Benutzername und Passwort prüfen/,
+    ),
+  ).toBeTruthy();
+  expect(
+    screen.getByText('Posteingang verbunden, erster Abruf folgt.'),
+  ).toBeTruthy();
+  expect(
+    screen.getByText('Empfange E-Mails direkt in AuftragsKompass'),
+  ).toBeTruthy();
+});
+
+test('the status line names the fetch time and an unknown failure honestly', () => {
+  expect(
+    mailboxStatusText({
+      accountId: 'a',
+      syncedAt: '2030-06-15T10:00:00Z',
+      errorCode: null,
+    }),
+  ).toMatch(/^Zuletzt abgerufen: 15\.06\.30/);
+  expect(
+    mailboxStatusText({
+      accountId: 'a',
+      syncedAt: null,
+      errorCode: 'internal',
+    }),
+  ).toBe('Abruf fehlgeschlagen. Der nächste Versuch folgt automatisch.');
 });

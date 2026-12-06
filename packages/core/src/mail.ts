@@ -7,6 +7,7 @@ import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
 import { encryptTelegramToken, decryptTelegramToken } from './telegram.js';
 import { readDocumentPdf } from './document-artifacts.js';
+import { mailboxStatuses } from './mail-inbox.js';
 import {
   inquiryEmailKeyPrefix,
   renderQueuedInquiryEmail,
@@ -2976,6 +2977,38 @@ export function registerMailRoutes(
       try {
         await repo.requireMember(request.authSession!.userId);
         return await repo.listAccounts();
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  // IMAP-02: when each inbox was last read and the redacted reason it failed.
+  app.get(
+    '/api/v1/mail/mailbox-status',
+    {
+      schema: {
+        response: {
+          200: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['accountId', 'syncedAt', 'errorCode', 'failedAt'],
+              properties: {
+                accountId: { type: 'string', format: 'uuid' },
+                syncedAt: nullableText,
+                errorCode: nullableText,
+                failedAt: nullableText,
+              },
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        await repo.requireMember(request.authSession!.userId);
+        return await mailboxStatuses(pool, tenantId);
       } catch (error) {
         return failure(error, reply);
       }

@@ -105,6 +105,24 @@ bestehende Konten behalten ihren Namen. Migration `0110_mail_account_inbox.sql`.
 | `already_exists` | Kontoname im Mandanten bereits vergeben (409) |
 | `encryption_unavailable` | Kein gültiger Schlüssel hinterlegt (503) |
 
+## Posteingang abrufen (IMAP-02)
+
+Der Worker (`startMailboxSync`) liest jede Minute jedes aktive Postfach mit
+IMAP-Host über IMAPS (Port 993, Zertifikat geprüft, `INBOX` nur lesend). Der
+erste Lauf holt die letzten 30 Tage, danach nur UIDs über dem Cursor in
+`mail_mailbox_sync`; ändert der Server UIDVALIDITY, beginnt der Cursor neu und
+bekannte Message-IDs werden übersprungen. Höchstens 50 Nachrichten je Lauf;
+der nächste Lauf setzt fort. Gespeichert werden Absender, Empfänger, Betreff,
+Text, bereinigtes HTML, Message-ID, In-Reply-To und References; Anhänge noch
+nicht (IMAP-05).
+
+Fehler landen als Code in `mail_mailbox_sync.error_code` und über
+`GET /api/v1/mail/mailbox-status` (nur `accountId`, `syncedAt`, `errorCode`,
+`failedAt`) in der Seitenleiste; der nächste erfolgreiche Lauf löscht ihn:
+`provider_auth_failed`, `provider_timeout`, `provider_unavailable`,
+`provider_tls_failed`, `encryption_unavailable`, `internal`. Serverantworten
+und Zugangsdaten werden weder gespeichert noch geloggt.
+
 ## Was für echten Versand fehlt
 
 Die Oberfläche und die Tests sind vollständig synthetisch; es sind **keine

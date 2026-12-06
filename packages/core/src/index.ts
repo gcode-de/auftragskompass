@@ -254,6 +254,26 @@ export {
   type SmtpSenderOptions,
 } from './mail-sender.js';
 
+// IMAP-02: the read-only inbox import.
+export {
+  classifyMailboxFailure,
+  imapMailboxReader,
+  mailboxStatuses,
+  parseInboundMail,
+  runMailboxSyncPass,
+  startMailboxSync,
+  MailboxReadError,
+  type InboundMail,
+  type MailboxCursor,
+  type MailboxFailureCode,
+  type MailboxMessage,
+  type MailboxReader,
+  type MailboxReaderOptions,
+  type MailboxStatus,
+  type MailboxSyncConfig,
+  type MailboxSyncFailure,
+} from './mail-inbox.js';
+
 export { registerImportRoutes } from './import-routes.js';
 
 export { bootstrapPassword, passwordAccess } from './password-access.js';
