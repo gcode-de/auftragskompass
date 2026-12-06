@@ -236,6 +236,7 @@ export const eventActivities = pgTable('event_activities', {
       'status_changed',
       'resources_changed',
       'website_received',
+      'mail_received',
     ],
   }).notNull(),
   previousStatus: text('previous_status'),

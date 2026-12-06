@@ -180,3 +180,64 @@ test('an unassigned mail is placed at an event through the assign dialog', async
   await expect(dialog).toBeHidden();
   await expect(page.getByText('Keine Mails in diesem Ordner.')).toBeVisible();
 });
+
+// IMAP-04: the toolbar bell - count, menu, axe and a 320px toolbar without
+// horizontal scrolling.
+test('the bell lists open mails and leads to the event', async ({
+  page,
+}, info) => {
+  await page.route('**/api/**', (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/v1/mail/open-inbound')
+      return route.fulfill({
+        json: {
+          count: 3,
+          items: [
+            {
+              id: '11111111-1111-4111-8111-111111111111',
+              subject: 'AW: Fiktive Anfrage mit einem recht langen Betreff',
+              from: 'kunde@example.invalid',
+              createdAt: '2030-06-15T10:00:00Z',
+              eventId: '22222222-2222-4222-8222-222222222222',
+            },
+          ],
+        },
+      });
+    if (url.pathname === '/api/v1/events')
+      return route.fulfill({ json: { events: [], timeZone: 'Europe/Berlin' } });
+    return route.fulfill({ json: [] });
+  });
+  await page.route('**/auth/**', (route) =>
+    route.fulfill({ status: 503, json: {} }),
+  );
+  await page.route('**/auth/me', (route) =>
+    route.fulfill({
+      headers: { 'x-auth-mode': 'password' },
+      json: { email: 'fictional@example.invalid', csrfToken: 'synthetic' },
+    }),
+  );
+  for (const width of [1280, 320] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/#events');
+    const bell = page.getByRole('button', { name: '3 unerledigte Mails' });
+    await expect(bell).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+    await bell.click();
+    const entry = page.getByRole('link', { name: /AW: Fiktive Anfrage/ });
+    await expect(entry).toBeVisible();
+    const results = await new AxeBuilder({ page })
+      .include('.mail-bell')
+      .analyze();
+    expect(results.violations).toEqual([]);
+    await page.screenshot({ path: info.outputPath(`mail-bell-${width}.png`) });
+    await entry.click();
+    await expect(page).toHaveURL(
+      /#event-22222222-2222-4222-8222-222222222222$/,
+    );
+    await expect(entry).toBeHidden();
+  }
+});

@@ -1517,6 +1517,7 @@ export function mailRepository(
         accountId?: string;
         stateGroup?: string;
         unassigned?: boolean;
+        open?: boolean;
         offset?: number;
       } = {},
     ): Promise<MailMessageSummary[]> {
@@ -1541,6 +1542,9 @@ export function mailRepository(
       // IMAP-03a: Bookitup's "ohne Eventbezug" - incoming mail nobody placed.
       if (filter.unassigned)
         conditions.push(sql`m.direction='in' AND m.event_id IS NULL`);
+      // IMAP-04: Bookitup's "Unerledigt" - incoming mail nobody finished.
+      if (filter.open)
+        conditions.push(sql`m.direction='in' AND m.edit_state='open'`);
       const result = (await reviewed(db).execute(sql`
         SELECT ${messageColumns},
                (SELECT o.last_error_code FROM mail_outbox o
@@ -1749,6 +1753,13 @@ export function mailRepository(
            WHERE tenant_id=${tenantId} AND id=${messageId}::uuid
              AND direction='in'`);
         if (!result.rowCount) throw new MailError('not_found');
+        // IMAP-04: the event's logbook names the mail it now holds.
+        await tx.execute(sql`
+          INSERT INTO event_activities (tenant_id,event_id,kind,source,occurred_at)
+          SELECT tenant_id, event_id, 'mail_received',
+                 left(coalesce(nullif(subject,''),'(ohne Betreff)'),200), created_at
+            FROM mail_messages
+           WHERE tenant_id=${tenantId} AND id=${messageId}::uuid AND event_id IS NOT NULL`);
         await appendAudit(
           tx,
           tenantId,
@@ -1845,6 +1856,12 @@ export function mailRepository(
           UPDATE mail_messages SET event_id=${event.id}::uuid,
                  suggested_event_id=NULL, updated_at=now()
            WHERE tenant_id=${tenantId} AND id=${messageId}::uuid`);
+        await tx.execute(sql`
+          INSERT INTO event_activities (tenant_id,event_id,kind,source,occurred_at)
+          SELECT tenant_id, event_id, 'mail_received',
+                 left(coalesce(nullif(subject,''),'(ohne Betreff)'),200), created_at
+            FROM mail_messages
+           WHERE tenant_id=${tenantId} AND id=${messageId}::uuid AND event_id IS NOT NULL`);
         await appendAudit(
           tx,
           tenantId,
@@ -1854,6 +1871,69 @@ export function mailRepository(
         );
         return { eventId: event.id };
       });
+    },
+
+    // IMAP-04: "erledigt" is the operator's mark; the worker mirrors it to
+    // the mail server as \Seen on its next pass.
+    async setDone(actorId: string, messageId: string, done: boolean) {
+      return db.transaction(async (tx) => {
+        await lockTenant(tx, tenantId);
+        await requireAdministrator(tx, tenantId, actorId);
+        const result = await tx.execute(sql`
+          UPDATE mail_messages SET edit_state=${done ? 'done' : 'open'},
+                 updated_at=now()
+           WHERE tenant_id=${tenantId} AND id=${messageId}::uuid`);
+        if (!result.rowCount) throw new MailError('not_found');
+        await appendAudit(
+          tx,
+          tenantId,
+          'mail.message_done',
+          actorId,
+          messageId,
+        );
+      });
+    },
+
+    // IMAP-04: the bell - how many incoming mails are open, and the newest.
+    async openInbound(): Promise<{
+      count: number;
+      items: {
+        id: string;
+        subject: string;
+        from: string;
+        createdAt: string;
+        eventId: string | null;
+      }[];
+    }> {
+      const count = (await reviewed(db).execute(sql`
+        SELECT count(*)::int AS n FROM mail_messages
+         WHERE tenant_id=${tenantId} AND direction='in' AND folder='inbox'
+           AND edit_state='open'`)) as { rows: { n: number }[] };
+      const items = (await reviewed(db).execute(sql`
+        SELECT id::text, subject, from_address, event_id::text,
+               to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at
+          FROM mail_messages
+         WHERE tenant_id=${tenantId} AND direction='in' AND folder='inbox'
+           AND edit_state='open'
+         ORDER BY created_at DESC, id DESC LIMIT 8`)) as {
+        rows: {
+          id: string;
+          subject: string;
+          from_address: string;
+          event_id: string | null;
+          created_at: string;
+        }[];
+      };
+      return {
+        count: count.rows[0]!.n,
+        items: items.rows.map((row) => ({
+          id: row.id,
+          subject: row.subject,
+          from: row.from_address,
+          createdAt: row.created_at,
+          eventId: row.event_id,
+        })),
+      };
     },
 
     async moveTrash(actorId: string, messageId: string, restore: boolean) {
@@ -3219,6 +3299,7 @@ export function registerMailRoutes(
       accountId?: string;
       stateGroup?: string;
       unassigned?: boolean;
+      open?: boolean;
       offset?: number;
     };
   }>(
@@ -3239,6 +3320,7 @@ export function registerMailRoutes(
             eventId: nullableUuidParam,
             accountId: nullableUuidParam,
             unassigned: { type: 'boolean' },
+            open: { type: 'boolean' },
           },
         },
         response: { 200: { type: 'array', items: summarySchema } },
@@ -3348,6 +3430,72 @@ export function registerMailRoutes(
           request.body.eventId,
         );
         return reply.code(204).send();
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  app.post<{ Params: { id: string }; Body: { done: boolean } }>(
+    '/api/v1/mail/messages/:id/done',
+    {
+      schema: {
+        params,
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['done'],
+          properties: { done: { type: 'boolean' } },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        await repo.setDone(
+          request.authSession!.userId,
+          request.params.id,
+          request.body.done,
+        );
+        return reply.code(204).send();
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  app.get(
+    '/api/v1/mail/open-inbound',
+    {
+      schema: {
+        response: {
+          200: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['count', 'items'],
+            properties: {
+              count: { type: 'integer', minimum: 0 },
+              items: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['id', 'subject', 'from', 'createdAt', 'eventId'],
+                  properties: {
+                    id: { type: 'string', format: 'uuid' },
+                    subject: { type: 'string' },
+                    from: { type: 'string' },
+                    createdAt: { type: 'string', format: 'date-time' },
+                    eventId: nullableUuid,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        await repo.requireMember(request.authSession!.userId);
+        return await repo.openInbound();
       } catch (error) {
         return failure(error, reply);
       }

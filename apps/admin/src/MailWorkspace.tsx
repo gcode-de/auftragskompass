@@ -1,6 +1,7 @@
 import { BackButton } from './BackButton.js';
 import { EventAssignDialog } from './EventAssignDialog.js';
 import { ContactDialog } from './ContactDialog.js';
+import { mailChangedEvent } from './MailBell.js';
 import { useEffect, useRef, useState } from 'react';
 import { MailBodyEditor } from './MailBodyEditor.js';
 import {
@@ -15,6 +16,8 @@ import { registerUnsavedChanges } from './unsaved-changes.js';
 
 const folders = [
   ['Posteingang', 'folder=inbox'],
+  // IMAP-04: Bookitup's "Unerledigt".
+  ['Unerledigt', 'folder=inbox&open=true'],
   // IMAP-03a: Bookitup's "ohne Eventbezug".
   ['Ohne Eventbezug', 'folder=inbox&unassigned=true'],
   ['Gesendet', 'folder=sent'],
@@ -36,6 +39,7 @@ type Mail = {
   scheduledFor: string | null;
   sendErrorCode: string | null;
   eventId: string | null;
+  editState?: 'open' | 'done';
   contactId?: string | null;
   suggestedEventId?: string | null;
   suggestedEventName?: string | null;
@@ -342,6 +346,7 @@ export function MailWorkspace({
     }
   }
   async function finish(message: string, to?: Folder) {
+    window.dispatchEvent(new Event(mailChangedEvent));
     dirty.current = false;
     working.current = false;
     closeReader();
@@ -769,6 +774,32 @@ export function MailWorkspace({
                       </button>
                     </>
                   )}
+                  {selected.direction === 'in' && folder !== 'Papierkorb' && (
+                    <button
+                      type="button"
+                      className="primary-action"
+                      disabled={busy}
+                      onClick={() =>
+                        void action(async () => {
+                          const done = selected.editState !== 'done';
+                          await request(
+                            '/messages/' + selected.id + '/done',
+                            'POST',
+                            { done },
+                          );
+                          await finish(
+                            done
+                              ? 'Als erledigt markiert.'
+                              : 'Wieder als unerledigt markiert.',
+                          );
+                        })
+                      }
+                    >
+                      {selected.editState === 'done'
+                        ? 'Als unerledigt markieren'
+                        : 'Erledigt'}
+                    </button>
+                  )}
                   {selected.direction === 'in' &&
                     folder !== 'Papierkorb' &&
                     !selected.eventId && (
@@ -821,6 +852,7 @@ export function MailWorkspace({
                   )}
                   {[
                     'Posteingang',
+                    'Unerledigt',
                     'Ohne Eventbezug',
                     'Gesendet',
                     'Entwürfe',

@@ -52,6 +52,7 @@ export type AuditAction =
   | 'mail.message_edited'
   | 'mail.message_moved'
   | 'mail.message_assigned'
+  | 'mail.message_done'
   | 'mail.send_rescheduled'
   | 'mail.send_scheduled'
   // MAIL-021-B: an accepted message and the deliberate repetition of an unclear

@@ -40,7 +40,7 @@ test('the mailbox opens in the inbox and switches to server-filtered folders', a
   );
   const folders = screen.getByRole('navigation', { name: 'Mailordner' });
   expect(folders.textContent).toContain(
-    'PosteingangOhne EventbezugGesendetEntwürfeGeplantFehlgeschlagenPapierkorb',
+    'PosteingangUnerledigtOhne EventbezugGesendetEntwürfeGeplantFehlgeschlagenPapierkorb',
   );
   await screen.findByRole('heading', { name: 'Website-Anfragen' });
   fireEvent.click(screen.getByRole('button', { name: 'Gesendet' }));
@@ -617,4 +617,98 @@ test('"Kontakt anlegen" alone links the contact and keeps the mailbox open', asy
     await screen.findByText('Kontakt angelegt und der Mail zugeordnet.'),
   ).toBeTruthy();
   expect(calls.some((call) => call.url.endsWith('/create-event'))).toBe(false);
+});
+
+// IMAP-04: "Erledigt" in the reader and the "Unerledigt" folder.
+test('"Erledigt" marks an incoming mail and tells the bell', async () => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push({ url, ...(init ? { init } : {}) });
+    if (url.startsWith('/api/v1/website-inquiries'))
+      return Response.json({ items: [], total: 0, offset: 0, limit: 25 });
+    if (url.endsWith('/done')) return new Response(null, { status: 204 });
+    if (url === '/api/v1/mail/messages/fictional-open')
+      return Response.json({ bodyText: 'Fiktiv', cc: '' });
+    if (url.includes('open=true'))
+      return Response.json([
+        {
+          id: 'fictional-open',
+          subject: 'Fiktiv offen',
+          direction: 'in',
+          sendState: 'none',
+          editState: 'open',
+          from: 'kunde@example.invalid',
+          to: 'info@example.invalid',
+          createdAt: '2030-06-15T10:00:00Z',
+          sentAt: null,
+          eventId: 'fictional-event',
+          contactId: 'fictional-contact',
+        },
+      ]);
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const changed = vi.fn();
+  window.addEventListener('ak-mail-changed', changed);
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Unerledigt' }));
+  fireEvent.click(await screen.findByRole('button', { name: /Fiktiv offen/ }));
+  // Placed at an event: no create or contact action, only "Erledigt".
+  expect(
+    screen.queryByRole('button', { name: 'Event daraus erstellen' }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Erledigt' }));
+  expect(await screen.findByText('Als erledigt markiert.')).toBeTruthy();
+  const done = calls.find((call) => call.url.endsWith('/done'))!;
+  expect(done.url).toBe('/api/v1/mail/messages/fictional-open/done');
+  expect(JSON.parse(String(done.init!.body))).toEqual({ done: true });
+  expect(changed).toHaveBeenCalled();
+  window.removeEventListener('ak-mail-changed', changed);
+});
+
+test('a done mail can be reopened', async () => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, ...(init ? { init } : {}) });
+      if (url.startsWith('/api/v1/website-inquiries'))
+        return Response.json({ items: [], total: 0, offset: 0, limit: 25 });
+      if (url.endsWith('/done')) return new Response(null, { status: 204 });
+      if (url === '/api/v1/mail/messages/fictional-done')
+        return Response.json({ bodyText: 'Fiktiv', cc: '' });
+      if (url.includes('folder=inbox'))
+        return Response.json([
+          {
+            id: 'fictional-done',
+            subject: 'Fiktiv erledigt',
+            direction: 'in',
+            sendState: 'none',
+            editState: 'done',
+            from: 'kunde@example.invalid',
+            to: 'info@example.invalid',
+            createdAt: '2030-06-15T10:00:00Z',
+            sentAt: null,
+            eventId: 'fictional-event',
+            contactId: 'fictional-contact',
+          },
+        ]);
+      return Response.json([]);
+    }),
+  );
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Fiktiv erledigt/ }),
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Als unerledigt markieren' }),
+  );
+  expect(
+    await screen.findByText('Wieder als unerledigt markiert.'),
+  ).toBeTruthy();
+  expect(
+    JSON.parse(
+      String(calls.find((call) => call.url.endsWith('/done'))!.init!.body),
+    ),
+  ).toEqual({ done: false });
 });
