@@ -73,10 +73,22 @@ Laufzeitbefund und Abweichungen:
       Fehler, Seitenleiste, Einstellungen), Chromium (Anlegen, Ändern ohne
       Passwort, axe, 320/1280). Commit
       `feat: add the Bookitup-like mailbox setup dialog`.
-- [ ] **IMAP-02 — Abruf.** Worker ruft den IMAP-Posteingang ab: beim ersten
-      Lauf die letzten 30 Tage, danach neue Nachrichten über UIDVALIDITY und
-      UID-Cursor. Dubletten über Message-ID, HTML bereinigt, Anhänge über den
-      Speicheradapter mit Quarantäne. Fehler bleiben sichtbar.
+- [x] **IMAP-02 — Abruf.** Worker ruft jede Minute jeden aktiven
+      Posteingang mit IMAP-Host ab (nur lesend, setzt kein `\Seen`): beim
+      ersten Lauf die letzten 30 Tage, danach neue Nachrichten über
+      UIDVALIDITY und UID-Cursor, höchstens 50 je Lauf. Dubletten über
+      UIDVALIDITY/UID (eindeutiger Index) und Message-ID (eigene BCC-Kopien),
+      HTML über die Mail-Allowlist bereinigt, unlesbare Nachrichten bleiben mit
+      ehrlichem Betreff erhalten. Fehler als geschlossene Codes je Postfach,
+      in der Seitenleiste mit nächstem Schritt. Migration
+      `0111_mailbox_sync.sql`. Abnahme: Unit (Parser, Fehlerklassen),
+      Integration (Fenster, Cursor, Seitenlimit, UIDVALIDITY-Wechsel,
+      parallele Läufe, Fehlercodes, Statusroute), Vertrag gegen GreenMail
+      (IMAPS, kein `\Seen`, Anmelde-/TLS-/Verbindungsfehler), Komponente
+      (Statuszeile). Commit `feat: read the mailbox inbox through imap`.
+- [ ] **IMAP-05 — Anhänge.** Eingehende Anhänge über den Speicheradapter mit
+      Typ-/Größenprüfung und Quarantäne; bis dahin werden sie nicht
+      übernommen (Abweichung 10).
 - [ ] **IMAP-03 — Zuordnung.** Antworten über In-Reply-To/References zum
       Event der gesendeten Mail, sonst Absender → Kontakt → einziges offenes
       Event, sonst Vorschlag zum Bestätigen. „Event zuweisen“, „Event daraus

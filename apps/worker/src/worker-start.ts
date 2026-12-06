@@ -11,11 +11,13 @@ import {
   loadWebsiteOptionConfig,
   startTelegramNotifications,
   startMailOutbox,
+  startMailboxSync,
   startTaskDigest,
   smtpMailSender,
   localStorageAdapter,
   type InquirySyncConfig,
   type MailOutboxFailure,
+  type MailboxSyncFailure,
   type RuntimeConfig,
   type StorageAdapter,
   type WebsiteOptionConfig,
@@ -50,6 +52,12 @@ export type WorkerRuntimeDependencies = {
     key: Uint8Array | null,
     store: StorageAdapter | null,
     noticeOrigin: string,
+  ): Loop;
+  // IMAP-02: reads every connected inbox once a minute, read-only.
+  startInbox?(
+    pool: Pool,
+    report: (failure: MailboxSyncFailure) => void,
+    key: Uint8Array | null,
   ): Loop;
   // TASKS-05: the daily task summary; it only orders mail and Telegram jobs.
   startDigest?(pool: Pool, report: () => void, noticeOrigin: string): Loop;
@@ -99,6 +107,8 @@ export const workerRuntimeDependencies: WorkerRuntimeDependencies = {
       store,
       noticeOrigin,
     }),
+  startInbox: (pool, report, key) =>
+    startMailboxSync(pool, report, 60000, { key }),
   startDigest: (pool, report, noticeOrigin) =>
     startTaskDigest(pool, report, { origin: noticeOrigin }),
   loadOptionConfig: (env) => loadWebsiteOptionConfig(env),
@@ -178,6 +188,15 @@ export async function startWorkerRuntime(
         telegramKey,
         localStorageAdapter({ root: config.documentStorage }),
         env.AK_AUTH_ORIGIN ?? '',
+      )
+    : null;
+  // IMAP-02: a provider problem is a mailbox state; only the code is logged.
+  const inbox = dependencies.startInbox
+    ? dependencies.startInbox(
+        pool,
+        (failure) =>
+          app.log.warn({ mailboxFailure: failure.type }, 'mailbox_sync_failed'),
+        telegramKey,
       )
     : null;
   const digest = dependencies.startDigest
@@ -277,6 +296,7 @@ export async function startWorkerRuntime(
       if (drain) await drain.stop();
       if (digest) await digest.stop();
       if (telegram) await telegram.stop();
+      if (inbox) await inbox.stop();
       if (mail) await mail.stop();
       if (sync) await sync.stop();
       await expiry.stop();

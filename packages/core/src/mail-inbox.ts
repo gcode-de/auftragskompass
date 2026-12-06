@@ -1,0 +1,490 @@
+import { randomUUID } from 'node:crypto';
+import { ImapFlow } from 'imapflow';
+import { simpleParser, type AddressObject } from 'mailparser';
+import type { Pool, PoolClient } from 'pg';
+import { mailBodyTextFromHtml, sanitizeMailHtml } from './mail-content.js';
+import { decryptTelegramToken } from './telegram.js';
+
+// IMAP-02: the business inbox is read, never changed. The adapter opens INBOX
+// read-only (EXAMINE) and fetches with BODY.PEEK, so importing marks nothing as
+// seen on the server. It answers messages or one redacted code - never a
+// server text, an address or the secret.
+export type MailboxFailureCode =
+  | 'provider_auth_failed'
+  | 'provider_timeout'
+  | 'provider_unavailable'
+  | 'provider_tls_failed'
+  | 'encryption_unavailable'
+  | 'internal';
+export type MailboxCursor = { uidValidity: bigint | null; lastUid: number };
+export type MailboxMessage = { uid: number; source: Buffer; receivedAt: Date };
+export type MailboxReader = {
+  read(
+    cursor: MailboxCursor,
+    since: Date,
+    limit: number,
+  ): Promise<{ uidValidity: bigint; messages: MailboxMessage[] }>;
+};
+export type MailboxReaderOptions = {
+  host: string;
+  port: number;
+  username: string;
+  secret: string;
+  /** Tests against a local server with a throwaway certificate only. */
+  rejectUnauthorized?: boolean;
+  timeoutMs?: number;
+};
+
+export class MailboxReadError extends Error {
+  constructor(readonly code: MailboxFailureCode) {
+    super(code);
+  }
+}
+
+const tlsCodes =
+  /^(ERR_TLS|ERR_SSL|CERT_|DEPTH_ZERO|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_OSSL)/;
+// One decision, many library shapes: authentication, time, reachability, TLS.
+export function classifyMailboxFailure(error: unknown): MailboxFailureCode {
+  if (error instanceof MailboxReadError) return error.code;
+  const failure = error as {
+    authenticationFailed?: boolean;
+    code?: string;
+    cause?: { code?: string };
+  } | null;
+  if (failure?.authenticationFailed) return 'provider_auth_failed';
+  const code = String(failure?.code ?? failure?.cause?.code ?? '');
+  if (/TIMEOUT|ETIMEDOUT|ESOCKETTIMEDOUT/i.test(code))
+    return 'provider_timeout';
+  if (tlsCodes.test(code)) return 'provider_tls_failed';
+  if (
+    /^(ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ENETUNREACH|ECONNRESET|EAI_AGAIN|NoConnection)$/.test(
+      code,
+    )
+  )
+    return 'provider_unavailable';
+  return 'internal';
+}
+
+export function imapMailboxReader(
+  options: MailboxReaderOptions,
+): MailboxReader {
+  return {
+    async read(cursor, since, limit) {
+      const timeout = options.timeoutMs ?? 20000;
+      const client = new ImapFlow({
+        host: options.host,
+        port: options.port,
+        // Implicit TLS on 993, certificate checks untouched by default.
+        secure: true,
+        auth: { user: options.username, pass: options.secret },
+        logger: false,
+        disableAutoIdle: true,
+        connectionTimeout: timeout,
+        greetingTimeout: timeout,
+        socketTimeout: timeout * 3,
+        tls: { rejectUnauthorized: options.rejectUnauthorized ?? true },
+      });
+      // A dropped connection emits an error event; it must not crash the worker.
+      client.on('error', () => undefined);
+      try {
+        await client.connect();
+        const box = await client.mailboxOpen('INBOX', { readOnly: true });
+        const uidValidity = BigInt(box.uidValidity);
+        const fresh =
+          cursor.uidValidity === null || cursor.uidValidity !== uidValidity;
+        // A new or reset mailbox starts at the import window; otherwise only
+        // UIDs above the cursor ("n:*" also answers the last one, so filter).
+        const found = fresh
+          ? await client.search({ since }, { uid: true })
+          : await client.search(
+              { uid: `${cursor.lastUid + 1}:*` },
+              { uid: true },
+            );
+        const uids = (found || [])
+          .filter((uid) => fresh || uid > cursor.lastUid)
+          .sort((a, b) => a - b)
+          .slice(0, limit);
+        const messages: MailboxMessage[] = [];
+        if (uids.length)
+          for await (const message of client.fetch(
+            uids.join(','),
+            { uid: true, source: true, internalDate: true },
+            { uid: true },
+          ))
+            if (message.source)
+              messages.push({
+                uid: message.uid,
+                source: message.source,
+                receivedAt: new Date(message.internalDate ?? Date.now()),
+              });
+        messages.sort((a, b) => a.uid - b.uid);
+        return { uidValidity, messages };
+      } catch (error) {
+        throw new MailboxReadError(classifyMailboxFailure(error));
+      } finally {
+        await client.logout().catch(() => client.close());
+      }
+    },
+  };
+}
+
+// The stored text form: bare addresses, comma-separated, never a display name
+// that could carry markup or a header break into a later reply.
+const plainAddress = /^[^\s@,<>"'\\]+@[^\s@,<>"'\\]+$/;
+function addressesOf(value: AddressObject | AddressObject[] | undefined) {
+  const list = (Array.isArray(value) ? value : value ? [value] : [])
+    .flatMap((entry) => entry.value)
+    .flatMap((entry) => [entry, ...(entry.group ?? [])])
+    .map((entry) => (entry.address ?? '').trim().toLowerCase())
+    .filter((address) => address.length <= 254 && plainAddress.test(address));
+  let text = '';
+  for (const address of new Set(list)) {
+    const next = text ? text + ', ' + address : address;
+    if (next.length > 4000) break;
+    text = next;
+  }
+  return text;
+}
+// Control characters (header breaks included) become one space.
+// eslint-disable-next-line no-control-regex -- stripping them is the point
+const controls = new RegExp('[\\u0000-\\u001f\\u007f]+', 'g');
+const oneLine = (value: string, max: number) =>
+  value.replace(controls, ' ').trim().slice(0, max);
+const messageIdOf = (value: string | undefined) => {
+  const id = oneLine(value ?? '', 998);
+  return id || null;
+};
+
+export type InboundMail = {
+  messageId: string | null;
+  inReplyTo: string | null;
+  references: string;
+  subject: string;
+  from: string;
+  to: string;
+  cc: string;
+  bodyText: string;
+  bodyHtml: string | null;
+};
+/**
+ * Parses one raw message into the stored shape: sanitized HTML with the same
+ * allowlist as outgoing mail (no images, no remote content, no scripts), a text
+ * body, bare addresses and the reply headers. A message that cannot be parsed
+ * is still kept, honestly named, so nothing silently disappears (NF-08).
+ */
+export async function parseInboundMail(source: Buffer): Promise<InboundMail> {
+  try {
+    const parsed = await simpleParser(source, {
+      // The text of an HTML-only mail comes from the sanitized HTML below,
+      // never from the raw markup with its link targets.
+      skipHtmlToText: true,
+      skipImageLinks: true,
+      skipTextLinks: true,
+    });
+    const html =
+      typeof parsed.html === 'string' ? sanitizeMailHtml(parsed.html) : '';
+    const bodyHtml = html && html.length <= 400000 ? html : null;
+    const text = (parsed.text ?? '').trim() || mailBodyTextFromHtml(html);
+    const references = (
+      Array.isArray(parsed.references)
+        ? parsed.references
+        : parsed.references
+          ? [parsed.references]
+          : []
+    )
+      .map((reference) => oneLine(reference, 998))
+      .filter(Boolean)
+      .join(' ')
+      .slice(0, 8000);
+    return {
+      messageId: messageIdOf(parsed.messageId),
+      inReplyTo: messageIdOf(parsed.inReplyTo),
+      references,
+      subject: oneLine(parsed.subject ?? '', 998),
+      from: addressesOf(parsed.from),
+      to: addressesOf(parsed.to),
+      cc: addressesOf(parsed.cc),
+      bodyText: text.slice(0, 200000),
+      bodyHtml,
+    };
+  } catch {
+    return {
+      messageId: null,
+      inReplyTo: null,
+      references: '',
+      subject: '(Nachricht konnte nicht gelesen werden)',
+      from: '',
+      to: '',
+      cc: '',
+      bodyText:
+        'Diese Nachricht ließ sich nicht lesen. Sie liegt unverändert im Postfach beim Anbieter.',
+      bodyHtml: null,
+    };
+  }
+}
+
+export type MailboxSyncConfig = {
+  createReader?: (options: MailboxReaderOptions) => MailboxReader;
+  key: Uint8Array | null;
+  now?: () => Date;
+  /** Messages per account and pass; the next pass continues at the cursor. */
+  limit?: number;
+  /** Days fetched once when a mailbox is new or its UIDVALIDITY changed. */
+  windowDays?: number;
+};
+export type MailboxSyncFailure = {
+  type: MailboxFailureCode | 'database';
+};
+
+type SyncAccountRow = {
+  tenant_id: string;
+  id: string;
+  imap_host: string;
+  imap_port: number | null;
+  username: string;
+  secret_ciphertext: Buffer | null;
+  secret_nonce: Buffer | null;
+  secret_tag: Buffer | null;
+  uid_validity: string | null;
+  last_uid: string | null;
+};
+
+async function recordFailure(
+  pool: Pool,
+  account: SyncAccountRow,
+  code: MailboxFailureCode,
+) {
+  await pool.query(
+    `INSERT INTO mail_mailbox_sync (tenant_id,account_id,error_code,failed_at)
+     VALUES ($1,$2,$3,now())
+     ON CONFLICT (tenant_id,account_id)
+     DO UPDATE SET error_code=EXCLUDED.error_code, failed_at=EXCLUDED.failed_at`,
+    [account.tenant_id, account.id, code],
+  );
+}
+
+async function storeMessages(
+  client: PoolClient,
+  account: SyncAccountRow,
+  uidValidity: bigint,
+  messages: { uid: number; receivedAt: Date; mail: InboundMail }[],
+) {
+  let imported = 0;
+  for (const { uid, receivedAt, mail } of messages) {
+    // A copy of a mail we sent (own BCC) or one already imported under an
+    // earlier UIDVALIDITY is the same message: keep the existing row.
+    if (mail.messageId) {
+      const known = await client.query(
+        `SELECT 1 FROM mail_messages WHERE tenant_id=$1 AND account_id=$2
+           AND message_id=$3 LIMIT 1`,
+        [account.tenant_id, account.id, mail.messageId],
+      );
+      if (known.rowCount) continue;
+    }
+    const inserted = await client.query(
+      `INSERT INTO mail_messages
+         (tenant_id,id,account_id,direction,folder,subject,body_text,body_html,
+          from_address,to_addresses,cc_addresses,message_id,in_reply_to,
+          reference_ids,imap_uid,imap_uid_validity,created_at,updated_at)
+       VALUES ($1,$2,$3,'in','inbox',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,now())
+       ON CONFLICT DO NOTHING`,
+      [
+        account.tenant_id,
+        randomUUID(),
+        account.id,
+        mail.subject,
+        mail.bodyText,
+        mail.bodyHtml,
+        mail.from,
+        mail.to,
+        mail.cc,
+        mail.messageId,
+        mail.inReplyTo,
+        mail.references,
+        uid,
+        uidValidity.toString(),
+        receivedAt,
+      ],
+    );
+    imported += inserted.rowCount ?? 0;
+  }
+  return imported;
+}
+
+/**
+ * One pass over every enabled account with an IMAP host. Network reads happen
+ * outside any transaction; the import and the cursor move together in one, and
+ * the unique IMAP identity makes an overlapping pass harmless. Answers how many
+ * messages were imported.
+ */
+export async function runMailboxSyncPass(
+  pool: Pool,
+  report: (failure: MailboxSyncFailure) => void,
+  config: MailboxSyncConfig,
+): Promise<number> {
+  const createReader = config.createReader ?? imapMailboxReader;
+  const now = (config.now ?? (() => new Date()))();
+  const since = new Date(now.getTime() - (config.windowDays ?? 30) * 86400000);
+  const { rows } = await pool.query<SyncAccountRow>(
+    `SELECT a.tenant_id::text, a.id::text, a.imap_host, a.imap_port, a.username,
+            a.secret_ciphertext, a.secret_nonce, a.secret_tag,
+            s.uid_validity::text, s.last_uid::text
+       FROM mail_accounts a
+       LEFT JOIN mail_mailbox_sync s
+         ON s.tenant_id=a.tenant_id AND s.account_id=a.id
+      WHERE a.enabled AND a.imap_host<>''
+      ORDER BY a.tenant_id, a.id`,
+  );
+  let imported = 0;
+  for (const account of rows) {
+    let secret: string;
+    try {
+      if (
+        !config.key ||
+        !account.secret_ciphertext ||
+        !account.secret_nonce ||
+        !account.secret_tag
+      )
+        throw new Error('key');
+      secret = decryptTelegramToken(
+        {
+          ciphertext: account.secret_ciphertext,
+          nonce: account.secret_nonce,
+          tag: account.secret_tag,
+        },
+        config.key,
+      );
+    } catch {
+      report({ type: 'encryption_unavailable' });
+      await recordFailure(pool, account, 'encryption_unavailable');
+      continue;
+    }
+    const cursor: MailboxCursor = {
+      uidValidity:
+        account.uid_validity === null ? null : BigInt(account.uid_validity),
+      lastUid: Number(account.last_uid ?? 0),
+    };
+    let result: Awaited<ReturnType<MailboxReader['read']>>;
+    try {
+      result = await createReader({
+        host: account.imap_host,
+        port: account.imap_port ?? 993,
+        username: account.username,
+        secret,
+      }).read(cursor, since, config.limit ?? 50);
+    } catch (error) {
+      const code = classifyMailboxFailure(error);
+      report({ type: code });
+      await recordFailure(pool, account, code);
+      continue;
+    }
+    const parsed = [];
+    for (const message of result.messages)
+      parsed.push({
+        uid: message.uid,
+        receivedAt: message.receivedAt,
+        mail: await parseInboundMail(message.source),
+      });
+    const sameValidity = cursor.uidValidity === result.uidValidity;
+    const highest = Math.max(
+      sameValidity ? cursor.lastUid : 0,
+      ...result.messages.map((message) => message.uid),
+    );
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      imported += await storeMessages(
+        client,
+        account,
+        result.uidValidity,
+        parsed,
+      );
+      // The cursor only grows within one UIDVALIDITY; a reset starts over.
+      await client.query(
+        `INSERT INTO mail_mailbox_sync
+           (tenant_id,account_id,uid_validity,last_uid,synced_at)
+         VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT (tenant_id,account_id) DO UPDATE SET
+           last_uid=CASE WHEN mail_mailbox_sync.uid_validity=EXCLUDED.uid_validity
+                         THEN GREATEST(mail_mailbox_sync.last_uid,EXCLUDED.last_uid)
+                         ELSE EXCLUDED.last_uid END,
+           uid_validity=EXCLUDED.uid_validity, synced_at=EXCLUDED.synced_at,
+           error_code=NULL, failed_at=NULL`,
+        [
+          account.tenant_id,
+          account.id,
+          result.uidValidity.toString(),
+          highest,
+          now,
+        ],
+      );
+      await client.query('COMMIT');
+    } catch {
+      await client.query('ROLLBACK').catch(() => undefined);
+      report({ type: 'database' });
+    } finally {
+      client.release();
+    }
+  }
+  return imported;
+}
+
+export function startMailboxSync(
+  pool: Pool,
+  report: (failure: MailboxSyncFailure) => void,
+  intervalMs = 60000,
+  config: MailboxSyncConfig,
+) {
+  let pending: Promise<void> | null = null;
+  const run = () => {
+    if (pending) return;
+    pending = runMailboxSyncPass(pool, report, config)
+      .then(() => {})
+      .catch(() => report({ type: 'database' }))
+      .finally(() => {
+        pending = null;
+      });
+  };
+  run();
+  const timer = setInterval(run, intervalMs);
+  timer.unref();
+  return {
+    // A provider problem is shown at the mailbox, not as worker ill health.
+    ready: () => true,
+    stop: async () => {
+      clearInterval(timer);
+      await pending;
+    },
+  };
+}
+
+export type MailboxStatus = {
+  accountId: string;
+  syncedAt: string | null;
+  errorCode: MailboxFailureCode | null;
+  failedAt: string | null;
+};
+export async function mailboxStatuses(
+  pool: Pool,
+  tenantId: string,
+): Promise<MailboxStatus[]> {
+  const { rows } = await pool.query<{
+    account_id: string;
+    synced_at: string | null;
+    error_code: MailboxFailureCode | null;
+    failed_at: string | null;
+  }>(
+    `SELECT account_id::text,
+            to_char(synced_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS synced_at,
+            error_code,
+            to_char(failed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS failed_at
+       FROM mail_mailbox_sync WHERE tenant_id=$1 ORDER BY account_id`,
+    [tenantId],
+  );
+  return rows.map((row) => ({
+    accountId: row.account_id,
+    syncedAt: row.synced_at,
+    errorCode: row.error_code,
+    failedAt: row.failed_at,
+  }));
+}

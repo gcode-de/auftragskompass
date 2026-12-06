@@ -51,6 +51,19 @@ Antwortadresse wirken bei jedem Versand dieses Postfachs.
    E-Mail-Versand ins Postfach; dort bleibt nur die Buchhaltungs-Mail mit
    einem Verweis.
 
+IMAP-02 (umgesetzt): Der Worker liest den Posteingang jede Minute nur
+lesend; Bookitup-Nutzer sehen Mails dort ebenfalls ohne Zutun.
+
+10. **Anhänge folgen getrennt (IMAP-05).** Eingehende Anhänge werden erst mit
+    Speicheradapter, Typ-/Größenprüfung und Quarantäne übernommen; bis dahin
+    erscheint nur Text und bereinigtes HTML.
+11. **Abrufstatus je Postfach.** Statt einer stillen Lücke zeigt die
+    Seitenleiste „Zuletzt abgerufen“ oder den Fehler mit nächstem Schritt
+    (z. B. Passwort prüfen). Bookitup zeigte im beobachteten Zustand keinen
+    Abrufstatus.
+12. **Eigene BCC-Kopien** (Message-ID einer gesendeten Mail) werden nicht
+    erneut als Eingang angelegt.
+
 Geplant (vom Betreiber gewünschte Verbesserungen gegenüber Bookitup):
 
 6. **Zuordnungsvorschlag** statt stillem „ohne Eventbezug“, wenn ein Kontakt

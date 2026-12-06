@@ -64,6 +64,38 @@ function plainAsHtml(text: string) {
   );
 }
 const discard = 'Ungespeicherte Änderungen an der Mail verwerfen?';
+type MailboxStatus = {
+  accountId: string;
+  syncedAt: string | null;
+  errorCode: string | null;
+};
+const mailboxFailures: Record<string, string> = {
+  provider_auth_failed:
+    'Abruf fehlgeschlagen: Anmeldung abgelehnt. Benutzername und Passwort prüfen.',
+  provider_timeout: 'Abruf fehlgeschlagen: Der Server antwortet nicht.',
+  provider_unavailable:
+    'Abruf fehlgeschlagen: Server nicht erreichbar. IMAP-Host prüfen.',
+  provider_tls_failed:
+    'Abruf fehlgeschlagen: Die verschlüsselte Verbindung wurde abgelehnt.',
+  encryption_unavailable:
+    'Abruf fehlgeschlagen: Das Passwort lässt sich nicht entschlüsseln. Bitte neu speichern.',
+};
+// IMAP-02: one quiet line per inbox; a failure names the operator's next step.
+export function mailboxStatusText(status: MailboxStatus | undefined) {
+  if (status?.errorCode)
+    return (
+      mailboxFailures[status.errorCode] ??
+      'Abruf fehlgeschlagen. Der nächste Versuch folgt automatisch.'
+    );
+  if (!status?.syncedAt) return 'Posteingang verbunden, erster Abruf folgt.';
+  return (
+    'Zuletzt abgerufen: ' +
+    new Date(status.syncedAt).toLocaleString('de-DE', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    })
+  );
+}
 
 export function MailWorkspace({
   csrfToken,
@@ -106,7 +138,26 @@ export function MailWorkspace({
       setAccounts(null);
     }
   }
-  useEffect(() => void loadAccounts(), []);
+  // IMAP-02: when each inbox was last read, or why the last read failed.
+  const [statuses, setStatuses] = useState<Record<string, MailboxStatus>>({});
+  async function loadStatuses() {
+    try {
+      const response = await fetch('/api/v1/mail/mailbox-status');
+      const list: unknown = response.ok ? await response.json() : null;
+      if (Array.isArray(list))
+        setStatuses(
+          Object.fromEntries(
+            (list as MailboxStatus[]).map((entry) => [entry.accountId, entry]),
+          ),
+        );
+    } catch {
+      // The status is a hint; the mailbox itself stays usable without it.
+    }
+  }
+  useEffect(() => {
+    void loadAccounts();
+    void loadStatuses();
+  }, []);
   function closeSetup() {
     setSetup(null);
     setupTrigger.current?.focus();
@@ -150,7 +201,10 @@ export function MailWorkspace({
     };
   }, [folder, offset]);
   useAutoRefresh(
-    () => void load(),
+    () => {
+      void load();
+      void loadStatuses();
+    },
     () => working.current || dirty.current,
   );
 
@@ -354,7 +408,7 @@ export function MailWorkspace({
                 )}
                 <p className="field-hint">
                   {account.imapHost
-                    ? 'Posteingang verbunden'
+                    ? mailboxStatusText(statuses[account.id])
                     : 'Empfange E-Mails direkt in AuftragsKompass'}
                 </p>
                 <button
