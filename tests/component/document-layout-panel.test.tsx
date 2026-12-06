@@ -13,6 +13,10 @@ import {
   isSettingsRoute,
 } from '../../apps/admin/src/Navigation.js';
 import { hasUnsavedChanges } from '../../apps/admin/src/unsaved-changes.js';
+import {
+  SmallBusinessProvider,
+  useSmallBusiness,
+} from '../../apps/admin/src/small-business.js';
 
 afterEach(() => {
   cleanup();
@@ -1587,4 +1591,41 @@ test('a row with an invalid statement is not accepted as the saved layout', asyn
   expect(
     await screen.findByRole('button', { name: 'Dokumentlayout erneut laden' }),
   ).toBeTruthy();
+});
+
+test('the editors learn a saved switch without another request', async () => {
+  let stored: Record<string, unknown> = { ...saved, smallBusiness: false };
+  api((_url, options) => {
+    if (options?.method === 'PUT') {
+      stored = {
+        ...stored,
+        ...(JSON.parse(String(options.body)) as object),
+        smallBusinessNote: statement,
+        version: Number(stored.version) + 1,
+      };
+      return Response.json(stored);
+    }
+    return Response.json(stored);
+  });
+  function Probe() {
+    return <p>{useSmallBusiness().on ? 'Regel an' : 'Regel aus'}</p>;
+  }
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  render(
+    <SmallBusinessProvider>
+      <DocumentLayoutPanel csrfToken="fictional-csrf" active />
+      <Probe />
+    </SmallBusinessProvider>,
+  );
+  expect(await screen.findByText('Regel aus')).toBeTruthy();
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Dokumentlayout bearbeiten' }),
+  );
+  fireEvent.click(
+    screen.getByLabelText('Kleinunternehmerregelung (§ 19 UStG)'),
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Dokumentlayout speichern' }),
+  );
+  expect(await screen.findByText('Regel an')).toBeTruthy();
 });

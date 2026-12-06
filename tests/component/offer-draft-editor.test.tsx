@@ -9,6 +9,7 @@ import {
 } from '@testing-library/react';
 import { EventDocuments } from '../../apps/admin/src/EventDocuments.js';
 import { EventDetails } from '../../apps/admin/src/EventDetails.js';
+import { SmallBusinessProvider } from '../../apps/admin/src/small-business.js';
 import {
   hasUnsavedChanges,
   installUnsavedNavigationGuard,
@@ -3797,4 +3798,111 @@ test('a wide view keeps the value fields open without a summary step', async () 
     'Rabattart',
     'Rabatt in Prozent',
   ]);
+});
+
+// KU-02: the document editor follows the layout's § 19 switch.
+function smallBusinessLayout(on: boolean | 'fail') {
+  const inner = globalThis.fetch;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) =>
+      url === '/api/v1/document-layout'
+        ? on === 'fail'
+          ? Response.json({ error: 'unavailable' }, { status: 503 })
+          : Response.json({ smallBusiness: on })
+        : inner(url, init),
+    ),
+  );
+}
+
+test('under the small business rule the editor hides basis and rate and shows only the total', async () => {
+  const untaxed = {
+    ...detail(),
+    netMinor: 24900,
+    taxMinor: 0,
+    grossMinor: 24900,
+    lines: [{ ...line, taxBasisPoints: 0 }],
+  };
+  const { calls } = setup({ initial: untaxed });
+  smallBusinessLayout(true);
+  render(
+    <SmallBusinessProvider>
+      <EventDocuments {...props} />
+    </SmallBusinessProvider>,
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  const first = await screen.findByRole('group', { name: 'Position 1' });
+  await waitFor(() =>
+    expect(within(first).queryByLabelText('Steuer in Prozent')).toBeNull(),
+  );
+  expect(within(first).getByLabelText('Einzelpreis in Euro')).toBeTruthy();
+  expect(
+    screen.queryByRole('radiogroup', { name: 'Preise des Dokuments' }),
+  ).toBeNull();
+  expect(screen.queryByText(/^Umsatzsteuer:/)).toBeNull();
+  expect(screen.queryByText(/^Netto:/)).toBeNull();
+  expect(screen.getByText(/Gespeicherter Gesamtbetrag/)).toBeTruthy();
+
+  // A new free position starts at 0 % and is saved like that.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Freie Position hinzufügen' }),
+  );
+  const second = await screen.findByRole('group', { name: 'Position 2' });
+  expect(within(second).queryByLabelText('Steuer in Prozent')).toBeNull();
+  fireEvent.change(within(second).getByLabelText('Beschreibung'), {
+    target: { value: 'Fiktiver Zusatz' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Änderungen speichern' }));
+  await screen.findByText('Änderungen gespeichert.');
+  expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
+    lines: [
+      { taxBasisPoints: 0 },
+      { description: 'Fiktiver Zusatz', taxBasisPoints: 0 },
+    ],
+  });
+});
+
+test('a taxed position keeps its rate and the full sums visible under the rule', async () => {
+  setup();
+  smallBusinessLayout(true);
+  render(
+    <SmallBusinessProvider>
+      <EventDocuments {...props} />
+    </SmallBusinessProvider>,
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  const first = await screen.findByRole('group', { name: 'Position 1' });
+  expect(within(first).getByLabelText('Steuer in Prozent')).toBeTruthy();
+  expect(
+    screen.getByRole('radiogroup', { name: 'Preise des Dokuments' }),
+  ).toBeTruthy();
+  expect(screen.getByText(/^Umsatzsteuer:/)).toBeTruthy();
+});
+
+test('an unreadable layout keeps every tax field visible', async () => {
+  setup({
+    initial: { ...detail(), lines: [{ ...line, taxBasisPoints: 0 }] },
+  });
+  smallBusinessLayout('fail');
+  render(
+    <SmallBusinessProvider>
+      <EventDocuments {...props} />
+    </SmallBusinessProvider>,
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  const first = await screen.findByRole('group', { name: 'Position 1' });
+  expect(within(first).getByLabelText('Steuer in Prozent')).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Freie Position hinzufügen' }),
+  );
+  const second = await screen.findByRole('group', { name: 'Position 2' });
+  expect(
+    within(second).getByLabelText<HTMLInputElement>('Steuer in Prozent').value,
+  ).toBe('19.00');
 });

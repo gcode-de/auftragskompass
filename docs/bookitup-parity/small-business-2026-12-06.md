@@ -41,7 +41,7 @@ der Betreiber hat das Ausprobieren in seiner Instanz ausdrücklich erlaubt.
 | KU-01  | Erklärung DE/EN                              | Eine deutsche Erklärung, Bookitup-Text vorbelegt, bearbeitbar                                                                                    |
 | KU-01  | PDF nur Gesamtbetrag plus Erklärung          | Gleich; zusätzlich keine Steuerzeilen nach Gesamtrabatt                                                                                          |
 | KU-01  | Fertige Belege unverändert                   | Gleich (finale Belege sind ohnehin unveränderlich)                                                                                               |
-| KU-02  | Kein Steuerfeld, kein Brutto/Netto im Editor | Folgt als eigener Slice                                                                                                                          |
+| KU-02  | Kein Steuerfeld, kein Brutto/Netto im Editor | Gleich bei 0 %; neue Positionen 0 %; Summen nur Gesamtbetrag                                                                                     |
 
 ## Abweichungen zwischen beiden Apps
 
@@ -53,8 +53,9 @@ Bewusst anders umgesetzt:
    Steuerausweis stehen und die Erklärung entfällt, damit keine berechnete
    Steuer verschwiegen wird. Beim Einschalten werden offene Entwürfe ohnehin
    auf 0 % gesetzt.
-2. **Steueranzeige bei 0 %.** Bookitup zeigt ein leeres „____ %“, AuftragsKompass
-   bis KU-02 den Wert 0 %.
+2. **Steueranzeige bei 0 %.** Bookitup zeigt ein leeres „____ %“;
+   AuftragsKompass blendet das Feld aus. Eine Position mit einem Satz über
+   0 % zeigt es weiter, damit sie korrigiert werden kann.
 3. **Umfang der Umstellung.** Bookitup nennt in der Rückfrage nur
    Dokumentvorlagen; AuftragsKompass stellt auch Produkte und offene Entwürfe
    um und nennt das in der Rückfrage.

@@ -36,6 +36,7 @@ import { MailSignaturesPanel } from './MailSignaturesPanel.js';
 import { MasterDataSettings } from './MasterDataPanel.js';
 import { PasswordPanel } from './PasswordPanel.js';
 import { AccessPanel } from './AccessPanel.js';
+import { SmallBusinessProvider } from './small-business.js';
 import { useEffect, useState } from 'react';
 export type CurrentUser = { email: string; csrfToken: string };
 export function AuthPanel() {
@@ -142,7 +143,7 @@ export function AuthPanel() {
         </>
       )}
       {user ? (
-        <>
+        <SmallBusinessProvider>
           <Navigation
             account={
               <div className="account-bar">
@@ -333,7 +334,7 @@ export function AuthPanel() {
               />
             </div>
           </section>
-        </>
+        </SmallBusinessProvider>
       ) : ready && mode === 'password' ? (
         <form
           onSubmit={(event) => {

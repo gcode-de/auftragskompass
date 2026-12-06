@@ -28,10 +28,14 @@ Bookitup-Instanz: [Kleinunternehmer-Abgleich](docs/bookitup-parity/small-busines
       Vorschau, Speichern; hell/dunkel bei 320 und 1280, axe). Migration
       `0105_document_layout_small_business.sql`. Commit
       `feat: add the small business VAT rule to the document layout`.
-- [ ] **KU-02 — Editoren bei Kleinunternehmerregelung ohne Steuerfeld.**
+- [x] **KU-02 — Editoren bei Kleinunternehmerregelung ohne Steuerfeld.**
       Produkt-, Vorlagen- und Dokumenteditor blenden Steuersatz und
       Brutto/Netto aus und legen neue Positionen mit 0 % an, solange die
-      Regelung aktiv ist; die Summen zeigen nur den Gesamtbetrag.
+      Regelung aktiv ist; die Summen zeigen nur den Gesamtbetrag. Eine
+      Position, die noch einen Satz trägt, zeigt ihre Felder weiter; ein nicht
+      lesbares Layout gilt als „aus“. Abnahme: Komponente (Produkt, Vorlage,
+      Dokumenteditor, Ladefehler, Übernahme nach dem Speichern im Layout).
+      Commit `feat: hide VAT fields in editors under the small business rule`.
 
 ## Aufgaben und Abläufe (Nutzauftrag 02.12.2026)
 

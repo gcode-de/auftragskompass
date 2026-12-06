@@ -17,6 +17,7 @@ import { formatHundredths, parseHundredths } from './decimal.js';
 import { convertMinor } from './price-basis.js';
 import { DiscountField } from './DiscountField.js';
 import { PositionRemoveDialog } from './PositionRemoveDialog.js';
+import { useSmallBusiness, zeroRate } from './small-business.js';
 import {
   ProductPickerDialog,
   catalogProductsOf,
@@ -1030,6 +1031,12 @@ export function OfferDraftEditor({
     );
   }
 
+  // KU-02: under § 19 UStG the basis means nothing while every rate is 0 %;
+  // a position that still carries a rate keeps all its fields visible.
+  const { on: smallBusiness } = useSmallBusiness(),
+    untaxed = lineValues.every(
+      (line) => line.kind === 'info' || zeroRate(line.tax),
+    );
   // UI-BKP-11: the document's price basis. Every position shares it; an
   // older draft may still mix both until one is chosen for the whole document.
   const documentBasis: 'gross' | 'net' | 'mixed' = (() => {
@@ -1112,7 +1119,7 @@ export function OfferDraftEditor({
         quantity: '1',
         unit: 'Stück',
         unitPrice: '0.00',
-        tax: '19.00',
+        tax: smallBusiness ? '0.00' : '19.00',
         discount: '0.00',
         discountMode: 'percent',
         discountAmount: '0.00',
@@ -1625,27 +1632,30 @@ export function OfferDraftEditor({
                   whole document instead of on every position. */}
               <div className="offer-draft-positions-head">
                 <h6 id={'offer-positions-' + documentId}>Positionen</h6>
-                <div
-                  className="offer-draft-basis"
-                  role="radiogroup"
-                  aria-label="Preise des Dokuments"
-                >
-                  {(['gross', 'net'] as const).map((basis) => (
-                    <label key={basis}>
-                      <input
-                        type="radio"
-                        name={'document-basis-' + documentId}
-                        value={basis}
-                        checked={documentBasis === basis}
-                        disabled={finalizing || busy}
-                        onChange={() => setDocumentBasis(basis)}
-                      />
-                      {basis === 'net' ? 'Netto' : 'Brutto'}
-                    </label>
-                  ))}
-                </div>
+                {/* KU-02: no basis switch while nothing is taxed. */}
+                {!(smallBusiness && untaxed) && (
+                  <div
+                    className="offer-draft-basis"
+                    role="radiogroup"
+                    aria-label="Preise des Dokuments"
+                  >
+                    {(['gross', 'net'] as const).map((basis) => (
+                      <label key={basis}>
+                        <input
+                          type="radio"
+                          name={'document-basis-' + documentId}
+                          value={basis}
+                          checked={documentBasis === basis}
+                          disabled={finalizing || busy}
+                          onChange={() => setDocumentBasis(basis)}
+                        />
+                        {basis === 'net' ? 'Netto' : 'Brutto'}
+                      </label>
+                    ))}
+                  </div>
+                )}
               </div>
-              {documentBasis === 'mixed' && (
+              {documentBasis === 'mixed' && !(smallBusiness && untaxed) && (
                 <p className="document-hint">
                   Die Positionen nutzen noch Brutto und Netto gemischt. Wähle
                   oben eine Preisbasis für das ganze Dokument.
@@ -1922,7 +1932,9 @@ export function OfferDraftEditor({
                                 />
                               </label>
                               <label className="offer-draft-position-wide-field">
-                                {priceLabel(line.priceBasis)}
+                                {smallBusiness && zeroRate(line.tax)
+                                  ? 'Einzelpreis in Euro'
+                                  : priceLabel(line.priceBasis)}
                                 <input
                                   type="text"
                                   inputMode="decimal"
@@ -1941,23 +1953,25 @@ export function OfferDraftEditor({
                               {/* EDITOR-VISUAL-01: the basis is the switch of the
                                   row header; only the price label keeps naming
                                   the stored basis here. */}
-                              <label>
-                                Steuer in Prozent
-                                <input
-                                  type="text"
-                                  inputMode="decimal"
-                                  value={line.tax}
-                                  required
-                                  aria-invalid={percentInvalid(line.tax)}
-                                  onChange={(event) =>
-                                    changeLine(
-                                      line.key,
-                                      'tax',
-                                      event.target.value,
-                                    )
-                                  }
-                                />
-                              </label>
+                              {!(smallBusiness && zeroRate(line.tax)) && (
+                                <label>
+                                  Steuer in Prozent
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={line.tax}
+                                    required
+                                    aria-invalid={percentInvalid(line.tax)}
+                                    onChange={(event) =>
+                                      changeLine(
+                                        line.key,
+                                        'tax',
+                                        event.target.value,
+                                      )
+                                    }
+                                  />
+                                </label>
+                              )}
                               {/* DOC-PRODUCT-01.4 / EDITOR-LAYOUT-01: one
                                   number field with its unit switch beside it.
                                   The mode decides which stored value the core
@@ -2156,9 +2170,9 @@ export function OfferDraftEditor({
                 </label>
               )}
               <p className="document-hint">
-                Der Gesamtrabatt mindert den Zahlbetrag und wird anteilig auf
-                die Steuersätze verteilt; das PDF zeigt Netto und Umsatzsteuer
-                nach Rabatt.
+                {smallBusiness && untaxed
+                  ? 'Der Gesamtrabatt mindert den Zahlbetrag.'
+                  : 'Der Gesamtrabatt mindert den Zahlbetrag und wird anteilig auf die Steuersätze verteilt; das PDF zeigt Netto und Umsatzsteuer nach Rabatt.'}
               </p>
             </fieldset>
             {/* EDITOR-LAYOUT-01: the stored sum and the hints that belong to it
@@ -2169,12 +2183,18 @@ export function OfferDraftEditor({
                   amount last - a net offer reads net until the final line.
                   The detail was validated as safe integers on load. */}
               <div className="offer-draft-totals">
-                <p className="offer-draft-subtotal">
-                  Netto: {exactMinorUnits(detail.netMinor)} €
-                </p>
-                <p className="offer-draft-subtotal">
-                  Umsatzsteuer: {exactMinorUnits(detail.taxMinor)} €
-                </p>
+                {/* KU-02: like Bookitup and the PDF, only the total under
+                    § 19 UStG - as long as nothing stored carries a tax. */}
+                {!(smallBusiness && detail.taxMinor === 0) && (
+                  <>
+                    <p className="offer-draft-subtotal">
+                      Netto: {exactMinorUnits(detail.netMinor)} €
+                    </p>
+                    <p className="offer-draft-subtotal">
+                      Umsatzsteuer: {exactMinorUnits(detail.taxMinor)} €
+                    </p>
+                  </>
+                )}
                 <p className="offer-draft-total">
                   Gespeicherter Gesamtbetrag:{' '}
                   {exactMinorUnits(detail.grossMinor)} €

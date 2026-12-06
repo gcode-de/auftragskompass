@@ -10,6 +10,10 @@ import {
   within,
 } from '@testing-library/react';
 import { ProductPanel } from '../../apps/admin/src/ProductPanel.js';
+import {
+  SmallBusinessProvider,
+  zeroRate,
+} from '../../apps/admin/src/small-business.js';
 const summaryText = (value: string) => (_: string, element: Element | null) =>
   element?.classList.contains('product-summary') === true &&
   element.textContent?.replace(/\s+/g, ' ').trim() === value;
@@ -1419,4 +1423,61 @@ test('a double confirmation sends exactly one delete and holds the dialog while 
   await screen.findByText('Produkt gelöscht.');
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(writes).toHaveLength(1);
+});
+
+// KU-02: the product editor follows the layout's § 19 switch.
+test('under the small business rule products start at 0 % and hide basis and rate', async () => {
+  const posted: Record<string, unknown>[] = [];
+  const crud = crudFetcher([row, service], posted);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, options?: RequestInit) =>
+      url === '/api/v1/document-layout'
+        ? Response.json({ smallBusiness: true })
+        : crud(url, options),
+    ),
+  );
+  render(
+    <SmallBusinessProvider>
+      <ProductPanel csrfToken="fictional-csrf" />
+    </SmallBusinessProvider>,
+  );
+  // An untaxed product reads without basis and rate; a taxed one keeps both.
+  expect(
+    await screen.findByText(
+      summaryText('Synthetic service – 0,00 € – Stunde – Inaktiv'),
+    ),
+  ).toBeTruthy();
+  expect(screen.getByText(summaryText(rowText))).toBeTruthy();
+
+  let dialog = await openCreate();
+  expect(within(dialog).queryByLabelText('Steuersatz in Prozent')).toBeNull();
+  expect(within(dialog).queryByLabelText('Preisbasis')).toBeNull();
+  fireEvent.change(within(dialog).getByLabelText('Produktname'), {
+    target: { value: 'Synthetic untaxed' },
+  });
+  fireEvent.change(within(dialog).getByLabelText('Preis in Euro'), {
+    target: { value: '50,00' },
+  });
+  submitSave(dialog);
+  await screen.findByText('Produkt gespeichert.');
+  expect(posted[0]).toMatchObject({
+    name: 'Synthetic untaxed',
+    priceMinor: 5000,
+    taxBasisPoints: 0,
+  });
+
+  // A product that still carries a rate shows it, so it can be corrected.
+  dialog = await openEdit('Synthetic product');
+  expect(
+    within(dialog).getByLabelText<HTMLInputElement>('Steuersatz in Prozent')
+      .value,
+  ).toBe('19.00');
+});
+
+test('a rate counts as zero in every spelling and nothing else does', () => {
+  for (const text of ['0', '0,00', '0.0', ' 00 ', '0.'])
+    expect(zeroRate(text), text).toBe(true);
+  for (const text of ['', ',', '19', '0,5', '0.01', 'x'])
+    expect(zeroRate(text), text).toBe(false);
 });
