@@ -1,5 +1,6 @@
 import { BackButton } from './BackButton.js';
 import { EventAssignDialog } from './EventAssignDialog.js';
+import { ContactDialog } from './ContactDialog.js';
 import { useEffect, useRef, useState } from 'react';
 import { MailBodyEditor } from './MailBodyEditor.js';
 import {
@@ -123,6 +124,11 @@ export function MailWorkspace({
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [assigning, setAssigning] = useState(false);
+  // IMAP-03b: the contact dialog for an unknown sender; 'event' goes on to
+  // create the event once the contact exists.
+  const [creatingContact, setCreatingContact] = useState<
+    'contact' | 'event' | null
+  >(null);
   const assignTrigger = useRef<HTMLButtonElement | null>(null);
   const loadSequence = useRef(0),
     readSequence = useRef(0);
@@ -226,6 +232,7 @@ export function MailWorkspace({
     setDraft(null);
     setPlanning(false);
     setAssigning(false);
+    setCreatingContact(null);
     setSendAt('');
     setError('');
     restoreFocusOnClose.current = restoreFocus;
@@ -293,6 +300,12 @@ export function MailWorkspace({
         );
       if (body?.error === 'invalid_recipients')
         throw Error('Bitte eine gültige Empfängeradresse eingeben.');
+      if (body?.error === 'already_exists')
+        throw Error(
+          'Die Mail gehört inzwischen zu einem Event. Bitte die Liste aktualisieren.',
+        );
+      if (body?.error === 'contact_required')
+        throw Error('Bitte zuerst einen Kontakt für den Absender anlegen.');
       if (body?.error === 'invalid_subject')
         throw Error('Bitte einen Betreff eingeben.');
       if (body?.error === 'invalid_account')
@@ -351,6 +364,29 @@ export function MailWorkspace({
       await finish(
         eventId ? 'Mail dem Event zugewiesen.' : 'Zuordnung gelöst.',
       );
+    });
+  }
+
+  async function createEvent(messageId: string) {
+    const { eventId } = (await request(
+      '/messages/' + messageId + '/create-event',
+      'POST',
+    )) as { eventId: string };
+    dirty.current = false;
+    working.current = false;
+    closeReader(false);
+    window.location.hash = '#event-' + eventId;
+  }
+  function contactSaved(contactId: string) {
+    if (!selected) return;
+    const next = creatingContact;
+    setCreatingContact(null);
+    void action(async () => {
+      await request('/messages/' + selected.id + '/contact', 'POST', {
+        contactId,
+      });
+      if (next === 'event') await createEvent(selected.id);
+      else await finish('Kontakt angelegt und der Mail zugeordnet.');
     });
   }
 
@@ -733,6 +769,40 @@ export function MailWorkspace({
                       </button>
                     </>
                   )}
+                  {selected.direction === 'in' &&
+                    folder !== 'Papierkorb' &&
+                    !selected.eventId && (
+                      <button
+                        type="button"
+                        className="secondary-action"
+                        disabled={busy}
+                        onClick={(event) => {
+                          assignTrigger.current = event.currentTarget;
+                          setError('');
+                          if (selected.contactId)
+                            void action(() => createEvent(selected.id));
+                          else setCreatingContact('event');
+                        }}
+                      >
+                        Event daraus erstellen
+                      </button>
+                    )}
+                  {selected.direction === 'in' &&
+                    folder !== 'Papierkorb' &&
+                    !selected.contactId && (
+                      <button
+                        type="button"
+                        className="tertiary-action"
+                        disabled={busy}
+                        onClick={(event) => {
+                          assignTrigger.current = event.currentTarget;
+                          setError('');
+                          setCreatingContact('contact');
+                        }}
+                      >
+                        Kontakt anlegen
+                      </button>
+                    )}
                   {selected.direction === 'in' && folder !== 'Papierkorb' && (
                     <button
                       type="button"
@@ -829,6 +899,18 @@ export function MailWorkspace({
             setAssigning(false);
             assignTrigger.current?.focus();
           }}
+        />
+      )}
+      {creatingContact && selected && (
+        <ContactDialog
+          csrfToken={csrfToken}
+          initialEmail={selected.from}
+          idPrefix="mail-contact"
+          onClose={() => {
+            setCreatingContact(null);
+            assignTrigger.current?.focus();
+          }}
+          onSaved={(row) => contactSaved(row.id)}
         />
       )}
       <Snackbar message={notice} />

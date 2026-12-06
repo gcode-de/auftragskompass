@@ -8,6 +8,7 @@ import { appendAudit } from './audit.js';
 import { encryptTelegramToken, decryptTelegramToken } from './telegram.js';
 import { readDocumentPdf } from './document-artifacts.js';
 import { mailboxStatuses } from './mail-inbox.js';
+import { eventRepository } from './events.js';
 import {
   inquiryEmailKeyPrefix,
   renderQueuedInquiryEmail,
@@ -97,6 +98,7 @@ export type MailErrorReason =
   | 'invalid_send_at'
   // QW5: only a planned order that no worker has picked up can be withdrawn.
   | 'not_scheduled'
+  | 'contact_required'
   | 'idempotency_conflict';
 /** QW5: a planned send time is a future instant at most a year ahead. */
 export function sendAtOf(
@@ -1757,6 +1759,103 @@ export function mailRepository(
       });
     },
 
+    // IMAP-03b: "Kontakt anlegen" links the new (or chosen) contact to this
+    // mail and to every other unplaced mail from the same sender address.
+    async linkContact(actorId: string, messageId: string, contactId: string) {
+      return db.transaction(async (tx) => {
+        await lockTenant(tx, tenantId);
+        await requireAdministrator(tx, tenantId, actorId);
+        const contact = (await tx.execute(sql`
+          SELECT email FROM contacts WHERE tenant_id=${tenantId}
+             AND id=${contactId}::uuid AND state='active'`)) as {
+          rows: { email: string }[];
+        };
+        if (!contact.rows.length) throw new MailError('not_found');
+        const result = (await tx.execute(sql`
+          UPDATE mail_messages SET contact_id=${contactId}::uuid, updated_at=now()
+           WHERE tenant_id=${tenantId} AND id=${messageId}::uuid
+             AND direction='in'
+           RETURNING from_address`)) as { rows: { from_address: string }[] };
+        const from = result.rows[0]?.from_address;
+        if (from === undefined) throw new MailError('not_found');
+        if (from && from === contact.rows[0]!.email)
+          await tx.execute(sql`
+            UPDATE mail_messages SET contact_id=${contactId}::uuid, updated_at=now()
+             WHERE tenant_id=${tenantId} AND direction='in'
+               AND from_address=${from} AND contact_id IS NULL`);
+        await appendAudit(
+          tx,
+          tenantId,
+          'mail.message_assigned',
+          actorId,
+          messageId,
+        );
+      });
+    },
+
+    // IMAP-03b: Bookitup's "Event daraus erstellen" - an inquiry for the
+    // mail's contact, named after it; the mail is placed there in the same
+    // transaction. A mail that already has an event is left alone.
+    async createEvent(actorId: string, messageId: string) {
+      return db.transaction(async (tx) => {
+        await lockTenant(tx, tenantId);
+        await requireAdministrator(tx, tenantId, actorId);
+        const found = (await tx.execute(sql`
+          SELECT m.event_id::text AS event_id, m.subject, c.id::text AS contact_id,
+                 c.name AS contact_name
+            FROM mail_messages m
+            LEFT JOIN contacts c ON c.tenant_id=m.tenant_id
+             AND c.id=m.contact_id AND c.state='active'
+           WHERE m.tenant_id=${tenantId} AND m.id=${messageId}::uuid
+             AND m.direction='in'
+           FOR UPDATE OF m`)) as {
+          rows: {
+            event_id: string | null;
+            subject: string;
+            contact_id: string | null;
+            contact_name: string | null;
+          }[];
+        };
+        const mail = found.rows[0];
+        if (!mail) throw new MailError('not_found');
+        if (mail.event_id) throw new MailError('already_exists');
+        // Without a contact there is no honest event name: "Kontakt anlegen"
+        // comes first.
+        if (!mail.contact_id) throw new MailError('contact_required');
+        const event = await eventRepository(tx, tenantId).save(actorId, {
+          name: mail.contact_name!,
+          status: 'inquiry',
+          eventTypeId: null,
+          packageId: null,
+          locationId: null,
+          primaryContactId: mail.contact_id,
+          additionalContactIds: [],
+          source: 'E-Mail',
+          eventDate: null,
+          startsAt: null,
+          endsAt: null,
+          description: Array.from(
+            'Aus der Mail: ' + (mail.subject || '(ohne Betreff)'),
+          )
+            .slice(0, 4000)
+            .join(''),
+          notesHtml: '',
+        });
+        await tx.execute(sql`
+          UPDATE mail_messages SET event_id=${event.id}::uuid,
+                 suggested_event_id=NULL, updated_at=now()
+           WHERE tenant_id=${tenantId} AND id=${messageId}::uuid`);
+        await appendAudit(
+          tx,
+          tenantId,
+          'mail.message_assigned',
+          actorId,
+          messageId,
+        );
+        return { eventId: event.id };
+      });
+    },
+
     async moveTrash(actorId: string, messageId: string, restore: boolean) {
       return db.transaction(async (tx) => {
         await lockTenant(tx, tenantId);
@@ -3007,6 +3106,7 @@ export function registerMailRoutes(
           'idempotency_conflict',
           'already_exists',
           'not_scheduled',
+          'contact_required',
         ].includes(error.reason)
       )
         return reply.code(409).send({ error: error.reason });
@@ -3248,6 +3348,62 @@ export function registerMailRoutes(
           request.body.eventId,
         );
         return reply.code(204).send();
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  app.post<{ Params: { id: string }; Body: { contactId: string } }>(
+    '/api/v1/mail/messages/:id/contact',
+    {
+      schema: {
+        params,
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['contactId'],
+          properties: { contactId: { type: 'string', format: 'uuid' } },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        await repo.linkContact(
+          request.authSession!.userId,
+          request.params.id,
+          request.body.contactId,
+        );
+        return reply.code(204).send();
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  app.post<{ Params: { id: string } }>(
+    '/api/v1/mail/messages/:id/create-event',
+    {
+      schema: {
+        params,
+        response: {
+          201: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['eventId'],
+            properties: { eventId: { type: 'string', format: 'uuid' } },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return reply
+          .code(201)
+          .send(
+            await repo.createEvent(
+              request.authSession!.userId,
+              request.params.id,
+            ),
+          );
       } catch (error) {
         return failure(error, reply);
       }

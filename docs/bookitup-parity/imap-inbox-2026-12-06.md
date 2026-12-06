@@ -78,11 +78,19 @@ Bookitup, Ordner „Ohne Eventbezug“ und Dialog „Event zuweisen“ mit Event
     Adresse, zeigt höchstens 20 Treffer und bittet sonst um Eingrenzung;
     „Zuordnung lösen“ legt eine falsch zugeordnete Mail zurück.
 
+IMAP-03b (umgesetzt): „Event daraus erstellen“ und „Kontakt anlegen“.
+
+16. **Event sofort als Anfrage.** „Event daraus erstellen“ fragt keine
+    Eventdaten ab, sondern legt eine Anfrage mit dem Absender als Kontakt an
+    und öffnet die Eventakte; Datum, Paket und Ort ergänzt man dort wie bei
+    jeder Anfrage. Ohne bekannten Kontakt kommt zuerst der Kontaktdialog.
+
 Geplant (vom Betreiber gewünschte Verbesserungen gegenüber Bookitup):
 
 6. **Zuordnungsvorschlag** statt stillem „ohne Eventbezug“, wenn ein Kontakt
    mehrere Events hat (umgesetzt in IMAP-03a: „Vorschlag übernehmen“).
 7. **„Kontakt anlegen“** für unbekannte Absender neben „Event daraus
-   erstellen“ (IMAP-03b).
+   erstellen“ (umgesetzt in IMAP-03b; ordnet auch weitere Mails derselben
+   Adresse dem Kontakt zu).
 8. **Gelesen-Abgleich** zum IMAP-Server (IMAP-04).
 9. **Eingang im Event-Logbuch und als Glocke** (IMAP-04).

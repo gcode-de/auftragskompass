@@ -327,3 +327,102 @@ test('an incoming mail can be moved to the trash and restored to the inbox', asy
   expect((await move(true)).statusCode).toBe(204);
   expect(await folder()).toBe('inbox');
 });
+
+test('"Kontakt anlegen" links the sender, then "Event daraus erstellen" places the mail', async () => {
+  const post = (url: string, payload?: object) =>
+    app.inject({
+      method: 'POST',
+      url,
+      headers: {
+        cookie,
+        origin: 'https://admin.example.invalid',
+        'x-csrf-token': csrf,
+      },
+      ...(payload ? { payload } : {}),
+    });
+  // A second mail of the unknown sender, still without a contact.
+  await runMailboxSyncPass(pool, () => undefined, {
+    createReader: () => ({
+      read: async () => ({
+        uidValidity: 1n,
+        messages: [raw(7, 'stranger@example.invalid')],
+      }),
+    }),
+    key,
+    now: () => now,
+  });
+  const idOf = async (subject: string) =>
+    (
+      await pool.query<{ id: string }>(
+        `SELECT id::text FROM mail_messages WHERE tenant_id=$1 AND subject=$2`,
+        [tenantId, subject],
+      )
+    ).rows[0]!.id;
+  const mail = await idOf('Fiktiv 7');
+  // Without a contact there is no event to create.
+  const early = await post(`/api/v1/mail/messages/${mail}/create-event`);
+  expect(early.statusCode).toBe(409);
+  expect(early.json()).toEqual({ error: 'contact_required' });
+  const stranger = randomUUID();
+  await contact(stranger, 'stranger@example.invalid');
+  expect(
+    (await post(`/api/v1/mail/messages/${mail}/contact`, {})).statusCode,
+  ).toBe(400);
+  expect(
+    (
+      await post(`/api/v1/mail/messages/${mail}/contact`, {
+        contactId: randomUUID(),
+      })
+    ).statusCode,
+  ).toBe(404);
+  expect(
+    (
+      await post(`/api/v1/mail/messages/${randomUUID()}/contact`, {
+        contactId: stranger,
+      })
+    ).statusCode,
+  ).toBe(404);
+  expect(
+    (
+      await post(`/api/v1/mail/messages/${mail}/contact`, {
+        contactId: stranger,
+      })
+    ).statusCode,
+  ).toBe(204);
+  // Both mails of that address now name the contact; other senders do not.
+  const found = await rows();
+  expect(found['Fiktiv 6']!.contact_id).toBe(stranger);
+  expect(found['Fiktiv 7']!.contact_id).toBe(stranger);
+  expect(found['Fiktiv 5']!.contact_id).toBeNull();
+  const created = await post(`/api/v1/mail/messages/${mail}/create-event`);
+  expect(created.statusCode).toBe(201);
+  const { eventId } = created.json() as { eventId: string };
+  expect((await rows())['Fiktiv 7']!.event_id).toBe(eventId);
+  const event = (
+    await pool.query(
+      `SELECT e.name, e.status, e.source, e.description, c.contact_id::text, c.role
+         FROM events e JOIN event_contacts c
+           ON c.tenant_id=e.tenant_id AND c.event_id=e.id
+        WHERE e.tenant_id=$1 AND e.id=$2`,
+      [tenantId, eventId],
+    )
+  ).rows;
+  expect(event).toEqual([
+    {
+      name: 'Fiktive Person',
+      status: 'inquiry',
+      source: 'E-Mail',
+      description: 'Aus der Mail: Fiktiv 7',
+      contact_id: stranger,
+      role: 'primary',
+    },
+  ]);
+  // Once placed, a second press creates nothing.
+  const again = await post(`/api/v1/mail/messages/${mail}/create-event`);
+  expect(again.statusCode).toBe(409);
+  expect(again.json()).toEqual({ error: 'already_exists' });
+  expect(
+    (await post(`/api/v1/mail/messages/${randomUUID()}/create-event`))
+      .statusCode,
+  ).toBe(404);
+});
