@@ -426,3 +426,137 @@ test('"Kontakt anlegen" links the sender, then "Event daraus erstellen" places t
       .statusCode,
   ).toBe(404);
 });
+
+// IMAP-04: the logbook names placed mail; "erledigt" goes back as \Seen.
+test('placed mail appears in the event logbook, from the sync and by hand', async () => {
+  const logbook = async (eventId: string) =>
+    (
+      await pool.query<{ source: string; occurred_at: Date }>(
+        `SELECT source, occurred_at FROM event_activities
+          WHERE tenant_id=$1 AND event_id=$2 AND kind='mail_received'
+          ORDER BY id`,
+        [tenantId, eventId],
+      )
+    ).rows.map((row) => row.source);
+  // Automatic (Fiktiv 1 by headers, Fiktiv 2 by the single open event).
+  expect(await logbook(ids.replied)).toEqual(['Fiktiv 1']);
+  expect(await logbook(ids.singleOpen)).toEqual(['Fiktiv 2']);
+  // By hand: the earlier assignment of Fiktiv 3 to severalLater.
+  expect(await logbook(ids.severalLater)).toEqual(['Fiktiv 3']);
+  // "Event daraus erstellen" of Fiktiv 7.
+  const created = (
+    await pool.query<{ event_id: string }>(
+      `SELECT event_id::text FROM mail_messages WHERE tenant_id=$1 AND subject='Fiktiv 7'`,
+      [tenantId],
+    )
+  ).rows[0]!.event_id;
+  expect(await logbook(created)).toEqual(['Fiktiv 7']);
+  const { readEventActivities } =
+    await import('../../packages/core/src/event-activity.js');
+  const { database } = await import('../../packages/core/src/database.js');
+  const entries = await readEventActivities(
+    database(pool),
+    tenantId,
+    ids.singleOpen,
+  );
+  expect(entries.at(-1)).toMatchObject({
+    kind: 'mail_received',
+    description: 'E-Mail eingegangen: Fiktiv 2.',
+    occurredAt: now.toISOString(),
+  });
+});
+
+test('"erledigt" feeds "Unerledigt", the bell and the \\Seen write-back', async () => {
+  const send = (method: 'GET' | 'POST', url: string, payload?: object) =>
+    app.inject({
+      method,
+      url,
+      headers: {
+        cookie,
+        origin: 'https://admin.example.invalid',
+        'x-csrf-token': csrf,
+      },
+      ...(payload ? { payload } : {}),
+    });
+  const id = async (subject: string) =>
+    (
+      await pool.query<{ id: string }>(
+        `SELECT id::text FROM mail_messages WHERE tenant_id=$1 AND subject=$2`,
+        [tenantId, subject],
+      )
+    ).rows[0]!.id;
+  const bell = async () =>
+    (await send('GET', '/api/v1/mail/open-inbound')).json() as {
+      count: number;
+      items: { subject: string; eventId: string | null }[];
+    };
+  expect(
+    (await app.inject({ url: '/api/v1/mail/open-inbound' })).statusCode,
+  ).toBe(401);
+  const before = await bell();
+  expect(before.count).toBe(7);
+  expect(before.items).toHaveLength(7);
+  expect(
+    before.items.find((item) => item.subject === 'Fiktiv 2'),
+  ).toMatchObject({
+    eventId: ids.singleOpen,
+  });
+  const one = await id('Fiktiv 1'),
+    two = await id('Fiktiv 2');
+  expect(
+    (await send('POST', `/api/v1/mail/messages/${one}/done`, {})).statusCode,
+  ).toBe(400);
+  expect(
+    (
+      await send('POST', `/api/v1/mail/messages/${randomUUID()}/done`, {
+        done: true,
+      })
+    ).statusCode,
+  ).toBe(404);
+  for (const mail of [one, two])
+    expect(
+      (await send('POST', `/api/v1/mail/messages/${mail}/done`, { done: true }))
+        .statusCode,
+    ).toBe(204);
+  expect((await bell()).count).toBe(5);
+  const open = (
+    await send('GET', '/api/v1/mail/messages?folder=inbox&open=true')
+  ).json() as {
+    subject: string;
+  }[];
+  expect(open.map((row) => row.subject)).not.toContain('Fiktiv 1');
+  expect(open).toHaveLength(5);
+  // The next pass writes \Seen for both; a failed write keeps them pending.
+  const calls: unknown[] = [];
+  let written = false;
+  const pass = () =>
+    runMailboxSyncPass(pool, () => undefined, {
+      createReader: () => ({
+        read: async (_cursor, _since, _limit, seen) => {
+          calls.push(seen);
+          return { uidValidity: 1n, messages: [], seenWritten: written };
+        },
+      }),
+      key,
+      now: () => now,
+    });
+  await pass();
+  expect(calls.at(-1)).toEqual({ uidValidity: 1n, add: [1, 2], remove: [] });
+  written = true;
+  await pass();
+  await pass();
+  // Written once, nothing left to write.
+  expect(calls.at(-1)).toBeUndefined();
+  // Reopened: the flag is taken back on the next pass.
+  await send('POST', `/api/v1/mail/messages/${one}/done`, { done: false });
+  await pass();
+  expect(calls.at(-1)).toEqual({ uidValidity: 1n, add: [], remove: [1] });
+  await pass();
+  expect(calls.at(-1)).toBeUndefined();
+  const audit = await pool.query(
+    `SELECT count(*)::int AS n FROM audit_events
+      WHERE tenant_id=$1 AND action='mail.message_done'`,
+    [tenantId],
+  );
+  expect(audit.rows[0].n).toBe(3);
+});

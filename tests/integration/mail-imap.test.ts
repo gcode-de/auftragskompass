@@ -138,3 +138,60 @@ test('a wrong password and a certificate check fail with closed codes', async ()
     }).read({ uidValidity: null, lastUid: 0 }, new Date(), 5),
   ).rejects.toMatchObject({ code: 'provider_unavailable' });
 }, 60000);
+
+// IMAP-04: "erledigt" writes \Seen, reopening removes it; a reset mailbox
+// (other UIDVALIDITY) is never written.
+test('the seen changes reach the server only under the same UIDVALIDITY', async () => {
+  const flagsOf = async () => {
+    const check = new ImapFlow({
+      host: server.getHost(),
+      port: imapPort,
+      secure: true,
+      auth: { user, pass: secret },
+      logger: false,
+      tls: { rejectUnauthorized: false },
+    });
+    await check.connect();
+    await check.mailboxOpen('INBOX', { readOnly: true });
+    const flags: Record<number, string[]> = {};
+    for await (const entry of check.fetch(
+      '1:*',
+      { uid: true, flags: true },
+      { uid: true },
+    ))
+      flags[entry.uid] = [...(entry.flags ?? [])];
+    await check.logout();
+    return flags;
+  };
+  const first = await reader().read(
+    { uidValidity: null, lastUid: 0 },
+    new Date(Date.now() - 86400000),
+    1,
+  );
+  const cursor = { uidValidity: first.uidValidity, lastUid: 3 };
+  const wrong = await reader().read(cursor, new Date(), 5, {
+    uidValidity: first.uidValidity + 1n,
+    add: [1],
+    remove: [],
+  });
+  expect(wrong.seenWritten).toBe(false);
+  expect((await flagsOf())[1]).not.toContain('\\Seen');
+  const written = await reader().read(cursor, new Date(), 5, {
+    uidValidity: first.uidValidity,
+    add: [1, 2],
+    remove: [],
+  });
+  expect(written.seenWritten).toBe(true);
+  let flags = await flagsOf();
+  expect(flags[1]).toContain('\\Seen');
+  expect(flags[2]).toContain('\\Seen');
+  expect(flags[3]).not.toContain('\\Seen');
+  await reader().read(cursor, new Date(), 5, {
+    uidValidity: first.uidValidity,
+    add: [],
+    remove: [2],
+  });
+  flags = await flagsOf();
+  expect(flags[1]).toContain('\\Seen');
+  expect(flags[2]).not.toContain('\\Seen');
+}, 60000);

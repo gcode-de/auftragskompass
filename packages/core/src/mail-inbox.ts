@@ -18,12 +18,24 @@ export type MailboxFailureCode =
   | 'internal';
 export type MailboxCursor = { uidValidity: bigint | null; lastUid: number };
 export type MailboxMessage = { uid: number; source: Buffer; receivedAt: Date };
+/** IMAP-04: \Seen to write for UIDs of one UIDVALIDITY ("erledigt"). */
+export type MailboxSeenChanges = {
+  uidValidity: bigint;
+  add: number[];
+  remove: number[];
+};
 export type MailboxReader = {
   read(
     cursor: MailboxCursor,
     since: Date,
     limit: number,
-  ): Promise<{ uidValidity: bigint; messages: MailboxMessage[] }>;
+    seen?: MailboxSeenChanges,
+  ): Promise<{
+    uidValidity: bigint;
+    messages: MailboxMessage[];
+    /** True only when the changes were written under the same UIDVALIDITY. */
+    seenWritten?: boolean;
+  }>;
 };
 export type MailboxReaderOptions = {
   host: string;
@@ -69,7 +81,7 @@ export function imapMailboxReader(
   options: MailboxReaderOptions,
 ): MailboxReader {
   return {
-    async read(cursor, since, limit) {
+    async read(cursor, since, limit, seen) {
       const timeout = options.timeoutMs ?? 20000;
       const client = new ImapFlow({
         host: options.host,
@@ -88,6 +100,26 @@ export function imapMailboxReader(
       client.on('error', () => undefined);
       try {
         await client.connect();
+        // IMAP-04: the only write - \Seen for mails marked "erledigt" (and
+        // its removal when reopened), and only under the UIDVALIDITY they were
+        // imported with. Reading then continues in a read-only selection.
+        let seenWritten = false;
+        if (seen && (seen.add.length || seen.remove.length)) {
+          const writable = await client.mailboxOpen('INBOX');
+          if (BigInt(writable.uidValidity) === seen.uidValidity) {
+            if (seen.add.length)
+              await client.messageFlagsAdd(seen.add.join(','), ['\\Seen'], {
+                uid: true,
+              });
+            if (seen.remove.length)
+              await client.messageFlagsRemove(
+                seen.remove.join(','),
+                ['\\Seen'],
+                { uid: true },
+              );
+            seenWritten = true;
+          }
+        }
         const box = await client.mailboxOpen('INBOX', { readOnly: true });
         const uidValidity = BigInt(box.uidValidity);
         const fresh =
@@ -118,7 +150,7 @@ export function imapMailboxReader(
                 receivedAt: new Date(message.internalDate ?? Date.now()),
               });
         messages.sort((a, b) => a.uid - b.uid);
-        return { uidValidity, messages };
+        return { uidValidity, messages, seenWritten };
       } catch (error) {
         throw new MailboxReadError(classifyMailboxFailure(error));
       } finally {
@@ -336,6 +368,22 @@ export async function assignInbound(
   };
 }
 
+/** IMAP-04: a mail placed at an event becomes one line in its logbook. */
+export async function recordMailActivity(
+  client: Pick<PoolClient, 'query'>,
+  tenantId: string,
+  messageId: string,
+) {
+  await client.query(
+    `INSERT INTO event_activities (tenant_id,event_id,kind,source,occurred_at)
+     SELECT tenant_id, event_id, 'mail_received',
+            left(coalesce(nullif(subject,''),'(ohne Betreff)'),200), created_at
+       FROM mail_messages
+      WHERE tenant_id=$1 AND id=$2 AND direction='in' AND event_id IS NOT NULL`,
+    [tenantId, messageId],
+  );
+}
+
 async function storeMessages(
   client: PoolClient,
   account: SyncAccountRow,
@@ -356,6 +404,7 @@ async function storeMessages(
       if (known.rowCount) continue;
     }
     const assigned = await assignInbound(client, account.tenant_id, mail, now);
+    const id = randomUUID();
     const inserted = await client.query(
       `INSERT INTO mail_messages
          (tenant_id,id,account_id,direction,folder,subject,body_text,body_html,
@@ -367,7 +416,7 @@ async function storeMessages(
        ON CONFLICT DO NOTHING`,
       [
         account.tenant_id,
-        randomUUID(),
+        id,
         account.id,
         mail.subject,
         mail.bodyText,
@@ -387,6 +436,8 @@ async function storeMessages(
       ],
     );
     imported += inserted.rowCount ?? 0;
+    if (inserted.rowCount && assigned.eventId)
+      await recordMailActivity(client, account.tenant_id, id);
   }
   return imported;
 }
@@ -444,6 +495,33 @@ export async function runMailboxSyncPass(
         account.uid_validity === null ? null : BigInt(account.uid_validity),
       lastUid: Number(account.last_uid ?? 0),
     };
+    // IMAP-04: what "erledigt" changed since the last pass, oldest first.
+    const pending =
+      cursor.uidValidity === null
+        ? []
+        : (
+            await pool.query<{ id: string; uid: string; done: boolean }>(
+              `SELECT id::text, imap_uid::text AS uid, edit_state='done' AS done
+                 FROM mail_messages
+                WHERE tenant_id=$1 AND account_id=$2 AND direction='in'
+                  AND imap_uid IS NOT NULL AND imap_uid_validity=$3
+                  AND (edit_state='done') <> imap_seen
+                ORDER BY imap_uid LIMIT 200`,
+              [account.tenant_id, account.id, cursor.uidValidity.toString()],
+            )
+          ).rows;
+    const seen: MailboxSeenChanges | undefined =
+      cursor.uidValidity !== null && pending.length
+        ? {
+            uidValidity: cursor.uidValidity,
+            add: pending
+              .filter((row) => row.done)
+              .map((row) => Number(row.uid)),
+            remove: pending
+              .filter((row) => !row.done)
+              .map((row) => Number(row.uid)),
+          }
+        : undefined;
     let result: Awaited<ReturnType<MailboxReader['read']>>;
     try {
       result = await createReader({
@@ -451,7 +529,7 @@ export async function runMailboxSyncPass(
         port: account.imap_port ?? 993,
         username: account.username,
         secret,
-      }).read(cursor, since, config.limit ?? 50);
+      }).read(cursor, since, config.limit ?? 50, seen);
     } catch (error) {
       const code = classifyMailboxFailure(error);
       report({ type: code });
@@ -480,6 +558,19 @@ export async function runMailboxSyncPass(
         parsed,
         now,
       );
+      // The flag we wrote is remembered; a later toggle differs again and is
+      // written on the next pass.
+      if (result.seenWritten)
+        for (const done of [true, false])
+          await client.query(
+            `UPDATE mail_messages SET imap_seen=$3
+              WHERE tenant_id=$1 AND id=ANY($2::uuid[])`,
+            [
+              account.tenant_id,
+              pending.filter((row) => row.done === done).map((row) => row.id),
+              done,
+            ],
+          );
       // The cursor only grows within one UIDVALIDITY; a reset starts over.
       await client.query(
         `INSERT INTO mail_mailbox_sync

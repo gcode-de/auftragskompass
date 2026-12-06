@@ -144,6 +144,19 @@ Mails derselben Absenderadresse ohne Kontakt. `POST
 Mail an und antwortet `201 { "eventId" }`; ohne Kontakt `409
 contact_required`, mit Event bereits `409 already_exists`.
 
+## Erledigt, Logbuch und Glocke (IMAP-04)
+
+`POST /api/v1/mail/messages/:id/done` mit `{ "done": boolean }`
+(Administration, CSRF; Audit `mail.message_done`) setzt den Bearbeitungsstand.
+Der nächste Abruf schreibt für eingehende Mails mit abweichendem
+`imap_seen` das Flag `\Seen` (bzw. entfernt es) in einer schreibbaren
+Auswahl von `INBOX`, aber nur unter der UIDVALIDITY des Imports; danach wird
+wieder nur lesend gelesen. `GET /api/v1/mail/messages?open=true` liefert
+unerledigte eingehende Mails, `GET /api/v1/mail/open-inbound` die Zahl und
+die acht neuesten für die Glocke. Wird eine eingehende Mail einem Event
+zugeordnet, schreibt der Kern `event_activities.kind='mail_received'` mit dem
+Betreff (≤ 200 Zeichen) als Quelle.
+
 ## Was für echten Versand fehlt
 
 Die Oberfläche und die Tests sind vollständig synthetisch; es sind **keine

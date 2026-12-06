@@ -14,6 +14,7 @@ import {
 } from './url-state.js';
 import { appVersionLabel } from './revision.js';
 import { ThemeToggle } from './ThemeToggle.js';
+import { MailBell } from './MailBell.js';
 import { resourceSettingsEvent } from './resource-settings-event.js';
 import {
   discardForHomeMessage,
@@ -679,6 +680,7 @@ export function Navigation({ account }: { account?: ReactNode }) {
             </button>
           )}
         </div>
+        <MailBell />
         <ThemeToggle />
       </div>
       <dialog

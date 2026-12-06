@@ -115,9 +115,23 @@ Laufzeitbefund und Abweichungen:
       400/404, Verknüpfung, Event mit Kontakt, kein zweites Event), Komponente
       (bekannter/unbekannter Absender, nur Kontakt). Commit
       `feat: create events and contacts from incoming mail`.
-- [ ] **IMAP-04 — Gelesen-Abgleich und Hinweise.** Gelesen/erledigt setzt
-      `\Seen` auf dem Server; eine neue Kundenmail erscheint im Logbuch des
-      Events und als Glocke.
+- [x] **IMAP-04 — Erledigt-Abgleich, Logbuch und Glocke.** „Erledigt“ an
+      einer Mail (und „Als unerledigt markieren“) setzt bzw. entfernt beim
+      nächsten Abruf `\Seen` auf dem Server, nur unter derselben UIDVALIDITY;
+      `imap_seen` merkt sich den geschriebenen Stand, ein fehlgeschlagener
+      Schreibversuch bleibt offen. Ordner „Unerledigt“. Eine Mail, die einem
+      Event zugeordnet wird (automatisch, von Hand oder durch „Event daraus
+      erstellen“), steht als „E-Mail eingegangen: Betreff.“ zum
+      Empfangszeitpunkt im Logbuch. Die Glocke in der Kopfleiste zählt
+      unerledigte eingehende Mails und zeigt die acht neuesten mit Link zum
+      Event bzw. Postfach; sie lädt beim Start, bei Navigation, Rückkehr und
+      Mailänderungen, ohne Polling. Migration `0113_mail_seen.sql`. Abnahme:
+      Integration (Logbuch aus Abruf/Zuweisen/Erstellen, `done` 400/404/204,
+      Unerledigt, Glocke 401/Zählung, `\Seen`-Auftrag, Wiederholung,
+      Rücknahme, Audit), Vertrag gegen GreenMail (`\Seen` setzen/entfernen,
+      fremde UIDVALIDITY), Komponente (Erledigt/Unerledigt, Glocke mit
+      Grenzfällen), Chromium (Glocke, axe, 320/1280). Commit
+      `feat: mirror done mail to imap and show it in logbook and bell`.
 
 ## Fristen und Vorlagenarten wie Bookitup (Nutzauftrag 06.12.2026)
 

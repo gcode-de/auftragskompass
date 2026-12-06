@@ -85,6 +85,19 @@ IMAP-03b (umgesetzt): „Event daraus erstellen“ und „Kontakt anlegen“.
     und öffnet die Eventakte; Datum, Paket und Ort ergänzt man dort wie bei
     jeder Anfrage. Ohne bekannten Kontakt kommt zuerst der Kontaktdialog.
 
+IMAP-04 (umgesetzt): Erledigt-Abgleich, Logbuch und Glocke.
+
+17. **„Erledigt“ statt „gelesen“.** Bookitups Augen-Haken schaltet gelesen;
+    AuftragsKompass nutzt den vorhandenen Bearbeitungsstand „erledigt“
+    (Ordner „Unerledigt“) und spiegelt ihn als `\Seen` zum Server. Öffnen
+    allein markiert nichts.
+18. **Glocke ohne Polling.** Sie zählt unerledigte eingehende Mails und lädt
+    bei Start, Navigation, Rückkehr in die App und Mailaktionen neu, nicht im
+    Sekundentakt.
+19. **Logbuch bleibt Geschichte.** Wird eine Zuordnung gelöst, bleibt der
+    Logbucheintrag des Events stehen; eine neue Zuordnung schreibt einen
+    weiteren.
+
 Geplant (vom Betreiber gewünschte Verbesserungen gegenüber Bookitup):
 
 6. **Zuordnungsvorschlag** statt stillem „ohne Eventbezug“, wenn ein Kontakt
@@ -92,5 +105,5 @@ Geplant (vom Betreiber gewünschte Verbesserungen gegenüber Bookitup):
 7. **„Kontakt anlegen“** für unbekannte Absender neben „Event daraus
    erstellen“ (umgesetzt in IMAP-03b; ordnet auch weitere Mails derselben
    Adresse dem Kontakt zu).
-8. **Gelesen-Abgleich** zum IMAP-Server (IMAP-04).
-9. **Eingang im Event-Logbuch und als Glocke** (IMAP-04).
+8. **Gelesen-Abgleich** zum IMAP-Server (umgesetzt in IMAP-04 als Erledigt-Abgleich).
+9. **Eingang im Event-Logbuch und als Glocke** (umgesetzt in IMAP-04).

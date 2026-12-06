@@ -715,6 +715,68 @@ nav svg {
   padding: 1rem 0;
   margin-bottom: 1.25rem;
 }
+/* IMAP-04: the bell sits before the theme switch; a small accent count
+   names the open incoming mails, its menu lists the newest of them. */
+.mail-bell {
+  position: relative;
+  display: inline-flex;
+}
+.mail-bell-toggle {
+  position: relative;
+}
+.mail-bell-count {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.3rem;
+  border-radius: var(--radius-card);
+  background: var(--action);
+  color: var(--action-ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.15rem;
+  text-align: center;
+}
+[popover].popover-menu.mail-bell-menu {
+  width: min(22rem, calc(100vw - 1rem));
+  max-width: none;
+  max-height: min(28rem, 70vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.mail-bell-heading {
+  margin: 0.25rem 0.75rem 0.35rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+[popover].mail-bell-menu > a {
+  display: grid;
+  gap: 0.1rem;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-field);
+  color: var(--ink);
+  text-decoration: none;
+}
+[popover].mail-bell-menu > a:hover {
+  background: var(--hover-surface);
+}
+[popover].mail-bell-menu > a strong {
+  overflow-wrap: anywhere;
+}
+[popover].mail-bell-menu > a span {
+  color: var(--muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+[popover].mail-bell-menu > a.mail-bell-all {
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  color: var(--selected-ink);
+  font-weight: 600;
+}
 .workspace-toolbar > .theme-toggle {
   align-self: center;
 }
@@ -3070,7 +3132,8 @@ summary {
   .document-template-actions,
   .offer-draft-position-actions,
   .files-menu-cell,
-  .placeholder-menu-anchor
+  .placeholder-menu-anchor,
+  .mail-bell
 ) {
   anchor-scope: --menu;
 }
