@@ -54,9 +54,11 @@ Antwortadresse wirken bei jedem Versand dieses Postfachs.
 IMAP-02 (umgesetzt): Der Worker liest den Posteingang jede Minute nur
 lesend; Bookitup-Nutzer sehen Mails dort ebenfalls ohne Zutun.
 
-10. **Anhänge folgen getrennt (IMAP-05).** Eingehende Anhänge werden erst mit
-    Speicheradapter, Typ-/Größenprüfung und Quarantäne übernommen; bis dahin
-    erscheint nur Text und bereinigtes HTML.
+10. **Anhänge nur PDF, PNG und JPEG (IMAP-05).** Ohne Virenscanner werden
+    nur diese drei Typen, an ihren Bytes erkannt und bis 10 MB, gespeichert
+    und als Download angeboten. Andere Anhänge (auch Word, Excel, ZIP) stehen
+    mit Name und Größe an der Mail und bleiben beim Mailanbieter; sie lassen
+    sich dort im Mailprogramm öffnen.
 11. **Abrufstatus je Postfach.** Statt einer stillen Lücke zeigt die
     Seitenleiste „Zuletzt abgerufen“ oder den Fehler mit nächstem Schritt
     (z. B. Passwort prüfen). Bookitup zeigte im beobachteten Zustand keinen

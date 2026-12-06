@@ -1,13 +1,19 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { ImapFlow } from 'imapflow';
 import { simpleParser, type AddressObject } from 'mailparser';
 import type { Pool, PoolClient } from 'pg';
 import { mailBodyTextFromHtml, sanitizeMailHtml } from './mail-content.js';
 import { decryptTelegramToken } from './telegram.js';
+import {
+  libraryFileExtension,
+  sniffLibraryMediaType,
+} from './library-files.js';
+import type { StorageAdapter } from './storage.js';
 
-// IMAP-02: the business inbox is read, never changed. The adapter opens INBOX
-// read-only (EXAMINE) and fetches with BODY.PEEK, so importing marks nothing as
-// seen on the server. It answers messages or one redacted code - never a
+// IMAP-02: the business inbox is read, never changed by the import. The
+// adapter opens INBOX read-only (EXAMINE) and fetches with BODY.PEEK, so
+// importing marks nothing as seen on the server (IMAP-04 writes \Seen only for
+// mails the operator marked "erledigt"). It answers messages or one redacted code - never a
 // server text, an address or the secret.
 export type MailboxFailureCode =
   | 'provider_auth_failed'
@@ -197,6 +203,13 @@ export type InboundMail = {
   cc: string;
   bodyText: string;
   bodyHtml: string | null;
+  /** IMAP-05: real attachments, not the inline parts of the HTML. */
+  attachments: InboundAttachment[];
+};
+export type InboundAttachment = {
+  filename: string;
+  declaredType: string;
+  content: Buffer;
 };
 /**
  * Parses one raw message into the stored shape: sanitized HTML with the same
@@ -238,6 +251,15 @@ export async function parseInboundMail(source: Buffer): Promise<InboundMail> {
       cc: addressesOf(parsed.cc),
       bodyText: text.slice(0, 200000),
       bodyHtml,
+      attachments: (parsed.attachments ?? [])
+        // Inline parts belong to the HTML, which keeps no images anyway.
+        .filter((part) => !part.related)
+        .slice(0, 50)
+        .map((part) => ({
+          filename: oneLine(part.filename ?? '', 200) || 'Anhang',
+          declaredType: oneLine(part.contentType ?? '', 200),
+          content: part.content,
+        })),
     };
   } catch {
     return {
@@ -251,6 +273,7 @@ export async function parseInboundMail(source: Buffer): Promise<InboundMail> {
       bodyText:
         'Diese Nachricht ließ sich nicht lesen. Sie liegt unverändert im Postfach beim Anbieter.',
       bodyHtml: null,
+      attachments: [],
     };
   }
 }
@@ -263,6 +286,8 @@ export type MailboxSyncConfig = {
   limit?: number;
   /** Days fetched once when a mailbox is new or its UIDVALIDITY changed. */
   windowDays?: number;
+  /** IMAP-05: where allowed attachments are kept; without it none are. */
+  store?: StorageAdapter | null;
 };
 export type MailboxSyncFailure = {
   type: MailboxFailureCode | 'database';
@@ -368,6 +393,50 @@ export async function assignInbound(
   };
 }
 
+// IMAP-05: what an attachment becomes. Its bytes decide the type; only the
+// three document and image types are kept, everything else stays at the
+// provider. The key is the content hash, so a repeated pass writes nothing new.
+export const inboundAttachmentMaxBytes = 10 * 1024 * 1024;
+const keptTypes = ['application/pdf', 'image/png', 'image/jpeg'] as const;
+export type StoredAttachment = {
+  filename: string;
+  declaredType: string;
+  sizeBytes: number;
+  state: 'available' | 'blocked_type' | 'blocked_size' | 'unavailable';
+  mediaType: (typeof keptTypes)[number] | null;
+  storageKey: string | null;
+  sha256: string | null;
+};
+export async function keepInboundAttachment(
+  attachment: InboundAttachment,
+  store: StorageAdapter | null,
+): Promise<StoredAttachment> {
+  const base = {
+    filename: attachment.filename,
+    declaredType: attachment.declaredType,
+    sizeBytes: attachment.content.byteLength,
+    mediaType: null,
+    storageKey: null,
+    sha256: null,
+  };
+  if (attachment.content.byteLength > inboundAttachmentMaxBytes)
+    return { ...base, state: 'blocked_size' };
+  const sniffed = sniffLibraryMediaType(attachment.content);
+  const mediaType = (keptTypes as readonly string[]).includes(sniffed ?? '')
+    ? (sniffed as (typeof keptTypes)[number])
+    : null;
+  if (!mediaType) return { ...base, state: 'blocked_type' };
+  if (!store) return { ...base, state: 'unavailable' };
+  const sha256 = createHash('sha256').update(attachment.content).digest('hex');
+  const storageKey = `mailin-${sha256}.${libraryFileExtension(mediaType)}`;
+  try {
+    await store.put(storageKey, attachment.content);
+  } catch {
+    return { ...base, state: 'unavailable' };
+  }
+  return { ...base, state: 'available', mediaType, storageKey, sha256 };
+}
+
 /** IMAP-04: a mail placed at an event becomes one line in its logbook. */
 export async function recordMailActivity(
   client: Pick<PoolClient, 'query'>,
@@ -388,11 +457,16 @@ async function storeMessages(
   client: PoolClient,
   account: SyncAccountRow,
   uidValidity: bigint,
-  messages: { uid: number; receivedAt: Date; mail: InboundMail }[],
+  messages: {
+    uid: number;
+    receivedAt: Date;
+    mail: InboundMail;
+    attachments: StoredAttachment[];
+  }[],
   now: Date,
 ) {
   let imported = 0;
-  for (const { uid, receivedAt, mail } of messages) {
+  for (const { uid, receivedAt, mail, attachments } of messages) {
     // A copy of a mail we sent (own BCC) or one already imported under an
     // earlier UIDVALIDITY is the same message: keep the existing row.
     if (mail.messageId) {
@@ -438,6 +512,27 @@ async function storeMessages(
     imported += inserted.rowCount ?? 0;
     if (inserted.rowCount && assigned.eventId)
       await recordMailActivity(client, account.tenant_id, id);
+    if (inserted.rowCount)
+      for (const [position, item] of attachments.entries())
+        await client.query(
+          `INSERT INTO mail_inbound_attachments
+             (tenant_id,message_id,id,position,filename,declared_type,size_bytes,
+              state,media_type,storage_key,sha256)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+          [
+            account.tenant_id,
+            id,
+            randomUUID(),
+            position,
+            item.filename,
+            item.declaredType,
+            item.sizeBytes,
+            item.state,
+            item.mediaType,
+            item.storageKey,
+            item.sha256,
+          ],
+        );
   }
   return imported;
 }
@@ -537,12 +632,20 @@ export async function runMailboxSyncPass(
       continue;
     }
     const parsed = [];
-    for (const message of result.messages)
+    for (const message of result.messages) {
+      const mail = await parseInboundMail(message.source);
+      const attachments: StoredAttachment[] = [];
+      for (const attachment of mail.attachments)
+        attachments.push(
+          await keepInboundAttachment(attachment, config.store ?? null),
+        );
       parsed.push({
         uid: message.uid,
         receivedAt: message.receivedAt,
-        mail: await parseInboundMail(message.source),
+        mail,
+        attachments,
       });
+    }
     const sameValidity = cursor.uidValidity === result.uidValidity;
     const highest = Math.max(
       sameValidity ? cursor.lastUid : 0,

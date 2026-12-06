@@ -712,3 +712,81 @@ test('a done mail can be reopened', async () => {
     ),
   ).toEqual({ done: false });
 });
+
+// IMAP-05: kept attachments are downloads, held ones say why.
+test('the reader lists attachments with their size and why some were held', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.startsWith('/api/v1/website-inquiries'))
+        return Response.json({ items: [], total: 0, offset: 0, limit: 25 });
+      if (url === '/api/v1/mail/messages/fictional-attach')
+        return Response.json({
+          bodyText: 'Anbei.',
+          cc: '',
+          inboundAttachments: [
+            {
+              id: 'a1',
+              filename: 'Vertrag.pdf',
+              sizeBytes: 2_621_440,
+              state: 'available',
+            },
+            {
+              id: 'a2',
+              filename: 'Ablauf.docx',
+              sizeBytes: 900,
+              state: 'blocked_type',
+            },
+            {
+              id: 'a3',
+              filename: 'Film.pdf',
+              sizeBytes: 20_000,
+              state: 'blocked_size',
+            },
+            {
+              id: 'a4',
+              filename: 'Foto.jpg',
+              sizeBytes: 300,
+              state: 'unavailable',
+            },
+          ],
+        });
+      if (url.includes('folder=inbox'))
+        return Response.json([
+          {
+            id: 'fictional-attach',
+            subject: 'Fiktiv mit Anhang',
+            direction: 'in',
+            sendState: 'none',
+            editState: 'open',
+            from: 'kunde@example.invalid',
+            to: 'info@example.invalid',
+            createdAt: '2030-06-15T10:00:00Z',
+            sentAt: null,
+            eventId: 'fictional-event',
+            contactId: 'fictional-contact',
+          },
+        ]);
+      return Response.json([]);
+    }),
+  );
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Fiktiv mit Anhang/ }),
+  );
+  const list = await screen.findByRole('region', { name: 'Anhänge' });
+  const link = screen.getByRole('link', { name: 'Vertrag.pdf' });
+  expect(link.getAttribute('href')).toBe(
+    '/api/v1/mail/messages/fictional-attach/attachments/a1',
+  );
+  expect(link.hasAttribute('download')).toBe(true);
+  expect(screen.queryByRole('link', { name: 'Ablauf.docx' })).toBeNull();
+  expect(list.textContent).toContain('2,5 MB');
+  expect(list.textContent).toContain(
+    '900 B · nicht übernommen, nur PDF, PNG und JPEG',
+  );
+  expect(list.textContent).toContain(
+    '20 KB · nicht übernommen, größer als 10 MB',
+  );
+  expect(list.textContent).toContain('300 B · nicht gespeichert');
+});

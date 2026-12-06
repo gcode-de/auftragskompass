@@ -10,6 +10,10 @@ import { readDocumentPdf } from './document-artifacts.js';
 import { mailboxStatuses } from './mail-inbox.js';
 import { eventRepository } from './events.js';
 import {
+  contentDispositionHeader,
+  type LibraryMediaType,
+} from './library-files.js';
+import {
   inquiryEmailKeyPrefix,
   renderQueuedInquiryEmail,
 } from './inquiry-email-content.js';
@@ -284,6 +288,15 @@ export type MailMessageDetail = MailMessageSummary & {
   messageId: string | null;
   imapUid: number | null;
   outbox: MailOutboxRow | null;
+  // IMAP-05: what came with an incoming mail; bytes only through the route.
+  inboundAttachments: MailInboundAttachment[];
+};
+export type MailInboundAttachment = {
+  id: string;
+  filename: string;
+  sizeBytes: number;
+  state: 'available' | 'blocked_type' | 'blocked_size' | 'unavailable';
+  mediaType: string | null;
 };
 export type ClaimedMailOutboxJob = {
   tenantId: string;
@@ -746,6 +759,7 @@ function toSummary(row: MessageQueryRow): MailMessageSummary {
 function toDetail(
   row: MessageQueryRow,
   outbox: MailOutboxRow | null,
+  inboundAttachments: MailInboundAttachment[] = [],
 ): MailMessageDetail {
   return {
     ...toSummary(row),
@@ -763,6 +777,7 @@ function toDetail(
     messageId: row.message_id,
     imapUid: row.imap_uid === null ? null : Number(row.imap_uid),
     outbox,
+    inboundAttachments,
   };
 }
 function toOutbox(row: OutboxQueryRow): MailOutboxRow {
@@ -1506,7 +1521,59 @@ export function mailRepository(
       const row = result.rows[0];
       // A foreign tenant's message is missing, never forbidden: no leak.
       if (!row) throw new MailError('not_found');
-      return toDetail(row, await outboxOf(db, id));
+      const attachments = (await reviewed(db).execute(sql`
+        SELECT id::text, filename, size_bytes, state, media_type
+          FROM mail_inbound_attachments
+         WHERE tenant_id=${tenantId} AND message_id=${id}::uuid
+         ORDER BY position`)) as {
+        rows: {
+          id: string;
+          filename: string;
+          size_bytes: number;
+          state: MailInboundAttachment['state'];
+          media_type: string | null;
+        }[];
+      };
+      return toDetail(
+        row,
+        await outboxOf(db, id),
+        attachments.rows.map((item) => ({
+          id: item.id,
+          filename: item.filename,
+          sizeBytes: item.size_bytes,
+          state: item.state,
+          mediaType: item.media_type,
+        })),
+      );
+    },
+
+    // IMAP-05: the bytes of one kept attachment, checked against the hash it
+    // was stored with; a replaced or missing file is a named failure.
+    async inboundAttachment(messageId: string, attachmentId: string) {
+      const found = (await reviewed(db).execute(sql`
+        SELECT filename, media_type, storage_key, sha256
+          FROM mail_inbound_attachments
+         WHERE tenant_id=${tenantId} AND message_id=${messageId}::uuid
+           AND id=${attachmentId}::uuid AND state='available'`)) as {
+        rows: {
+          filename: string;
+          media_type: LibraryMediaType;
+          storage_key: string;
+          sha256: string;
+        }[];
+      };
+      const item = found.rows[0];
+      if (!item) throw new MailError('not_found');
+      if (!store) throw new MailError('attachment_unavailable');
+      let bytes: Buffer;
+      try {
+        bytes = await store.read(item.storage_key);
+      } catch {
+        throw new MailError('attachment_unavailable');
+      }
+      if (createHash('sha256').update(bytes).digest('hex') !== item.sha256)
+        throw new MailError('attachment_unavailable');
+      return { filename: item.filename, mediaType: item.media_type, bytes };
     },
 
     async list(
@@ -3025,6 +3092,7 @@ const detailSchema = {
     'messageId',
     'imapUid',
     'outbox',
+    'inboundAttachments',
   ],
   properties: {
     ...summarySchema.properties,
@@ -3036,6 +3104,24 @@ const detailSchema = {
     messageId: nullableText,
     imapUid: { anyOf: [{ type: 'integer', minimum: 0 }, { type: 'null' }] },
     outbox: { anyOf: [outboxSchema, { type: 'null' }] },
+    inboundAttachments: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'filename', 'sizeBytes', 'state', 'mediaType'],
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          filename: { type: 'string' },
+          sizeBytes: { type: 'integer', minimum: 0 },
+          state: {
+            type: 'string',
+            enum: ['available', 'blocked_type', 'blocked_size', 'unavailable'],
+          },
+          mediaType: nullableText,
+        },
+      },
+    },
   },
 } as const;
 // MAIL-DOC-01: the answer names the frozen artefact by its document and file
@@ -3430,6 +3516,44 @@ export function registerMailRoutes(
           request.body.eventId,
         );
         return reply.code(204).send();
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  app.get<{ Params: { id: string; attachmentId: string } }>(
+    '/api/v1/mail/messages/:id/attachments/:attachmentId',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['id', 'attachmentId'],
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            attachmentId: { type: 'string', format: 'uuid' },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        await repo.requireMember(request.authSession!.userId);
+        const file = await repo.inboundAttachment(
+          request.params.id,
+          request.params.attachmentId,
+        );
+        // Always a download, never rendered in the admin's origin.
+        return reply
+          .type(file.mediaType)
+          .header('X-Content-Type-Options', 'nosniff')
+          .header('Cache-Control', 'private, no-store')
+          .header(
+            'Content-Disposition',
+            contentDispositionHeader(file.filename, file.mediaType),
+          )
+          .header('Content-Security-Policy', "default-src 'none'; sandbox")
+          .send(file.bytes);
       } catch (error) {
         return failure(error, reply);
       }

@@ -54,10 +54,12 @@ export type WorkerRuntimeDependencies = {
     noticeOrigin: string,
   ): Loop;
   // IMAP-02: reads every connected inbox once a minute, read-only.
+  // IMAP-05: allowed attachments go to the same document store the API reads.
   startInbox?(
     pool: Pool,
     report: (failure: MailboxSyncFailure) => void,
     key: Uint8Array | null,
+    store: StorageAdapter | null,
   ): Loop;
   // TASKS-05: the daily task summary; it only orders mail and Telegram jobs.
   startDigest?(pool: Pool, report: () => void, noticeOrigin: string): Loop;
@@ -107,8 +109,8 @@ export const workerRuntimeDependencies: WorkerRuntimeDependencies = {
       store,
       noticeOrigin,
     }),
-  startInbox: (pool, report, key) =>
-    startMailboxSync(pool, report, 60000, { key }),
+  startInbox: (pool, report, key, store) =>
+    startMailboxSync(pool, report, 60000, { key, store }),
   startDigest: (pool, report, noticeOrigin) =>
     startTaskDigest(pool, report, { origin: noticeOrigin }),
   loadOptionConfig: (env) => loadWebsiteOptionConfig(env),
@@ -197,6 +199,7 @@ export async function startWorkerRuntime(
         (failure) =>
           app.log.warn({ mailboxFailure: failure.type }, 'mailbox_sync_failed'),
         telegramKey,
+        localStorageAdapter({ root: config.documentStorage }),
       )
     : null;
   const digest = dependencies.startDigest

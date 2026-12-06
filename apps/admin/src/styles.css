@@ -2473,6 +2473,35 @@ time {
   color: var(--muted);
   font-size: 0.8rem;
 }
+/* IMAP-05: attachments below the mail text - a kept file is a download
+   link, a held one names why it stayed at the provider. */
+.mail-attachments h3 {
+  margin: 1rem 0 0.4rem;
+  font-size: 1.05rem;
+}
+.mail-attachments ul {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mail-attachments li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5rem;
+  min-height: 44px;
+  padding-block: 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+.mail-attachments li > :first-child {
+  overflow-wrap: anywhere;
+}
+.mail-attachments small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
 .mail-assign-suggestion {
   display: flex;
   flex-wrap: wrap;
