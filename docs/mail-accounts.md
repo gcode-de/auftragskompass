@@ -137,6 +137,13 @@ offenen Events nur `suggested_event_id` (das nächste). `GET
 unbekannte oder gelöschte Events und ausgehende Mails antworten `404`.
 Audit: `mail.message_assigned`.
 
+IMAP-03b: `POST /api/v1/mail/messages/:id/contact` mit `{ "contactId" }`
+verknüpft einen aktiven Kontakt mit der Mail und allen weiteren eingehenden
+Mails derselben Absenderadresse ohne Kontakt. `POST
+/api/v1/mail/messages/:id/create-event` legt eine Anfrage mit dem Kontakt der
+Mail an und antwortet `201 { "eventId" }`; ohne Kontakt `409
+contact_required`, mit Event bereits `409 already_exists`.
+
 ## Was für echten Versand fehlt
 
 Die Oberfläche und die Tests sind vollständig synthetisch; es sind **keine

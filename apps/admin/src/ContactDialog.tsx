@@ -42,7 +42,7 @@ type ContactForm = Omit<ContactInput, 'name' | 'contactPerson'> & {
   lastName: string;
 };
 
-function blankContact(): ContactForm {
+function blankContact(email = ''): ContactForm {
   return {
     kind: 'private',
     company: '',
@@ -52,7 +52,7 @@ function blankContact(): ContactForm {
     postalCode: '',
     city: '',
     country: 'DE',
-    email: '',
+    email,
     phone: '',
     mobile: '',
     state: 'active',
@@ -134,6 +134,7 @@ function contactInput(
 export function ContactDialog({
   csrfToken,
   contact = null,
+  initialEmail = '',
   idPrefix = 'contact',
   inline = false,
   discardMessage = contactDiscardMessage,
@@ -143,6 +144,8 @@ export function ContactDialog({
 }: {
   csrfToken: string;
   contact?: Contact | null;
+  // IMAP-03b: a new contact from a mail starts with the sender address.
+  initialEmail?: string;
   // A prefix keeps every id unique when the event form is mounted beside it.
   idPrefix?: string;
   // Inline renders the same body inside a surrounding dialog box instead of
@@ -157,10 +160,10 @@ export function ContactDialog({
   const saving = useRef(false);
   const errorMessage = useRef<HTMLParagraphElement>(null);
   const [values, setValues] = useState<ContactForm>(() =>
-      contact ? contactForm(contact) : blankContact(),
+      contact ? contactForm(contact) : blankContact(initialEmail),
     ),
     [baseline] = useState<ContactForm>(() =>
-      contact ? contactForm(contact) : blankContact(),
+      contact ? contactForm(contact) : blankContact(initialEmail),
     ),
     [formError, setFormError] = useState(''),
     [formStatus, setFormStatus] = useState(''),

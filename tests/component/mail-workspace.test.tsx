@@ -497,3 +497,124 @@ test('"Event zuweisen" searches from the known sender and assigns the chosen eve
   });
   expect(screen.queryByRole('heading', { name: 'Event zuweisen' })).toBeNull();
 });
+
+// IMAP-03b: "Event daraus erstellen" and "Kontakt anlegen" at an unplaced mail.
+function unplacedFetcher(
+  calls: { url: string; init?: RequestInit }[],
+  contactId: string | null,
+) {
+  return vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push({ url, ...(init ? { init } : {}) });
+    if (url.startsWith('/api/v1/website-inquiries'))
+      return Response.json({ items: [], total: 0, offset: 0, limit: 25 });
+    if (url === '/api/v1/contacts' && init?.method === 'POST')
+      return Response.json(
+        { id: 'fictional-new-contact', version: 1, name: 'Erika Fiktiv' },
+        { status: 201 },
+      );
+    if (url.endsWith('/create-event'))
+      return Response.json({ eventId: 'fictional-new-event' }, { status: 201 });
+    if (url.endsWith('/contact')) return new Response(null, { status: 204 });
+    if (url === '/api/v1/mail/messages/fictional-unplaced')
+      return Response.json({ bodyText: 'Fiktive Anfrage', cc: '' });
+    if (url.includes('unassigned=true'))
+      return Response.json([
+        {
+          id: 'fictional-unplaced',
+          subject: 'Fiktive Anfrage',
+          direction: 'in',
+          sendState: 'none',
+          from: 'neu@example.invalid',
+          to: 'info@example.invalid',
+          createdAt: '2030-06-15T10:00:00Z',
+          sentAt: null,
+          eventId: null,
+          contactId,
+          suggestedEventId: null,
+          suggestedEventName: null,
+        },
+      ]);
+    return Response.json([]);
+  });
+}
+async function openUnplaced() {
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Ohne Eventbezug' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Fiktive Anfrage/ }),
+  );
+}
+
+test('a known sender gets the event at once and the page opens it', async () => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  vi.stubGlobal('fetch', unplacedFetcher(calls, 'fictional-contact'));
+  window.location.hash = '#postfach';
+  await openUnplaced();
+  expect(screen.queryByRole('button', { name: 'Kontakt anlegen' })).toBeNull();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Event daraus erstellen' }),
+  );
+  await vi.waitFor(() =>
+    expect(window.location.hash).toBe('#event-fictional-new-event'),
+  );
+  expect(calls.find((call) => call.url.endsWith('/create-event'))!.url).toBe(
+    '/api/v1/mail/messages/fictional-unplaced/create-event',
+  );
+  window.location.hash = '';
+});
+
+test('an unknown sender is created as a contact first, prefilled with the address', async () => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  vi.stubGlobal('fetch', unplacedFetcher(calls, null));
+  window.location.hash = '#postfach';
+  await openUnplaced();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Event daraus erstellen' }),
+  );
+  await screen.findByRole('heading', { name: 'Kontakt anlegen' });
+  expect(
+    (screen.getByLabelText('E-Mail-Adresse') as HTMLInputElement).value,
+  ).toBe('neu@example.invalid');
+  fireEvent.change(screen.getByLabelText('Vorname'), {
+    target: { value: 'Erika' },
+  });
+  fireEvent.change(screen.getByLabelText('Nachname'), {
+    target: { value: 'Fiktiv' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Kontakt speichern' }));
+  await vi.waitFor(() =>
+    expect(window.location.hash).toBe('#event-fictional-new-event'),
+  );
+  const link = calls.find((call) => call.url.endsWith('/contact'))!;
+  expect(JSON.parse(String(link.init!.body))).toEqual({
+    contactId: 'fictional-new-contact',
+  });
+  const order = calls
+    .map((call) => call.url)
+    .filter((url) => /\/(contact|create-event)$|\/contacts$/.test(url));
+  expect(order).toEqual([
+    '/api/v1/contacts',
+    '/api/v1/mail/messages/fictional-unplaced/contact',
+    '/api/v1/mail/messages/fictional-unplaced/create-event',
+  ]);
+  window.location.hash = '';
+});
+
+test('"Kontakt anlegen" alone links the contact and keeps the mailbox open', async () => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  vi.stubGlobal('fetch', unplacedFetcher(calls, null));
+  await openUnplaced();
+  fireEvent.click(screen.getByRole('button', { name: 'Kontakt anlegen' }));
+  await screen.findByRole('heading', { name: 'Kontakt anlegen' });
+  fireEvent.change(screen.getByLabelText('Vorname'), {
+    target: { value: 'Erika' },
+  });
+  fireEvent.change(screen.getByLabelText('Nachname'), {
+    target: { value: 'Fiktiv' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Kontakt speichern' }));
+  expect(
+    await screen.findByText('Kontakt angelegt und der Mail zugeordnet.'),
+  ).toBeTruthy();
+  expect(calls.some((call) => call.url.endsWith('/create-event'))).toBe(false);
+});

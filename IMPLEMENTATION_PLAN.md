@@ -104,9 +104,17 @@ Laufzeitbefund und Abweichungen:
       401/400/404, Audit, Papierkorb, Message-ID beim Versand), Komponente
       (Ordner, Vorschlag, Dialog-Suche und Grenzfälle), Chromium (Zuweisen,
       axe, 320/1280). Commit `feat: assign incoming mail to events`.
-- [ ] **IMAP-03b — „Event daraus erstellen“ und „Kontakt anlegen“.** An einer
-      Mail ohne Eventbezug: neues Event (Anfrage) mit dem Absender als Kontakt
-      und die Mail daran; für unbekannte Absender einen Kontakt anlegen.
+- [x] **IMAP-03b — „Event daraus erstellen“ und „Kontakt anlegen“.** An einer
+      eingehenden Mail ohne Event legt „Event daraus erstellen“ in einer
+      Transaktion eine Anfrage (Name des Kontakts, Quelle „E-Mail“,
+      Beschreibung mit Betreff) mit dem Absender als Hauptkontakt an, hängt die
+      Mail daran und öffnet die Eventakte. Ohne Kontakt öffnet sich zuerst der
+      Kontaktdialog mit vorbelegter Adresse; „Kontakt anlegen“ allein ordnet
+      den neuen Kontakt dieser und allen weiteren Mails derselben Adresse ohne
+      Kontakt zu. Keine Migration. Abnahme: Integration (`contact_required`,
+      400/404, Verknüpfung, Event mit Kontakt, kein zweites Event), Komponente
+      (bekannter/unbekannter Absender, nur Kontakt). Commit
+      `feat: create events and contacts from incoming mail`.
 - [ ] **IMAP-04 — Gelesen-Abgleich und Hinweise.** Gelesen/erledigt setzt
       `\Seen` auf dem Server; eine neue Kundenmail erscheint im Logbuch des
       Events und als Glocke.
