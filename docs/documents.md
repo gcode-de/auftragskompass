@@ -1033,9 +1033,20 @@ Migration 0083 erweitert dafür die CHECK-Regeln von `documents` und
 Preise wie eine Rechnung. Lieferschein und Packliste speichern in den
 Vorlagenpositionen weder Preis noch Steuer noch Rabatt; der Server setzt diese
 Werte beim Speichern auf 0. Ihr PDF druckt die Spalten Pos., Beschreibung und
-Menge, ohne Summenblock, Gesamtrabatt und Kleinunternehmer-Erklärung. Ein
-Entwurf aus diesen Vorlagen wird mit `invalid_kind` abgelehnt, bis VA-02 die
-Belege in der Eventakte einführt.
+Menge, ohne Summenblock, Gesamtrabatt und Kleinunternehmer-Erklärung.
+
+### Mahnungen, Lieferscheine und Packlisten in der Eventakte (VA-02, 06.12.2026)
+
+Migration 0109 erweitert `documents_kind_check` um die drei Arten.
+`POST /api/v1/documents` legt aus einer aktiven Vorlage dieser Arten einen
+Entwurf an; nur Rechnungskorrekturen bleiben dort `invalid_kind`. Der Dialog
+„Dokument anlegen“ der Eventakte bietet Mahnung, Lieferschein und Packliste
+mit ihren aktiven Vorlagen an. Gibt es keine, verweist er auf die
+Dokumentvorlagen. Beim Bearbeiten setzt der Server bei Lieferschein und
+Packliste Preis, Steuer und Rabatt jeder Position auf 0 und lehnt einen
+Gesamtrabatt mit `invalid_content` ab. Ein Zahlungsziel nehmen alle drei
+Arten nicht an. Finalisieren vergibt die Nummer aus dem eigenen Nummernkreis
+und erzeugt das PDF.
 
 ### Zentrale Fristen (FR-01, 06.12.2026)
 

@@ -529,6 +529,10 @@ function editorHeading(kind: string | undefined) {
   if (kind === 'order_confirmation') return 'Auftragsbestätigung bearbeiten';
   if (kind === 'correction') return 'Rechnungskorrektur bearbeiten';
   if (kind === 'deposit_invoice') return 'Anzahlungsrechnung bearbeiten';
+  // VA-02: Bookitup's Mahnung, Lieferschein and Packliste.
+  if (kind === 'reminder') return 'Mahnung bearbeiten';
+  if (kind === 'delivery_note') return 'Lieferschein bearbeiten';
+  if (kind === 'packing_list') return 'Packliste bearbeiten';
   return kind === 'invoice' ? 'Rechnung bearbeiten' : 'Angebot bearbeiten';
 }
 
@@ -548,6 +552,12 @@ function editorDiscardMessage(kind: string | undefined) {
     return 'Ungespeicherte Änderungen an der Rechnungskorrektur verwerfen?';
   if (kind === 'deposit_invoice')
     return 'Ungespeicherte Änderungen an der Anzahlungsrechnung verwerfen?';
+  if (kind === 'reminder')
+    return 'Ungespeicherte Änderungen an der Mahnung verwerfen?';
+  if (kind === 'delivery_note')
+    return 'Ungespeicherte Änderungen am Lieferschein verwerfen?';
+  if (kind === 'packing_list')
+    return 'Ungespeicherte Änderungen an der Packliste verwerfen?';
   return kind === 'invoice'
     ? 'Ungespeicherte Rechnungsänderungen verwerfen?'
     : 'Ungespeicherte Angebotsänderungen verwerfen?';
@@ -808,6 +818,9 @@ export function OfferDraftEditor({
   // calendar day and the range are judged again on the server, which owns the
   // tenant clock - this guard only keeps an obviously wrong value from being
   // sent.
+  // VA-02: like Bookitup, a delivery note or packing list lists quantity and
+  // unit only - no price, tax, discount, basis switch or sums.
+  const quantityOnly = kind === 'delivery_note' || kind === 'packing_list';
   const showsDates = showsInvoiceDates(kind),
     serviceDay = values?.serviceDate.trim() ?? '',
     paymentTerm = values?.paymentTermDays.trim() ?? '',
@@ -1633,7 +1646,7 @@ export function OfferDraftEditor({
               <div className="offer-draft-positions-head">
                 <h6 id={'offer-positions-' + documentId}>Positionen</h6>
                 {/* KU-02: no basis switch while nothing is taxed. */}
-                {!(smallBusiness && untaxed) && (
+                {!quantityOnly && !(smallBusiness && untaxed) && (
                   <div
                     className="offer-draft-basis"
                     role="radiogroup"
@@ -1655,18 +1668,24 @@ export function OfferDraftEditor({
                   </div>
                 )}
               </div>
-              {documentBasis === 'mixed' && !(smallBusiness && untaxed) && (
-                <p className="document-hint">
-                  Die Positionen nutzen noch Brutto und Netto gemischt. Wähle
-                  oben eine Preisbasis für das ganze Dokument.
-                </p>
+              {documentBasis === 'mixed' &&
+                !quantityOnly &&
+                !(smallBusiness && untaxed) && (
+                  <p className="document-hint">
+                    Die Positionen nutzen noch Brutto und Netto gemischt. Wähle
+                    oben eine Preisbasis für das ganze Dokument.
+                  </p>
+                )}
+              {!quantityOnly && (
+                <>
+                  <p>Änderungen werden beim Speichern neu berechnet.</p>
+                  <p className="document-hint">
+                    Je Position gilt eine Rabattart: Prozent oder Euro. Ein
+                    Euro-Betrag ersetzt den Prozentsatz, der Prozentwert bleibt
+                    dabei unverändert gespeichert.
+                  </p>
+                </>
               )}
-              <p>Änderungen werden beim Speichern neu berechnet.</p>
-              <p className="document-hint">
-                Je Position gilt eine Rabattart: Prozent oder Euro. Ein
-                Euro-Betrag ersetzt den Prozentsatz, der Prozentwert bleibt
-                dabei unverändert gespeichert.
-              </p>
               <div className="sr-only" aria-live="polite">
                 {/* Renew the live-region content even when the spoken text repeats. */}
                 {moveAnnouncement.text && (
@@ -1890,8 +1909,10 @@ export function OfferDraftEditor({
                                 togglePriceFields(line.key);
                               }}
                             >
-                              Preis und Rabatt{' '}
-                              {pricePreview && (
+                              {quantityOnly
+                                ? 'Menge und Einheit'
+                                : 'Preis und Rabatt'}{' '}
+                              {!quantityOnly && pricePreview && (
                                 <span className="offer-draft-position-price-preview">
                                   {pricePreview}
                                 </span>
@@ -1931,83 +1952,89 @@ export function OfferDraftEditor({
                                   }
                                 />
                               </label>
-                              <label className="offer-draft-position-wide-field">
-                                {smallBusiness && zeroRate(line.tax)
-                                  ? 'Einzelpreis in Euro'
-                                  : priceLabel(line.priceBasis)}
-                                <input
-                                  type="text"
-                                  inputMode="decimal"
-                                  value={line.unitPrice}
-                                  required
-                                  aria-invalid={decimalInvalid(line.unitPrice)}
-                                  onChange={(event) =>
-                                    changeLine(
-                                      line.key,
-                                      'unitPrice',
-                                      event.target.value,
-                                    )
-                                  }
-                                />
-                              </label>
-                              {/* EDITOR-VISUAL-01: the basis is the switch of the
+                              {!quantityOnly && (
+                                <>
+                                  <label className="offer-draft-position-wide-field">
+                                    {smallBusiness && zeroRate(line.tax)
+                                      ? 'Einzelpreis in Euro'
+                                      : priceLabel(line.priceBasis)}
+                                    <input
+                                      type="text"
+                                      inputMode="decimal"
+                                      value={line.unitPrice}
+                                      required
+                                      aria-invalid={decimalInvalid(
+                                        line.unitPrice,
+                                      )}
+                                      onChange={(event) =>
+                                        changeLine(
+                                          line.key,
+                                          'unitPrice',
+                                          event.target.value,
+                                        )
+                                      }
+                                    />
+                                  </label>
+                                  {/* EDITOR-VISUAL-01: the basis is the switch of the
                                   row header; only the price label keeps naming
                                   the stored basis here. */}
-                              {!(smallBusiness && zeroRate(line.tax)) && (
-                                <label>
-                                  Steuer in Prozent
-                                  <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    value={line.tax}
-                                    required
-                                    aria-invalid={percentInvalid(line.tax)}
-                                    onChange={(event) =>
-                                      changeLine(
-                                        line.key,
-                                        'tax',
-                                        event.target.value,
-                                      )
-                                    }
-                                  />
-                                </label>
-                              )}
-                              {/* DOC-PRODUCT-01.4 / EDITOR-LAYOUT-01: one
+                                  {!(smallBusiness && zeroRate(line.tax)) && (
+                                    <label>
+                                      Steuer in Prozent
+                                      <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={line.tax}
+                                        required
+                                        aria-invalid={percentInvalid(line.tax)}
+                                        onChange={(event) =>
+                                          changeLine(
+                                            line.key,
+                                            'tax',
+                                            event.target.value,
+                                          )
+                                        }
+                                      />
+                                    </label>
+                                  )}
+                                  {/* DOC-PRODUCT-01.4 / EDITOR-LAYOUT-01: one
                                   number field with its unit switch beside it.
                                   The mode decides which stored value the core
                                   uses and the inactive one keeps its value
                                   untouched. */}
-                              <DiscountField
-                                mode={line.discountMode}
-                                value={
-                                  line.discountMode === 'percent'
-                                    ? line.discount
-                                    : line.discountAmount
-                                }
-                                valueLabel={
-                                  line.discountMode === 'percent'
-                                    ? 'Rabatt in Prozent'
-                                    : 'Rabatt in Euro'
-                                }
-                                valueInvalid={
-                                  line.discountMode === 'percent'
-                                    ? percentInvalid(line.discount)
-                                    : decimalInvalid(line.discountAmount)
-                                }
-                                required
-                                onValueChange={(value) =>
-                                  changeLine(
-                                    line.key,
-                                    line.discountMode === 'percent'
-                                      ? 'discount'
-                                      : 'discountAmount',
-                                    value,
-                                  )
-                                }
-                                onModeChange={(mode) =>
-                                  changeLine(line.key, 'discountMode', mode)
-                                }
-                              />
+                                  <DiscountField
+                                    mode={line.discountMode}
+                                    value={
+                                      line.discountMode === 'percent'
+                                        ? line.discount
+                                        : line.discountAmount
+                                    }
+                                    valueLabel={
+                                      line.discountMode === 'percent'
+                                        ? 'Rabatt in Prozent'
+                                        : 'Rabatt in Euro'
+                                    }
+                                    valueInvalid={
+                                      line.discountMode === 'percent'
+                                        ? percentInvalid(line.discount)
+                                        : decimalInvalid(line.discountAmount)
+                                    }
+                                    required
+                                    onValueChange={(value) =>
+                                      changeLine(
+                                        line.key,
+                                        line.discountMode === 'percent'
+                                          ? 'discount'
+                                          : 'discountAmount',
+                                        value,
+                                      )
+                                    }
+                                    onModeChange={(mode) =>
+                                      changeLine(line.key, 'discountMode', mode)
+                                    }
+                                  />
+                                </>
+                              )}
                             </div>
                           </details>
                         </div>
@@ -2103,109 +2130,113 @@ export function OfferDraftEditor({
                 with one number field and the kind switch right beside it. The
                 payable amount stays a server sum; this group only says what
                 was agreed. */}
-            <fieldset
-              className="offer-draft-group offer-draft-total-discount"
-              disabled={!values || loading || busy}
-            >
-              <legend>Gesamtrabatt</legend>
-              <div className="discount-field">
-                <label>
-                  Art des Gesamtrabatts
-                  <select
-                    value={totalDiscountKind}
-                    onChange={(event) =>
-                      changeTotalDiscountKind(
-                        event.target.value === 'percent'
-                          ? 'percent'
-                          : event.target.value === 'amount'
-                            ? 'amount'
-                            : '',
-                      )
-                    }
-                  >
-                    <option value="">Kein Gesamtrabatt</option>
-                    <option value="percent">Prozent</option>
-                    <option value="amount">Euro</option>
-                  </select>
-                </label>
-                {totalDiscountKind && (
+            {!quantityOnly && (
+              <fieldset
+                className="offer-draft-group offer-draft-total-discount"
+                disabled={!values || loading || busy}
+              >
+                <legend>Gesamtrabatt</legend>
+                <div className="discount-field">
                   <label>
-                    {totalDiscountKind === 'percent'
-                      ? 'Gesamtrabatt in Prozent'
-                      : 'Gesamtrabatt in Euro'}
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={totalDiscountValue}
-                      required
+                    Art des Gesamtrabatts
+                    <select
+                      value={totalDiscountKind}
+                      onChange={(event) =>
+                        changeTotalDiscountKind(
+                          event.target.value === 'percent'
+                            ? 'percent'
+                            : event.target.value === 'amount'
+                              ? 'amount'
+                              : '',
+                        )
+                      }
+                    >
+                      <option value="">Kein Gesamtrabatt</option>
+                      <option value="percent">Prozent</option>
+                      <option value="amount">Euro</option>
+                    </select>
+                  </label>
+                  {totalDiscountKind && (
+                    <label>
+                      {totalDiscountKind === 'percent'
+                        ? 'Gesamtrabatt in Prozent'
+                        : 'Gesamtrabatt in Euro'}
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={totalDiscountValue}
+                        required
+                        aria-invalid={
+                          totalDiscountValueInvalid || discountRejected
+                        }
+                        onChange={(event) =>
+                          change(
+                            totalDiscountKind === 'percent'
+                              ? 'totalDiscountPercent'
+                              : 'totalDiscountAmount',
+                            event.target.value,
+                          )
+                        }
+                      />
+                    </label>
+                  )}
+                </div>
+                {totalDiscountKind && (
+                  <label className="offer-draft-total-discount-note">
+                    Anmerkung zum Gesamtrabatt (optional)
+                    <textarea
+                      value={totalDiscountNote}
+                      maxLength={totalDiscountNoteLimit}
+                      rows={2}
                       aria-invalid={
-                        totalDiscountValueInvalid || discountRejected
+                        totalDiscountNote.length > totalDiscountNoteLimit
                       }
                       onChange={(event) =>
-                        change(
-                          totalDiscountKind === 'percent'
-                            ? 'totalDiscountPercent'
-                            : 'totalDiscountAmount',
-                          event.target.value,
-                        )
+                        change('totalDiscountNote', event.target.value)
                       }
                     />
                   </label>
                 )}
-              </div>
-              {totalDiscountKind && (
-                <label className="offer-draft-total-discount-note">
-                  Anmerkung zum Gesamtrabatt (optional)
-                  <textarea
-                    value={totalDiscountNote}
-                    maxLength={totalDiscountNoteLimit}
-                    rows={2}
-                    aria-invalid={
-                      totalDiscountNote.length > totalDiscountNoteLimit
-                    }
-                    onChange={(event) =>
-                      change('totalDiscountNote', event.target.value)
-                    }
-                  />
-                </label>
-              )}
-              <p className="document-hint">
-                {smallBusiness && untaxed
-                  ? 'Der Gesamtrabatt mindert den Zahlbetrag.'
-                  : 'Der Gesamtrabatt mindert den Zahlbetrag und wird anteilig auf die Steuersätze verteilt; das PDF zeigt Netto und Umsatzsteuer nach Rabatt.'}
-              </p>
-            </fieldset>
+                <p className="document-hint">
+                  {smallBusiness && untaxed
+                    ? 'Der Gesamtrabatt mindert den Zahlbetrag.'
+                    : 'Der Gesamtrabatt mindert den Zahlbetrag und wird anteilig auf die Steuersätze verteilt; das PDF zeigt Netto und Umsatzsteuer nach Rabatt.'}
+                </p>
+              </fieldset>
+            )}
             {/* EDITOR-LAYOUT-01: the stored sum and the hints that belong to it
                 keep their own named group, separate from the positions. */}
-            <fieldset className="offer-draft-group">
-              <legend>Summen und Hinweise</legend>
-              {/* Like Bookitup's totals box: net and tax first, the gross
+            {!quantityOnly && (
+              <fieldset className="offer-draft-group">
+                <legend>Summen und Hinweise</legend>
+                {/* Like Bookitup's totals box: net and tax first, the gross
                   amount last - a net offer reads net until the final line.
                   The detail was validated as safe integers on load. */}
-              <div className="offer-draft-totals">
-                {/* KU-02: like Bookitup and the PDF, only the total under
+                <div className="offer-draft-totals">
+                  {/* KU-02: like Bookitup and the PDF, only the total under
                     § 19 UStG - as long as nothing stored carries a tax. */}
-                {!(smallBusiness && detail.taxMinor === 0) && (
-                  <>
-                    <p className="offer-draft-subtotal">
-                      Netto: {exactMinorUnits(detail.netMinor)} €
-                    </p>
-                    <p className="offer-draft-subtotal">
-                      Umsatzsteuer: {exactMinorUnits(detail.taxMinor)} €
-                    </p>
-                  </>
+                  {!(smallBusiness && detail.taxMinor === 0) && (
+                    <>
+                      <p className="offer-draft-subtotal">
+                        Netto: {exactMinorUnits(detail.netMinor)} €
+                      </p>
+                      <p className="offer-draft-subtotal">
+                        Umsatzsteuer: {exactMinorUnits(detail.taxMinor)} €
+                      </p>
+                    </>
+                  )}
+                  <p className="offer-draft-total">
+                    Gespeicherter Gesamtbetrag:{' '}
+                    {exactMinorUnits(detail.grossMinor)} €
+                  </p>
+                </div>
+                {hasOptionalLines && (
+                  <p className="document-hint">
+                    Der Gesamtbetrag wird ohne optionale Positionen berechnet.
+                  </p>
                 )}
-                <p className="offer-draft-total">
-                  Gespeicherter Gesamtbetrag:{' '}
-                  {exactMinorUnits(detail.grossMinor)} €
-                </p>
-              </div>
-              {hasOptionalLines && (
-                <p className="document-hint">
-                  Der Gesamtbetrag wird ohne optionale Positionen berechnet.
-                </p>
-              )}
-            </fieldset>
+              </fieldset>
+            )}
             <label>
               Schlusstext
               <textarea

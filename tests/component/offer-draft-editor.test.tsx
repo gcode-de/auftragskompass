@@ -3906,3 +3906,38 @@ test('an unreadable layout keeps every tax field visible', async () => {
     within(second).getByLabelText<HTMLInputElement>('Steuer in Prozent').value,
   ).toBe('19.00');
 });
+
+// VA-02: Bookitup's Lieferschein and Packliste list quantities only.
+test('a delivery note edits quantities without price, discount or totals', async () => {
+  const note = {
+    ...draft,
+    kind: 'delivery_note',
+    netMinor: 0,
+    taxMinor: 0,
+    grossMinor: 0,
+  };
+  setup({
+    documents: [note],
+    initial: {
+      ...detail(),
+      ...note,
+      lines: [{ ...line, unitPriceMinor: 0, taxBasisPoints: 0 }],
+    },
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Lieferschein Entwurf bearbeiten',
+    }),
+  );
+  const position = await screen.findByRole('group', { name: 'Position 1' });
+  expect(within(position).getByLabelText('Menge')).toBeTruthy();
+  expect(within(position).queryByLabelText(/Einzelpreis/)).toBeNull();
+  expect(within(position).queryByLabelText(/Steuer/)).toBeNull();
+  expect(within(position).queryByLabelText(/Rabatt/)).toBeNull();
+  expect(
+    screen.queryByRole('radiogroup', { name: 'Preise des Dokuments' }),
+  ).toBeNull();
+  expect(screen.queryByRole('group', { name: /Gesamtrabatt/ })).toBeNull();
+  expect(screen.queryByRole('group', { name: /Summen/ })).toBeNull();
+});

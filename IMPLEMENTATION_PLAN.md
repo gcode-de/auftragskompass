@@ -83,10 +83,19 @@ Laufzeitbefund: [Fristen und Vorlagenarten](docs/bookitup-parity/deadlines-templ
       Preise entfernt, Nummernkreise, DB-Check, kein Entwurf), Komponente
       (Arten, Felder, Nutzlast), Chromium (Editor hell/dunkel 390/1280, axe).
       Commit `feat: add reminder, delivery note and packing list templates`.
-- [ ] **VA-02 — Mahnungen, Lieferscheine und Packlisten in der Eventakte.**
+- [x] **VA-02 — Mahnungen, Lieferscheine und Packlisten in der Eventakte.**
       Belege dieser Arten aus einer Vorlage anlegen, bearbeiten, finalisieren
       (eigener Nummernkreis) und als PDF bereitstellen, wie bei Bookitup
-      über „Dokumentenart → Vorlage → Kunde“.
+      über „Dokumentenart → Vorlage → Kunde“. Der Dialog „Dokument anlegen“
+      bietet die drei Arten mit ihren aktiven Vorlagen an, ohne Vorlage einen
+      Hinweis auf die Einstellungen. Lieferschein und Packliste speichern
+      Positionen ohne Preis und lehnen einen Gesamtrabatt ab; der Editor
+      blendet Preise, Rabatt und Summen aus. Migration
+      `0109_kind_documents.sql` erweitert `documents_kind_check`.
+      Abnahme: Integration (Anlegen, Preise entfernt, Rabatt und Zahlungsziel
+      abgelehnt, Nummer, PDF), Komponente (Anlegen, fehlende Vorlage,
+      Editorfelder). Commit
+      `feat: add reminder, delivery note and packing list documents`.
 
 ## Aufgaben und Abläufe (Nutzauftrag 02.12.2026)
 
