@@ -1839,21 +1839,13 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
               />
             </label>
             {placeholderPickerFor('introText')}
-            <label>
-              Angebotsgültigkeit in Tagen
-              <input
-                name="validityDays"
-                type="number"
-                aria-describedby="template-validity-hint"
-                min={0}
-                max={365}
-                required
-                defaultValue={draft?.validityDays ?? 14}
-              />
-            </label>
-            <small id="template-validity-hint" className="document-hint">
-              0 = ohne Gültigkeit; Angebote nennen dann kein „Gültig bis“.
-            </small>
+            {/* FR-01: the validity is central now ("Fristen" below); the
+                template keeps its stored days only for the unchanged API. */}
+            <input
+              name="validityDays"
+              type="hidden"
+              defaultValue={draft?.validityDays ?? 14}
+            />
             <label>
               Zustand
               <select name="state" defaultValue={draft?.state ?? 'active'}>

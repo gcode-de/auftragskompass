@@ -14,6 +14,10 @@ import { documentTemplateRepository } from '../../packages/core/src/document-tem
 import { documentLayoutRepository } from '../../packages/core/src/document-layouts.js';
 import { documentNumberRepository } from '../../packages/core/src/document-numbers.js';
 import {
+  documentDeadlineRepository,
+  registerDocumentDeadlineRoutes,
+} from '../../packages/core/src/document-deadlines.js';
+import {
   documentRepository,
   registerDocumentRoutes,
   type DocumentDraftContent,
@@ -1291,4 +1295,214 @@ test('the account column opens no second write path for a document', async () =>
       ],
     ),
   ).toBe('23503');
+});
+
+// FR-01: Bookitup's central "Fristen". New offers take the offer validity, new
+// invoices and deposit invoices the payment term; existing documents and the
+// draft editor keep their own values.
+test('central deadlines seed new offers and invoices, versioned per tenant', async () => {
+  const s = await scenario(),
+    other = await scenario(),
+    deadlines = documentDeadlineRepository(pool, s.scope);
+  // No row: the former behaviour - 14 days, no payment term.
+  expect(await deadlines.get()).toEqual({
+    offerValidityDays: 14,
+    invoicePaymentTermDays: null,
+    version: 0,
+  });
+  const before = await invoiceDraft(s);
+  expect(before.invoice.paymentTermDays).toBeNull();
+
+  await expect(
+    deadlines.save(s.actor, { offerValidityDays: 30 }, 1),
+  ).rejects.toMatchObject({ reason: 'conflict' });
+  await expect(
+    deadlines.save(s.actor, { offerValidityDays: 366 }, 0),
+  ).rejects.toMatchObject({ reason: 'invalid_days' });
+  await expect(
+    deadlines.save(s.actor, { invoicePaymentTermDays: -1 }, 0),
+  ).rejects.toMatchObject({ reason: 'invalid_days' });
+  await expect(
+    deadlines.save(s.actor, { offerValidityDays: 1.5 }, 0),
+  ).rejects.toMatchObject({ reason: 'invalid_days' });
+  const saved = await deadlines.save(
+    s.actor,
+    { offerValidityDays: 30, invoicePaymentTermDays: 10 },
+    0,
+  );
+  expect(saved).toEqual({
+    offerValidityDays: 30,
+    invoicePaymentTermDays: 10,
+    version: 1,
+  });
+  // A partial save keeps the other value.
+  expect(await deadlines.save(s.actor, { offerValidityDays: 0 }, 1)).toEqual({
+    offerValidityDays: 0,
+    invoicePaymentTermDays: 10,
+    version: 2,
+  });
+  await deadlines.save(s.actor, { offerValidityDays: 30 }, 2);
+  // Tenant isolation: the other tenant still has the defaults.
+  expect(await documentDeadlineRepository(pool, other.scope).get()).toEqual({
+    offerValidityDays: 14,
+    invoicePaymentTermDays: null,
+    version: 0,
+  });
+
+  const offer = await s.repo.createDraft(s.actor, {
+      templateId: s.templateId,
+      eventId: s.eventId,
+      contactId: s.contactId,
+    }),
+    blankOffer = await s.repo.createBlankOffer(s.actor, {
+      eventId: s.eventId,
+      contactId: s.contactId,
+    }),
+    blankInvoice = await s.repo.createBlankInvoice(s.actor, {
+      eventId: s.eventId,
+      contactId: s.contactId,
+      requestId: randomUUID(),
+    });
+  // The template still stores 14, the central 30 wins for a new offer.
+  expect(offer.validityDays).toBe(30);
+  expect(blankOffer.validityDays).toBe(30);
+  expect(blankInvoice.paymentTermDays).toBe(10);
+  const after = await invoiceDraft(s),
+    deposit = await s.repo.createDepositInvoice(
+      s.actor,
+      after.confirmation.id,
+      after.confirmation.version,
+    );
+  expect(after.offer.validityDays).toBe(30);
+  expect(after.invoice.paymentTermDays).toBe(10);
+  expect(deposit.paymentTermDays).toBe(10);
+  // Existing documents keep what they had, and a draft can still deviate.
+  expect((await s.repo.get(before.invoice.id))!.paymentTermDays).toBeNull();
+  const own = await s.repo.updateDraftContent(
+    s.actor,
+    after.invoice.id,
+    draftContent(after.invoice.version, { paymentTermDays: 3 }),
+  );
+  expect(own.paymentTermDays).toBe(3);
+  // An empty term saved centrally leaves new invoices without one again.
+  await deadlines.save(s.actor, { invoicePaymentTermDays: null }, 3);
+  expect(
+    (
+      await s.repo.createBlankInvoice(s.actor, {
+        eventId: s.eventId,
+        contactId: s.contactId,
+        requestId: randomUUID(),
+      })
+    ).paymentTermDays,
+  ).toBeNull();
+  // The database repeats the bounds for direct writers.
+  expect(
+    await sqlState(
+      'UPDATE document_deadlines SET offer_validity_days=366 WHERE tenant_id=$1',
+      [s.scope],
+    ),
+  ).toBe('23514');
+  expect(
+    await sqlState(
+      'UPDATE document_deadlines SET invoice_payment_term_days=-1 WHERE tenant_id=$1',
+      [s.scope],
+    ),
+  ).toBe('23514');
+});
+
+test('the deadline routes read defaults, save with the version and refuse bad input', async () => {
+  const s = await scenario(),
+    config = {
+      origin: site,
+      tenantId: s.scope,
+      clientId: 'synthetic',
+      clientSecret: 'synthetic',
+    },
+    app = createHealthServer(
+      loadRuntimeConfig(
+        {
+          AK_DB_HOST: 'synthetic',
+          AK_DB_NAME: 'synthetic',
+          AK_DB_USER: 'synthetic',
+          AK_DB_PASSWORD_FILE: 'synthetic',
+          AK_LOG_LEVEL: 'silent',
+        },
+        () => 'synthetic-long-secret',
+      ),
+      { database: async () => true, worker: async () => true },
+    );
+  await registerAuth(
+    app,
+    pool,
+    config,
+    (await syntheticGoogle(config)).provider,
+  );
+  registerDocumentDeadlineRoutes(app, pool, s.scope);
+  const cookies = { '__Host-ak-session': 'dates-' + s.scope },
+    headers = {
+      origin: config.origin,
+      'x-csrf-token': digest('csrf:dates-' + s.scope),
+    },
+    put = (payload: unknown) =>
+      app.inject({
+        method: 'PUT',
+        url: '/api/v1/document-deadlines',
+        cookies,
+        headers,
+        payload: payload as Record<string, unknown>,
+      });
+  try {
+    const anonymous = await app.inject({
+      method: 'GET',
+      url: '/api/v1/document-deadlines',
+    });
+    expect(anonymous.statusCode).toBe(401);
+    const read = await app.inject({
+      method: 'GET',
+      url: '/api/v1/document-deadlines',
+      cookies,
+    });
+    expect(read.json()).toEqual({
+      offerValidityDays: 14,
+      invoicePaymentTermDays: null,
+      version: 0,
+    });
+    const saved = await put({
+      offerValidityDays: 21,
+      invoicePaymentTermDays: 7,
+      version: 0,
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json()).toEqual({
+      offerValidityDays: 21,
+      invoicePaymentTermDays: 7,
+      version: 1,
+    });
+    expect((await put({ offerValidityDays: 10, version: 0 })).statusCode).toBe(
+      409,
+    );
+    expect((await put({ offerValidityDays: 400, version: 1 })).statusCode).toBe(
+      400,
+    );
+    expect(
+      (await put({ invoicePaymentTermDays: 'zehn', version: 1 })).statusCode,
+    ).toBe(400);
+    expect((await put({ offerValidityDays: 10 })).statusCode).toBe(400);
+    const cleared = await put({ invoicePaymentTermDays: null, version: 1 });
+    expect(cleared.json()).toEqual({
+      offerValidityDays: 21,
+      invoicePaymentTermDays: null,
+      version: 2,
+    });
+    const noCsrf = await app.inject({
+      method: 'PUT',
+      url: '/api/v1/document-deadlines',
+      cookies,
+      headers: { origin: config.origin },
+      payload: { offerValidityDays: 5, version: 2 },
+    });
+    expect(noCsrf.statusCode).toBe(403);
+  } finally {
+    await app.close();
+  }
 });

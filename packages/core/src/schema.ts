@@ -514,6 +514,13 @@ export const documentLines = pgTable('document_lines', {
   discountAmountMinor: bigint('discount_amount_minor', { mode: 'number' }),
   priceBasis: text('price_basis').notNull().default('gross'),
 });
+// FR-01: Bookitup's central "Fristen". No row means 14 days, no payment term.
+export const documentDeadlines = pgTable('document_deadlines', {
+  tenantId: uuid('tenant_id').primaryKey(),
+  offerValidityDays: integer('offer_validity_days').notNull().default(14),
+  invoicePaymentTermDays: integer('invoice_payment_term_days'),
+  version: integer('version').notNull().default(1),
+});
 export const documentLayouts = pgTable('document_layouts', {
   tenantId: uuid('tenant_id').primaryKey(),
   senderName: text('sender_name').notNull(),

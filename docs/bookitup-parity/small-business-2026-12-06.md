@@ -73,10 +73,13 @@ Weitere beobachtete Abweichungen (nicht Teil von KU-01/KU-02):
    Erklärung; AuftragsKompass erzeugt nur deutsche Belege.
 6. **Vorlagenarten.** Bookitup kennt zusätzlich Mahnungen, Lieferscheine,
    Packlisten und Gutschriften als Vorlagen; AuftragsKompass hat davon nur
-   die Rechnungskorrektur als Gutschrift-Gegenstück.
-7. **Fristen in den Vorlageneinstellungen.** Bookitup pflegt Standardfristen
-   (Angebotsgültigkeit, Zahlungsziel) zentral; AuftragsKompass je Vorlage
-   beziehungsweise je Beleg.
+   die Rechnungskorrektur als Gutschrift-Gegenstück. Mahnung, Lieferschein
+   und Packliste sind als VA-01 geplant (Befund in
+   [Fristen und Vorlagenarten](deadlines-template-kinds-2026-12-06.md)).
+7. **Fristen in den Vorlageneinstellungen (umgesetzt in FR-01).** Wie
+   Bookitup pflegt AuftragsKompass Angebotsgültigkeit und Zahlungsziel
+   zentral unter den Dokumentvorlagen; siehe
+   [Fristen und Vorlagenarten](deadlines-template-kinds-2026-12-06.md).
 8. **„Gesamtbetrag auf Dokument einblenden“.** Bookitup kann die Summe je
    Beleg ausblenden; AuftragsKompass druckt sie immer.
 9. **Währung.** Bookitup hat eine Währungsauswahl je Beleg; AuftragsKompass

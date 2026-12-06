@@ -50,6 +50,31 @@ Bookitup-Instanz: [Kleinunternehmer-Abgleich](docs/bookitup-parity/small-busines
       Chromium (hell/dunkel 320/1280, axe). Commit
       `feat: add Bookitup-like VAT settings`.
 
+## Fristen und Vorlagenarten wie Bookitup (Nutzauftrag 06.12.2026)
+
+Abweichungen 6 und 7 aus dem
+[Kleinunternehmer-Abgleich](docs/bookitup-parity/small-business-2026-12-06.md);
+Laufzeitbefund: [Fristen und Vorlagenarten](docs/bookitup-parity/deadlines-template-kinds-2026-12-06.md).
+
+- [x] **FR-01 — Zentrale Fristen.** Unter den Dokumentvorlagen ein Bereich
+      „Fristen“ mit „Gültigkeit eines Angebots (in Tagen)“ (0–365, Vorgabe 14)
+      und „Fälligkeit einer Rechnung (in Tagen)“ (leer oder 0–365). Neue
+      Angebote (aus Vorlage oder leer) übernehmen die Gültigkeit, neue
+      Rechnungen und Anzahlungsrechnungen das Zahlungsziel; bestehende Belege,
+      Revisionen und der Entwurfseditor bleiben eigenständig. Das Feld
+      „Angebotsgültigkeit“ verlässt den Vorlageneditor. Ohne gespeicherte Zeile
+      gilt das bisherige Verhalten (14 Tage, kein Zahlungsziel).
+      `GET`/`PUT /api/v1/document-deadlines`, Migration
+      `0107_document_deadlines.sql`. Abnahme: Integration (Vorgaben, Version,
+      Konflikt, Validierung, Mandant, neue Angebote/Rechnungen, DB-Check,
+      Routen inkl. 401/403), Komponente (Formular, Fehlerfälle), Chromium
+      (Speichern, hell/dunkel 390/1280, axe). Commit
+      `feat: add central document deadlines`.
+- [ ] **VA-01 — Vorlagenarten Mahnung, Lieferschein und Packliste.**
+      Eigene Belegarten mit Vorlagen, Nummernkreisen und PDF; Mahnung mit
+      Preisen wie eine Rechnung, Lieferschein und Packliste nur mit Menge und
+      Einheit. Umfang nach Befund in der Laufzeitnotiz.
+
 ## Aufgaben und Abläufe (Nutzauftrag 02.12.2026)
 
 Ein Aufgabensystem für TD-01 bis TD-13 und ER-04, das die Erinnerungen

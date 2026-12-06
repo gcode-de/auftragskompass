@@ -21,6 +21,7 @@ import { FilesPanel } from './FilesPanel.js';
 import { LibraryFiles } from './LibraryFiles.js';
 import { ProductPanel } from './ProductPanel.js';
 import { DocumentTemplatesPanel } from './DocumentTemplatesPanel.js';
+import { DocumentDeadlinesForm } from './DocumentDeadlinesForm.js';
 import { DocumentNumbersPanel } from './DocumentNumbersPanel.js';
 import { DocumentLayoutPanel } from './DocumentLayoutPanel.js';
 import { VatSettingsPanel } from './VatSettingsPanel.js';
@@ -287,6 +288,7 @@ export function AuthPanel() {
             )}
             <div hidden={route !== 'templates'}>
               <DocumentTemplatesPanel csrfToken={user.csrfToken} />
+              <DocumentDeadlinesForm csrfToken={user.csrfToken} />
             </div>
             <div hidden={route !== 'numbers'}>
               <DocumentNumbersPanel csrfToken={user.csrfToken} />

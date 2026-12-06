@@ -1025,6 +1025,19 @@ gilt nie als abgelaufen. Dokumentvorlagen können 0 als Vorgabe setzen.
 Migration 0083 erweitert dafür die CHECK-Regeln von `documents` und
 `document_templates`.
 
+### Zentrale Fristen (FR-01, 06.12.2026)
+
+Wie Bookitup („Fristen“ unter den Dokumentvorlagen) gibt es eine Gültigkeit
+für neue Angebote und ein optionales Zahlungsziel für neue Rechnungen und
+Anzahlungsrechnungen. Die Tabelle `document_deadlines` (Migration 0107) hält
+je Mandant eine Zeile; fehlt sie, gelten 14 Tage und kein Zahlungsziel.
+`GET /api/v1/document-deadlines` liefert die Werte mit `version` (0 vor dem
+ersten Speichern), `PUT` erwartet diese Version und antwortet bei Abweichung
+mit 409. Das Speichern protokolliert `document_template.updated`. Der
+Vorlageneditor zeigt keine eigene Gültigkeit mehr; die gespeicherten Tage
+der Vorlage bleiben nur für die unveränderte API bestehen. Ein einzelner
+Entwurf kann Gültigkeit und Zahlungsziel weiter im Editor ändern.
+
 ### Rechnung direkt aus einem Angebot
 
 In der Eventakte unter „Dateien“ öffnet „Rechnung erstellen“ aus einem
