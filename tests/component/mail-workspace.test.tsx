@@ -40,7 +40,7 @@ test('the mailbox opens in the inbox and switches to server-filtered folders', a
   );
   const folders = screen.getByRole('navigation', { name: 'Mailordner' });
   expect(folders.textContent).toContain(
-    'PosteingangGesendetEntwürfeGeplantFehlgeschlagenPapierkorb',
+    'PosteingangOhne EventbezugGesendetEntwürfeGeplantFehlgeschlagenPapierkorb',
   );
   await screen.findByRole('heading', { name: 'Website-Anfragen' });
   fireEvent.click(screen.getByRole('button', { name: 'Gesendet' }));
@@ -400,4 +400,100 @@ test('the status line names the fetch time and an unknown failure honestly', () 
       errorCode: 'internal',
     }),
   ).toBe('Abruf fehlgeschlagen. Der nächste Versuch folgt automatisch.');
+});
+
+// IMAP-03a: "Ohne Eventbezug", the suggestion and Bookitup's "Event zuweisen".
+function inboundFetcher(calls: { url: string; init?: RequestInit }[]) {
+  return vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push({ url, ...(init ? { init } : {}) });
+    if (url.startsWith('/api/v1/website-inquiries'))
+      return Response.json({ items: [], total: 0, offset: 0, limit: 25 });
+    if (url.startsWith('/api/v1/events?'))
+      return Response.json({
+        timeZone: 'Europe/Berlin',
+        filterCounts: { undated: 0, inquiries: 0 },
+        events: [
+          {
+            id: 'fictional-event-2',
+            name: 'Fiktive Sommerfeier',
+            status: 'booked',
+            eventDate: '2030-09-01',
+          },
+        ],
+      });
+    if (url.endsWith('/assign')) return new Response(null, { status: 204 });
+    if (url === '/api/v1/mail/messages/fictional-in')
+      return Response.json({ bodyText: 'Fiktive Rückfrage', cc: '' });
+    if (url.includes('unassigned=true'))
+      return Response.json([
+        {
+          id: 'fictional-in',
+          subject: 'Fiktive Rückfrage',
+          direction: 'in',
+          sendState: 'none',
+          from: 'kunde@example.invalid',
+          to: 'info@example.invalid',
+          createdAt: '2030-06-15T10:00:00Z',
+          sentAt: null,
+          eventId: null,
+          contactId: 'fictional-contact',
+          suggestedEventId: 'fictional-event-1',
+          suggestedEventName: 'Fiktive Hochzeit',
+        },
+      ]);
+    return Response.json([]);
+  });
+}
+
+test('an unassigned mail offers its suggestion and takes it with one press', async () => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  vi.stubGlobal('fetch', inboundFetcher(calls));
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Ohne Eventbezug' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Fiktive Rückfrage/ }),
+  );
+  expect(
+    calls.some((call) => call.url.includes('folder=inbox&unassigned=true')),
+  ).toBe(true);
+  expect(screen.getByText('Fiktive Hochzeit')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Vorschlag übernehmen' }));
+  expect(await screen.findByText('Mail dem Event zugewiesen.')).toBeTruthy();
+  const assign = calls.find((call) => call.url.endsWith('/assign'))!;
+  expect(assign.url).toBe('/api/v1/mail/messages/fictional-in/assign');
+  expect(JSON.parse(String(assign.init!.body))).toEqual({
+    eventId: 'fictional-event-1',
+  });
+});
+
+test('"Event zuweisen" searches from the known sender and assigns the chosen event', async () => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  vi.stubGlobal('fetch', inboundFetcher(calls));
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Ohne Eventbezug' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Fiktive Rückfrage/ }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Event zuweisen' }));
+  await screen.findByRole('heading', { name: 'Event zuweisen' });
+  const search = screen.getByLabelText('Event suchen') as HTMLInputElement;
+  expect(search.value).toBe('kunde@example.invalid');
+  const choice = await screen.findByRole('button', {
+    name: /Fiktive Sommerfeier/,
+  });
+  expect(choice.textContent).toContain('01.09.2030 · Gebucht');
+  expect(
+    calls.some(
+      (call) => call.url === '/api/v1/events?q=kunde%40example.invalid',
+    ),
+  ).toBe(true);
+  // Without an assignment there is nothing to take off.
+  expect(screen.queryByRole('button', { name: 'Zuordnung lösen' })).toBeNull();
+  fireEvent.click(choice);
+  expect(await screen.findByText('Mail dem Event zugewiesen.')).toBeTruthy();
+  const assign = calls.find((call) => call.url.endsWith('/assign'))!;
+  expect(JSON.parse(String(assign.init!.body))).toEqual({
+    eventId: 'fictional-event-2',
+  });
+  expect(screen.queryByRole('heading', { name: 'Event zuweisen' })).toBeNull();
 });

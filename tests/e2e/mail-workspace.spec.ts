@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 test('the mailbox has its own main navigation and returns from the mobile reader', async ({
@@ -70,4 +71,112 @@ test('the mailbox has its own main navigation and returns from the mobile reader
   await back.click();
   await expect(mail).toBeVisible();
   await expect(mail).toBeFocused();
+});
+
+// IMAP-03a: an unassigned incoming mail, its suggestion and "Event zuweisen" in
+// Chromium - axe clean and without horizontal scroll at 320 and 1280.
+test('an unassigned mail is placed at an event through the assign dialog', async ({
+  page,
+}, info) => {
+  const id = '88888888-8888-4888-8888-888888888888';
+  const assigned: unknown[] = [];
+  await page.route('**/api/**', (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/v1/events')
+      return route.fulfill({
+        json: {
+          timeZone: 'Europe/Berlin',
+          filterCounts: { undated: 0, inquiries: 0 },
+          events: url.searchParams.get('q')
+            ? [
+                {
+                  id: '99999999-9999-4999-8999-999999999999',
+                  name: 'Fiktive Sommerfeier mit einem recht langen Namen',
+                  status: 'booked',
+                  eventDate: '2030-09-01',
+                },
+              ]
+            : [],
+        },
+      });
+    if (url.pathname === '/api/v1/website-inquiries')
+      return route.fulfill({
+        json: { items: [], total: 0, offset: 0, limit: 25 },
+      });
+    if (url.pathname === `/api/v1/mail/messages/${id}/assign`) {
+      assigned.push(route.request().postDataJSON());
+      return route.fulfill({ status: 204 });
+    }
+    if (url.pathname === '/api/v1/mail/messages/' + id)
+      return route.fulfill({
+        json: { bodyText: 'Fiktive Rückfrage zum Termin.', cc: '' },
+      });
+    if (
+      url.pathname === '/api/v1/mail/messages' &&
+      url.searchParams.get('unassigned') === 'true' &&
+      !assigned.length
+    )
+      return route.fulfill({
+        json: [
+          {
+            id,
+            direction: 'in',
+            sendState: 'none',
+            subject: 'AW: Fiktive Anfrage',
+            from: 'kunde@example.invalid',
+            to: 'info@example.invalid',
+            createdAt: '2030-06-15T10:00:00Z',
+            sentAt: null,
+            eventId: null,
+            contactId: '66666666-6666-4666-8666-666666666666',
+            suggestedEventId: '55555555-5555-4555-8555-555555555555',
+            suggestedEventName: 'Fiktive Hochzeit',
+          },
+        ],
+      });
+    return route.fulfill({ json: [] });
+  });
+  await page.route('**/auth/**', (route) =>
+    route.fulfill({ status: 503, json: {} }),
+  );
+  await page.route('**/auth/me', (route) =>
+    route.fulfill({
+      headers: { 'x-auth-mode': 'password' },
+      json: { email: 'fictional@example.invalid', csrfToken: 'synthetic' },
+    }),
+  );
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/#postfach');
+  await page.getByRole('button', { name: 'Ohne Eventbezug' }).click();
+  await page.getByRole('button', { name: /AW: Fiktive Anfrage/ }).click();
+  await expect(page.getByText('Vorschlag: Fiktive Hochzeit')).toBeVisible();
+  await page.getByRole('button', { name: 'Event zuweisen' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Event zuweisen' });
+  await expect(dialog.getByLabel('Event suchen')).toHaveValue(
+    'kunde@example.invalid',
+  );
+  const choice = dialog.getByRole('button', { name: /Fiktive Sommerfeier/ });
+  await expect(choice).toBeVisible();
+  const results = await new AxeBuilder({ page })
+    .include('dialog.event-assign-dialog')
+    .analyze();
+  expect(results.violations).toEqual([]);
+  for (const width of [1280, 320] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await dialog.evaluate(
+        (element) => element.scrollWidth - element.clientWidth,
+      ),
+    ).toBe(0);
+    await dialog.screenshot({
+      path: info.outputPath(`event-assign-${width}.png`),
+    });
+  }
+  await choice.click();
+  await expect(page.getByText('Mail dem Event zugewiesen.')).toBeVisible();
+  expect(assigned).toEqual([
+    { eventId: '99999999-9999-4999-8999-999999999999' },
+  ]);
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Keine Mails in diesem Ordner.')).toBeVisible();
 });

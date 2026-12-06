@@ -260,6 +260,10 @@ export type MailMessageSummary = {
   sendErrorCode: string | null;
   // QW5: when a planned order will be sent; null once it is due or sent.
   scheduledFor: string | null;
+  // IMAP-03a: the next open event of a known sender with several; never an
+  // assignment until the operator confirms it.
+  suggestedEventId: string | null;
+  suggestedEventName: string | null;
 };
 type MailDraftEdit = {
   to: string;
@@ -620,6 +624,9 @@ const messageColumns = sql`m.id::text AS id, m.account_id::text AS account_id,
   extract(epoch from m.updated_at)::text AS revision,
   m.cc_addresses, m.bcc_addresses, m.message_id, m.imap_uid::text AS imap_uid,
   m.thread_key, m.contact_id::text AS contact_id, m.event_id::text AS event_id,
+  m.suggested_event_id::text AS suggested_event_id,
+  (SELECT e.name FROM events e WHERE e.tenant_id=m.tenant_id
+      AND e.id=m.suggested_event_id) AS suggested_event_name,
   to_char(m.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
   to_char(m.sent_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS sent_at`;
 const outboxColumns = sql`o.id::text AS id, o.message_id::text AS message_id,
@@ -692,6 +699,8 @@ type MessageQueryRow = {
   thread_key: string | null;
   contact_id: string | null;
   event_id: string | null;
+  suggested_event_id: string | null;
+  suggested_event_name: string | null;
   created_at: string;
   sent_at: string | null;
   send_error_code?: string | null;
@@ -728,6 +737,8 @@ function toSummary(row: MessageQueryRow): MailMessageSummary {
     scheduledFor: row.scheduled_for
       ? new Date(row.scheduled_for).toISOString()
       : null,
+    suggestedEventId: row.suggested_event_id,
+    suggestedEventName: row.suggested_event_name,
   };
 }
 function toDetail(
@@ -1503,6 +1514,7 @@ export function mailRepository(
         eventId?: string;
         accountId?: string;
         stateGroup?: string;
+        unassigned?: boolean;
         offset?: number;
       } = {},
     ): Promise<MailMessageSummary[]> {
@@ -1524,6 +1536,9 @@ export function mailRepository(
         conditions.push(sql`m.event_id=${filter.eventId}::uuid`);
       if (filter.accountId !== undefined)
         conditions.push(sql`m.account_id=${filter.accountId}::uuid`);
+      // IMAP-03a: Bookitup's "ohne Eventbezug" - incoming mail nobody placed.
+      if (filter.unassigned)
+        conditions.push(sql`m.direction='in' AND m.event_id IS NULL`);
       const result = (await reviewed(db).execute(sql`
         SELECT ${messageColumns},
                (SELECT o.last_error_code FROM mail_outbox o
@@ -1708,6 +1723,37 @@ export function mailRepository(
         if (!row) throw new MailError('not_sendable');
         await appendAudit(tx, tenantId, 'mail.message_edited', actorId, row.id);
         return toDetail(row, null);
+      });
+    },
+
+    // IMAP-03a: the operator places an incoming mail at an event (or takes it
+    // off again). Confirming a suggestion is the same gesture; either way the
+    // suggestion is gone afterwards.
+    async assign(actorId: string, messageId: string, eventId: string | null) {
+      return db.transaction(async (tx) => {
+        await lockTenant(tx, tenantId);
+        await requireAdministrator(tx, tenantId, actorId);
+        if (eventId !== null) {
+          const event = (await tx.execute(sql`
+            SELECT 1 FROM events WHERE tenant_id=${tenantId}
+               AND id=${eventId}::uuid AND deleted_at IS NULL`)) as {
+            rows: unknown[];
+          };
+          if (!event.rows.length) throw new MailError('not_found');
+        }
+        const result = await tx.execute(sql`
+          UPDATE mail_messages SET event_id=${eventId}::uuid,
+                 suggested_event_id=NULL, updated_at=now()
+           WHERE tenant_id=${tenantId} AND id=${messageId}::uuid
+             AND direction='in'`);
+        if (!result.rowCount) throw new MailError('not_found');
+        await appendAudit(
+          tx,
+          tenantId,
+          'mail.message_assigned',
+          actorId,
+          messageId,
+        );
       });
     },
 
@@ -2211,10 +2257,16 @@ export async function claimMailOutboxJob(
   );
   const row = claim.rows[0];
   if (!row) return null;
+  // IMAP-03a: a stable Message-ID, fixed before the first attempt, so a reply
+  // finds its event through In-Reply-To and a retry sends the very same id.
   await client.query(
-    `UPDATE mail_messages SET send_state='sending', updated_at=now()
-      WHERE tenant_id=$1 AND id=$2
-        AND send_state IN ('none','scheduled','failed')`,
+    `UPDATE mail_messages m SET send_state='sending', updated_at=now(),
+            message_id=coalesce(m.message_id, '<' || m.id || '@' ||
+              coalesce(nullif(split_part(a.from_address,'@',2),''),
+                nullif(split_part(m.from_address,'@',2),''),'auftragskompass.invalid') || '>')
+       FROM mail_accounts a
+      WHERE m.tenant_id=$1 AND m.id=$2 AND a.tenant_id=m.tenant_id AND a.id=m.account_id
+        AND m.send_state IN ('none','scheduled','failed')`,
     [row.tenant_id, row.message_id],
   );
   return {
@@ -2722,6 +2774,8 @@ const summarySchema = {
     'sentAt',
     'sendErrorCode',
     'scheduledFor',
+    'suggestedEventId',
+    'suggestedEventName',
   ],
   properties: {
     id: { type: 'string', format: 'uuid' },
@@ -2740,6 +2794,8 @@ const summarySchema = {
     sentAt: nullableText,
     sendErrorCode: nullableText,
     scheduledFor: nullableText,
+    suggestedEventId: nullableUuid,
+    suggestedEventName: nullableText,
   },
 } as const;
 // QW5: an ISO instant or null; the repository checks it is a future time.
@@ -3062,6 +3118,7 @@ export function registerMailRoutes(
       eventId?: string;
       accountId?: string;
       stateGroup?: string;
+      unassigned?: boolean;
       offset?: number;
     };
   }>(
@@ -3081,6 +3138,7 @@ export function registerMailRoutes(
             contactId: nullableUuidParam,
             eventId: nullableUuidParam,
             accountId: nullableUuidParam,
+            unassigned: { type: 'boolean' },
           },
         },
         response: { 200: { type: 'array', items: summarySchema } },
@@ -3158,6 +3216,36 @@ export function registerMailRoutes(
           request.authSession!.userId,
           request.params.id,
           request.body.sendAt,
+        );
+        return reply.code(204).send();
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  app.post<{ Params: { id: string }; Body: { eventId: string | null } }>(
+    '/api/v1/mail/messages/:id/assign',
+    {
+      schema: {
+        params,
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['eventId'],
+          properties: {
+            eventId: {
+              anyOf: [{ type: 'string', format: 'uuid' }, { type: 'null' }],
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        await repo.assign(
+          request.authSession!.userId,
+          request.params.id,
+          request.body.eventId,
         );
         return reply.code(204).send();
       } catch (error) {

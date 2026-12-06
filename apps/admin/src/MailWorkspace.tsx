@@ -1,4 +1,5 @@
 import { BackButton } from './BackButton.js';
+import { EventAssignDialog } from './EventAssignDialog.js';
 import { useEffect, useRef, useState } from 'react';
 import { MailBodyEditor } from './MailBodyEditor.js';
 import {
@@ -13,6 +14,8 @@ import { registerUnsavedChanges } from './unsaved-changes.js';
 
 const folders = [
   ['Posteingang', 'folder=inbox'],
+  // IMAP-03a: Bookitup's "ohne Eventbezug".
+  ['Ohne Eventbezug', 'folder=inbox&unassigned=true'],
   ['Gesendet', 'folder=sent'],
   ['Entwürfe', 'folder=drafts&stateGroup=draft'],
   ['Geplant', 'folder=drafts&stateGroup=planned'],
@@ -32,6 +35,9 @@ type Mail = {
   scheduledFor: string | null;
   sendErrorCode: string | null;
   eventId: string | null;
+  contactId?: string | null;
+  suggestedEventId?: string | null;
+  suggestedEventName?: string | null;
 };
 type Detail = {
   revision: string;
@@ -116,6 +122,8 @@ export function MailWorkspace({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [assigning, setAssigning] = useState(false);
+  const assignTrigger = useRef<HTMLButtonElement | null>(null);
   const loadSequence = useRef(0),
     readSequence = useRef(0);
   const requestId = useRef('');
@@ -217,6 +225,7 @@ export function MailWorkspace({
     setDetail(null);
     setDraft(null);
     setPlanning(false);
+    setAssigning(false);
     setSendAt('');
     setError('');
     restoreFocusOnClose.current = restoreFocus;
@@ -331,6 +340,18 @@ export function MailWorkspace({
     } else {
       await load();
     }
+  }
+
+  function assign(eventId: string | null) {
+    if (!selected) return;
+    void action(async () => {
+      await request('/messages/' + selected.id + '/assign', 'POST', {
+        eventId,
+      });
+      await finish(
+        eventId ? 'Mail dem Event zugewiesen.' : 'Zuordnung gelöst.',
+      );
+    });
   }
 
   function save(send: boolean) {
@@ -635,6 +656,25 @@ export function MailWorkspace({
                 {selected.eventId && (
                   <a href={'#event-' + selected.eventId}>Zum Event</a>
                 )}
+                {selected.direction === 'in' &&
+                  folder !== 'Papierkorb' &&
+                  !selected.eventId &&
+                  selected.suggestedEventId && (
+                    <div className="mail-assign-suggestion">
+                      <p>
+                        Vorschlag:{' '}
+                        <strong>{selected.suggestedEventName}</strong>
+                      </p>
+                      <button
+                        type="button"
+                        className="secondary-action"
+                        disabled={busy}
+                        onClick={() => assign(selected.suggestedEventId!)}
+                      >
+                        Vorschlag übernehmen
+                      </button>
+                    </div>
+                  )}
                 {failureText && (
                   <p className="event-mail-error">{failureText}</p>
                 )}
@@ -693,8 +733,25 @@ export function MailWorkspace({
                       </button>
                     </>
                   )}
+                  {selected.direction === 'in' && folder !== 'Papierkorb' && (
+                    <button
+                      type="button"
+                      className="secondary-action"
+                      disabled={busy}
+                      onClick={(event) => {
+                        assignTrigger.current = event.currentTarget;
+                        setError('');
+                        setAssigning(true);
+                      }}
+                    >
+                      {selected.eventId
+                        ? 'Anderes Event zuweisen'
+                        : 'Event zuweisen'}
+                    </button>
+                  )}
                   {[
                     'Posteingang',
+                    'Ohne Eventbezug',
                     'Gesendet',
                     'Entwürfe',
                     'Papierkorb',
@@ -760,6 +817,19 @@ export function MailWorkspace({
             )
           )}
         </article>
+      )}
+      {assigning && selected && (
+        <EventAssignDialog
+          initialQuery={selected.contactId ? selected.from : ''}
+          assigned={Boolean(selected.eventId)}
+          busy={busy}
+          error={error}
+          onAssign={assign}
+          onClose={() => {
+            setAssigning(false);
+            assignTrigger.current?.focus();
+          }}
+        />
       )}
       <Snackbar message={notice} />
     </section>
