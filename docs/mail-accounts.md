@@ -157,6 +157,20 @@ die acht neuesten für die Glocke. Wird eine eingehende Mail einem Event
 zugeordnet, schreibt der Kern `event_activities.kind='mail_received'` mit dem
 Betreff (≤ 200 Zeichen) als Quelle.
 
+## Anhänge eingehender Mails (IMAP-05)
+
+Der Abruf übernimmt höchstens 50 echte Anhänge je Mail (keine Inline-Teile).
+PDF, PNG und JPEG bis 10 MB, erkannt an den Bytes, liegen unter
+`mailin-<sha256>.<ext>` im Dokumentenspeicher (`AK_DOCUMENT_STORAGE`, derselbe
+wie für PDFs); `mail_inbound_attachments` hält Name, angegebenen Typ, Größe,
+Zustand und Hash. Alles andere wird mit `blocked_type`/`blocked_size`
+gelistet, ein Speicherfehler als `unavailable`. Die Mail-Detailantwort nennt
+`inboundAttachments`; `GET
+/api/v1/mail/messages/:id/attachments/:attachmentId` liefert nur `available`
+als Download (`Content-Disposition: attachment`, `nosniff`, `no-store`,
+`Content-Security-Policy: default-src 'none'; sandbox`) und verweigert eine
+Datei mit abweichendem Hash mit `409 attachment_unavailable`.
+
 ## Was für echten Versand fehlt
 
 Die Oberfläche und die Tests sind vollständig synthetisch; es sind **keine

@@ -49,7 +49,32 @@ type Detail = {
   bodyText: string;
   bodyHtml: string | null;
   cc: string;
+  inboundAttachments?: InboundAttachment[];
 };
+type InboundAttachment = {
+  id: string;
+  filename: string;
+  sizeBytes: number;
+  state: 'available' | 'blocked_type' | 'blocked_size' | 'unavailable';
+};
+// IMAP-05: why an attachment stayed at the mail provider.
+const attachmentHold: Record<string, string> = {
+  blocked_type: 'nicht übernommen, nur PDF, PNG und JPEG',
+  blocked_size: 'nicht übernommen, größer als 10 MB',
+  unavailable: 'nicht gespeichert',
+};
+export function fileSizeText(bytes: number) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024)
+    return (
+      Math.max(1, Math.round(bytes / 1024)).toLocaleString('de-DE') + ' KB'
+    );
+  return (
+    (bytes / (1024 * 1024)).toLocaleString('de-DE', {
+      maximumFractionDigits: 1,
+    }) + ' MB'
+  );
+}
 type Draft = {
   to: string;
   subject: string;
@@ -724,6 +749,37 @@ export function MailWorkspace({
                     {detail.bodyText || '(ohne Text)'}
                   </div>
                 )}
+                {detail?.inboundAttachments?.length ? (
+                  <section className="mail-attachments" aria-label="Anhänge">
+                    <h3>Anhänge</h3>
+                    <ul>
+                      {detail.inboundAttachments.map((item) => (
+                        <li key={item.id}>
+                          {item.state === 'available' ? (
+                            <a
+                              href={
+                                '/api/v1/mail/messages/' +
+                                selected.id +
+                                '/attachments/' +
+                                item.id
+                              }
+                              download
+                            >
+                              {item.filename}
+                            </a>
+                          ) : (
+                            <span>{item.filename}</span>
+                          )}
+                          <small>
+                            {fileSizeText(item.sizeBytes)}
+                            {item.state !== 'available' &&
+                              ' · ' + attachmentHold[item.state]}
+                          </small>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : null}
                 {selected.scheduledFor && (
                   <p>Geplant für {dateText(selected.scheduledFor)}</p>
                 )}

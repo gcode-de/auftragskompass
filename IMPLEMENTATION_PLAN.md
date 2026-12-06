@@ -86,9 +86,17 @@ Laufzeitbefund und Abweichungen:
       parallele Läufe, Fehlercodes, Statusroute), Vertrag gegen GreenMail
       (IMAPS, kein `\Seen`, Anmelde-/TLS-/Verbindungsfehler), Komponente
       (Statuszeile). Commit `feat: read the mailbox inbox through imap`.
-- [ ] **IMAP-05 — Anhänge.** Eingehende Anhänge über den Speicheradapter mit
-      Typ-/Größenprüfung und Quarantäne; bis dahin werden sie nicht
-      übernommen (Abweichung 10).
+- [x] **IMAP-05 — Anhänge.** Echte Anhänge eingehender Mails (nicht die
+      Inline-Teile des HTML, höchstens 50) werden an ihren Bytes erkannt: PDF,
+      PNG und JPEG bis 10 MB liegen inhaltsadressiert (`mailin-<sha256>`) im
+      Dokumentenspeicher und sind als Download mit `nosniff`, `no-store`,
+      Sandbox-CSP und Hashprüfung erreichbar. Alles andere (auch ZIP, Word,
+      Excel) bleibt in Quarantäne beim Anbieter: Name, angegebener Typ und
+      Größe stehen an der Mail, die Bytes werden nie gespeichert. Migration
+      `0114_mail_inbound_attachments.sql`. Abnahme: Unit (Teile, Inline,
+      Typ/Größe/Speicherfehler), Integration (Abruf, Detail, Download 200/401/
+      404/400, manipulierte Datei 409, keine Dubletten), Komponente (Liste mit
+      Gründen). Commit `feat: keep allowed attachments of incoming mail`.
 - [x] **IMAP-03a — Zuordnung und „Event zuweisen“.** Gesendete Mails
       erhalten vor dem ersten Versuch eine feste Message-ID
       (`<Mail-ID@Absenderdomain>`). Beim Abruf folgt eine Antwort über
