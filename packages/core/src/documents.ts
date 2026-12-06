@@ -67,6 +67,7 @@ import {
 } from './document-pdf.js';
 import { storeDocumentPdf, readDocumentPdf } from './document-artifacts.js';
 import { StorageError, type StorageAdapter } from './storage.js';
+import { applyDefaultPaymentTerm, deadlinesOf } from './document-deadlines.js';
 import {
   renderDocumentHtml,
   type DocumentDepositReference,
@@ -1988,7 +1989,7 @@ export function documentRepository(
         subject: kind === 'offer' ? 'Angebot' : 'Rechnung',
         introText: '',
         outroText: '',
-        validityDays: 14,
+        validityDays: (await deadlinesOf(tx, tenantId)).offerValidityDays,
         snapshotHash: null,
         pdfHash: null,
         netMinor: 0,
@@ -1997,6 +1998,7 @@ export function documentRepository(
         version: 1,
       });
       await appendAudit(tx, tenantId, 'document.created', actorId, id);
+      await applyDefaultPaymentTerm(tx, tenantId, id);
       return (await readOne(tx, id))!;
     });
   }
@@ -2806,7 +2808,11 @@ export function documentRepository(
           subject: template.subject,
           introText: template.introText,
           outroText: template.outroText,
-          validityDays: template.validityDays,
+          // FR-01: the central offer validity replaces the per-template days.
+          validityDays:
+            template.kind === 'offer'
+              ? (await deadlinesOf(tx, tenantId)).offerValidityDays
+              : template.validityDays,
           snapshotHash: null,
           pdfHash: null,
           netMinor: totals.netMinor,
@@ -2816,6 +2822,7 @@ export function documentRepository(
         });
         await insertLines(tx, id, source);
         await appendAudit(tx, tenantId, 'document.created', actorId, id);
+        await applyDefaultPaymentTerm(tx, tenantId, id);
       });
       return (await readOne(db, id))!;
     },
@@ -3140,6 +3147,7 @@ export function documentRepository(
               ${document.totalDiscountNote})`);
           await insertLines(tx, id, lines);
           await appendAudit(tx, tenantId, 'document.created', actorId, id);
+          await applyDefaultPaymentTerm(tx, tenantId, id);
         });
       } catch (error) {
         // The partial unique index is the duplicate guard: a second invoice is
@@ -3248,6 +3256,7 @@ export function documentRepository(
             ${confirmation.totalDiscountNote})`);
         await insertLines(tx, id, lines);
         await appendAudit(tx, tenantId, 'document.created', actorId, id);
+        await applyDefaultPaymentTerm(tx, tenantId, id);
       });
       return (await readOne(db, id))!;
     },
@@ -3343,6 +3352,7 @@ export function documentRepository(
               ${confirmation.totalDiscountNote})`);
           await insertLines(tx, id, lines);
           await appendAudit(tx, tenantId, 'document.created', actorId, id);
+          await applyDefaultPaymentTerm(tx, tenantId, id);
         });
       } catch (error) {
         // The untouched one-invoice index is the duplicate guard: a confirmation

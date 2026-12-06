@@ -73,6 +73,14 @@ export {
 } from './document-totals.js';
 
 export {
+  deadlinesOf,
+  documentDeadlineRepository,
+  registerDocumentDeadlineRoutes,
+  DocumentDeadlinesError,
+  type DocumentDeadlines,
+} from './document-deadlines.js';
+
+export {
   renderDocumentHtml,
   escapeHtml,
   documentLayoutRepository,

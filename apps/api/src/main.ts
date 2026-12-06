@@ -31,6 +31,7 @@ import {
   inquiryEmbedFromEnv,
   registerWebsiteInboxRoutes,
   registerDocumentTemplateRoutes,
+  registerDocumentDeadlineRoutes,
   registerDocumentNumberRoutes,
   registerDocumentLayoutRoutes,
   registerDocumentRoutes,
@@ -156,6 +157,7 @@ try {
     registerResourceRoutes(app, pool, auth.tenantId);
     registerProductRoutes(app, pool, auth.tenantId);
     registerDocumentTemplateRoutes(app, pool, auth.tenantId);
+    registerDocumentDeadlineRoutes(app, pool, auth.tenantId);
     registerDocumentNumberRoutes(app, pool, auth.tenantId);
     registerDocumentLayoutRoutes(
       app,

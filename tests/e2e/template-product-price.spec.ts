@@ -185,6 +185,21 @@ async function stubTemplateApis(
         })
       : route.fulfill({ status: 405, body: '' }),
   );
+  // FR-01: the central "Fristen" below the templates.
+  let deadlines = {
+    offerValidityDays: 14,
+    invoicePaymentTermDays: null as number | null,
+    version: 0,
+  };
+  await page.route('**/api/v1/document-deadlines', async (route) => {
+    const request = route.request();
+    if (request.method() === 'PUT') {
+      const body = request.postDataJSON() as typeof deadlines;
+      writes.push({ method: 'PUT', path: '/api/v1/document-deadlines', body });
+      deadlines = { ...deadlines, ...body, version: deadlines.version + 1 };
+    }
+    await route.fulfill({ json: deadlines });
+  });
   await page.route('**/api/v1/document-templates/preview', async (route) => {
     if (route.request().method() !== 'POST') {
       await route.fulfill({ status: 405, body: '' });
@@ -1313,7 +1328,6 @@ test('template content preview uses only the unsaved synthetic draft and preserv
   await subject.fill('Fiktives Vorschauangebot an {{contact}}');
   await intro.fill('Fiktive geänderte Einleitung');
   await outro.fill('Fiktiver geänderter Schlusstext');
-  await templateRegion.getByLabel('Angebotsgültigkeit in Tagen').fill('21');
   await firstPosition
     .getByLabel('Beschreibung')
     .fill('Fiktive geänderte Leistung');
@@ -1381,7 +1395,8 @@ test('template content preview uses only the unsaved synthetic draft and preserv
     subject: 'Fiktives Vorschauangebot an {{contact}}',
     introText: 'Fiktive geänderte Einleitung',
     outroText: 'Fiktiver geänderter Schlusstext',
-    validityDays: 21,
+    // FR-01: the template keeps its stored days; the field moved to Fristen.
+    validityDays: 14,
     state: 'active',
     positions: [
       {
@@ -2021,4 +2036,62 @@ test('the template catalog dialog appends several chosen products in one batch',
     },
   });
   expect(api.unexpectedApiWrites).toEqual([]);
+});
+
+test('the central deadlines below the templates save like Bookitup Fristen', async ({
+  page,
+}) => {
+  const { writes, unexpectedApiWrites } = await stubTemplateApis(page);
+  await openTemplateList(page);
+  const deadlines = page.getByRole('region', { name: 'Fristen' });
+  const validity = deadlines.getByLabel('Gültigkeit eines Angebots (in Tagen)');
+  const term = deadlines.getByLabel('Fälligkeit einer Rechnung (in Tagen)');
+  await expect(validity).toHaveValue('14');
+  await expect(term).toHaveValue('');
+  // The per-template validity moved here; the editor no longer shows it.
+  await page
+    .getByRole('button', {
+      name: 'Vorlage bearbeiten: Fiktive Bruttopreisvorlage',
+    })
+    .click();
+  await expect(
+    page
+      .getByRole('region', { name: 'Dokumentvorlagen' })
+      .getByLabel(/gültigkeit/i),
+  ).toHaveCount(0);
+  await validity.fill('30');
+  await term.fill('10');
+  await deadlines.getByRole('button', { name: 'Fristen speichern' }).click();
+  await expect(deadlines.getByRole('status')).toContainText(
+    'Fristen gespeichert.',
+  );
+  expect(writes).toEqual([
+    {
+      method: 'PUT',
+      path: '/api/v1/document-deadlines',
+      body: { offerValidityDays: 30, invoicePaymentTermDays: 10, version: 0 },
+    },
+  ]);
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await deadlines.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+        .toBeLessThanOrEqual(width + 1);
+      const accessibility = await new AxeBuilder({ page })
+        .include('#document-deadlines')
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+        .analyze();
+      expect(accessibility.violations).toEqual([]);
+      await deadlines.screenshot({
+        path: test
+          .info()
+          .outputPath(`document-deadlines-${theme}-${width}.png`),
+        animations: 'disabled',
+      });
+    }
+  }
+  expect(unexpectedApiWrites).toEqual([]);
 });
