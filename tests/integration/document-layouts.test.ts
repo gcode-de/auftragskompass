@@ -1789,8 +1789,9 @@ test('switching the small business rule on removes the rates of open work only',
   // Another tenant is never touched.
   expect(await taxes(other.scope)).toEqual([{ source: 'product', tax: 1900 }]);
 
-  // Saving again while on does not run the removal a second time, and
-  // switching off restores nothing - exactly like Bookitup.
+  // Saving again while on does not run the removal a second time. Switching
+  // off gives 0 % positions the general rate again (KU-03); a rate set by
+  // hand in between stays.
   await pool.query(
     `UPDATE products SET tax_basis_points=700 WHERE tenant_id=$1`,
     [s.scope],
@@ -1807,18 +1808,13 @@ test('switching the small business rule on removes the rates of open work only',
     again.version,
   );
   expect(off).toMatchObject({ smallBusiness: false });
-  expect(
-    (await taxes(s.scope)).find((row) => row.source === 'product'),
-  ).toEqual({
-    source: 'product',
-    tax: 700,
-  });
-  expect(
-    (await taxes(s.scope)).find((row) => row.source === 'template'),
-  ).toEqual({
-    source: 'template',
-    tax: 0,
-  });
+  expect(await taxes(s.scope)).toEqual([
+    { source: 'correction', tax: 1900 },
+    { source: 'invoice', tax: 1900 },
+    { source: 'offer', tax: 0 },
+    { source: 'product', tax: 700 },
+    { source: 'template', tax: 1900 },
+  ]);
 });
 
 test('the small business note is validated by repository, API and database', async () => {
@@ -1924,4 +1920,186 @@ test('the small business note is validated by repository, API and database', asy
       [s.scope, ' '],
     ),
   ).rejects.toThrow(/document_layouts_small_business_note_check/);
+});
+
+test('the VAT settings move the general rate and switch the rule like Bookitup', async () => {
+  const s = await taxScenario(),
+    other = await taxScenario(),
+    config = {
+      origin: 'https://admin.example.invalid',
+      tenantId: s.scope,
+      clientId: 'synthetic',
+      clientSecret: 'synthetic',
+    },
+    app = createHealthServer(
+      loadRuntimeConfig(
+        {
+          AK_DB_HOST: 'synthetic',
+          AK_DB_NAME: 'synthetic',
+          AK_DB_USER: 'synthetic',
+          AK_DB_PASSWORD_FILE: 'synthetic',
+          AK_LOG_LEVEL: 'silent',
+        },
+        () => 'synthetic-long-secret',
+      ),
+      { database: async () => true, worker: async () => true },
+    );
+  await registerAuth(
+    app,
+    pool,
+    config,
+    (await syntheticGoogle(config)).provider,
+  );
+  registerDocumentLayoutRoutes(
+    app,
+    pool,
+    s.scope,
+    memoryStore().adapter,
+    testPdfRenderer,
+  );
+  const cookies = { '__Host-ak-session': 'synthetic-tax' },
+    headers = {
+      origin: config.origin,
+      'x-csrf-token': digest('csrf:synthetic-tax'),
+    },
+    put = (payload: Record<string, unknown>) =>
+      app.inject({
+        method: 'PUT',
+        url: '/api/v1/vat-settings',
+        cookies,
+        headers,
+        payload,
+      }),
+    rates = async (scope: string) =>
+      (
+        await pool.query<{ name: string; tax: number }>(
+          `SELECT name, tax_basis_points AS tax FROM products WHERE tenant_id=$1 ORDER BY name`,
+          [scope],
+        )
+      ).rows.map((row) => `${row.name}:${row.tax}`);
+  try {
+    // Without a layout there is nothing to read or write.
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: '/api/v1/vat-settings',
+          cookies,
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect((await put({ version: 1, vatBasisPoints: 700 })).statusCode).toBe(
+      404,
+    );
+    const created = await s.repo.save(s.actor, layout);
+    for (const [scope, name, tax] of [
+      [s.scope, 'Fictional a standard', 1900],
+      [s.scope, 'Fictional b reduced', 700],
+      [s.scope, 'Fictional c free', 0],
+      [other.scope, 'Fictional other', 1900],
+    ] as const)
+      await pool.query(
+        `INSERT INTO products (tenant_id,id,name,description,unit,price_minor,price_basis,tax_basis_points,state,position)
+         VALUES ($1,$2,$3,'','Stück',100,'gross',$4,'active',0)`,
+        [scope, randomUUID(), name, tax],
+      );
+    const read = await app.inject({
+      method: 'GET',
+      url: '/api/v1/vat-settings',
+      cookies,
+    });
+    expect(read.json()).toEqual({
+      vatBasisPoints: 1900,
+      smallBusiness: false,
+      smallBusinessNote: expect.stringContaining('§ 19 UStG'),
+      version: created.version,
+    });
+
+    // A new general rate moves exactly the products with the old one.
+    const moved = await put({ version: created.version, vatBasisPoints: 2000 });
+    expect(moved.statusCode).toBe(200);
+    expect(moved.json()).toMatchObject({
+      vatBasisPoints: 2000,
+      version: created.version + 1,
+    });
+    expect(await rates(s.scope)).toEqual([
+      'Fictional a standard:2000',
+      'Fictional b reduced:700',
+      'Fictional c free:0',
+    ]);
+    expect(await rates(other.scope)).toEqual(['Fictional other:1900']);
+    // A stale version conflicts and changes nothing.
+    expect(
+      (await put({ version: created.version, vatBasisPoints: 1900 }))
+        .statusCode,
+    ).toBe(409);
+
+    // The rule removes every rate; switching it off brings the general one back.
+    const on = await put({ version: created.version + 1, smallBusiness: true });
+    expect(on.json()).toMatchObject({
+      smallBusiness: true,
+      vatBasisPoints: 2000,
+    });
+    expect(await rates(s.scope)).toEqual([
+      'Fictional a standard:0',
+      'Fictional b reduced:0',
+      'Fictional c free:0',
+    ]);
+    const note = await put({
+      version: on.json().version,
+      smallBusinessNote: ' Synthetische Erklärung ',
+    });
+    expect(note.json()).toMatchObject({
+      smallBusiness: true,
+      smallBusinessNote: 'Synthetische Erklärung',
+    });
+    // The layout preview prints the stored rule without being told.
+    const printed: string[] = [];
+    await s.repo.preview(s.actor, layout, async (html) => {
+      printed.push(html);
+      return Buffer.from('%PDF-1.4 synthetic');
+    });
+    expect(printed[0]).toContain(
+      '<p class="small-business-note">Synthetische Erklärung</p>',
+    );
+    const off = await put({
+      version: note.json().version,
+      smallBusiness: false,
+    });
+    expect(off.json()).toMatchObject({ smallBusiness: false });
+    expect(await rates(s.scope)).toEqual([
+      'Fictional a standard:2000',
+      'Fictional b reduced:2000',
+      'Fictional c free:2000',
+    ]);
+    // The layout row keeps its own fields untouched.
+    expect(await s.repo.get()).toMatchObject({
+      senderName: layout.senderName,
+      vatBasisPoints: 2000,
+      smallBusinessNote: 'Synthetische Erklärung',
+    });
+
+    for (const invalid of [
+      { vatBasisPoints: 10001 },
+      { vatBasisPoints: -1 },
+      { vatBasisPoints: 19.5 },
+      { smallBusinessNote: '   ' },
+    ])
+      expect(
+        (await put({ ...invalid, version: off.json().version })).statusCode,
+      ).toBe(400);
+    // The version is required.
+    expect((await put({ vatBasisPoints: 1900 })).statusCode).toBe(400);
+    await expect(
+      s.repo.saveVat(s.actor, { vatBasisPoints: 10001 }, off.json().version),
+    ).rejects.toMatchObject({ reason: 'invalid_vat_rate' });
+  } finally {
+    await app.close();
+  }
+  await expect(
+    pool.query(
+      `UPDATE document_layouts SET vat_basis_points=10001 WHERE tenant_id=$1`,
+      [s.scope],
+    ),
+  ).rejects.toThrow(/document_layouts_vat_basis_points_check/);
 });

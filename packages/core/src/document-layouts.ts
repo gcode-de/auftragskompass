@@ -45,6 +45,7 @@ export class DocumentLayoutError extends Error {
       | 'conflict'
       | 'invalid_tax_number'
       | 'invalid_small_business_note'
+      | 'invalid_vat_rate'
       | 'invalid_bank_account'
       | 'invalid_logo'
       | 'logo_too_large'
@@ -787,6 +788,83 @@ async function removeTaxes(tx: Transaction, tenantId: string) {
   }
 }
 
+type VatState = { smallBusiness: boolean; vatBasisPoints: number };
+
+// KU-03: every rate a new document is made of follows Bookitup's settings.
+async function moveRate(
+  tx: Transaction,
+  tenantId: string,
+  from: number,
+  to: number,
+) {
+  if (from === to) return;
+  await tx
+    .update(products)
+    .set({ taxBasisPoints: to })
+    .where(
+      and(eq(products.tenantId, tenantId), eq(products.taxBasisPoints, from)),
+    );
+  await tx
+    .update(documentTemplatePositions)
+    .set({ taxBasisPoints: to })
+    .where(
+      and(
+        eq(documentTemplatePositions.tenantId, tenantId),
+        eq(documentTemplatePositions.taxBasisPoints, from),
+      ),
+    );
+}
+
+// KU-01/KU-03: like Bookitup, switching the § 19 rule on removes the tax from
+// everything a new document is made of - products, template positions and the
+// open drafts - in the same transaction. Switching it off gives products and
+// template positions at 0 % the general rate again, and a new general rate
+// moves everything that still carries the old one. Final documents keep their
+// stored paper and sums; corrections keep the tax of the invoice they correct.
+async function applyVatChange(
+  tx: Transaction,
+  tenantId: string,
+  before: VatState | null,
+  after: VatState,
+) {
+  const was = before ?? { smallBusiness: false, vatBasisPoints: 1900 };
+  if (after.smallBusiness) {
+    if (!was.smallBusiness) await removeTaxes(tx, tenantId);
+    return;
+  }
+  await moveRate(
+    tx,
+    tenantId,
+    was.smallBusiness ? 0 : was.vatBasisPoints,
+    after.vatBasisPoints,
+  );
+}
+
+export type VatSettingsInput = {
+  vatBasisPoints?: number;
+  smallBusiness?: boolean;
+  smallBusinessNote?: string;
+};
+
+export function vatRateOf(value: unknown): number {
+  if (
+    !Number.isInteger(value) ||
+    (value as number) < 0 ||
+    (value as number) > 10000
+  )
+    throw new DocumentLayoutError('invalid_vat_rate');
+  return value as number;
+}
+
+export function vatSettingsOf(row: typeof documentLayouts.$inferSelect) {
+  return {
+    vatBasisPoints: row.vatBasisPoints,
+    smallBusiness: row.smallBusiness,
+    smallBusinessNote: row.smallBusinessNote,
+    version: row.version,
+  };
+}
+
 export function documentLayoutRepository(
   pool: Pool,
   tenantId: string,
@@ -842,13 +920,10 @@ export function documentLayoutRepository(
               }),
           version: (old?.version ?? 0) + 1,
         };
-        // KU-01: like Bookitup, switching the rule on removes the tax from
-        // everything a new document is made of - products, template positions
-        // and the open drafts - in the same transaction. Final documents keep
-        // their stored paper and sums; corrections keep the tax of the invoice
-        // they correct. Switching off restores nothing, exactly like Bookitup.
-        if (values.smallBusiness && !old?.smallBusiness)
-          await removeTaxes(tx, tenantId);
+        await applyVatChange(tx, tenantId, old ?? null, {
+          smallBusiness: values.smallBusiness,
+          vatBasisPoints: old?.vatBasisPoints ?? 1900,
+        });
         const [row] = old
           ? await tx
               .update(documentLayouts)
@@ -861,6 +936,37 @@ export function documentLayoutRepository(
               .returning();
         await appendAudit(tx, tenantId, 'document_layout.updated', actorId);
         return row!;
+      });
+    },
+    // KU-03: the Mehrwertsteuer settings write only their three fields. They
+    // share the layout's version, so a stale layout form conflicts honestly.
+    async saveVat(actorId: string, input: VatSettingsInput, version: number) {
+      return database(pool).transaction(async (tx) => {
+        await lockTenant(tx, tenantId);
+        await requireAdministrator(tx, tenantId, actorId);
+        const [old] = await tx.select().from(documentLayouts).where(scope);
+        if (!old) throw new DocumentLayoutError('not_found');
+        if (old.version !== version) throw new DocumentLayoutError('conflict');
+        const values = {
+          vatBasisPoints:
+            input.vatBasisPoints === undefined
+              ? old.vatBasisPoints
+              : vatRateOf(input.vatBasisPoints),
+          smallBusiness: input.smallBusiness ?? old.smallBusiness,
+          smallBusinessNote:
+            input.smallBusinessNote === undefined
+              ? old.smallBusinessNote
+              : smallBusinessNoteOf(input.smallBusinessNote),
+          version: old.version + 1,
+        };
+        await applyVatChange(tx, tenantId, old, values);
+        const [row] = await tx
+          .update(documentLayouts)
+          .set(values)
+          .where(scope)
+          .returning();
+        await appendAudit(tx, tenantId, 'document_layout.updated', actorId);
+        return vatSettingsOf(row!);
       });
     },
     async preview(
@@ -881,6 +987,9 @@ export function documentLayoutRepository(
             .select({
               logoKey: documentLayouts.logoKey,
               logoMediaType: documentLayouts.logoMediaType,
+              smallBusiness: documentLayouts.smallBusiness,
+              smallBusinessNote: documentLayouts.smallBusinessNote,
+              vatBasisPoints: documentLayouts.vatBasisPoints,
             })
             .from(documentLayouts)
             .where(scope);
@@ -889,6 +998,12 @@ export function documentLayoutRepository(
           timeZone: tenant.timeZone,
           logoKey: layout?.logoKey,
           logoMediaType: layout?.logoMediaType,
+          // KU-03: the layout form no longer carries the VAT settings, so the
+          // preview prints the stored ones unless the request names its own.
+          smallBusiness: input.smallBusiness ?? layout?.smallBusiness ?? false,
+          smallBusinessNote:
+            input.smallBusinessNote ?? layout?.smallBusinessNote,
+          vatBasisPoints: layout?.vatBasisPoints ?? 1900,
         };
       });
       let logoDataUri: string | undefined;
@@ -905,7 +1020,13 @@ export function documentLayoutRepository(
         }
       }
       const html = renderDocumentHtml({
-        layout: input,
+        layout: {
+          ...input,
+          smallBusiness: context.smallBusiness,
+          ...(context.smallBusinessNote
+            ? { smallBusinessNote: context.smallBusinessNote }
+            : {}),
+        },
         kind: 'offer',
         documentNumber: 'VORSCHAU',
         issuedAt: new Date('2030-10-26T10:00:00.000Z'),
@@ -922,7 +1043,7 @@ export function documentLayoutRepository(
             quantity: 1,
             unitPriceMinor: 10000,
             // KU-01: under § 19 the sample position carries no tax either.
-            taxBasisPoints: input.smallBusiness ? 0 : 1900,
+            taxBasisPoints: context.smallBusiness ? 0 : context.vatBasisPoints,
             discountBasisPoints: 0,
             priceBasis: 'gross',
           },
@@ -1127,6 +1248,38 @@ export function registerDocumentLayoutRoutes(
     }
     throw error;
   }
+  app.get('/api/v1/vat-settings', async (_request, reply) => {
+    const row = await repo.get();
+    return row
+      ? vatSettingsOf(row)
+      : reply.code(404).send({ error: 'not_found' });
+  });
+  app.put<{ Body: VatSettingsInput & { version: number } }>(
+    '/api/v1/vat-settings',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['version'],
+          properties: {
+            vatBasisPoints: { type: 'integer', minimum: 0, maximum: 10000 },
+            smallBusiness: properties.smallBusiness,
+            smallBusinessNote: properties.smallBusinessNote,
+            version,
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const { version: expected, ...input } = request.body;
+        return await repo.saveVat(request.authSession!.userId, input, expected);
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
   app.get('/api/v1/document-layout', async (_request, reply) => {
     const row = await repo.get();
     return row ?? reply.code(404).send({ error: 'not_found' });

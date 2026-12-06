@@ -561,7 +561,7 @@ test('document layout setup, preview, conflict recovery, and persistence work in
           // UI-PARITY-01: eighteen areas in Bookitup's groups, including
           // the separate signature page under E-Mail, since UI-BKP-09 the
           // file library under Dokumente and since TASKS-02 the workflows.
-          await expect(settingsSelect.locator('option')).toHaveCount(18);
+          await expect(settingsSelect.locator('option')).toHaveCount(19);
           await expect(
             settingsNavigation.getByRole('link', {
               name: 'Dokument-Layout',
@@ -981,29 +981,32 @@ test('document layout setup, preview, conflict recovery, and persistence work in
     ).toBeLessThanOrEqual(1281);
     expect(initialAuditCount.rows[0]!.count).toBe('1');
 
-    // KU-01: the small business rule warns before it removes rates and then
+    // KU-03: the Mehrwertsteuer page sits under Dokumente like Bookitup's.
+    // The switch warns, acts at once, locks the rate, and the layout preview
     // prints only the total with the statement.
-    await page.goto(`${origin}/#settings-document-layout`);
-    // The earlier conflict step may leave the form open; either way the
-    // rule is reached from the edit form.
-    const edit = layout.getByRole('button', {
-      name: 'Dokumentlayout bearbeiten',
-      exact: true,
-    });
-    await expect(
-      edit.or(layout.getByRole('button', { name: 'Dokumentlayout speichern' })),
-    ).toBeVisible();
-    if (await edit.isVisible()) await edit.click();
+    await page.goto(`${origin}/#settings-vat`);
+    const vat = page.getByRole('region', { name: 'Mehrwertsteuer' });
+    await expect(vat.getByLabel('MwSt.-Satz in Prozent')).toHaveValue('19,00');
     const warnings: string[] = [];
     page.once('dialog', (dialog) => {
       warnings.push(dialog.message());
       void dialog.accept();
     });
-    await layout.getByLabel('Kleinunternehmerregelung (§ 19 UStG)').check();
-    expect(warnings).toEqual([expect.stringContaining('auf 0 % gesetzt')]);
+    // The box follows the saved state, so it is clicked rather than checked.
+    await vat.getByLabel('Kleinunternehmerregelung (§ 19 UStG)').click();
     await expect(
-      layout.getByLabel('Zusatzerklärung zur Mehrwertsteuer'),
+      vat.getByText(
+        'Kleinunternehmerregelung eingeschaltet. Alle Steuersätze stehen auf 0 %.',
+      ),
+    ).toBeVisible();
+    expect(warnings).toEqual([expect.stringContaining('auf 0 % gesetzt')]);
+    await expect(vat.getByLabel('MwSt.-Satz in Prozent')).toBeDisabled();
+    await expect(
+      vat.getByLabel('Zusatzerklärung zur Mehrwertsteuer'),
     ).toHaveValue(/§ 19 UStG/);
+    expect(
+      await documentLayoutRepository(pool, tenantId, store).get(),
+    ).toMatchObject({ smallBusiness: true, vatBasisPoints: 1900 });
     for (const theme of ['light', 'dark'] as const) {
       if ((await page.locator('html').getAttribute('data-theme')) !== theme)
         await page
@@ -1015,32 +1018,33 @@ test('document layout setup, preview, conflict recovery, and persistence work in
         await expect
           .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
           .toBeLessThanOrEqual(width + 1);
-        await layout.getByRole('group', { name: 'Mehrwertsteuer' }).screenshot({
-          path: testInfo.outputPath(`layout-vat-${theme}-${width}.png`),
+        await page.screenshot({
+          path: testInfo.outputPath(`vat-settings-${theme}-${width}.png`),
+          fullPage: true,
         });
         const result = await new AxeBuilder({ page })
-          .include('#document-layout')
+          .include('#vat-settings')
           .analyze();
         expect(result.violations, `vat ${theme} at ${width}px`).toEqual([]);
       }
     }
     await page.setViewportSize({ width: 1280, height: 844 });
+    await page.goto(`${origin}/#settings-document-layout`);
+    const editLayout = layout.getByRole('button', {
+      name: 'Dokumentlayout bearbeiten',
+      exact: true,
+    });
+    await expect(
+      editLayout.or(
+        layout.getByRole('button', { name: 'Dokumentlayout speichern' }),
+      ),
+    ).toBeVisible();
+    if (await editLayout.isVisible()) await editLayout.click();
     renderedHtml = '';
     await layout.getByRole('button', { name: 'Vorschau erstellen' }).click();
     await expect(layout.getByText('PDF-Vorschau erstellt.')).toBeVisible();
     expect(renderedHtml).toContain('<td>Gesamtbetrag</td>');
     expect(renderedHtml).toContain('<p class="small-business-note">');
-    await layout
-      .getByRole('button', { name: 'Dokumentlayout speichern', exact: true })
-      .click();
-    await expect(
-      layout.getByText(
-        'Kleinunternehmerregelung (§ 19 UStG) – ohne Umsatzsteuer',
-      ),
-    ).toBeVisible();
-    expect(
-      await documentLayoutRepository(pool, tenantId, store).get(),
-    ).toMatchObject({ smallBusiness: true });
   } finally {
     await context.close();
     await new Promise<void>((resolve) => server.close(() => resolve()));

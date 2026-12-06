@@ -377,34 +377,47 @@ keine automatische Popupöffnung oder eingebetteten aktiven Fremdinhalte.
 Änderungen an den Feldern machen eine ältere Vorschau ungültig; Blob-URLs werden
 bei Ersatz und beim Verlassen der Komponente widerrufen.
 
-### Kleinunternehmerregelung (KU-01, RG-06)
+### Mehrwertsteuer und Kleinunternehmerregelung (KU-01 bis KU-03, RG-06)
 
-Unter **Einstellungen → Dokumentlayout → Mehrwertsteuer** schaltet
-„Kleinunternehmerregelung (§ 19 UStG)“ die Regel ein. Das Einschalten fragt
-nach; erst das Speichern setzt in derselben Transaktion die Steuersätze aller
-Produkte, Vorlagenpositionen und Positionen offener Entwürfe auf 0 % und
-rechnet die gespeicherten Summen dieser Entwürfe neu (Version + 1). Finale,
-zurückgezogene Belege und Rechnungskorrekturen bleiben unverändert. Ausschalten
-setzt keine Sätze zurück. Die Zusatzerklärung (1–500 Zeichen, Zeilenumbrüche
-erlaubt, sonst keine Steuerzeichen) ist mit dem Bookitup-Standardtext
-vorbelegt und bearbeitbar.
+**Einstellungen → Dokumente → Mehrwertsteuer** (wie Bookitup) führt den
+allgemeinen **MwSt.-Satz** und den Schalter „Kleinunternehmerregelung
+(§ 19 UStG)“. Die Seite setzt ein eingerichtetes Dokument-Layout voraus und
+verweist sonst darauf. Satz und Zusatzerklärung werden über eigene Knöpfe
+gespeichert; der Schalter wirkt sofort, das Einschalten nach Rückfrage. Alle
+Änderungen teilen die Layoutversion (Konflikt → neu laden).
 
-Neue PDFs und Vorschauen zeigen bei aktiver Regel nur „Gesamtbetrag“ statt
-Netto/Umsatzsteuer/Brutto, keine Steuerzeilen nach Gesamtrabatt und die
-Zusatzerklärung direkt unter den Summen. Enthält ein Beleg eine Position mit
-Steuersatz über 0 %, druckt er unverändert mit Steuerausweis und ohne
-Erklärung, damit keine berechnete Steuer verschwiegen wird. Die API-Felder
-heißen `smallBusiness` und `smallBusinessNote`; ausgelassen behalten sie ihren
-Wert. Migration `0105` ergänzt beide mit „aus“ und dem Standardtext.
+- **Satz ändern:** Produkte und Vorlagenpositionen mit dem bisherigen Satz
+  erhalten den neuen. Neue Positionen und Produkte starten mit dem
+  allgemeinen Satz (vorher fest 19 %).
+- **Regel einschalten:** setzt in einer Transaktion die Steuersätze aller
+  Produkte, Vorlagenpositionen und Positionen offener Entwürfe (außer
+  Rechnungskorrekturen) auf 0 % und rechnet die Entwurfssummen neu
+  (Version + 1). Der Satz ist dann gesperrt.
+- **Regel ausschalten:** Produkte und Vorlagenpositionen mit 0 % erhalten
+  wieder den allgemeinen Satz; offene Entwürfe bleiben, wie sie sind.
+- Finale, zurückgezogene Belege und Rechnungskorrekturen bleiben immer
+  unverändert.
 
-Bei aktiver Regel (KU-02) blenden Produkt-, Vorlagen- und Dokumenteditor
-Steuersatz und Preisbasis aus, solange der Satz 0 % ist; neue Positionen und
-Produkte beginnen mit 0 %, der Einzelpreis heißt dann „Einzelpreis in Euro“,
-und die Summen des Dokumenteditors zeigen nur den Gesamtbetrag. Eine Position
-mit einem Satz über 0 % zeigt ihre Felder weiter, damit sie korrigiert werden
-kann. Die Oberfläche liest die Regel einmal nach der Anmeldung und übernimmt
-eine im Layout gespeicherte Änderung sofort; ein Ladefehler gilt als „aus“. Der
-Bookitup-Abgleich steht in
+Die Zusatzerklärung (1–500 Zeichen, Zeilenumbrüche erlaubt, sonst keine
+Steuerzeichen) ist mit dem Bookitup-Standardtext vorbelegt. Neue PDFs und
+Vorschauen zeigen bei aktiver Regel nur „Gesamtbetrag“, keine Steuerzeilen
+nach Gesamtrabatt und die Erklärung direkt unter den Summen. Ein Beleg mit
+einer Position über 0 % druckt unverändert mit Steuerausweis und ohne
+Erklärung, damit keine berechnete Steuer verschwiegen wird. Die
+Layoutvorschau druckt die gespeicherte Regel.
+
+Bei aktiver Regel blenden Produkt-, Vorlagen- und Dokumenteditor Steuersatz
+und Preisbasis aus, solange der Satz 0 % ist; der Einzelpreis heißt dann
+„Einzelpreis in Euro“, und die Summen des Dokumenteditors zeigen nur den
+Gesamtbetrag. Eine Position über 0 % zeigt ihre Felder weiter. Die Oberfläche
+liest die Einstellungen einmal nach der Anmeldung und übernimmt gespeicherte
+Änderungen sofort; ein Ladefehler gilt als „aus, 19 %“.
+
+API: `GET`/`PUT /api/v1/vat-settings` mit `vatBasisPoints` (0–10000),
+`smallBusiness`, `smallBusinessNote` und Pflichtfeld `version`; ausgelassene
+Felder bleiben. Das Layout-API nimmt `smallBusiness`/`smallBusinessNote`
+weiter an. Migrationen `0105` (Regel, Erklärung) und `0106` (Satz, Standard
+1900). Bookitup-Abgleich:
 [bookitup-parity/small-business-2026-12-06.md](bookitup-parity/small-business-2026-12-06.md).
 
 ## PDF-Seitenzählung (BKP018.0b)

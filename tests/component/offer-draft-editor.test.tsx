@@ -3806,7 +3806,7 @@ function smallBusinessLayout(on: boolean | 'fail') {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) =>
-      url === '/api/v1/document-layout'
+      url === '/api/v1/vat-settings'
         ? on === 'fail'
           ? Response.json({ error: 'unavailable' }, { status: 503 })
           : Response.json({ smallBusiness: on })

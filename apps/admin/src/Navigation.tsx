@@ -94,6 +94,8 @@ const settingsGroups: readonly (
       ['settings-templates', 'Dokument-Vorlagen'],
       ['settings-products', 'Produkte'],
       ['settings-document-layout', 'Dokument-Layout'],
+      // KU-03: Bookitup keeps the VAT rate and the § 19 rule here.
+      ['settings-vat', 'Mehrwertsteuer'],
       ['settings-numbers', 'Nummernkreise'],
       // UI-BKP-09: the file library is rarely needed; like Bookitup it lives
       // in the settings instead of the main menu.
@@ -123,6 +125,7 @@ export type WorkspaceRoute =
   | 'export'
   | 'templates'
   | 'document-layout'
+  | 'vat'
   | 'numbers'
   | 'search'
   | 'files'
@@ -144,6 +147,7 @@ export const settingsRoutes: ReadonlySet<WorkspaceRoute> = new Set([
   'inquiry',
   'templates',
   'document-layout',
+  'vat',
   'numbers',
   // RES-BKP-01: the resource page is a main area; only its settings are here.
   'resource-settings',
@@ -168,6 +172,7 @@ const settingsHashes = {
   inquiry: 'settings-inquiry',
   templates: 'settings-templates',
   'document-layout': 'settings-document-layout',
+  vat: 'settings-vat',
   numbers: 'settings-numbers',
   'resource-settings': 'settings-resources',
   products: 'settings-products',
@@ -197,6 +202,7 @@ function readRoute(): WorkspaceRoute {
   if (hash === 'settings-security') return 'security';
   if (hash === 'settings-templates') return 'templates';
   if (hash === 'settings-document-layout') return 'document-layout';
+  if (hash === 'settings-vat') return 'vat';
   if (hash === 'settings-numbers') return 'numbers';
   if (hash === 'settings-workflows') return 'workflows';
   if (hash.startsWith('event-')) return 'events';

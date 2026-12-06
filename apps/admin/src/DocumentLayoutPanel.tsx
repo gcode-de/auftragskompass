@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { useSmallBusiness } from './small-business.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
 
 async function resizeLogo(file: File): Promise<Blob> {
@@ -42,32 +41,12 @@ type LayoutInput = {
   footerRight?: string | undefined;
   bankAccount?: string | undefined;
   taxNumber?: string | undefined;
-  // KU-01: present only while the rule is on (or in the request switching it
-  // off), so an untouched form sends the same body as before the slice.
-  smallBusiness?: boolean | undefined;
-  smallBusinessNote?: string | undefined;
 };
 type LayoutRow = LayoutInput & {
   version: number;
   logoKey: string | null;
   logoMediaType: 'image/png' | 'image/jpeg' | null;
 };
-
-// KU-01: the statement Bookitup proposes, and the database default.
-const defaultSmallBusinessNote =
-  'Aufgrund des Kleinunternehmerstatus gem. § 19 UStG erheben wir keine Umsatzsteuer und weisen diese daher auch nicht aus.';
-const smallBusinessNoteMaxLength = 500;
-function isSmallBusinessNote(value: string) {
-  return (
-    value.trim().length > 0 &&
-    value.trim().length <= smallBusinessNoteMaxLength &&
-    isTaxNumberCharacters(value)
-  );
-}
-const invalidSmallBusinessNote =
-  'Die Zusatzerklärung braucht Text, höchstens 500 Zeichen und keine Steuerzeichen außer Zeilenumbrüchen.';
-const smallBusinessConfirm =
-  'Kleinunternehmerregelung einschalten? Beim Speichern werden die Steuersätze aller Produkte, Dokumentvorlagen und offenen Entwürfe auf 0 % gesetzt. Finale Dokumente bleiben unverändert. Beim Ausschalten werden keine Sätze wiederhergestellt.';
 
 const emptyLayout: LayoutInput = {
   senderName: '',
@@ -170,12 +149,6 @@ function isLayoutRow(value: unknown): value is LayoutRow {
     (row.taxNumber === undefined ||
       row.taxNumber === null ||
       (typeof row.taxNumber === 'string' && isTaxNumber(row.taxNumber))) &&
-    // KU-01: an older server sends neither field, which means "off".
-    (row.smallBusiness === undefined ||
-      typeof row.smallBusiness === 'boolean') &&
-    (row.smallBusinessNote === undefined ||
-      (typeof row.smallBusinessNote === 'string' &&
-        isSmallBusinessNote(row.smallBusinessNote))) &&
     Number.isSafeInteger(row.version) &&
     Number(row.version) > 0 &&
     (row.logoKey === null || (hasLogo && typeof row.logoKey === 'string')) &&
@@ -205,14 +178,6 @@ function inputFrom(row: LayoutInput): LayoutInput {
     // at all, so "undefined keeps the stored value" holds and an untouched form
     // sends the same body as before this slice.
     ...(row.taxNumber?.trim() ? { taxNumber: row.taxNumber.trim() } : {}),
-    ...(row.smallBusiness
-      ? {
-          smallBusiness: true,
-          smallBusinessNote: (
-            row.smallBusinessNote ?? defaultSmallBusinessNote
-          ).trim(),
-        }
-      : {}),
   };
 }
 
@@ -247,11 +212,6 @@ export function DocumentLayoutPanel({
     [previewUrl, setPreviewUrl] = useState(''),
     [logoFormOpen, setLogoFormOpen] = useState(false),
     [logoFile, setLogoFile] = useState<File | null>(null);
-  // KU-02: the editors follow the switch as soon as it is loaded or saved.
-  const { set: setSmallBusiness } = useSmallBusiness();
-  useEffect(() => {
-    if (loaded) setSmallBusiness(row?.smallBusiness === true);
-  }, [loaded, row, setSmallBusiness]);
   const dirtyRef = useRef(false),
     baselineRef = useRef<LayoutInput>(emptyLayout),
     draftRef = useRef(draft),
@@ -405,13 +365,6 @@ export function DocumentLayoutPanel({
       setError(invalidTaxNumber);
       return;
     }
-    if (
-      draft.smallBusiness &&
-      !isSmallBusinessNote(draft.smallBusinessNote ?? '')
-    ) {
-      setError(invalidSmallBusinessNote);
-      return;
-    }
     setBusy(true);
     setMessage('');
     setError('');
@@ -512,13 +465,6 @@ export function DocumentLayoutPanel({
     }
     if (!isTaxNumber(draft.taxNumber ?? '')) {
       setError(invalidTaxNumber);
-      return;
-    }
-    if (
-      draft.smallBusiness &&
-      !isSmallBusinessNote(draft.smallBusinessNote ?? '')
-    ) {
-      setError(invalidSmallBusinessNote);
       return;
     }
     const sequence = ++previewSequence.current,
@@ -747,14 +693,6 @@ export function DocumentLayoutPanel({
                 <dd>{row.taxNumber}</dd>
               </div>
             )}
-            <div>
-              <dt>Mehrwertsteuer</dt>
-              <dd>
-                {row.smallBusiness
-                  ? 'Kleinunternehmerregelung (§ 19 UStG) – ohne Umsatzsteuer'
-                  : 'Regelbesteuerung'}
-              </dd>
-            </div>
           </dl>
           {row.logoKey && <p>Ein Logo ist eingerichtet.</p>}
           {logoFormOpen && (
@@ -964,61 +902,6 @@ export function DocumentLayoutPanel({
               <p id="document-tax-number-help">
                 Optional. Wird auf Belegen gedruckt, wenn gesetzt.
               </p>
-            </fieldset>
-            {/* KU-01: Bookitup keeps this under Dokumente → Mehrwertsteuer. */}
-            <fieldset disabled={disabled}>
-              <legend>Mehrwertsteuer</legend>
-              <div className="document-layout-fields">
-                <label className="document-layout-check">
-                  <input
-                    type="checkbox"
-                    aria-describedby="document-small-business-help"
-                    checked={draft.smallBusiness ?? false}
-                    onChange={(event) => {
-                      const wasOn = baselineRef.current.smallBusiness ?? false;
-                      if (event.target.checked) {
-                        if (!wasOn && !window.confirm(smallBusinessConfirm))
-                          return;
-                        update({
-                          smallBusiness: true,
-                          smallBusinessNote:
-                            draft.smallBusinessNote ?? defaultSmallBusinessNote,
-                        });
-                      } else
-                        // Off again before saving is no change at all; switching a
-                        // saved rule off sends false and keeps the stored text.
-                        update({
-                          smallBusiness: wasOn ? false : undefined,
-                          smallBusinessNote: undefined,
-                        });
-                    }}
-                  />
-                  Kleinunternehmerregelung (§ 19 UStG)
-                </label>
-              </div>
-              <p id="document-small-business-help">
-                {!draft.smallBusiness
-                  ? 'Aus: Belege weisen die Umsatzsteuer je Satz aus.'
-                  : baseline.smallBusiness
-                    ? 'Belege zeigen nur den Gesamtbetrag und die Zusatzerklärung.'
-                    : 'Belege zeigen nur den Gesamtbetrag und die Zusatzerklärung. Beim Speichern werden die Steuersätze von Produkten, Vorlagen und offenen Entwürfen auf 0 % gesetzt; finale Dokumente bleiben unverändert.'}
-              </p>
-              {draft.smallBusiness && (
-                <div className="document-layout-fields">
-                  <label className="document-layout-wide">
-                    Zusatzerklärung zur Mehrwertsteuer
-                    <textarea
-                      rows={3}
-                      maxLength={smallBusinessNoteMaxLength}
-                      required
-                      value={draft.smallBusinessNote ?? ''}
-                      onChange={(event) =>
-                        update({ smallBusinessNote: event.target.value })
-                      }
-                    />
-                  </label>
-                </div>
-              )}
             </fieldset>
             <details className="document-layout-display">
               <summary>Darstellung</summary>

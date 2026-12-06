@@ -21,7 +21,7 @@ Bookitup-Instanz: [Kleinunternehmer-Abgleich](docs/bookitup-parity/small-busines
       keine Steuerzeilen nach Rabatt, und die Zusatzerklärung direkt unter den
       Summen. Ein Beleg mit einer besteuerten Position druckt weiter normal und
       ohne Erklärung, damit keine berechnete Steuer verschwiegen wird.
-      Ausschalten setzt keine Sätze zurück (wie Bookitup). Abnahme: Unit
+      Ausschalten setzt keine Sätze zurück (wie Bookitup; mit KU-03 geändert). Abnahme: Unit
       (Render mit/ohne Regelung, besteuerte Position, Rabatt), Integration
       (Umstellung, Mandantengrenze, fertige Belege unverändert, Validierung),
       Komponente (Schalter, Rückfrage, Erklärung), Chromium (Rückfrage,
@@ -36,6 +36,19 @@ Bookitup-Instanz: [Kleinunternehmer-Abgleich](docs/bookitup-parity/small-busines
       lesbares Layout gilt als „aus“. Abnahme: Komponente (Produkt, Vorlage,
       Dokumenteditor, Ladefehler, Übernahme nach dem Speichern im Layout).
       Commit `feat: hide VAT fields in editors under the small business rule`.
+- [x] **KU-03 — Mehrwertsteuer-Einstellungen wie Bookitup.** Eigene Seite
+      Einstellungen → Dokumente → Mehrwertsteuer mit allgemeinem MwSt.-Satz
+      (Änderung zieht Produkte und Vorlagenpositionen mit dem alten Satz mit;
+      neue Positionen starten damit) und dem Kleinunternehmer-Kästchen, das
+      nach Rückfrage sofort wirkt; Ausschalten gibt 0 %-Produkten und
+      -Vorlagenpositionen den Satz zurück. Der Schalter verlässt das
+      Layoutformular; die Layoutvorschau druckt die gespeicherte Regel.
+      `GET`/`PUT /api/v1/vat-settings`, Migration
+      `0106_document_layout_vat_rate.sql`. Abnahme: Integration (Satz,
+      Mandant, Konflikt, Ein/Aus, Validierung, DB-Check, Vorschau),
+      Komponente (Seite, Rückfrage, Fehlerfälle, Editoren mit Satz),
+      Chromium (hell/dunkel 320/1280, axe). Commit
+      `feat: add Bookitup-like VAT settings`.
 
 ## Aufgaben und Abläufe (Nutzauftrag 02.12.2026)
 

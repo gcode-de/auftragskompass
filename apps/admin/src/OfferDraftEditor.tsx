@@ -1033,7 +1033,7 @@ export function OfferDraftEditor({
 
   // KU-02: under § 19 UStG the basis means nothing while every rate is 0 %;
   // a position that still carries a rate keeps all its fields visible.
-  const { on: smallBusiness } = useSmallBusiness(),
+  const { on: smallBusiness, rate: generalRate } = useSmallBusiness(),
     untaxed = lineValues.every(
       (line) => line.kind === 'info' || zeroRate(line.tax),
     );
@@ -1119,7 +1119,7 @@ export function OfferDraftEditor({
         quantity: '1',
         unit: 'Stück',
         unitPrice: '0.00',
-        tax: smallBusiness ? '0.00' : '19.00',
+        tax: smallBusiness ? '0.00' : formatHundredths(generalRate),
         discount: '0.00',
         discountMode: 'percent',
         discountAmount: '0.00',

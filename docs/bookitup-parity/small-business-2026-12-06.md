@@ -34,14 +34,16 @@ der Betreiber hat das Ausprobieren in seiner Instanz ausdrücklich erlaubt.
 
 ## Umsetzung in AuftragsKompass
 
-| Ticket | Bookitup                                     | AuftragsKompass                                                                                                                                  |
-| ------ | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| KU-01  | Kästchen unter Dokumente → Mehrwertsteuer    | Schalter unter Dokumentlayout → Mehrwertsteuer, mit Rückfrage                                                                                    |
-| KU-01  | Steuersätze in Vorlagen entfernt             | Beim Speichern: Produkte, Vorlagenpositionen und offene Entwürfe (außer Korrekturen) auf 0 %, Entwurfssummen neu berechnet, in einer Transaktion |
-| KU-01  | Erklärung DE/EN                              | Eine deutsche Erklärung, Bookitup-Text vorbelegt, bearbeitbar                                                                                    |
-| KU-01  | PDF nur Gesamtbetrag plus Erklärung          | Gleich; zusätzlich keine Steuerzeilen nach Gesamtrabatt                                                                                          |
-| KU-01  | Fertige Belege unverändert                   | Gleich (finale Belege sind ohnehin unveränderlich)                                                                                               |
-| KU-02  | Kein Steuerfeld, kein Brutto/Netto im Editor | Gleich bei 0 %; neue Positionen 0 %; Summen nur Gesamtbetrag                                                                                     |
+| Ticket | Bookitup                                            | AuftragsKompass                                                                                                                                  |
+| ------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| KU-03  | Kästchen unter Dokumente → Mehrwertsteuer           | Eigene Seite Einstellungen → Dokumente → Mehrwertsteuer; Kästchen wirkt sofort nach Rückfrage                                                    |
+| KU-03  | Allgemeiner MwSt.-Satz, Änderung zieht Vorlagen mit | Gleich, zusätzlich Produkte; neue Positionen starten mit dem Satz                                                                                |
+| KU-03  | Ausschalten: Satz 0 %, erst Neueingabe stellt her   | Ausschalten gibt 0 %-Produkten und -Vorlagenpositionen sofort den gespeicherten Satz zurück                                                      |
+| KU-01  | Steuersätze in Vorlagen entfernt                    | Beim Speichern: Produkte, Vorlagenpositionen und offene Entwürfe (außer Korrekturen) auf 0 %, Entwurfssummen neu berechnet, in einer Transaktion |
+| KU-01  | Erklärung DE/EN                                     | Eine deutsche Erklärung, Bookitup-Text vorbelegt, bearbeitbar                                                                                    |
+| KU-01  | PDF nur Gesamtbetrag plus Erklärung                 | Gleich; zusätzlich keine Steuerzeilen nach Gesamtrabatt                                                                                          |
+| KU-01  | Fertige Belege unverändert                          | Gleich (finale Belege sind ohnehin unveränderlich)                                                                                               |
+| KU-02  | Kein Steuerfeld, kein Brutto/Netto im Editor        | Gleich bei 0 %; neue Positionen 0 %; Summen nur Gesamtbetrag                                                                                     |
 
 ## Abweichungen zwischen beiden Apps
 
@@ -62,11 +64,11 @@ Bewusst anders umgesetzt:
 
 Weitere beobachtete Abweichungen (nicht Teil von KU-01/KU-02):
 
-4. **Allgemeiner MwSt.-Satz.** Bookitup hat einen Satz pro Profil, dessen
-   Änderung alle Vorlagenpositionen mit dem alten Satz mitzieht.
-   AuftragsKompass führt den Satz je Produkt und Position; neue Positionen
-   starten fest mit 19 %. Deshalb stellt das Ausschalten der Regel nichts
-   wieder her und es gibt keinen Satz zum erneuten Eintragen.
+4. **Allgemeiner MwSt.-Satz (umgesetzt in KU-03).** Wie Bookitup gibt es
+   einen Satz, dessen Änderung Produkte und Vorlagenpositionen mit dem alten
+   Satz mitzieht. Anders als Bookitup bleibt er beim Einschalten der Regel
+   gespeichert (nur gesperrt) und wird beim Ausschalten direkt
+   wiederhergestellt; Bookitup zeigt danach 0 % bis zur Neueingabe.
 5. **Englische Belege.** Bookitup bietet Dokumentsprache und eine englische
    Erklärung; AuftragsKompass erzeugt nur deutsche Belege.
 6. **Vorlagenarten.** Bookitup kennt zusätzlich Mahnungen, Lieferscheine,
