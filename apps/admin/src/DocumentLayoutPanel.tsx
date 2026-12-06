@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSmallBusiness } from './small-business.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
 
 async function resizeLogo(file: File): Promise<Blob> {
@@ -246,6 +247,11 @@ export function DocumentLayoutPanel({
     [previewUrl, setPreviewUrl] = useState(''),
     [logoFormOpen, setLogoFormOpen] = useState(false),
     [logoFile, setLogoFile] = useState<File | null>(null);
+  // KU-02: the editors follow the switch as soon as it is loaded or saved.
+  const { set: setSmallBusiness } = useSmallBusiness();
+  useEffect(() => {
+    if (loaded) setSmallBusiness(row?.smallBusiness === true);
+  }, [loaded, row, setSmallBusiness]);
   const dirtyRef = useRef(false),
     baselineRef = useRef<LayoutInput>(emptyLayout),
     draftRef = useRef(draft),

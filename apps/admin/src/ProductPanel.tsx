@@ -9,6 +9,7 @@ import {
   rowMenuState,
 } from './popover-menu.js';
 import { PositionRemoveDialog } from './PositionRemoveDialog.js';
+import { useSmallBusiness, zeroRate } from './small-business.js';
 
 type Product = {
   id: string;
@@ -97,14 +98,14 @@ const errorMessages = new Set([
 const decimalPattern = /^\d+(?:[.,]\d{1,2})?$/;
 const tooManyDecimalsPattern = /^\d+[.,]\d{3,}$/;
 
-function blankDraft(): Draft {
+function blankDraft(taxBasisPoints = 1900): Draft {
   return {
     name: '',
     description: '',
     unit: 'Stück',
     price: formatHundredths(0),
     priceBasis: 'gross',
-    tax: formatHundredths(1900),
+    tax: formatHundredths(taxBasisPoints),
     position: '0',
     state: 'active',
   };
@@ -153,7 +154,10 @@ function taxText(basisPoints: number) {
 function label(state: string) {
   return stateLabels[state] ?? state;
 }
-function summary(row: Product) {
+function summary(row: Product, smallBusiness = false) {
+  // KU-02: without VAT the basis and a 0 % rate say nothing.
+  if (smallBusiness && row.taxBasisPoints === 0)
+    return `${formatHundredths(row.priceMinor).replace('.', ',')} € – ${row.unit} – ${label(row.state)}`;
   return `${priceText(row)} – ${taxText(row.taxBasisPoints)} – ${row.unit} – ${label(row.state)}`;
 }
 
@@ -167,6 +171,7 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
   const createTrigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const actionToggleRefs = useRef(new Map<string, HTMLButtonElement>());
+  const { on: smallBusiness } = useSmallBusiness();
   const [rows, setRows] = useState<Product[]>([]),
     [editing, setEditing] = useState<Product | null>(null),
     [open, setOpen] = useState(false),
@@ -279,7 +284,7 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
   }
   function openNew() {
     if (open || saving.current) return;
-    start(blankDraft(), null);
+    start(blankDraft(smallBusiness ? 0 : 1900), null);
   }
   function openEdit(row: Product) {
     if (open || saving.current) return;
@@ -688,7 +693,9 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
             <span className="product-summary">
               <strong>{row.name}</strong>
               <span className="sr-only"> – </span>
-              <span className="product-meta">{summary(row)}</span>
+              <span className="product-meta">
+                {summary(row, smallBusiness)}
+              </span>
             </span>{' '}
             <button
               type="button"
@@ -899,32 +906,42 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
                   onChange={(event) => update('price', event.target.value)}
                 />
               </label>
-              <label>
-                Preisbasis
-                <select
-                  name="priceBasis"
-                  value={values.priceBasis}
-                  onChange={(event) => update('priceBasis', event.target.value)}
-                >
-                  <option value="gross">Brutto</option>
-                  <option value="net">Netto</option>
-                </select>
-              </label>
-              <label>
-                Steuersatz in Prozent
-                <input
-                  name="tax"
-                  inputMode="decimal"
-                  required
-                  maxLength={6}
-                  aria-invalid={invalidField === 'tax' ? true : undefined}
-                  aria-describedby={
-                    invalidField === 'tax' ? 'product-form-error' : undefined
-                  }
-                  value={values.tax}
-                  onChange={(event) => update('tax', event.target.value)}
-                />
-              </label>
+              {/* KU-02: like Bookitup, no basis and no rate under § 19 UStG -
+                  unless this product still carries a rate worth seeing. */}
+              {!(smallBusiness && zeroRate(values.tax)) && (
+                <>
+                  <label>
+                    Preisbasis
+                    <select
+                      name="priceBasis"
+                      value={values.priceBasis}
+                      onChange={(event) =>
+                        update('priceBasis', event.target.value)
+                      }
+                    >
+                      <option value="gross">Brutto</option>
+                      <option value="net">Netto</option>
+                    </select>
+                  </label>
+                  <label>
+                    Steuersatz in Prozent
+                    <input
+                      name="tax"
+                      inputMode="decimal"
+                      required
+                      maxLength={6}
+                      aria-invalid={invalidField === 'tax' ? true : undefined}
+                      aria-describedby={
+                        invalidField === 'tax'
+                          ? 'product-form-error'
+                          : undefined
+                      }
+                      value={values.tax}
+                      onChange={(event) => update('tax', event.target.value)}
+                    />
+                  </label>
+                </>
+              )}
               <label>
                 Produktsortierung
                 <input

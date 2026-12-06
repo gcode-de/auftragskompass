@@ -395,7 +395,15 @@ Zusatzerklärung direkt unter den Summen. Enthält ein Beleg eine Position mit
 Steuersatz über 0 %, druckt er unverändert mit Steuerausweis und ohne
 Erklärung, damit keine berechnete Steuer verschwiegen wird. Die API-Felder
 heißen `smallBusiness` und `smallBusinessNote`; ausgelassen behalten sie ihren
-Wert. Migration `0105` ergänzt beide mit „aus“ und dem Standardtext. Der
+Wert. Migration `0105` ergänzt beide mit „aus“ und dem Standardtext.
+
+Bei aktiver Regel (KU-02) blenden Produkt-, Vorlagen- und Dokumenteditor
+Steuersatz und Preisbasis aus, solange der Satz 0 % ist; neue Positionen und
+Produkte beginnen mit 0 %, der Einzelpreis heißt dann „Einzelpreis in Euro“,
+und die Summen des Dokumenteditors zeigen nur den Gesamtbetrag. Eine Position
+mit einem Satz über 0 % zeigt ihre Felder weiter, damit sie korrigiert werden
+kann. Die Oberfläche liest die Regel einmal nach der Anmeldung und übernimmt
+eine im Layout gespeicherte Änderung sofort; ein Ladefehler gilt als „aus“. Der
 Bookitup-Abgleich steht in
 [bookitup-parity/small-business-2026-12-06.md](bookitup-parity/small-business-2026-12-06.md).
 

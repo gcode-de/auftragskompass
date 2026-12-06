@@ -12,6 +12,7 @@ import {
   templatePlaceholderOffers,
 } from '../../apps/admin/src/DocumentTemplatesPanel.js';
 import { hasUnsavedChanges } from '../../apps/admin/src/unsaved-changes.js';
+import { SmallBusinessProvider } from '../../apps/admin/src/small-business.js';
 import { templatePlaceholders } from '../../packages/core/src/document-templates.js';
 
 afterEach(() => {
@@ -3602,4 +3603,47 @@ test('a wide template view keeps the value fields open without a summary step', 
   expect(group).toHaveProperty('open', true);
   fireEvent.click(priceSummary(group));
   expect(group).toHaveProperty('open', true);
+});
+
+// KU-02: the template editor follows the layout's § 19 switch.
+test('under the small business rule new template positions start at 0 % without basis and rate', async () => {
+  const writes = setup();
+  const inner = globalThis.fetch;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, options?: RequestInit) =>
+      url === '/api/v1/document-layout'
+        ? Response.json({ smallBusiness: true })
+        : inner(url, options),
+    ),
+  );
+  render(
+    <SmallBusinessProvider>
+      <DocumentTemplatesPanel csrfToken="fictional-csrf" />
+    </SmallBusinessProvider>,
+  );
+  await screen.findAllByText(/Fictional offer/);
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Vorlage bearbeiten: Fictional offer' }),
+  );
+  // The stored 19 % position stays visible and correctable.
+  expect(screen.getAllByLabelText('Steuersatz in Prozent')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Position hinzufügen' }));
+  expect(screen.getAllByLabelText('Steuersatz in Prozent')).toHaveLength(1);
+  expect(screen.getAllByLabelText('Preisbasis')).toHaveLength(1);
+  expect(screen.getByLabelText('Einzelpreis in Euro')).toBeTruthy();
+  fireEvent.change(screen.getAllByLabelText('Beschreibung')[1]!, {
+    target: { value: 'Fictional untaxed extra' },
+  });
+  fireEvent.submit(
+    screen.getByRole('button', { name: 'Vorlage speichern' }).closest('form')!,
+  );
+  await screen.findAllByText(/Fictional offer/);
+  const saved = writes.find((write) =>
+    write.url.includes('document-templates'),
+  );
+  expect(saved?.body.positions).toMatchObject([
+    { taxBasisPoints: 1900 },
+    { description: 'Fictional untaxed extra', taxBasisPoints: 0 },
+  ]);
 });

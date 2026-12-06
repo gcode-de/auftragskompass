@@ -16,6 +16,7 @@ import {
   type CatalogProduct,
 } from './ProductPickerDialog.js';
 import { SavePositionAsProduct } from './SavePositionAsProduct.js';
+import { useSmallBusiness, zeroRate } from './small-business.js';
 
 type Position = {
   id?: string;
@@ -124,14 +125,14 @@ function matchesTemplateFilters(
   }
   return stateFilter === '' || row.state === stateFilter;
 }
-const emptyPosition = (): DraftPosition => ({
+const emptyPosition = (tax = '19,00'): DraftPosition => ({
   productId: '',
   description: '',
   quantity: '1',
   unit: 'Stück',
   price: '0,00',
   priceBasis: 'gross',
-  tax: '19,00',
+  tax,
   discount: '0,00',
   discountMode: 'percent',
   discountAmount: '0,00',
@@ -450,6 +451,9 @@ function PlaceholderPicker({
 }
 
 export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
+  // KU-02: under § 19 UStG new positions start at 0 % and hide basis and rate.
+  const { on: smallBusiness } = useSmallBusiness(),
+    newPosition = () => emptyPosition(smallBusiness ? '0,00' : '19,00');
   const [rows, setRows] = useState<Template[]>([]),
     [products, setProducts] = useState<Product[]>([]),
     [catalogState, setCatalogState] = useState<
@@ -828,7 +832,7 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
         : template;
     const nextPositions = template?.positions.length
       ? template.positions.map(toDraft)
-      : [emptyPosition()];
+      : [newPosition()];
     returnFocusRef.current = origin;
     returnFocusTemplateId.current = template && !copy ? template.id : null;
     baselineFields.current = JSON.stringify([
@@ -864,7 +868,7 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
     setEditorOpen(false);
     setDraft(null);
     setEditing(false);
-    setPositions([emptyPosition()]);
+    setPositions([newPosition()]);
   }
   function updatePosition(index: number, patch: Partial<DraftPosition>) {
     setPositions((current) =>
@@ -1368,7 +1372,7 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
       setEditorOpen(false);
       setDraft(null);
       setEditing(false);
-      setPositions([emptyPosition()]);
+      setPositions([newPosition()]);
       form.reset();
       setMessage('Gespeichert.');
       try {
@@ -2007,7 +2011,9 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
                       />
                     </label>
                     <label>
-                      {priceLabel(position.priceBasis)}
+                      {smallBusiness && zeroRate(position.tax)
+                        ? 'Einzelpreis in Euro'
+                        : priceLabel(position.priceBasis)}
                       <input
                         inputMode="decimal"
                         value={position.price}
@@ -2016,31 +2022,37 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
                         }
                       />
                     </label>
-                    <label>
-                      Preisbasis
-                      <select
-                        value={position.priceBasis}
-                        onChange={(event) =>
-                          updatePosition(index, {
-                            priceBasis:
-                              event.target.value === 'net' ? 'net' : 'gross',
-                          })
-                        }
-                      >
-                        <option value="gross">Brutto</option>
-                        <option value="net">Netto</option>
-                      </select>
-                    </label>
-                    <label>
-                      Steuersatz in Prozent
-                      <input
-                        inputMode="decimal"
-                        value={position.tax}
-                        onChange={(event) =>
-                          updatePosition(index, { tax: event.target.value })
-                        }
-                      />
-                    </label>
+                    {!(smallBusiness && zeroRate(position.tax)) && (
+                      <>
+                        <label>
+                          Preisbasis
+                          <select
+                            value={position.priceBasis}
+                            onChange={(event) =>
+                              updatePosition(index, {
+                                priceBasis:
+                                  event.target.value === 'net'
+                                    ? 'net'
+                                    : 'gross',
+                              })
+                            }
+                          >
+                            <option value="gross">Brutto</option>
+                            <option value="net">Netto</option>
+                          </select>
+                        </label>
+                        <label>
+                          Steuersatz in Prozent
+                          <input
+                            inputMode="decimal"
+                            value={position.tax}
+                            onChange={(event) =>
+                              updatePosition(index, { tax: event.target.value })
+                            }
+                          />
+                        </label>
+                      </>
+                    )}
                     {/* DOC-PRODUCT-01.4 / EDITOR-LAYOUT-01: one number field
                         with its unit switch beside it; the other stored value
                         keeps its place in the form and is never converted. */}
@@ -2078,7 +2090,7 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
               className="secondary-action"
               onClick={() => {
                 invalidatePreview();
-                setPositions((current) => [...current, emptyPosition()]);
+                setPositions((current) => [...current, newPosition()]);
               }}
             >
               Position hinzufügen
