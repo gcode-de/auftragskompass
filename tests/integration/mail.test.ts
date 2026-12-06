@@ -3520,3 +3520,34 @@ test('only SMTP-accepted document attachments get a sent mark, including extra P
     await queryApp.close();
   }
 });
+
+// IMAP-01: the account's blind copy and reply address travel with every mail.
+test('the account blind copy joins the envelope once and its reply address is set', async () => {
+  await pool.query('DELETE FROM mail_outbox');
+  await pool.query(
+    "UPDATE mail_accounts SET bcc_address='archiv@example.invalid', reply_to_address='antwort@example.invalid' WHERE tenant_id=$1 AND id=$2",
+    [tenantId, accountId],
+  );
+  try {
+    const repo = mailRepository(pool, tenantId, encryptionKey);
+    const message = await repo.createMessage(actorId, {
+      ...draft(),
+      bcc: 'archiv@example.invalid, synthetic.blind@example.invalid',
+    });
+    await repo.scheduleSend(actorId, message.id, 'fictional-key-account-bcc');
+    const { calls, createSender } = stubSender('sent');
+    await runMailOutboxPass(pool, () => {}, {
+      createSender,
+      key: encryptionKey,
+    });
+    expect(calls[0]!.envelope).toMatchObject({
+      bcc: ['archiv@example.invalid', 'synthetic.blind@example.invalid'],
+      replyTo: 'antwort@example.invalid',
+    });
+  } finally {
+    await pool.query(
+      "UPDATE mail_accounts SET bcc_address='', reply_to_address='' WHERE tenant_id=$1 AND id=$2",
+      [tenantId, accountId],
+    );
+  }
+});

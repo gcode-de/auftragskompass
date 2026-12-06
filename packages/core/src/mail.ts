@@ -157,6 +157,12 @@ export type MailAccountInput = {
   /** Transport encryption; `none` is only valid without a username. */
   smtpSecurity?: MailSmtpSecurity;
   username?: string;
+  /** IMAP-01: a blind copy of every mail sent from this account. */
+  bccAddress?: string;
+  /** IMAP-01: where customer replies go when it differs from the sender. */
+  replyToAddress?: string;
+  /** IMAP-01: a note for the operator only, never sent. */
+  description?: string;
   /** Sealed with the existing AES-256-GCM envelope; never stored as text.
    *  Absent or empty keeps an existing secret untouched. */
   secret?: string;
@@ -174,6 +180,9 @@ export type MailAccountRow = {
   fromAddress: string;
   smtpSecurity: MailSmtpSecurity;
   username: string;
+  bccAddress: string;
+  replyToAddress: string;
+  description: string;
   enabled: boolean;
   /** Never the secret itself: only whether one is sealed for this account. */
   hasSecret: boolean;
@@ -529,6 +538,21 @@ function idempotencyKeyOf(value: unknown): string {
     throw new MailError('idempotency_conflict');
   return trimmed;
 }
+// One optional address of an account: empty, or exactly one valid address.
+function singleAddress(
+  value: string | undefined,
+  code: 'invalid_sender' | 'invalid_account',
+): string {
+  const address = (value ?? '').trim();
+  if (
+    address &&
+    (address.length > 254 ||
+      hasControlCharacters(address) ||
+      !addressPattern.test(address))
+  )
+    throw new MailError(code);
+  return address;
+}
 // One validation path for creating and changing an account. The sender name
 // goes into a mail header, so angle brackets, quotes and backslashes would let
 // it break out of the display form; they are refused here, never escaped later.
@@ -537,14 +561,7 @@ function accountFields(input: MailAccountInput) {
   if (!name) throw new MailError('invalid_account');
   const fromName = plainText(input.fromName, 200, 'invalid_sender');
   if (/[<>"\\]/.test(fromName)) throw new MailError('invalid_sender');
-  const fromAddress = (input.fromAddress ?? '').trim();
-  if (
-    fromAddress &&
-    (fromAddress.length > 254 ||
-      hasControlCharacters(fromAddress) ||
-      !addressPattern.test(fromAddress))
-  )
-    throw new MailError('invalid_sender');
+  const fromAddress = singleAddress(input.fromAddress, 'invalid_sender');
   const smtpSecurity = input.smtpSecurity ?? 'starttls';
   if (!(mailSmtpSecurities as readonly string[]).includes(smtpSecurity))
     throw new MailError('invalid_security');
@@ -555,6 +572,9 @@ function accountFields(input: MailAccountInput) {
     throw new MailError('invalid_security');
   return {
     name,
+    bccAddress: singleAddress(input.bccAddress, 'invalid_account'),
+    replyToAddress: singleAddress(input.replyToAddress, 'invalid_account'),
+    description: plainText(input.description, 200, 'invalid_account'),
     provider: plainText(input.provider, 100, 'invalid_account'),
     imapHost: plainText(input.imapHost, 255, 'invalid_account'),
     imapPort: portOf(input.imapPort),
@@ -610,6 +630,7 @@ const outboxColumns = sql`o.id::text AS id, o.message_id::text AS message_id,
 const accountColumns = sql`a.id::text AS id, a.name, a.provider,
   a.imap_host, a.imap_port, a.smtp_host, a.smtp_port,
   a.from_name, a.from_address, a.smtp_security, a.username, a.enabled,
+  a.bcc_address, a.reply_to_address, a.description,
   (a.secret_ciphertext IS NOT NULL) AS has_secret`;
 type AccountQueryRow = {
   id: string;
@@ -624,6 +645,9 @@ type AccountQueryRow = {
   smtp_security: MailSmtpSecurity;
   username: string;
   enabled: boolean;
+  bcc_address: string;
+  reply_to_address: string;
+  description: string;
   has_secret: boolean;
 };
 function toAccount(row: AccountQueryRow): MailAccountRow {
@@ -639,6 +663,9 @@ function toAccount(row: AccountQueryRow): MailAccountRow {
     fromAddress: row.from_address,
     smtpSecurity: row.smtp_security,
     username: row.username,
+    bccAddress: row.bcc_address,
+    replyToAddress: row.reply_to_address,
+    description: row.description,
     enabled: row.enabled,
     hasSecret: row.has_secret,
   };
@@ -1297,14 +1324,16 @@ export function mailRepository(
             INSERT INTO mail_accounts AS a
               (tenant_id,id,name,provider,imap_host,imap_port,smtp_host,smtp_port,
                from_name,from_address,smtp_security,username,secret_ciphertext,
-               secret_nonce,secret_tag,enabled)
+               secret_nonce,secret_tag,enabled,bcc_address,reply_to_address,
+               description)
             VALUES (${tenantId},${randomUUID()}::uuid,${fields.name},
                     ${fields.provider},${fields.imapHost},${fields.imapPort},
                     ${fields.smtpHost},${fields.smtpPort},${fields.fromName},
                     ${fields.fromAddress},${fields.smtpSecurity},
                     ${fields.username},${sealed?.ciphertext ?? null},
                     ${sealed?.nonce ?? null},${sealed?.tag ?? null},
-                    ${fields.enabled})
+                    ${fields.enabled},${fields.bccAddress},
+                    ${fields.replyToAddress},${fields.description})
             RETURNING ${accountColumns}`)) as { rows: AccountQueryRow[] };
           const row = result.rows[0]!;
           await appendAudit(
@@ -1360,6 +1389,9 @@ export function mailRepository(
                    from_address=${fields.fromAddress},
                    smtp_security=${fields.smtpSecurity},
                    username=${fields.username},
+                   bcc_address=${fields.bccAddress},
+                   reply_to_address=${fields.replyToAddress},
+                   description=${fields.description},
                    secret_ciphertext=COALESCE(${sealed?.ciphertext ?? null}, secret_ciphertext),
                    secret_nonce=COALESCE(${sealed?.nonce ?? null}, secret_nonce),
                    secret_tag=COALESCE(${sealed?.tag ?? null}, secret_tag),
@@ -2222,6 +2254,8 @@ type AttemptRow = {
   smtp_security: MailSmtpSecurity;
   from_name: string;
   account_from_address: string;
+  account_bcc_address: string;
+  reply_to_address: string;
   username: string;
   secret_ciphertext: Buffer | null;
   secret_nonce: Buffer | null;
@@ -2256,6 +2290,7 @@ async function prepareMailAttempt(
             m.cc_addresses, m.bcc_addresses, m.message_id,
             a.enabled, a.smtp_host, a.smtp_port, a.smtp_security, a.from_name,
             a.from_address AS account_from_address, a.username,
+            a.bcc_address AS account_bcc_address, a.reply_to_address,
             a.secret_ciphertext, a.secret_nonce, a.secret_tag
        FROM mail_outbox o
        JOIN mail_messages m ON m.tenant_id=o.tenant_id AND m.id=o.message_id
@@ -2417,7 +2452,16 @@ async function prepareMailAttempt(
       fromName: row.from_name.trim() || undefined,
       to,
       cc: addressesOf(row.cc_addresses),
-      bcc: addressesOf(row.bcc_addresses),
+      // IMAP-01: the account's blind copy joins the mail's own, once.
+      bcc: [
+        ...new Set([
+          ...addressesOf(row.bcc_addresses),
+          ...addressesOf(row.account_bcc_address),
+        ]),
+      ],
+      ...(row.reply_to_address.trim()
+        ? { replyTo: row.reply_to_address.trim() }
+        : {}),
     },
     content: {
       subject: row.subject,
@@ -2811,6 +2855,9 @@ const accountSchema = {
     'fromAddress',
     'smtpSecurity',
     'username',
+    'bccAddress',
+    'replyToAddress',
+    'description',
     'enabled',
     'hasSecret',
   ],
@@ -2826,6 +2873,9 @@ const accountSchema = {
     fromAddress: { type: 'string' },
     smtpSecurity: { type: 'string', enum: [...mailSmtpSecurities] },
     username: { type: 'string' },
+    bccAddress: { type: 'string' },
+    replyToAddress: { type: 'string' },
+    description: { type: 'string' },
     enabled: { type: 'boolean' },
     hasSecret: { type: 'boolean' },
   },
@@ -2845,6 +2895,9 @@ const accountBodySchema = {
     fromAddress: { type: 'string', minLength: 3, maxLength: 254 },
     smtpSecurity: { type: 'string', enum: [...mailSmtpSecurities] },
     username: { type: 'string', maxLength: 255 },
+    bccAddress: { type: 'string', maxLength: 254 },
+    replyToAddress: { type: 'string', maxLength: 254 },
+    description: { type: 'string', maxLength: 200 },
     // Omitted or empty keeps an existing secret; only a non-empty one replaces.
     secret: { type: 'string', maxLength: 512 },
     enabled: { type: 'boolean' },

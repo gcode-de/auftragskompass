@@ -1,6 +1,10 @@
 import { BackButton } from './BackButton.js';
 import { useEffect, useRef, useState } from 'react';
 import { MailBodyEditor } from './MailBodyEditor.js';
+import {
+  MailboxSetupDialog,
+  type MailboxAccount,
+} from './MailboxSetupDialog.js';
 import { Snackbar } from './Snackbar.js';
 import { WebsiteInbox } from './WebsiteInbox.js';
 import { mailDeliveryFailureText } from './EventMails.js';
@@ -88,6 +92,25 @@ export function MailWorkspace({
   const backTo = useRef<HTMLButtonElement | null>(null);
   const reader = useRef<HTMLElement>(null);
   const restoreFocusOnClose = useRef(false);
+  // IMAP-01: the mailboxes below the folders, as in Bookitup's sidebar.
+  const [accounts, setAccounts] = useState<MailboxAccount[] | null>(null);
+  const [setup, setSetup] = useState<MailboxAccount | 'new' | null>(null);
+  const setupTrigger = useRef<HTMLButtonElement | null>(null);
+  async function loadAccounts() {
+    try {
+      const response = await fetch('/api/v1/mail/accounts');
+      const list: unknown = response.ok ? await response.json() : null;
+      // A broken answer shows no mailbox rather than an invented one.
+      setAccounts(Array.isArray(list) ? (list as MailboxAccount[]) : null);
+    } catch {
+      setAccounts(null);
+    }
+  }
+  useEffect(() => void loadAccounts(), []);
+  function closeSetup() {
+    setSetup(null);
+    setupTrigger.current?.focus();
+  }
 
   useEffect(
     () => registerUnsavedChanges(() => dirty.current || working.current, true),
@@ -321,7 +344,71 @@ export function MailWorkspace({
             {value}
           </button>
         ))}
+        {accounts && (
+          <div className="mailbox-accounts">
+            {accounts.map((account) => (
+              <div key={account.id} className="mailbox-account">
+                <h3>{account.fromAddress || account.name}</h3>
+                {account.description && (
+                  <p className="field-hint">{account.description}</p>
+                )}
+                <p className="field-hint">
+                  {account.imapHost
+                    ? 'Posteingang verbunden'
+                    : 'Empfange E-Mails direkt in AuftragsKompass'}
+                </p>
+                <button
+                  type="button"
+                  className="secondary-action"
+                  aria-label={
+                    (account.imapHost
+                      ? 'Postfach bearbeiten: '
+                      : 'Posteingang einrichten: ') +
+                    (account.fromAddress || account.name)
+                  }
+                  onClick={(event) => {
+                    setupTrigger.current = event.currentTarget;
+                    setSetup(account);
+                  }}
+                >
+                  {account.imapHost
+                    ? 'Postfach bearbeiten'
+                    : 'Posteingang einrichten'}
+                </button>
+              </div>
+            ))}
+            {accounts.length === 0 && (
+              <div className="mailbox-account">
+                <p className="field-hint">
+                  Empfange E-Mails direkt in AuftragsKompass
+                </p>
+                <button
+                  type="button"
+                  className="secondary-action"
+                  onClick={(event) => {
+                    setupTrigger.current = event.currentTarget;
+                    setSetup('new');
+                  }}
+                >
+                  Posteingang einrichten
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </nav>
+      {setup && (
+        <MailboxSetupDialog
+          account={setup === 'new' ? null : setup}
+          csrfToken={csrfToken}
+          onClose={closeSetup}
+          onSaved={() => {
+            closeSetup();
+            setNotice('Postfach gespeichert.');
+            void loadAccounts();
+          }}
+        />
+      )}
       <div
         className="mail-workspace-list"
         data-reading={Boolean(selected || draft)}

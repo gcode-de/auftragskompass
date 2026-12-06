@@ -17,15 +17,15 @@ import { registerAuth } from '../../packages/core/src/auth.js';
 import { registerMailRoutes } from '../../packages/core/src/mail.js';
 import { nginxHeaders } from '../helpers/nginx-headers.js';
 
-// MAIL-ACCOUNT-01: the sending account settings in real Chromium - create,
-// change without a password, secret never visible, axe clean. Synthetic
+// MAIL-ACCOUNT-01, IMAP-01: the mailbox setup dialog in real Chromium -
+// create, change without a password, secret never visible, axe clean. Synthetic
 // account data only; no provider is contacted and nothing is sent.
 const login = 'fictional.mailsettings@example.invalid';
 const username = 'fictional.mailsettings';
 const password = 'Fictional mail settings password 123!';
 const encryptionKey = Buffer.alloc(32, 9);
 
-test('the sending account settings create and change an account in Chromium', async ({
+test('the mailbox setup dialog creates and changes an account in Chromium', async ({
   browser,
 }, testInfo) => {
   test.setTimeout(180000);
@@ -145,99 +145,97 @@ test('the sending account settings create and change an account in Chromium', as
     await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
     await expect(page.getByText(login, { exact: true })).toBeAttached();
 
-    await page
-      .getByRole('navigation', { name: 'Hauptnavigation' })
-      .getByRole('link', { name: 'Einstellungen', exact: true })
+    // IMAP-01: the settings only point to the mailbox, where Bookitup's
+    // "Posteingang einrichten" dialog now owns the account.
+    await page.goto(origin + '/#settings-mail');
+    const settings = page.getByRole('region', { name: 'E-Mail-Versand' });
+    await settings.getByRole('link', { name: 'Mails', exact: true }).click();
+    await expect(page).toHaveURL(/#postfach$/);
+    const folders = page.getByRole('navigation', { name: 'Mailordner' });
+    await folders
+      .getByRole('button', { name: 'Posteingang einrichten', exact: true })
       .click();
-    const settingsNavigation = page.getByRole('navigation', {
-      name: 'Einstellungen',
-      exact: true,
-    });
-    await settingsNavigation
-      .getByRole('link', { name: 'Ein- & Ausgangsserver', exact: true })
-      .click();
-    await expect(page).toHaveURL(/#settings-mail$/);
-    const section = page.getByRole('region', { name: 'E-Mail-Versand' });
-
-    // Without an account the form is the first step; creating seals the
-    // password and clears the field right after the confirmed save.
-    await section.getByLabel('Kontoname').fill('Fictional Versandkonto');
-    await section.getByLabel('Absendername').fill('Fotobox Muster');
-    await section.getByLabel('Absenderadresse').fill('versand@example.invalid');
-    await section.getByLabel('SMTP-Server').fill('smtp.example.invalid');
-    await section.getByLabel('SMTP-Port').fill('587');
-    await section
-      .getByLabel('Transportverschlüsselung')
-      .selectOption('starttls');
-    await section
+    const dialog = page.getByRole('dialog', { name: 'Posteingang einrichten' });
+    await dialog
+      .getByLabel('E-Mail-Adresse', { exact: true })
+      .fill('versand@example.invalid');
+    await dialog.getByLabel('Absendername').fill('Fotobox Muster');
+    await dialog.getByLabel('SMTP-Host').fill('smtp.example.invalid');
+    // The probable IMAP server is pre-filled from the SMTP host.
+    await expect(dialog.getByLabel('IMAP-Host')).toHaveValue(
+      'imap.example.invalid',
+    );
+    await dialog
       .getByLabel('Benutzername')
       .fill('synthetic.sender@example.invalid');
-    await section.getByLabel('Passwort').fill('fictional-secret-password');
-    await section.getByRole('button', { name: 'Speichern' }).click();
-    await expect(section.getByText('Versandkonto gespeichert.')).toBeVisible();
-    await expect(
-      section.getByText(/Fictional Versandkonto – versand@example.invalid/),
-    ).toBeVisible();
-    await expect(section.getByText('Passwort gesetzt')).toBeVisible();
-    expect(await section.getByLabel('Passwort').inputValue()).toBe('');
-    const create = accountWrites.find((call) => call.method === 'POST')!;
-    expect(create.body).toMatchObject({
-      name: 'Fictional Versandkonto',
-      fromName: 'Fotobox Muster',
-      fromAddress: 'versand@example.invalid',
-      smtpHost: 'smtp.example.invalid',
-      smtpPort: 587,
-      smtpSecurity: 'starttls',
-      secret: 'fictional-secret-password',
-      enabled: true,
-    });
+    await dialog.getByLabel('Passwort').fill('fictional-secret-password');
+    await dialog
+      .getByLabel('Antwort-E-Mail-Adresse')
+      .fill('antwort@example.invalid');
 
-    // Changing with an empty password keeps the sealed one: no secret key.
-    // The form stays in edit mode after creating; "Abbrechen" returns to the
-    // list so the row's own edit action is exercised as well.
-    accountWrites.length = 0;
-    await section.getByRole('button', { name: 'Abbrechen' }).click();
-    await section
-      .getByRole('button', { name: 'Fictional Versandkonto bearbeiten' })
-      .click();
-    await expect(
-      section.getByText('Leer lassen, um es unverändert beizubehalten.'),
-    ).toBeVisible();
-    await section.getByLabel('Absendername').fill('Neuer Absender');
-    await section.getByRole('button', { name: 'Änderungen speichern' }).click();
-    await expect(section.getByText('Versandkonto gespeichert.')).toBeVisible();
-    const change = accountWrites.find((call) => call.method === 'PUT')!;
-    expect((change.body as Record<string, unknown>).fromName).toBe(
-      'Neuer Absender',
-    );
-    expect(change.body).not.toHaveProperty('secret');
-    expect(await section.getByLabel('Passwort').inputValue()).toBe('');
-
-    // The sealed secret never comes back: no API answer may contain it.
-    for (const body of await Promise.all(accountBodies))
-      expect(body).not.toContain('fictional-secret-password');
-
-    // Accessibility and geometry at the sizes the panel ships at.
+    // Accessibility and geometry of the dialog at the sizes it ships at.
     const results = await new AxeBuilder({ page })
-      .include('section[aria-label="E-Mail-Versand"]')
+      .include('dialog.mailbox-setup-dialog')
       .analyze();
     expect(results.violations).toEqual([]);
     const geometry: Record<string, number> = {};
     for (const width of [1280, 320] as const) {
       await page.setViewportSize({ width, height: 900 });
-      geometry[String(width)] = await section.evaluate(
-        (element) => element.scrollWidth,
+      geometry[String(width)] = await dialog.evaluate(
+        (element) => element.scrollWidth - element.clientWidth,
       );
-      await section.screenshot({
-        path: `tests/test-results/mail-account-settings-${width}.png`,
+      await dialog.screenshot({
+        path: `tests/test-results/mailbox-setup-${width}.png`,
       });
-      await testInfo.attach(`mail-account-settings-${width}`, {
-        body: await section.screenshot(),
+      await testInfo.attach(`mailbox-setup-${width}`, {
+        body: await dialog.screenshot(),
         contentType: 'image/png',
       });
     }
-    // At 320px the form stacks without a horizontal overflow of the section.
-    expect(geometry['320']).toBeLessThanOrEqual(320);
+    expect(geometry['320']).toBeLessThanOrEqual(0);
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    await dialog.getByRole('button', { name: 'Speichern' }).click();
+    await expect(page.getByText('Postfach gespeichert.')).toBeVisible();
+    await expect(dialog).toBeHidden();
+    const create = accountWrites.find((call) => call.method === 'POST')!;
+    expect(create.body).toMatchObject({
+      name: 'versand@example.invalid',
+      fromName: 'Fotobox Muster',
+      fromAddress: 'versand@example.invalid',
+      smtpHost: 'smtp.example.invalid',
+      smtpPort: 587,
+      smtpSecurity: 'starttls',
+      imapHost: 'imap.example.invalid',
+      imapPort: 993,
+      replyToAddress: 'antwort@example.invalid',
+      secret: 'fictional-secret-password',
+      enabled: true,
+    });
+
+    // Changing with an empty password keeps the sealed one: no secret key.
+    accountWrites.length = 0;
+    await folders
+      .getByRole('button', {
+        name: 'Postfach bearbeiten: versand@example.invalid',
+      })
+      .click();
+    await expect(
+      dialog.getByText('Leer lassen, um es beizubehalten.'),
+    ).toBeVisible();
+    expect(await dialog.getByLabel('Passwort').inputValue()).toBe('');
+    await dialog.getByLabel('Absendername').fill('Neuer Absender');
+    await dialog.getByRole('button', { name: 'Speichern' }).click();
+    await expect(dialog).toBeHidden();
+    const change = accountWrites.find((call) => call.method === 'PUT')!;
+    expect((change.body as Record<string, unknown>).fromName).toBe(
+      'Neuer Absender',
+    );
+    expect(change.body).not.toHaveProperty('secret');
+
+    // The sealed secret never comes back: no API answer may contain it.
+    for (const body of await Promise.all(accountBodies))
+      expect(body).not.toContain('fictional-secret-password');
   } finally {
     await context.close();
     await app.close();

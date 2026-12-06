@@ -1,0 +1,61 @@
+# Posteingang per IMAP – Bookitup-Abgleich (06.12.2026)
+
+Laufzeitbeobachtung in der stillgelegten Bookitup-Instanz des Betreibers
+(Browser, keine REA-Evidenz). Mailinhalte, Namen und Adressen der Instanz sind
+bewusst nicht übernommen.
+
+## Beobachtet
+
+- **Postfach** (Hauptnavigation): Ordner Posteingang, Unerledigt (mit Zähler),
+  ohne Eventbezug, Gesendet, Entwürfe, Geplant, Fehlgeschlagen, Papierkorb.
+  Darunter je Postfach die Adresse, der Satz „Empfange E-Mails direkt in
+  bookitup“ und der Knopf „Posteingang einrichten“.
+- **Dialog „Posteingang einrichten“:** E-Mail-Adresse; Schalter „SMTP-Relay“;
+  Abschnitt SMTP mit SMTP-Host, SMTP-Port (Auswahlfeld) und den Kästchen
+  „StartTLS“ und „SSL-Verschlüsselt“; Abschnitt IMAP „Posteingang verbinden“
+  mit dem Hinweis, dass der wahrscheinliche Server vorausgefüllt ist, und nur
+  dem IMAP-Host; Abschnitt Authentifizierung mit einem gemeinsamen
+  Benutzernamen und Passwort; Abschnitt Andere mit „Blind-Kopie-E-Mail (BCC)“,
+  „Antwort-E-Mail-Adresse“ und „Beschreibung (nur für Dich)“; Speichern.
+- **Liste und Lesebereich:** Liste mit Absender, Betreff, Datum, Punkt für
+  ungelesen und Büroklammer; darüber Aktualisieren, „alle gelesen“ und Neue
+  Mail. Die geöffnete Mail zeigt Von/An, den Event-Chip „Event am …“ oder
+  „+ Event daraus erstellen“, Anhänge und den Text; oben Antworten,
+  gelesen/ungelesen, „Event zuweisen“ (Dialog mit Eventsuche und Speichern)
+  und Papierkorb.
+- **Zuordnung:** Gesendete Mails tragen keine sichtbare Kennung in Betreff
+  oder Text. Eine Kundenantwort mit „AW: Re: …“ auf eine Bookitup-Mail lag
+  trotzdem unter „ohne Eventbezug“; die Zuordnung über Kopfzeilen und
+  Absender greift also nicht immer.
+
+## Umsetzung und Abweichungen
+
+Entscheidungen des Betreibers vom 06.12.2026: Zuordnung nur über Kopfzeilen
+wie Bookitup, Dialog nachbauen, einmalig 30 Tage abrufen, dazu vier
+Verbesserungen (siehe unten).
+
+IMAP-01 (umgesetzt): Seitenleistenblock und Dialog wie beobachtet. BCC und
+Antwortadresse wirken bei jedem Versand dieses Postfachs.
+
+1. **Kein Schalter „SMTP-Relay“.** Bookitup versendet ohne den Schalter über
+   eigene Server. AuftragsKompass versendet immer über das eigene SMTP-Konto,
+   der Schalter hätte keine Wirkung.
+2. **Absendername und „Postfach aktiv“.** Beide Felder stehen zusätzlich im
+   Dialog, weil der Versand sie braucht (Anzeigename im Absender, Pausieren
+   ohne Löschen).
+3. **IMAP-Port fest 993 (SSL/TLS).** Wie bei Bookitup wird nur der Host
+   abgefragt; der Port ist der übliche verschlüsselte IMAP-Port.
+4. **Ein leerer IMAP-Host** bedeutet „nur versenden“. So bleiben bestehende
+   Versandkonten unverändert nutzbar.
+5. **Ort der Einrichtung.** Die Kontoverwaltung zieht aus Einstellungen →
+   E-Mail-Versand ins Postfach; dort bleibt nur die Buchhaltungs-Mail mit
+   einem Verweis.
+
+Geplant (vom Betreiber gewünschte Verbesserungen gegenüber Bookitup):
+
+6. **Zuordnungsvorschlag** statt stillem „ohne Eventbezug“, wenn ein Kontakt
+   mehrere Events hat (IMAP-03).
+7. **„Kontakt anlegen“** für unbekannte Absender neben „Event daraus
+   erstellen“ (IMAP-03).
+8. **Gelesen-Abgleich** zum IMAP-Server (IMAP-04).
+9. **Eingang im Event-Logbuch und als Glocke** (IMAP-04).

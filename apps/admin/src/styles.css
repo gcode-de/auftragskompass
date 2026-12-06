@@ -2346,12 +2346,33 @@ time {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-.contact-person > legend {
+.contact-person > legend,
+.mailbox-section > legend {
   padding-top: 0.25rem;
   font-size: 0.75rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
+}
+/* IMAP-01: Bookitup's setup dialog groups SMTP, IMAP, login and "Andere"
+   under small section legends; the two encryption switches share a row. */
+.mailbox-setup-dialog {
+  width: min(34rem, calc(100% - 1rem));
+}
+.form-dialog fieldset.mailbox-section {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+.mailbox-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+.mailbox-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
 }
 .form-dialog-footer {
   display: flex;
@@ -7455,6 +7476,26 @@ input[type='checkbox'].switch:disabled {
 
 .mail-workspace-folders button {
   text-align: start;
+}
+/* IMAP-01: the mailbox block below the folders, as in Bookitup. */
+.mailbox-accounts {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+.mailbox-account {
+  display: grid;
+  gap: 0.35rem;
+}
+.mailbox-account h3 {
+  margin: 0;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.mailbox-account p {
+  margin: 0;
 }
 
 .mail-workspace-list,
