@@ -980,6 +980,67 @@ test('document layout setup, preview, conflict recovery, and persistence work in
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(1281);
     expect(initialAuditCount.rows[0]!.count).toBe('1');
+
+    // KU-01: the small business rule warns before it removes rates and then
+    // prints only the total with the statement.
+    await page.goto(`${origin}/#settings-document-layout`);
+    // The earlier conflict step may leave the form open; either way the
+    // rule is reached from the edit form.
+    const edit = layout.getByRole('button', {
+      name: 'Dokumentlayout bearbeiten',
+      exact: true,
+    });
+    await expect(
+      edit.or(layout.getByRole('button', { name: 'Dokumentlayout speichern' })),
+    ).toBeVisible();
+    if (await edit.isVisible()) await edit.click();
+    const warnings: string[] = [];
+    page.once('dialog', (dialog) => {
+      warnings.push(dialog.message());
+      void dialog.accept();
+    });
+    await layout.getByLabel('Kleinunternehmerregelung (§ 19 UStG)').check();
+    expect(warnings).toEqual([expect.stringContaining('auf 0 % gesetzt')]);
+    await expect(
+      layout.getByLabel('Zusatzerklärung zur Mehrwertsteuer'),
+    ).toHaveValue(/§ 19 UStG/);
+    for (const theme of ['light', 'dark'] as const) {
+      if ((await page.locator('html').getAttribute('data-theme')) !== theme)
+        await page
+          .getByRole('button', { name: /Dunkelmodus|Hellmodus/ })
+          .click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      for (const width of [320, 1280]) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+          .toBeLessThanOrEqual(width + 1);
+        await layout.getByRole('group', { name: 'Mehrwertsteuer' }).screenshot({
+          path: testInfo.outputPath(`layout-vat-${theme}-${width}.png`),
+        });
+        const result = await new AxeBuilder({ page })
+          .include('#document-layout')
+          .analyze();
+        expect(result.violations, `vat ${theme} at ${width}px`).toEqual([]);
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 844 });
+    renderedHtml = '';
+    await layout.getByRole('button', { name: 'Vorschau erstellen' }).click();
+    await expect(layout.getByText('PDF-Vorschau erstellt.')).toBeVisible();
+    expect(renderedHtml).toContain('<td>Gesamtbetrag</td>');
+    expect(renderedHtml).toContain('<p class="small-business-note">');
+    await layout
+      .getByRole('button', { name: 'Dokumentlayout speichern', exact: true })
+      .click();
+    await expect(
+      layout.getByText(
+        'Kleinunternehmerregelung (§ 19 UStG) – ohne Umsatzsteuer',
+      ),
+    ).toBeVisible();
+    expect(
+      await documentLayoutRepository(pool, tenantId, store).get(),
+    ).toMatchObject({ smallBusiness: true });
   } finally {
     await context.close();
     await new Promise<void>((resolve) => server.close(() => resolve()));

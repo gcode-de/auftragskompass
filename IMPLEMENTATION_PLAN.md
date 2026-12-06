@@ -6,6 +6,33 @@
 
 **Neue Session:** Zuerst die [Projektübergabe mit Funktionsstand und Skill-Vorgaben](docs/handoff.md) lesen und den tatsächlichen Repository-/Betriebsstand verifizieren.
 
+## Kleinunternehmerregelung wie Bookitup (Nutzauftrag 06.12.2026)
+
+RG-06 aus der Bookitup-Inventur. Laufzeitbefund aus der stillgelegten
+Bookitup-Instanz: [Kleinunternehmer-Abgleich](docs/bookitup-parity/small-business-2026-12-06.md).
+
+- [x] **KU-01 — Kleinunternehmerregelung in Layout, Umstellung und PDF.**
+      Unter „Dokumentlayout“ ein Schalter „Kleinunternehmerregelung (§ 19 UStG)“
+      mit bearbeitbarer Zusatzerklärung (Bookitup-Standardtext). Einschalten
+      fragt nach und setzt in einer Transaktion die Steuersätze aller Produkte,
+      Vorlagenpositionen und offenen Entwürfe (außer Rechnungskorrekturen) auf
+      0 % und rechnet deren Summen neu; fertige Belege bleiben unverändert.
+      Das PDF zeigt dann nur „Gesamtbetrag“ statt Netto/Umsatzsteuer/Brutto,
+      keine Steuerzeilen nach Rabatt, und die Zusatzerklärung direkt unter den
+      Summen. Ein Beleg mit einer besteuerten Position druckt weiter normal und
+      ohne Erklärung, damit keine berechnete Steuer verschwiegen wird.
+      Ausschalten setzt keine Sätze zurück (wie Bookitup). Abnahme: Unit
+      (Render mit/ohne Regelung, besteuerte Position, Rabatt), Integration
+      (Umstellung, Mandantengrenze, fertige Belege unverändert, Validierung),
+      Komponente (Schalter, Rückfrage, Erklärung), Chromium (Rückfrage,
+      Vorschau, Speichern; hell/dunkel bei 320 und 1280, axe). Migration
+      `0105_document_layout_small_business.sql`. Commit
+      `feat: add the small business VAT rule to the document layout`.
+- [ ] **KU-02 — Editoren bei Kleinunternehmerregelung ohne Steuerfeld.**
+      Produkt-, Vorlagen- und Dokumenteditor blenden Steuersatz und
+      Brutto/Netto aus und legen neue Positionen mit 0 % an, solange die
+      Regelung aktiv ist; die Summen zeigen nur den Gesamtbetrag.
+
 ## Aufgaben und Abläufe (Nutzauftrag 02.12.2026)
 
 Ein Aufgabensystem für TD-01 bis TD-13 und ER-04, das die Erinnerungen

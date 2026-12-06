@@ -1668,3 +1668,260 @@ test('the layout API stores, previews and clears the tax number', async () => {
     await app.close();
   }
 });
+
+test('switching the small business rule on removes the rates of open work only', async () => {
+  const s = await taxScenario(),
+    other = await taxScenario(),
+    template = randomUUID(),
+    product = randomUUID(),
+    otherProduct = randomUUID(),
+    draft = randomUUID(),
+    correction = randomUUID(),
+    final = randomUUID(),
+    hash = 'a'.repeat(64);
+  for (const scope of [s.scope, other.scope])
+    await pool.query(
+      `INSERT INTO products (tenant_id,id,name,description,unit,price_minor,price_basis,tax_basis_points,state,position)
+       VALUES ($1,$2,'Fictional box','','Stück',11900,'gross',1900,'active',0)`,
+      [scope, scope === s.scope ? product : otherProduct],
+    );
+  await pool.query(
+    `INSERT INTO document_templates (tenant_id,id,kind,name,subject,intro_text,outro_text,validity_days,state,version)
+     VALUES ($1,$2,'offer','Fictional small business template','','','',14,'active',1)`,
+    [s.scope, template],
+  );
+  await pool.query(
+    `INSERT INTO document_template_positions
+       (tenant_id,template_id,id,position,description,quantity,unit,unit_price_minor,tax_basis_points)
+     VALUES ($1,$2,$3,0,'Fictional template line',1,'Stück',10000,1900)`,
+    [s.scope, template, randomUUID()],
+  );
+  for (const [id, kind, state] of [
+    [final, 'invoice', 'final'],
+    [draft, 'offer', 'draft'],
+    [correction, 'correction', 'draft'],
+  ] as const) {
+    await pool.query(
+      state === 'final'
+        ? `INSERT INTO documents (tenant_id,id,kind,template_id,state,number,issued_at,finalized_at,
+             snapshot_hash,pdf_hash,net_minor,tax_minor,gross_minor)
+           VALUES ($1,$2,$3,$4,'final','RE-SYN-1',now(),now(),$5,$5,10000,1900,11900)`
+        : `INSERT INTO documents (tenant_id,id,kind,template_id,issued_at,net_minor,tax_minor,gross_minor,
+             correction_direction,source_document_id)
+           VALUES ($1,$2,$3,$4,now(),10000,1900,11900,
+             CASE WHEN $3='correction' THEN 'credit' END,
+             CASE WHEN $3='correction' THEN $5::uuid END)`,
+      state === 'final'
+        ? [s.scope, id, kind, template, hash]
+        : [s.scope, id, kind, template, final],
+    );
+    await pool.query(
+      `INSERT INTO document_lines
+         (tenant_id,document_id,id,position,description,quantity,unit,unit_price_minor,tax_basis_points)
+       VALUES ($1,$2,$3,0,'Fictional line',1,'Stück',10000,1900)`,
+      [s.scope, id, randomUUID()],
+    );
+  }
+  const taxes = async (scope: string) =>
+    (
+      await pool.query<{ source: string; tax: number }>(
+        `SELECT 'product' AS source, tax_basis_points AS tax FROM products WHERE tenant_id=$1
+         UNION ALL SELECT 'template', tax_basis_points FROM document_template_positions WHERE tenant_id=$1
+         UNION ALL SELECT d.kind, l.tax_basis_points FROM document_lines l
+           JOIN documents d ON d.tenant_id=l.tenant_id AND d.id=l.document_id WHERE l.tenant_id=$1
+         ORDER BY 1`,
+        [scope],
+      )
+    ).rows;
+
+  // Saving without the rule changes nothing.
+  const saved = await s.repo.save(s.actor, layout);
+  expect(saved).toMatchObject({ smallBusiness: false });
+  expect((await taxes(s.scope)).every((row) => row.tax === 1900)).toBe(true);
+
+  const on = await s.repo.save(
+    s.actor,
+    {
+      ...layout,
+      smallBusiness: true,
+      smallBusinessNote: '  Ohne USt.\r\nZweite Zeile ',
+    },
+    saved.version,
+  );
+  expect(on).toMatchObject({
+    smallBusiness: true,
+    smallBusinessNote: 'Ohne USt.\nZweite Zeile',
+  });
+  expect(await taxes(s.scope)).toEqual([
+    { source: 'correction', tax: 1900 },
+    { source: 'invoice', tax: 1900 },
+    { source: 'offer', tax: 0 },
+    { source: 'product', tax: 0 },
+    { source: 'template', tax: 0 },
+  ]);
+  // The open draft is recomputed; the final invoice and the correction keep theirs.
+  const totals = (
+    await pool.query<{
+      id: string;
+      net: string;
+      tax: string;
+      gross: string;
+      version: number;
+    }>(
+      `SELECT id, net_minor AS net, tax_minor AS tax, gross_minor AS gross, version
+         FROM documents WHERE tenant_id=$1`,
+      [s.scope],
+    )
+  ).rows;
+  expect(totals.find((row) => row.id === draft)).toMatchObject({
+    net: '10000',
+    tax: '0',
+    gross: '10000',
+    version: 2,
+  });
+  for (const id of [final, correction])
+    expect(totals.find((row) => row.id === id)).toMatchObject({
+      net: '10000',
+      tax: '1900',
+      gross: '11900',
+      version: 1,
+    });
+  // Another tenant is never touched.
+  expect(await taxes(other.scope)).toEqual([{ source: 'product', tax: 1900 }]);
+
+  // Saving again while on does not run the removal a second time, and
+  // switching off restores nothing - exactly like Bookitup.
+  await pool.query(
+    `UPDATE products SET tax_basis_points=700 WHERE tenant_id=$1`,
+    [s.scope],
+  );
+  const again = await s.repo.save(
+    s.actor,
+    { ...layout, smallBusiness: true },
+    on.version,
+  );
+  expect(again).toMatchObject({ smallBusinessNote: 'Ohne USt.\nZweite Zeile' });
+  const off = await s.repo.save(
+    s.actor,
+    { ...layout, smallBusiness: false },
+    again.version,
+  );
+  expect(off).toMatchObject({ smallBusiness: false });
+  expect(
+    (await taxes(s.scope)).find((row) => row.source === 'product'),
+  ).toEqual({
+    source: 'product',
+    tax: 700,
+  });
+  expect(
+    (await taxes(s.scope)).find((row) => row.source === 'template'),
+  ).toEqual({
+    source: 'template',
+    tax: 0,
+  });
+});
+
+test('the small business note is validated by repository, API and database', async () => {
+  const s = await taxScenario(),
+    config = {
+      origin: 'https://admin.example.invalid',
+      tenantId: s.scope,
+      clientId: 'synthetic',
+      clientSecret: 'synthetic',
+    },
+    rendered: string[] = [],
+    render: PdfRenderer = async (html) => {
+      rendered.push(html);
+      return Buffer.from('%PDF-1.4 synthetic small business preview');
+    },
+    app = createHealthServer(
+      loadRuntimeConfig(
+        {
+          AK_DB_HOST: 'synthetic',
+          AK_DB_NAME: 'synthetic',
+          AK_DB_USER: 'synthetic',
+          AK_DB_PASSWORD_FILE: 'synthetic',
+          AK_LOG_LEVEL: 'silent',
+        },
+        () => 'synthetic-long-secret',
+      ),
+      { database: async () => true, worker: async () => true },
+    );
+  for (const invalid of ['   ', 'x'.repeat(501), 'Ohne\u0007USt'])
+    await expect(
+      s.repo.save(s.actor, {
+        ...layout,
+        smallBusiness: true,
+        smallBusinessNote: invalid,
+      }),
+    ).rejects.toMatchObject({ reason: 'invalid_small_business_note' });
+  await registerAuth(
+    app,
+    pool,
+    config,
+    (await syntheticGoogle(config)).provider,
+  );
+  registerDocumentLayoutRoutes(
+    app,
+    pool,
+    s.scope,
+    memoryStore().adapter,
+    render,
+  );
+  const cookies = { '__Host-ak-session': 'synthetic-tax' },
+    headers = {
+      origin: config.origin,
+      'x-csrf-token': digest('csrf:synthetic-tax'),
+    };
+  try {
+    for (const invalid of ['   ', 'x'.repeat(501), 'Ohne\u0007USt']) {
+      const rejected = await app.inject({
+        method: 'POST',
+        url: '/api/v1/document-layout',
+        cookies,
+        headers,
+        payload: { ...layout, smallBusiness: true, smallBusinessNote: invalid },
+      });
+      expect(rejected.statusCode).toBe(400);
+    }
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/v1/document-layout',
+      cookies,
+      headers,
+      payload: { ...layout, smallBusiness: true },
+    });
+    expect(created.statusCode).toBe(201);
+    // The default statement is the one Bookitup proposes.
+    expect(created.json()).toMatchObject({
+      smallBusiness: true,
+      smallBusinessNote: expect.stringContaining('§ 19 UStG'),
+    });
+    const preview = await app.inject({
+      method: 'POST',
+      url: '/api/v1/document-layout/preview',
+      cookies,
+      headers,
+      payload: {
+        ...layout,
+        smallBusiness: true,
+        smallBusinessNote: 'Synthetische Erklärung',
+      },
+    });
+    expect(preview.statusCode).toBe(200);
+    expect(rendered[0]).toContain(
+      '<p class="small-business-note">Synthetische Erklärung</p>',
+    );
+    expect(rendered[0]).toContain('<td>Gesamtbetrag</td>');
+    expect(rendered[0]).not.toContain('Umsatzsteuer');
+  } finally {
+    await app.close();
+  }
+  // The database refuses what the application would never write.
+  await expect(
+    pool.query(
+      `UPDATE document_layouts SET small_business_note=$2 WHERE tenant_id=$1`,
+      [s.scope, ' '],
+    ),
+  ).rejects.toThrow(/document_layouts_small_business_note_check/);
+});

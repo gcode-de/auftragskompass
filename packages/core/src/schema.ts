@@ -532,6 +532,13 @@ export const documentLayouts = pgTable('document_layouts', {
   // DOC-RG04-01: the tax number or VAT ID an invoice must name. Optional: NULL
   // keeps every layout printed exactly as before this slice.
   taxNumber: text('tax_number'),
+  // KU-01: § 19 UStG. Off by default; the note is printed only while it is on.
+  smallBusiness: boolean('small_business').notNull().default(false),
+  smallBusinessNote: text('small_business_note')
+    .notNull()
+    .default(
+      'Aufgrund des Kleinunternehmerstatus gem. § 19 UStG erheben wir keine Umsatzsteuer und weisen diese daher auch nicht aus.',
+    ),
   logoKey: text('logo_key'),
   logoMediaType: text('logo_media_type'),
   version: integer('version').notNull().default(1),

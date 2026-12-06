@@ -377,6 +377,28 @@ keine automatische Popupöffnung oder eingebetteten aktiven Fremdinhalte.
 Änderungen an den Feldern machen eine ältere Vorschau ungültig; Blob-URLs werden
 bei Ersatz und beim Verlassen der Komponente widerrufen.
 
+### Kleinunternehmerregelung (KU-01, RG-06)
+
+Unter **Einstellungen → Dokumentlayout → Mehrwertsteuer** schaltet
+„Kleinunternehmerregelung (§ 19 UStG)“ die Regel ein. Das Einschalten fragt
+nach; erst das Speichern setzt in derselben Transaktion die Steuersätze aller
+Produkte, Vorlagenpositionen und Positionen offener Entwürfe auf 0 % und
+rechnet die gespeicherten Summen dieser Entwürfe neu (Version + 1). Finale,
+zurückgezogene Belege und Rechnungskorrekturen bleiben unverändert. Ausschalten
+setzt keine Sätze zurück. Die Zusatzerklärung (1–500 Zeichen, Zeilenumbrüche
+erlaubt, sonst keine Steuerzeichen) ist mit dem Bookitup-Standardtext
+vorbelegt und bearbeitbar.
+
+Neue PDFs und Vorschauen zeigen bei aktiver Regel nur „Gesamtbetrag“ statt
+Netto/Umsatzsteuer/Brutto, keine Steuerzeilen nach Gesamtrabatt und die
+Zusatzerklärung direkt unter den Summen. Enthält ein Beleg eine Position mit
+Steuersatz über 0 %, druckt er unverändert mit Steuerausweis und ohne
+Erklärung, damit keine berechnete Steuer verschwiegen wird. Die API-Felder
+heißen `smallBusiness` und `smallBusinessNote`; ausgelassen behalten sie ihren
+Wert. Migration `0105` ergänzt beide mit „aus“ und dem Standardtext. Der
+Bookitup-Abgleich steht in
+[bookitup-parity/small-business-2026-12-06.md](bookitup-parity/small-business-2026-12-06.md).
+
 ## PDF-Seitenzählung (BKP018.0b)
 
 Wenn `showPageNumbers` aktiv ist, erzeugt der vorhandene HTML-Renderer eine

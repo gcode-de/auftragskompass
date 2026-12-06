@@ -761,4 +761,99 @@ describe('renderDocumentHtml', () => {
       expect(styles(plain)).toBe(styles(empty));
     });
   });
+
+  // KU-01: under § 19 UStG the paper names no tax at all - one "Gesamtbetrag"
+  // and the operator's statement right below the sums, like Bookitup. A
+  // document that still carries a taxed position prints normally and without
+  // the statement, so a charged tax is never hidden.
+  describe('small business rule', () => {
+    const note =
+      'Aufgrund des Kleinunternehmerstatus gem. § 19 UStG erheben wir keine Umsatzsteuer und weisen diese daher auch nicht aus.';
+    const untaxed = [
+      {
+        ...line,
+        taxBasisPoints: 0,
+        description: 'Fictional box',
+        unit: 'Stück',
+      },
+    ];
+    const totalsOf = (html: string) =>
+      html.slice(
+        html.indexOf('<table class="totals'),
+        html.lastIndexOf('</table>') + 8,
+      );
+
+    test('prints one total and the statement under the sums', () => {
+      const html = renderDocumentHtml({
+        ...base,
+        layout: { ...layout, smallBusiness: true, smallBusinessNote: note },
+        lines: untaxed,
+      });
+      const sums = totalsOf(html);
+      expect(sums).toContain('<tr><td>Gesamtbetrag</td><td>199,00 €</td></tr>');
+      expect(sums).not.toContain('Netto');
+      expect(sums).not.toContain('Umsatzsteuer');
+      expect(sums).not.toContain('Brutto');
+      expect(html).toContain(
+        `</table>\n    <p class="small-business-note">${note}</p>\n    <p>Termin am`,
+      );
+    });
+
+    test('escapes the statement and keeps its line breaks', () => {
+      const html = renderDocumentHtml({
+        ...base,
+        layout: {
+          ...layout,
+          smallBusiness: true,
+          smallBusinessNote: '<b>§ 19</b>\nUStG & Co',
+        },
+        lines: untaxed,
+      });
+      expect(html).toContain('&lt;b&gt;§ 19&lt;/b&gt;<br>UStG &amp; Co');
+      expect(html).not.toContain('<b>§ 19</b>');
+    });
+
+    test('drops the per-rate rows of a document discount', () => {
+      const html = renderDocumentHtml({
+        ...base,
+        layout: {
+          ...layout,
+          smallBusiness: true,
+          smallBusinessNote: note,
+          totalDiscount: {
+            kind: 'amount',
+            value: 900,
+            discountMinor: 900,
+            payableMinor: 19000,
+            taxGroups: [{ taxBasisPoints: 0, netMinor: 19000, taxMinor: 0 }],
+          },
+        },
+        lines: untaxed,
+      });
+      expect(html).toContain('<tr><td>Gesamtrabatt</td><td>-9,00 €</td></tr>');
+      expect(html).toContain(
+        '<tr><td>Zu zahlender Betrag</td><td>190,00 €</td></tr>',
+      );
+      expect(html).not.toContain('nach Rabatt');
+    });
+
+    test('a taxed position keeps the normal sums and no statement', () => {
+      const html = renderDocumentHtml({
+        ...base,
+        layout: { ...layout, smallBusiness: true, smallBusinessNote: note },
+      });
+      expect(html).toBe(renderDocumentHtml(base));
+      expect(html).not.toContain('§ 19');
+    });
+
+    test('a switched-off rule changes no byte', () => {
+      expect(
+        renderDocumentHtml({
+          ...base,
+          layout: { ...layout, smallBusiness: false, smallBusinessNote: note },
+          lines: untaxed,
+        }),
+      ).toBe(renderDocumentHtml({ ...base, lines: untaxed }));
+    });
+  });
 });
