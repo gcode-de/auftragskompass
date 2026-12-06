@@ -36,6 +36,7 @@ import {
   assertTemplateText,
   documentKinds,
   DocumentTemplateError,
+  quantityOnlyKinds,
   type DocumentKind,
   type TemplatePlaceholder,
 } from './document-templates.js';
@@ -2762,14 +2763,7 @@ export function documentRepository(
         // BKP019.c2: a correction only exists with a source document, never from
         // a template. The template stays manageable, but it can create nothing -
         // a clear 400 instead of a CHECK violation.
-        // VA-01: reminder, delivery note and packing list exist as templates
-        // only until their documents arrive (VA-02).
-        if (
-          template.kind === 'correction' ||
-          template.kind === 'reminder' ||
-          template.kind === 'delivery_note' ||
-          template.kind === 'packing_list'
-        )
+        if (template.kind === 'correction')
           throw new DocumentError('invalid_kind');
         await assertReference(tx, 'event', input.eventId);
         await assertReference(tx, 'contact', input.contactId);
@@ -3525,9 +3519,33 @@ export function documentRepository(
             document.kind !== 'order_confirmation' &&
             document.kind !== 'deposit_invoice' &&
             document.kind !== 'invoice' &&
-            document.kind !== 'correction')
+            document.kind !== 'correction' &&
+            // VA-02: Mahnung, Lieferschein and Packliste are edited the same way.
+            document.kind !== 'reminder' &&
+            !quantityOnlyKinds.has(document.kind))
         )
           throw new DocumentError('invalid_state');
+        // VA-02: a delivery note or packing list stores no price, tax or
+        // discount - sent values are dropped, a document discount is refused.
+        if (quantityOnlyKinds.has(document.kind)) {
+          if (totalDiscount) throw new DocumentError('invalid_content');
+          if (content.lines)
+            content = {
+              ...content,
+              lines: content.lines.map((line) =>
+                line.kind === 'info'
+                  ? line
+                  : {
+                      ...line,
+                      unitPriceMinor: 0,
+                      taxBasisPoints: 0,
+                      discountBasisPoints: 0,
+                      discountAmountMinor: null,
+                      priceBasis: 'gross' as const,
+                    },
+              ),
+            };
+        }
         if (document.version !== content.version)
           throw new DocumentError('conflict');
         let contactId: string | undefined;

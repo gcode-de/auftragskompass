@@ -7922,3 +7922,72 @@ test('invoice history reports an empty archive and a failed load', async () => {
     expect(document.activeElement).toBe(edit);
   }
 });
+
+// VA-02: Mahnung, Lieferschein and Packliste start from one of their templates.
+test('a delivery note is created from its own template for this event', async () => {
+  const deliveryNote = {
+    ...created,
+    id: 'doc-ls-1',
+    kind: 'delivery_note',
+    templateId: 'tpl-ls',
+    netMinor: 0,
+    taxMinor: 0,
+    grossMinor: 0,
+  };
+  const { calls } = setup({
+    templates: [
+      ...templates,
+      {
+        id: 'tpl-ls',
+        kind: 'delivery_note',
+        name: 'Fictional delivery note',
+        state: 'active',
+      },
+      {
+        id: 'tpl-ls-old',
+        kind: 'delivery_note',
+        name: 'Archived delivery note',
+        state: 'archived',
+      },
+    ],
+    create: () => Response.json(deliveryNote, { status: 201 }),
+  });
+  render(<EventDocuments {...props} />);
+  await openOfferCreate();
+  // The offer chooser never lists templates of the other kinds.
+  expect(
+    Array.from(
+      (screen.getByLabelText('Vorlage') as HTMLSelectElement).options,
+    ).map((option) => option.text),
+  ).toEqual(['Ohne Vorlage', 'Fictional offer']);
+  fireEvent.change(screen.getByLabelText('Dokumentenart'), {
+    target: { value: 'delivery_note' },
+  });
+  await screen.findByRole('dialog', { name: 'Lieferschein anlegen' });
+  const select = screen.getByLabelText('Vorlage') as HTMLSelectElement;
+  expect(Array.from(select.options).map((option) => option.text)).toEqual([
+    'Fictional delivery note',
+  ]);
+  expect(select.value).toBe('tpl-ls');
+  fireEvent.click(screen.getByRole('button', { name: 'Entwurf anlegen' }));
+  expect(await screen.findByText('Entwurf angelegt.')).toBeTruthy();
+  expect(calls.find((call) => call.method === 'POST')).toMatchObject({
+    url: '/api/v1/documents',
+    body: { templateId: 'tpl-ls', eventId: 'event-1', contactId: 'contact-1' },
+  });
+});
+
+test('a kind without an active template points to the template settings', async () => {
+  const { calls } = setup();
+  render(<EventDocuments {...props} />);
+  await openOfferCreate();
+  fireEvent.change(screen.getByLabelText('Dokumentenart'), {
+    target: { value: 'packing_list' },
+  });
+  await screen.findByRole('dialog', { name: 'Packliste anlegen' });
+  expect(
+    screen.getByText(/Keine aktive Vorlage für Packliste/).textContent,
+  ).toContain('Einstellungen → Dokumentvorlagen');
+  expect(screen.queryByRole('button', { name: 'Entwurf anlegen' })).toBeNull();
+  expect(calls.some((call) => call.method === 'POST')).toBe(false);
+});

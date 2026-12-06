@@ -31,7 +31,7 @@ Abweichungen:
 3. **Einzelbeleg.** Gültigkeit und Zahlungsziel lassen sich je Entwurf weiter
    im Editor ändern, wie bisher.
 
-## Vorlagenarten (VA-01 umgesetzt, VA-02 offen)
+## Vorlagenarten und Belege (VA-01, VA-02)
 
 Beobachtet im Dialog „Dokument-Typ auswählen“ (Plus-Knopf der Vorlagenliste):
 Angebot, Auftragsbestätigung, Rechnung, Abschlagsrechnung, Gutschrift,
@@ -65,7 +65,13 @@ Weitere Laufzeitbefunde:
 Umsetzung in AuftragsKompass (VA-01): Die Vorlagenliste, der Editor und die
 Nummernkreise kennen Mahnung, Lieferschein und Packliste. Bei Lieferschein und
 Packliste blendet der Editor die Preisfelder aus, und das PDF zeigt nur Menge
-und Einheit. Belege dieser Arten folgen mit VA-02.
+und Einheit.
+
+Umsetzung in AuftragsKompass (VA-02): Der Dialog „Dokument anlegen“ der
+Eventakte bietet Mahnung, Lieferschein und Packliste als Dokumentenart an,
+darunter die aktiven Vorlagen dieser Art. Kunde ist der Hauptkontakt des
+Events. Entwürfe lassen sich bearbeiten, finalisieren (eigene Nummer) und als
+PDF öffnen.
 
 Abweichungen:
 
@@ -77,3 +83,11 @@ Abweichungen:
    Es gibt dafür bisher kein passendes Gegenstück.
 6. **Letzte Vorlage einer Art.** AuftragsKompass archiviert Vorlagen, statt sie
    zu löschen, und verlangt keine Mindestzahl je Art.
+7. **Nur in der Eventakte, nur mit Vorlage.** Bookitup legt Belege auch frei
+   unter „Dokumente“ an und fragt dort nach dem Kunden. AuftragsKompass legt
+   sie wie alle Belege in der Eventakte an, für deren Hauptkontakt, und
+   verlangt eine aktive Vorlage der Art.
+8. **Mahnung ohne Zahlungslogik.** Die Mahnung ist ein eigenständiger Beleg
+   mit Positionen und Preisen. Sie verweist nicht auf eine Rechnung, hat kein
+   Zahlungsziel und keine Zahlungserfassung. Eine solche Verknüpfung haben
+   wir in Bookitup nicht beobachtet.

@@ -1507,38 +1507,120 @@ test('the deadline routes read defaults, save with the version and refuse bad in
   }
 });
 
-test('a template of a kind without documents yet creates no draft', async () => {
+// VA-02: Bookitup's Mahnung, Lieferschein and Packliste in the event file.
+test('reminder, delivery note and packing list drafts are created, edited and finalized', async () => {
   const s = await scenario();
-  for (const kind of ['reminder', 'delivery_note', 'packing_list'] as const) {
+  const kinds = ['reminder', 'delivery_note', 'packing_list'] as const;
+  for (const [kind, pattern] of [
+    ['reminder', 'MA-{SEQ}'],
+    ['delivery_note', 'LS-{SEQ}'],
+    ['packing_list', 'PL-{SEQ}'],
+  ] as const)
+    await documentNumberRepository(pool, s.scope).save(s.actor, kind, {
+      pattern,
+      minLength: 2,
+      nextValue: 1,
+    });
+  for (const kind of kinds) {
     const template = await documentTemplateRepository(pool, s.scope).save(
       s.actor,
       {
         kind,
         name: 'Fictional ' + kind,
-        subject: 'Fiktiv',
-        introText: '',
-        outroText: '',
+        subject: 'Fiktiv für {{contact}}',
+        introText: 'Fiktive Einleitung',
+        outroText: 'Fiktiver Schluss',
         validityDays: 14,
         state: 'active',
         positions: [
           {
             productId: null,
             description: 'Fictional photo box',
-            quantity: 1,
+            quantity: 2,
             unit: 'Stück',
-            unitPriceMinor: 0,
-            taxBasisPoints: 0,
+            unitPriceMinor: 24900,
+            taxBasisPoints: 1900,
             discountBasisPoints: 0,
           },
         ],
       },
     );
+    const draft = await s.repo.createDraft(s.actor, {
+      templateId: template.id,
+      eventId: s.eventId,
+      contactId: s.contactId,
+    });
+    expect(draft).toMatchObject({ kind, state: 'draft', number: null });
+    const priced = kind === 'reminder';
+    expect(draft.grossMinor).toBe(priced ? 49800 : 0);
+    const line = {
+      productId: null,
+      description: 'Fictional photo box',
+      quantity: 3,
+      unit: 'Stück',
+      unitPriceMinor: 10000,
+      taxBasisPoints: 1900,
+      discountBasisPoints: 500,
+      priceBasis: 'net' as const,
+    };
+    if (!priced)
+      await expect(
+        s.repo.updateDraftContent(
+          s.actor,
+          draft.id,
+          draftContent(draft.version, {
+            totalDiscountKind: 'amount',
+            totalDiscountValue: 100,
+          }),
+        ),
+      ).rejects.toMatchObject({ reason: 'invalid_content' });
+    const edited = await s.repo.updateDraftContent(
+      s.actor,
+      draft.id,
+      draftContent(draft.version, { lines: [line] }),
+    );
+    // A quantity-only kind drops every sent price; a reminder keeps them.
+    expect(edited.lines[0]).toMatchObject(
+      priced
+        ? { unitPriceMinor: 10000, taxBasisPoints: 1900 }
+        : {
+            quantity: 3,
+            unitPriceMinor: 0,
+            taxBasisPoints: 0,
+            discountBasisPoints: 0,
+            priceBasis: 'gross',
+          },
+    );
+    expect(edited.grossMinor).toBe(priced ? 33915 : 0);
+    // Invoice fields stay refused on these kinds.
     await expect(
-      s.repo.createDraft(s.actor, {
-        templateId: template.id,
-        eventId: s.eventId,
-        contactId: s.contactId,
-      }),
-    ).rejects.toMatchObject({ reason: 'invalid_kind' });
+      s.repo.updateDraftContent(
+        s.actor,
+        draft.id,
+        draftContent(edited.version, { paymentTermDays: 10 }),
+      ),
+    ).rejects.toMatchObject({ reason: 'invalid_content' });
+    const rendered = s.rendered.length;
+    const final = await s.repo.finalize(s.actor, draft.id, edited.version);
+    expect(final.state).toBe('final');
+    expect(final.number).toBe(
+      { reminder: 'MA-01', delivery_note: 'LS-01', packing_list: 'PL-01' }[
+        kind
+      ],
+    );
+    const html = s.rendered.slice(rendered).join('\n');
+    expect(html).toContain(
+      {
+        reminder: 'Mahnung',
+        delivery_note: 'Lieferschein',
+        packing_list: 'Packliste',
+      }[kind] + ' Nr. ',
+    );
+    if (priced) expect(html).toContain('<th>Einzelpreis</th>');
+    else {
+      expect(html).toContain('<table class="positions quantities">');
+      expect(html).not.toContain('<th>Einzelpreis</th>');
+    }
+    expect((await storedDates(s.scope, draft.id)).due_date).toBeNull();
   }
 });

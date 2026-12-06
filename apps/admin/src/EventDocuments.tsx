@@ -85,7 +85,18 @@ type CreateKind =
   | 'invoice'
   | 'final_invoice'
   | 'correction'
-  | 'blank_invoice';
+  | 'blank_invoice'
+  | TemplateKind;
+// VA-02: Bookitup's Mahnung, Lieferschein and Packliste start from one of
+// their templates ("Dokumentenart -> Vorlage"), never blank.
+type TemplateKind = 'reminder' | 'delivery_note' | 'packing_list';
+const templateKinds = new Set<string>([
+  'reminder',
+  'delivery_note',
+  'packing_list',
+]);
+const isTemplateKind = (kind: string): kind is TemplateKind =>
+  templateKinds.has(kind);
 type BlankInvoiceRequest = {
   eventId: string;
   contactId: string;
@@ -339,6 +350,10 @@ function uncertainCreateMessage(kind: CreateKind) {
       return 'Der Status der Schlussrechnung ist unklar. Bitte Dateien aktualisieren und vorhandene Rechnungen prüfen, bevor Sie erneut anlegen.';
     case 'correction':
       return 'Der Status der Rechnungskorrektur ist unklar. Bitte Dateien aktualisieren und vorhandene Korrekturen prüfen, bevor Sie erneut anlegen.';
+    case 'reminder':
+    case 'delivery_note':
+    case 'packing_list':
+      return `Der Status der ${kindSingular[kind]} ist unklar. Bitte Dateien aktualisieren und vorhandene Einträge prüfen, bevor Sie erneut anlegen.`;
     default:
       return 'Der Status der Anzahlungsrechnung ist unklar. Bitte Dateien aktualisieren und vorhandene Anzahlungen prüfen, bevor Sie erneut anlegen.';
   }
@@ -354,6 +369,10 @@ function reconciledCreateMessage(kind: CreateKind) {
       return 'Liste aktualisiert. Bitte prüfen Sie vorhandene Rechnungen, bevor Sie erneut anlegen.';
     case 'correction':
       return 'Liste aktualisiert. Bitte prüfen Sie vorhandene Korrekturen, bevor Sie erneut anlegen.';
+    case 'reminder':
+    case 'delivery_note':
+    case 'packing_list':
+      return `Liste aktualisiert. Bitte prüfen Sie vorhandene ${kindLabels[kind]}, bevor Sie erneut anlegen.`;
     default:
       return 'Liste aktualisiert. Bitte vorhandene Anzahlungen prüfen; der unklare Versuch lässt sich nicht sicher einer einzelnen Anzahlung zuordnen.';
   }
@@ -368,6 +387,9 @@ const kindOrder = [
   'deposit_invoice',
   'invoice',
   'correction',
+  'reminder',
+  'delivery_note',
+  'packing_list',
 ] as const;
 const kindLabels: Record<string, string> = {
   offer: 'Angebote',
@@ -375,6 +397,9 @@ const kindLabels: Record<string, string> = {
   deposit_invoice: 'Anzahlungsrechnungen',
   invoice: 'Rechnungen',
   correction: 'Rechnungskorrekturen',
+  reminder: 'Mahnungen',
+  delivery_note: 'Lieferscheine',
+  packing_list: 'Packlisten',
 };
 const otherKindLabel = 'Weitere Dateien';
 const knownKinds = new Set<string>(kindOrder);
@@ -386,6 +411,9 @@ const kindSingular: Record<string, string> = {
   deposit_invoice: 'Anzahlungsrechnung',
   invoice: 'Rechnung',
   correction: 'Rechnungskorrektur',
+  reminder: 'Mahnung',
+  delivery_note: 'Lieferschein',
+  packing_list: 'Packliste',
 };
 function kindName(entry: { kind: string; invoiceRole?: 'final' | null }) {
   // BKP019.c3.2: a final invoice names its role in every label it owns, so no
@@ -427,6 +455,9 @@ const editableDraftKinds = new Set<string>([
   'deposit_invoice',
   'invoice',
   'correction',
+  'reminder',
+  'delivery_note',
+  'packing_list',
 ]);
 
 // One off-shape row must never take the whole event file down with it.
@@ -1094,9 +1125,12 @@ export function EventDocuments({
       fetch('/api/v1/document-templates'),
     ]);
     if (!documentReply.ok || !templateReply.ok) throw new Error('load');
-    const offers = ((await templateReply.json()) as TemplateRow[]).filter(
-      (entry) => entry.kind === 'offer' && entry.state === 'active',
-    );
+    const usable = ((await templateReply.json()) as TemplateRow[]).filter(
+        (entry) =>
+          (entry.kind === 'offer' || templateKinds.has(entry.kind)) &&
+          entry.state === 'active',
+      ),
+      offers = usable.filter((entry) => entry.kind === 'offer');
     const rows = await validDocuments(
       documentReply,
       strict ? eventId : undefined,
@@ -1107,7 +1141,7 @@ export function EventDocuments({
     )
       throw new Error('created-document-missing');
     setDocuments(rows);
-    setTemplates(offers);
+    setTemplates(usable);
     setTemplateId((current) => current || offers[0]?.id || '');
     setInitialLoadFailed(false);
     return rows;
@@ -1156,6 +1190,9 @@ export function EventDocuments({
     event.preventDefault();
     if (!contactId || createUncertain || mutating.current || recordRemoving)
       return;
+    // VA-02: the same template create serves Mahnung, Lieferschein, Packliste.
+    const expectedKind = isTemplateKind(createKind) ? createKind : 'offer';
+    if (expectedKind !== 'offer' && !templateId) return;
     const isBlank = templateId === '',
       expectedTemplateId = templateId || null;
     mutating.current = true;
@@ -1188,7 +1225,7 @@ export function EventDocuments({
       if (
         typeof created.id !== 'string' ||
         created.id.length === 0 ||
-        created.kind !== 'offer' ||
+        created.kind !== expectedKind ||
         created.state !== 'draft' ||
         created.eventId !== eventId ||
         created.contactId !== contactId ||
@@ -1379,7 +1416,8 @@ export function EventDocuments({
   }
   async function createSelected(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (createKind === 'offer') return create(event);
+    if (createKind === 'offer' || isTemplateKind(createKind))
+      return create(event);
     if (createKind === 'blank_invoice') return createBlankInvoice();
     if (createKind === 'order_confirmation') {
       const source = confirmationSources.find(
@@ -4861,7 +4899,7 @@ export function EventDocuments({
             ) : (
               <p>Noch kein Angebot zu diesem Event.</p>
             )}
-            {!templates.length && (
+            {!templates.some((entry) => entry.kind === 'offer') && (
               <p className="document-hint">
                 Keine aktive Angebotsvorlage. Sie können auch ohne Vorlage
                 starten oder unter Einstellungen → Dokumentvorlagen eine Vorlage
@@ -4923,7 +4961,9 @@ export function EventDocuments({
                             ? 'Rechnungskorrektur anlegen'
                             : createKind === 'blank_invoice'
                               ? 'Rechnung ohne Auftragsbestätigung anlegen'
-                              : 'Anzahlungsrechnung anlegen'}
+                              : isTemplateKind(createKind)
+                                ? kindSingular[createKind] + ' anlegen'
+                                : 'Anzahlungsrechnung anlegen'}
                 </h4>
                 {(createKind === 'offer' || createKind === 'blank_invoice') && (
                   <p>
@@ -4993,6 +5033,11 @@ export function EventDocuments({
                         onChange={(event) => {
                           const kind = event.target.value as CreateKind;
                           setCreateKind(kind);
+                          if (kind === 'offer' || isTemplateKind(kind))
+                            setTemplateId(
+                              templates.find((entry) => entry.kind === kind)
+                                ?.id ?? '',
+                            );
                           if (kind === 'order_confirmation')
                             setConfirmationSourceId(
                               confirmationSources[0]?.id ?? '',
@@ -5030,9 +5075,55 @@ export function EventDocuments({
                         <option value="blank_invoice">
                           Rechnung ohne Auftragsbestätigung
                         </option>
+                        <option value="reminder">Mahnung</option>
+                        <option value="delivery_note">Lieferschein</option>
+                        <option value="packing_list">Packliste</option>
                       </select>
                     </label>
-                    {createKind === 'offer' ? (
+                    {isTemplateKind(createKind) ? (
+                      templates.some((entry) => entry.kind === createKind) ? (
+                        <>
+                          <label>
+                            Vorlage
+                            <select
+                              disabled={!contactId}
+                              value={templateId}
+                              onChange={(event) =>
+                                setTemplateId(event.target.value)
+                              }
+                            >
+                              {templates
+                                .filter((entry) => entry.kind === createKind)
+                                .map((entry) => (
+                                  <option key={entry.id} value={entry.id}>
+                                    {entry.name}
+                                  </option>
+                                ))}
+                            </select>
+                          </label>
+                          {!contactId && (
+                            <p className="document-hint">
+                              Zuerst einen Hauptkontakt zuordnen.
+                            </p>
+                          )}
+                          <button
+                            className="primary-action"
+                            disabled={!contactId || !templateId}
+                          >
+                            Entwurf anlegen
+                          </button>
+                        </>
+                      ) : (
+                        <p className="document-hint">
+                          Keine aktive Vorlage für {kindSingular[createKind]}.
+                          Lege sie unter{' '}
+                          <a href="#settings-templates">
+                            Einstellungen → Dokumentvorlagen
+                          </a>{' '}
+                          an.
+                        </p>
+                      )
+                    ) : createKind === 'offer' ? (
                       <>
                         <label>
                           Vorlage
@@ -5044,11 +5135,13 @@ export function EventDocuments({
                             }
                           >
                             <option value="">Ohne Vorlage</option>
-                            {templates.map((entry) => (
-                              <option key={entry.id} value={entry.id}>
-                                {entry.name}
-                              </option>
-                            ))}
+                            {templates
+                              .filter((entry) => entry.kind === 'offer')
+                              .map((entry) => (
+                                <option key={entry.id} value={entry.id}>
+                                  {entry.name}
+                                </option>
+                              ))}
                           </select>
                         </label>
                         <button
