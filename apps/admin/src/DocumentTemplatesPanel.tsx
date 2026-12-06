@@ -89,13 +89,22 @@ const kinds: [string, string][] = [
   ['deposit_invoice', 'Anzahlungsrechnung'],
   ['invoice', 'Rechnung'],
   ['correction', 'Rechnungskorrektur'],
+  ['reminder', 'Mahnung'],
+  ['delivery_note', 'Lieferschein'],
+  ['packing_list', 'Packliste'],
 ];
+// VA-01: like Bookitup, a delivery note and a packing list carry only
+// quantity and unit; their positions store no price, tax or discount.
+const quantityOnlyKinds = new Set(['delivery_note', 'packing_list']);
 const templateKindGroups: [string, string][] = [
   ['offer', 'Angebote'],
   ['order_confirmation', 'Auftragsbestätigungen'],
   ['deposit_invoice', 'Anzahlungsrechnungen'],
   ['invoice', 'Rechnungen'],
   ['correction', 'Rechnungskorrekturen'],
+  ['reminder', 'Mahnungen'],
+  ['delivery_note', 'Lieferscheine'],
+  ['packing_list', 'Packlisten'],
 ];
 const states: [string, string][] = [
   ['active', 'Aktiv'],
@@ -489,6 +498,8 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
   const [previewError, setPreviewError] = useState('');
   const [search, setSearch] = useState('');
   const [kindFilter, setKindFilter] = useState('');
+  const [editorKind, setEditorKind] = useState('offer');
+  const quantityOnly = quantityOnlyKinds.has(editorKind);
   const [stateFilter, setStateFilter] = useState('');
   const [placeholderNotice, setPlaceholderNotice] = useState<{
     field: PlaceholderField;
@@ -853,6 +864,7 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
     editorOpenRef.current = true;
     setEditorOpen(true);
     setDraft(nextDraft);
+    setEditorKind(nextDraft?.kind ?? 'offer');
     setPositions(nextPositions);
     setEditing(Boolean(template) && !copy);
   }
@@ -1005,7 +1017,8 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
     element.setSelectionRange(caretAfter, caretAfter);
   }
   function templatePayload(form: HTMLFormElement): TemplatePayload {
-    const data = new FormData(form);
+    const data = new FormData(form),
+      plain = quantityOnlyKinds.has(String(data.get('kind')));
     return {
       kind: String(data.get('kind')),
       name: String(data.get('name')),
@@ -1021,17 +1034,18 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
           description: position.description,
           quantity: Number(position.quantity),
           unit: position.unit,
-          unitPriceMinor: parseHundredths(position.price),
-          taxBasisPoints: parseHundredths(position.tax),
-          discountBasisPoints: parseHundredths(position.discount),
+          // VA-01: a quantity-only kind sends no price, tax or discount.
+          unitPriceMinor: plain ? 0 : parseHundredths(position.price),
+          taxBasisPoints: plain ? 0 : parseHundredths(position.tax),
+          discountBasisPoints: plain ? 0 : parseHundredths(position.discount),
           // DOC-PRODUCT-01.4: percentage mode names null, never 0 - a zero
           // amount would print "Rabatt 0,00 €". Euro mode sends the exact minor
           // amount.
           discountAmountMinor:
-            position.discountMode === 'amount'
+            !plain && position.discountMode === 'amount'
               ? parseHundredths(position.discountAmount)
               : null,
-          priceBasis: position.priceBasis,
+          priceBasis: plain ? 'gross' : position.priceBasis,
         })),
     };
   }
@@ -1796,7 +1810,14 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
             <legend>{editing ? 'Vorlage bearbeiten' : 'Neue Vorlage'}</legend>
             <label>
               Dokumentart
-              <select name="kind" defaultValue={draft?.kind ?? 'offer'}>
+              <select
+                name="kind"
+                defaultValue={draft?.kind ?? 'offer'}
+                onChange={(event) => {
+                  invalidatePreview();
+                  setEditorKind(event.target.value);
+                }}
+              >
                 {kinds.map(([value, label]) => (
                   <option key={value} value={value}>
                     {label}
@@ -1972,14 +1993,16 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
                       togglePriceFields(index);
                     }}
                   >
-                    Preis und Rabatt{' '}
+                    {quantityOnly ? 'Menge und Einheit' : 'Preis und Rabatt'}{' '}
                     <span className="offer-draft-position-price-preview">
-                      {priceFieldsPreview(
-                        position.quantity,
-                        position.unit,
-                        position.price,
-                        position.tax,
-                      )}
+                      {quantityOnly
+                        ? `${position.quantity} ${position.unit}`
+                        : priceFieldsPreview(
+                            position.quantity,
+                            position.unit,
+                            position.price,
+                            position.tax,
+                          )}
                     </span>
                   </summary>
                   <div className="offer-draft-position-price-fields">
@@ -2005,76 +2028,84 @@ export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
                         }
                       />
                     </label>
-                    <label>
-                      {smallBusiness && zeroRate(position.tax)
-                        ? 'Einzelpreis in Euro'
-                        : priceLabel(position.priceBasis)}
-                      <input
-                        inputMode="decimal"
-                        value={position.price}
-                        onChange={(event) =>
-                          updatePosition(index, { price: event.target.value })
-                        }
-                      />
-                    </label>
-                    {!(smallBusiness && zeroRate(position.tax)) && (
+                    {!quantityOnly && (
                       <>
                         <label>
-                          Preisbasis
-                          <select
-                            value={position.priceBasis}
-                            onChange={(event) =>
-                              updatePosition(index, {
-                                priceBasis:
-                                  event.target.value === 'net'
-                                    ? 'net'
-                                    : 'gross',
-                              })
-                            }
-                          >
-                            <option value="gross">Brutto</option>
-                            <option value="net">Netto</option>
-                          </select>
-                        </label>
-                        <label>
-                          Steuersatz in Prozent
+                          {smallBusiness && zeroRate(position.tax)
+                            ? 'Einzelpreis in Euro'
+                            : priceLabel(position.priceBasis)}
                           <input
                             inputMode="decimal"
-                            value={position.tax}
+                            value={position.price}
                             onChange={(event) =>
-                              updatePosition(index, { tax: event.target.value })
+                              updatePosition(index, {
+                                price: event.target.value,
+                              })
                             }
                           />
                         </label>
-                      </>
-                    )}
-                    {/* DOC-PRODUCT-01.4 / EDITOR-LAYOUT-01: one number field
+                        {!(smallBusiness && zeroRate(position.tax)) && (
+                          <>
+                            <label>
+                              Preisbasis
+                              <select
+                                value={position.priceBasis}
+                                onChange={(event) =>
+                                  updatePosition(index, {
+                                    priceBasis:
+                                      event.target.value === 'net'
+                                        ? 'net'
+                                        : 'gross',
+                                  })
+                                }
+                              >
+                                <option value="gross">Brutto</option>
+                                <option value="net">Netto</option>
+                              </select>
+                            </label>
+                            <label>
+                              Steuersatz in Prozent
+                              <input
+                                inputMode="decimal"
+                                value={position.tax}
+                                onChange={(event) =>
+                                  updatePosition(index, {
+                                    tax: event.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                          </>
+                        )}
+                        {/* DOC-PRODUCT-01.4 / EDITOR-LAYOUT-01: one number field
                         with its unit switch beside it; the other stored value
                         keeps its place in the form and is never converted. */}
-                    <DiscountField
-                      mode={position.discountMode}
-                      value={
-                        position.discountMode === 'percent'
-                          ? position.discount
-                          : position.discountAmount
-                      }
-                      valueLabel={
-                        position.discountMode === 'percent'
-                          ? 'Rabatt in Prozent'
-                          : 'Rabatt in Euro'
-                      }
-                      onValueChange={(value) =>
-                        updatePosition(
-                          index,
-                          position.discountMode === 'percent'
-                            ? { discount: value }
-                            : { discountAmount: value },
-                        )
-                      }
-                      onModeChange={(mode) =>
-                        updatePosition(index, { discountMode: mode })
-                      }
-                    />
+                        <DiscountField
+                          mode={position.discountMode}
+                          value={
+                            position.discountMode === 'percent'
+                              ? position.discount
+                              : position.discountAmount
+                          }
+                          valueLabel={
+                            position.discountMode === 'percent'
+                              ? 'Rabatt in Prozent'
+                              : 'Rabatt in Euro'
+                          }
+                          onValueChange={(value) =>
+                            updatePosition(
+                              index,
+                              position.discountMode === 'percent'
+                                ? { discount: value }
+                                : { discountAmount: value },
+                            )
+                          }
+                          onModeChange={(mode) =>
+                            updatePosition(index, { discountMode: mode })
+                          }
+                        />
+                      </>
+                    )}
                   </div>
                 </details>
               </fieldset>

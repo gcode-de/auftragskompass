@@ -32,6 +32,7 @@ import {
   assertTemplateText,
   documentTemplateFields,
   DocumentTemplateError,
+  quantityOnlyKinds,
   renderTemplate,
   type DocumentKind,
   type DocumentTemplateInput,
@@ -339,6 +340,9 @@ const documentTitles: Record<DocumentKind, string> = {
   order_confirmation: 'Auftragsbestätigung',
   deposit_invoice: 'Anzahlungsrechnung',
   correction: 'Rechnungskorrektur',
+  reminder: 'Mahnung',
+  delivery_note: 'Lieferschein',
+  packing_list: 'Packliste',
 };
 
 // Basis points to a plain percentage: 1900 -> '19', 750 -> '7,50'.
@@ -395,7 +399,12 @@ export function renderDocumentHtml(input: DocumentRenderInput): string {
     printed = (minor: number) => sign * minor,
     // KU-01: tax-free paper only when the rule is on *and* nothing is taxed,
     // so a correction of an older taxed invoice never hides its tax.
+    // VA-01: a delivery note or packing list lists what goes out - quantity
+    // and unit only, no price column, no totals and no tax statement.
+    quantityOnly =
+      input.kind !== undefined && quantityOnlyKinds.has(input.kind),
     smallBusinessNote =
+      !quantityOnly &&
       layout.smallBusiness &&
       layout.smallBusinessNote?.trim() &&
       serviceLines.every((line) => line.taxBasisPoints === 0)
@@ -408,7 +417,20 @@ export function renderDocumentHtml(input: DocumentRenderInput): string {
   let position = 0;
   const rows = input.lines.map((line) => {
       if (line.kind === 'info')
-        return `    <tr class="position-info"><td colspan="${layout.showPositionNumbers ? 5 : 4}">${lines(line.description)}</td></tr>`;
+        return `    <tr class="position-info"><td colspan="${(layout.showPositionNumbers ? 5 : 4) - (quantityOnly ? 2 : 0)}">${lines(line.description)}</td></tr>`;
+      if (quantityOnly) {
+        position += 1;
+        const cells = [
+          ...(layout.showPositionNumbers ? [String(position)] : []),
+          (line.optional ? 'Optional: ' : '') +
+            escapeHtml(line.description) +
+            (line.infoText
+              ? `<br><span class="position-info-text">${lines(line.infoText)}</span>`
+              : ''),
+          `${line.quantity} ${escapeHtml(line.unit)}`,
+        ];
+        return `    <tr>${cells.map((cell) => `<td>${cell}</td>`).join('')}</tr>`;
+      }
       const computed = totals.lines[position]!;
       position += 1;
       // A fixed amount replaces the percentage in the same span - never both,
@@ -439,13 +461,19 @@ export function renderDocumentHtml(input: DocumentRenderInput): string {
       ];
       return `    <tr>${cells.map((cell) => `<td>${cell}</td>`).join('')}</tr>`;
     }),
-    head = [
-      ...(layout.showPositionNumbers ? ['Pos.'] : []),
-      'Beschreibung',
-      'Einzelpreis',
-      'Menge',
-      'Preis',
-    ],
+    head = quantityOnly
+      ? [
+          ...(layout.showPositionNumbers ? ['Pos.'] : []),
+          'Beschreibung',
+          'Menge',
+        ]
+      : [
+          ...(layout.showPositionNumbers ? ['Pos.'] : []),
+          'Beschreibung',
+          'Einzelpreis',
+          'Menge',
+          'Preis',
+        ],
     taxRows =
       totals.taxGroups
         .map(
@@ -459,7 +487,7 @@ export function renderDocumentHtml(input: DocumentRenderInput): string {
         ? ''
         : '      <tr><td>Umsatzsteuer 0 %</td><td>0,00 €</td></tr>');
   const mainTotals =
-    serviceLines.length > 0 || input.lines.length === 0
+    !quantityOnly && (serviceLines.length > 0 || input.lines.length === 0)
       ? `    <table class="totals totals-main">
 ${hasOptional ? '      <caption class="totals-note">Optionale Positionen sind nicht in der Gesamtsumme berücksichtigt.</caption>\n' : ''}${
           smallBusinessNote
@@ -497,8 +525,9 @@ ${taxRows}
 `,
       )
       .join('');
-  const discountBlock = layout.totalDiscount
-    ? `    <table class="totals">
+  const discountBlock =
+    layout.totalDiscount && !quantityOnly
+      ? `    <table class="totals">
       <tr><td>Gesamtrabatt${
         layout.totalDiscount.note
           ? ` (${lines(layout.totalDiscount.note)})`
@@ -507,14 +536,14 @@ ${taxRows}
         -printed(layout.totalDiscount.discountMinor),
       )} €</td></tr>
 ${discountTaxRows}${
-        settlement || reference
-          ? ''
-          : `      <tr><td>Zu zahlender Betrag</td><td>${formatMinorUnits(
-              printed(layout.totalDiscount.payableMinor),
-            )} €</td></tr>\n`
-      }    </table>
+          settlement || reference
+            ? ''
+            : `      <tr><td>Zu zahlender Betrag</td><td>${formatMinorUnits(
+                printed(layout.totalDiscount.payableMinor),
+              )} €</td></tr>\n`
+        }    </table>
 `
-    : '';
+      : '';
   const bankAccount = layout.bankAccount?.trim(),
     footer = [
       layout.footerLeft,
@@ -568,7 +597,13 @@ ${discountTaxRows}${
       .totals td { white-space: nowrap; }
       .positions td:nth-last-child(3), .positions td:last-child { width: 13%; }
       .positions td:nth-last-child(2) { width: 12%; white-space: nowrap; }
-${input.lines.length > serviceLines.length ? `      .positions .position-info td { width: auto; text-align: left; white-space: normal; }\n` : ''}      .position-discount { font-size: 8pt; }
+${input.lines.length > serviceLines.length ? `      .positions .position-info td { width: auto; text-align: left; white-space: normal; }\n` : ''}${
+    quantityOnly
+      ? `      .positions.quantities td:nth-child(n), .positions.quantities th:nth-child(n) { width: auto; white-space: normal; text-align: left; }
+      .positions.quantities td:last-child, .positions.quantities th:last-child { width: 18%; white-space: nowrap; text-align: right; }
+`
+      : ''
+  }      .position-discount { font-size: 8pt; }
       .totals { margin-top: 3mm; margin-left: auto; width: auto; min-width: 60mm; font-size: 9pt; }
       .totals tr:last-child { background: #eeeeee; font-weight: bold; }
       .totals-main { width: 100%; }
@@ -644,7 +679,7 @@ ${
             `    <p><strong>${escapeHtml(label)}</strong><br>${lines(value)}</p>\n`,
         )
         .join('')
-    : `    <table class="positions">
+    : `    <table class="positions${quantityOnly ? ' quantities' : ''}">
       <thead><tr>${head.map((cell) => `<th>${cell}</th>`).join('')}</tr></thead>
       <tbody>
 ${rows.join('\n')}

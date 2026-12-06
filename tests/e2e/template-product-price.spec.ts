@@ -2095,3 +2095,46 @@ test('the central deadlines below the templates save like Bookitup Fristen', asy
   }
   expect(unexpectedApiWrites).toEqual([]);
 });
+
+test('a delivery note template shows quantity and unit only, like Bookitup', async ({
+  page,
+}) => {
+  const { unexpectedApiWrites } = await stubTemplateApis(page);
+  const firstPosition = await openTemplateEditor(page);
+  await expect(
+    firstPosition.getByLabel('Einzelpreis (Brutto) in Euro'),
+  ).toBeVisible();
+  await page.locator('select[name="kind"]').selectOption('delivery_note');
+  await expect(firstPosition.getByLabel(/Einzelpreis/)).toHaveCount(0);
+  await expect(firstPosition.getByLabel('Steuersatz in Prozent')).toHaveCount(
+    0,
+  );
+  await expect(firstPosition.getByLabel('Menge')).toBeVisible();
+  await expect(firstPosition.getByLabel('Einheit')).toBeVisible();
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await firstPosition.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+        .toBeLessThanOrEqual(width + 1);
+      const accessibility = await new AxeBuilder({ page })
+        .include('#document-templates')
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+        .analyze();
+      expect(accessibility.violations).toEqual([]);
+      await firstPosition.screenshot({
+        path: test
+          .info()
+          .outputPath(`delivery-note-template-${theme}-${width}.png`),
+        animations: 'disabled',
+      });
+    }
+  }
+  await page.locator('select[name="kind"]').selectOption('reminder');
+  await expect(
+    firstPosition.getByLabel('Einzelpreis (Brutto) in Euro'),
+  ).toBeVisible();
+  expect(unexpectedApiWrites).toEqual([]);
+});

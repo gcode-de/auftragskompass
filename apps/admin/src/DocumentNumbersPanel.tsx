@@ -14,6 +14,9 @@ const kinds: [string, string][] = [
   ['deposit_invoice', 'Anzahlungsrechnung'],
   ['invoice', 'Rechnung'],
   ['correction', 'Rechnungskorrektur'],
+  ['reminder', 'Mahnung'],
+  ['delivery_note', 'Lieferschein'],
+  ['packing_list', 'Packliste'],
 ];
 const defaults: Record<string, string> = {
   offer: 'AN-{YYYY}-{SEQ}',
@@ -21,6 +24,9 @@ const defaults: Record<string, string> = {
   deposit_invoice: 'AZ-{YYYY}-{SEQ}',
   invoice: 'RE-{YYYY}-{SEQ}',
   correction: 'KO-{YYYY}-{SEQ}',
+  reminder: 'MA-{YYYY}-{SEQ}',
+  delivery_note: 'LS-{YYYY}-{SEQ}',
+  packing_list: 'PL-{YYYY}-{SEQ}',
 };
 const emptyDraft = (kind: string): Draft => ({
   pattern: defaults[kind] ?? '{YYYY}-{SEQ}',

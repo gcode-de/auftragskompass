@@ -16,6 +16,7 @@ import {
   registerDocumentTemplateRoutes,
   type DocumentTemplateInput,
 } from '../../packages/core/src/document-templates.js';
+import { documentNumberRepository } from '../../packages/core/src/document-numbers.js';
 import {
   createHealthServer,
   loadRuntimeConfig,
@@ -710,4 +711,71 @@ test('the API rejects unknown placeholders, requires auth and enforces versions'
   } finally {
     await app.close();
   }
+});
+
+// VA-01: Bookitup's Mahnung, Lieferschein and Packliste as template kinds.
+test('reminder, delivery note and packing list templates and number ranges are stored', async () => {
+  const repo = documentTemplateRepository(pool, tenantId);
+  const reminder = await repo.save(actorId, {
+    ...input(),
+    kind: 'reminder',
+    name: 'Fictional reminder',
+  });
+  expect(reminder.kind).toBe('reminder');
+  expect(reminder.positions[0]).toMatchObject({
+    unitPriceMinor: 19900,
+    taxBasisPoints: 1900,
+  });
+  for (const kind of ['delivery_note', 'packing_list'] as const) {
+    const plain = await repo.save(actorId, {
+      ...input(),
+      kind,
+      name: 'Fictional ' + kind,
+      positions: [
+        { ...input().positions[1]!, discountAmountMinor: 100 },
+        { ...input().positions[0]!, priceBasis: 'net' },
+      ],
+    });
+    // A direct caller cannot store prices on a quantity-only kind.
+    expect(plain.positions).toEqual([
+      expect.objectContaining({
+        description: 'Fictional extra hour',
+        quantity: 2,
+        unit: 'Stunde',
+        unitPriceMinor: 0,
+        taxBasisPoints: 0,
+        discountBasisPoints: 0,
+        discountAmountMinor: null,
+        priceBasis: 'gross',
+      }),
+      expect.objectContaining({
+        description: 'Fictional box',
+        unitPriceMinor: 0,
+        priceBasis: 'gross',
+      }),
+    ]);
+  }
+  for (const kind of ['reminder', 'delivery_note', 'packing_list'] as const)
+    await documentNumberRepository(pool, tenantId).save(actorId, kind, {
+      pattern: 'X-{SEQ}',
+      minLength: 2,
+      nextValue: 1,
+    });
+  const ranges = await pool.query(
+    `SELECT kind FROM document_number_sequences WHERE tenant_id=$1
+      AND kind IN ('reminder','delivery_note','packing_list') ORDER BY kind`,
+    [tenantId],
+  );
+  expect(ranges.rows.map((row) => row.kind)).toEqual([
+    'delivery_note',
+    'packing_list',
+    'reminder',
+  ]);
+  // The database still refuses an unknown kind.
+  await expect(
+    pool.query(
+      `UPDATE document_templates SET kind='dunning' WHERE tenant_id=$1 AND id=$2`,
+      [tenantId, reminder.id],
+    ),
+  ).rejects.toMatchObject({ code: '23514' });
 });

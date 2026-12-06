@@ -70,10 +70,23 @@ Laufzeitbefund: [Fristen und Vorlagenarten](docs/bookitup-parity/deadlines-templ
       Routen inkl. 401/403), Komponente (Formular, Fehlerfälle), Chromium
       (Speichern, hell/dunkel 390/1280, axe). Commit
       `feat: add central document deadlines`.
-- [ ] **VA-01 — Vorlagenarten Mahnung, Lieferschein und Packliste.**
-      Eigene Belegarten mit Vorlagen, Nummernkreisen und PDF; Mahnung mit
-      Preisen wie eine Rechnung, Lieferschein und Packliste nur mit Menge und
-      Einheit. Umfang nach Befund in der Laufzeitnotiz.
+- [x] **VA-01 — Vorlagenarten Mahnung, Lieferschein und Packliste.**
+      Vorlagen und Nummernkreise kennen die Arten `reminder`,
+      `delivery_note` und `packing_list` (Vorgaben MA-, LS-, PL-). Die
+      Mahnung hat Positionen mit Preisen wie eine Rechnung. Lieferschein und
+      Packliste führen nur Menge und Einheit: Der Editor blendet Preis,
+      Steuer, Brutto/Netto und Rabatt aus, und der Server speichert dafür 0.
+      Das PDF druckt eine Tabelle Pos./Beschreibung/Menge ohne Summen und
+      ohne Steuerhinweis. Aus diesen Vorlagen entsteht noch kein Beleg
+      (`invalid_kind`), bis VA-02 kommt. Migration `0108_template_kinds.sql`.
+      Abnahme: Unit (Titel, preislose Tabelle), Integration (Speichern,
+      Preise entfernt, Nummernkreise, DB-Check, kein Entwurf), Komponente
+      (Arten, Felder, Nutzlast), Chromium (Editor hell/dunkel 390/1280, axe).
+      Commit `feat: add reminder, delivery note and packing list templates`.
+- [ ] **VA-02 — Mahnungen, Lieferscheine und Packlisten in der Eventakte.**
+      Belege dieser Arten aus einer Vorlage anlegen, bearbeiten, finalisieren
+      (eigener Nummernkreis) und als PDF bereitstellen, wie bei Bookitup
+      über „Dokumentenart → Vorlage → Kunde“.
 
 ## Aufgaben und Abläufe (Nutzauftrag 02.12.2026)
 

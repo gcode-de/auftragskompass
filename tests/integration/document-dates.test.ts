@@ -1506,3 +1506,39 @@ test('the deadline routes read defaults, save with the version and refuse bad in
     await app.close();
   }
 });
+
+test('a template of a kind without documents yet creates no draft', async () => {
+  const s = await scenario();
+  for (const kind of ['reminder', 'delivery_note', 'packing_list'] as const) {
+    const template = await documentTemplateRepository(pool, s.scope).save(
+      s.actor,
+      {
+        kind,
+        name: 'Fictional ' + kind,
+        subject: 'Fiktiv',
+        introText: '',
+        outroText: '',
+        validityDays: 14,
+        state: 'active',
+        positions: [
+          {
+            productId: null,
+            description: 'Fictional photo box',
+            quantity: 1,
+            unit: 'Stück',
+            unitPriceMinor: 0,
+            taxBasisPoints: 0,
+            discountBasisPoints: 0,
+          },
+        ],
+      },
+    );
+    await expect(
+      s.repo.createDraft(s.actor, {
+        templateId: template.id,
+        eventId: s.eventId,
+        contactId: s.contactId,
+      }),
+    ).rejects.toMatchObject({ reason: 'invalid_kind' });
+  }
+});

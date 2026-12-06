@@ -18,8 +18,33 @@ export const documentKinds = [
   'deposit_invoice',
   'invoice',
   'correction',
+  // VA-01: Bookitup's further template kinds. A reminder is priced like an
+  // invoice; a delivery note and a packing list carry only quantity and unit.
+  'reminder',
+  'delivery_note',
+  'packing_list',
 ] as const;
 export type DocumentKind = (typeof documentKinds)[number];
+export const quantityOnlyKinds: ReadonlySet<string> = new Set([
+  'delivery_note',
+  'packing_list',
+]);
+
+/** VA-01: a quantity-only template stores no price, tax or discount. */
+export function withoutPrices<T extends DocumentTemplateInput>(input: T): T {
+  if (!quantityOnlyKinds.has(input.kind)) return input;
+  return {
+    ...input,
+    positions: input.positions.map((position) => ({
+      ...position,
+      unitPriceMinor: 0,
+      taxBasisPoints: 0,
+      discountBasisPoints: 0,
+      discountAmountMinor: null,
+      priceBasis: 'gross' as const,
+    })),
+  };
+}
 
 // ET-02: the placeholders a stored template may reference.
 export const templatePlaceholders = [
@@ -270,6 +295,7 @@ export function documentTemplateRepository(pool: Pool, tenantId: string) {
       version?: number,
       requestId?: string,
     ) {
+      input = withoutPrices(input);
       assertTemplateText(input.subject, input.introText, input.outroText);
       const requestHash = requestId
         ? documentTemplateRequestHash(input)
