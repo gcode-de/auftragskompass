@@ -280,3 +280,50 @@ test.each([
     'Synthetic subject',
   );
 });
+
+// IMAP-01: Bookitup's mailbox block under the folders opens the setup dialog.
+test('the mailbox block under the folders opens the setup and reloads after saving', async () => {
+  let accounts: unknown[] = [];
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.startsWith('/api/v1/website-inquiries'))
+      return Response.json({ items: [], total: 0, offset: 0, limit: 25 });
+    if (url === '/api/v1/mail/accounts' && init?.method === 'POST') {
+      accounts = [
+        {
+          id: 'fictional-account',
+          name: 'versand@example.invalid',
+          fromAddress: 'versand@example.invalid',
+          description: 'Fiktives Hauptpostfach',
+          imapHost: 'imap.example.invalid',
+        },
+      ];
+      return Response.json(accounts[0], { status: 201 });
+    }
+    if (url === '/api/v1/mail/accounts') return Response.json(accounts);
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  const setup = await screen.findByRole('button', {
+    name: 'Posteingang einrichten',
+  });
+  fireEvent.click(setup);
+  await screen.findByRole('heading', { name: 'Posteingang einrichten' });
+  for (const [label, value] of [
+    ['E-Mail-Adresse', 'versand@example.invalid'],
+    ['SMTP-Host', 'smtp.example.invalid'],
+    ['Passwort', 'fictional-secret-password'],
+  ])
+    fireEvent.change(screen.getByLabelText(label!), { target: { value } });
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+  expect(
+    await screen.findByRole('button', {
+      name: 'Postfach bearbeiten: versand@example.invalid',
+    }),
+  ).toBeTruthy();
+  expect(screen.getByText('Fiktives Hauptpostfach')).toBeTruthy();
+  expect(await screen.findByText('Postfach gespeichert.')).toBeTruthy();
+  expect(
+    screen.queryByRole('heading', { name: 'Posteingang einrichten' }),
+  ).toBeNull();
+});

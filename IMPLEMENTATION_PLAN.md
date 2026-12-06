@@ -50,6 +50,41 @@ Bookitup-Instanz: [Kleinunternehmer-Abgleich](docs/bookitup-parity/small-busines
       Chromium (hell/dunkel 320/1280, axe). Commit
       `feat: add Bookitup-like VAT settings`.
 
+## Posteingang per IMAP wie Bookitup (Nutzauftrag 06.12.2026)
+
+Ersetzt C040–C042 für den laufenden Betrieb. Entscheidungen des Betreibers
+vor Beginn: Zuordnung nur über Mail-Header wie Bookitup (keine sichtbare
+Kennung), Bookitups Dialog „Posteingang einrichten“ nachbauen, einmalig die
+letzten 30 Tage abrufen, dazu Zuordnungsvorschlag, „Kontakt anlegen“,
+Gelesen-Abgleich zum IMAP-Server und Eingang im Event-Logbuch mit Glocke.
+Laufzeitbefund und Abweichungen:
+[Posteingang](docs/bookitup-parity/imap-inbox-2026-12-06.md).
+
+- [x] **IMAP-01 — Dialog „Posteingang einrichten“.** Unter den Mailordnern
+      steht je Postfach die Adresse mit „Posteingang einrichten“ bzw.
+      „Postfach bearbeiten“. Der Dialog fragt wie Bookitup E-Mail-Adresse,
+      SMTP (Host, Port, StartTLS/SSL), IMAP-Host (aus SMTP-Host oder Domain
+      vorausgefüllt, Port 993), Benutzername/Passwort und „Andere“ (BCC,
+      Antwortadresse, Beschreibung) ab. BCC und Antwortadresse wirken beim
+      Versand. Die Einstellungsseite „E-Mail-Versand“ behält nur die
+      Buchhaltungs-Mail und verweist auf das Postfach. Migration
+      `0110_mail_account_inbox.sql`. Abnahme: Integration (Felder, Prüfung,
+      Leeren, Worker-Umschlag, Reply-To-Header), Komponente (Dialog, Vorschlag,
+      Fehler, Seitenleiste, Einstellungen), Chromium (Anlegen, Ändern ohne
+      Passwort, axe, 320/1280). Commit
+      `feat: add the Bookitup-like mailbox setup dialog`.
+- [ ] **IMAP-02 — Abruf.** Worker ruft den IMAP-Posteingang ab: beim ersten
+      Lauf die letzten 30 Tage, danach neue Nachrichten über UIDVALIDITY und
+      UID-Cursor. Dubletten über Message-ID, HTML bereinigt, Anhänge über den
+      Speicheradapter mit Quarantäne. Fehler bleiben sichtbar.
+- [ ] **IMAP-03 — Zuordnung.** Antworten über In-Reply-To/References zum
+      Event der gesendeten Mail, sonst Absender → Kontakt → einziges offenes
+      Event, sonst Vorschlag zum Bestätigen. „Event zuweisen“, „Event daraus
+      erstellen“ und „Kontakt anlegen“ an der Mail; Ordner „ohne Eventbezug“.
+- [ ] **IMAP-04 — Gelesen-Abgleich und Hinweise.** Gelesen/erledigt setzt
+      `\Seen` auf dem Server; eine neue Kundenmail erscheint im Logbuch des
+      Events und als Glocke.
+
 ## Fristen und Vorlagenarten wie Bookitup (Nutzauftrag 06.12.2026)
 
 Abweichungen 6 und 7 aus dem

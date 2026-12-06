@@ -473,3 +473,48 @@ test('the account routes answer 403 for a session without an active membership',
   ).toBe(403);
   await forbidden.close();
 });
+
+// IMAP-01: Bookitup's setup dialog also keeps BCC, reply address and a note.
+test('an account stores its inbox host, blind copy, reply address and note', async () => {
+  const repo = mailRepository(pool, tenantId, encryptionKey);
+  const account = await repo.saveAccount(
+    actorId,
+    accountInput({
+      name: 'Fictional inbox account',
+      imapHost: 'imap.example.invalid',
+      imapPort: 993,
+      bccAddress: ' archiv@example.invalid ',
+      replyToAddress: 'antwort@example.invalid',
+      description: 'Fiktives Hauptpostfach',
+    }),
+  );
+  expect(account).toMatchObject({
+    imapHost: 'imap.example.invalid',
+    imapPort: 993,
+    bccAddress: 'archiv@example.invalid',
+    replyToAddress: 'antwort@example.invalid',
+    description: 'Fiktives Hauptpostfach',
+  });
+  const cleared = await repo.updateAccount(
+    actorId,
+    account.id,
+    accountInput({ name: 'Fictional inbox account', secret: '' }),
+  );
+  expect(cleared).toMatchObject({
+    bccAddress: '',
+    replyToAddress: '',
+    description: '',
+    hasSecret: true,
+  });
+  for (const broken of [
+    { bccAddress: 'a@example.invalid, b@example.invalid' },
+    { replyToAddress: 'not-an-address' },
+    { replyToAddress: 'x@example.invalid\r\nBcc: y@example.invalid' },
+  ])
+    await expect(
+      repo.saveAccount(
+        actorId,
+        accountInput({ name: 'Fictional broken inbox', ...broken }),
+      ),
+    ).rejects.toMatchObject({ reason: 'invalid_account' });
+});

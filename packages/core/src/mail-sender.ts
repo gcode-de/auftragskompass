@@ -24,6 +24,8 @@ export type MailSendEnvelope = {
   to: string[];
   cc: string[];
   bcc: string[];
+  /** IMAP-01: the account's reply address, a header only. */
+  replyTo?: string;
 };
 /**
  * MAIL-DOC-01: one attachment as bytes. The adapter only forwards what it was
@@ -198,6 +200,7 @@ export function smtpMailSender(options: SmtpSenderOptions): MailSender {
           // BCC stays in the envelope. nodemailer keeps it out of the generated
           // header, so no recipient ever sees the blind copies.
           ...(envelope.bcc.length ? { bcc: envelope.bcc.join(', ') } : {}),
+          ...(envelope.replyTo ? { replyTo: envelope.replyTo } : {}),
           subject: content.subject,
           text: content.text,
           ...(content.html === null ? {} : { html: content.html }),

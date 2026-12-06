@@ -427,3 +427,20 @@ test('carries an inline image with its content id next to the html', async () =>
   expect(raw).toContain('Content-Disposition: inline');
   expect(raw).toContain('multipart/related');
 });
+
+// IMAP-01: the account's reply address is a visible header, nothing else.
+test('carries the reply address as a Reply-To header', async () => {
+  const mock = mockServer({ plaintext: true });
+  open.push(mock);
+  const port = await mock.listen();
+  expect(
+    await smtpMailSender({
+      host: '127.0.0.1',
+      port,
+      username: '',
+      secret: '',
+    }).send({ ...envelope, replyTo: 'antwort@example.invalid' }, content),
+  ).toBe('sent');
+  expect(mock.state.message).toContain('Reply-To: antwort@example.invalid');
+  expect(mock.state.recipients).not.toContain('antwort@example.invalid');
+});

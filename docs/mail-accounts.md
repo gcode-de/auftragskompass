@@ -1,12 +1,30 @@
-# E-Mail-Versand: Versandkonto (MAIL-ACCOUNT-01)
+# E-Mail-Postfach: Einrichtung (MAIL-ACCOUNT-01, IMAP-01)
 
-Unter **Einstellungen → E-Mail-Versand** (`#settings-mail`) richtet der
-Betreiber das Versandkonto für ausgehende E-Mails ein – heute der
-Dokumentversand als Anhang und die optionale Benachrichtigung über neue
-Website-Anfragen. Das Speichern dieser Einstellungen sendet selbst keine
-E-Mail; echter Versand entsteht nur über die jeweils dokumentierte
-Versandaktion und die idempotente Outbox (siehe Plan-Einträge MAIL-021-A/B,
-MAIL-DOC-01, MAIL-NOTIFY-01).
+Seit IMAP-01 richtet der Betreiber das Postfach wie bei Bookitup unter
+**Mails** ein: Unter den Mailordnern steht je Postfach die Adresse mit
+„Posteingang einrichten“ (noch ohne IMAP-Host) oder „Postfach bearbeiten“.
+Der Dialog „Posteingang einrichten“ fragt E-Mail-Adresse, Absendername,
+SMTP (Host, Port, StartTLS oder SSL-verschlüsselt), IMAP-Host, Benutzername,
+Passwort und unter „Andere“ BCC, Antwortadresse und Beschreibung ab.
+Einstellungen → E-Mail-Versand (`#settings-mail`) enthält nur noch die
+Buchhaltungs-Mail und einen Verweis. Das Speichern sendet selbst keine
+E-Mail; echter Versand entsteht nur über die dokumentierten Versandaktionen
+und die idempotente Outbox.
+
+## Zusätzliche Felder (IMAP-01)
+
+- **IMAP-Host** – aus dem SMTP-Host (`smtp.` → `imap.`) oder der Domain der
+  Adresse vorausgefüllt, bis der Betreiber ihn selbst ändert. Port fest 993.
+  Leer bedeutet „nur versenden“.
+- **Blind-Kopie-E-Mail (BCC)** – eine Adresse, die jede Mail dieses Postfachs
+  zusätzlich als Blindkopie erhält (nur im Umschlag, nie als Kopfzeile;
+  doppelte Adressen werden zusammengefasst).
+- **Antwort-E-Mail-Adresse** – wird als `Reply-To` gesetzt.
+- **Beschreibung (nur für Dich)** – Notiz unter der Adresse in der
+  Seitenleiste, wird nie versendet.
+
+Der Dialog setzt den Kontonamen bei neuen Postfächern auf die Adresse;
+bestehende Konten behalten ihren Namen. Migration `0110_mail_account_inbox.sql`.
 
 ## Felder
 
@@ -24,8 +42,8 @@ MAIL-DOC-01, MAIL-NOTIFY-01).
   – `STARTTLS` (Standard, erzwungenes Upgrade),
   – `SSL/TLS (SMTPS)` (TLS ab Verbindungsaufbau, üblich Port 465),
   – `Ohne` (nur für ein lokales Relay **ohne** Benutzername; mit Benutzername
-    verweigern Datenbank-CHECK und Validierung diese Wahl – ein Passwort reist
-    nie unverschlüsselt, MAIL-021-B2).
+  verweigern Datenbank-CHECK und Validierung diese Wahl – ein Passwort reist
+  nie unverschlüsselt, MAIL-021-B2).
 - **Benutzername** – optional (ein Relay ohne Anmeldung bleibt möglich).
 - **Passwort** – wird verschlüsselt gespeichert und **nie wieder angezeigt**
   (die API antwortet nur mit `hasSecret`). Beim Bearbeiten gilt: leer lassen =
