@@ -64,11 +64,25 @@ lesend; Bookitup-Nutzer sehen Mails dort ebenfalls ohne Zutun.
 12. **Eigene BCC-Kopien** (Message-ID einer gesendeten Mail) werden nicht
     erneut als Eingang angelegt.
 
+IMAP-03a (umgesetzt): Zuordnung nur über Kopfzeilen und Absender wie
+Bookitup, Ordner „Ohne Eventbezug“ und Dialog „Event zuweisen“ mit Eventsuche.
+
+13. **Feste Message-ID beim Versand.** Damit In-Reply-To einer Kundenantwort
+    die gesendete Mail und ihr Event findet, setzt AuftragsKompass die
+    Message-ID selbst und speichert sie (gleich bei Wiederholungen).
+14. **Zuordnung über den Absender nur eindeutig.** Teilen sich zwei Kontakte
+    eine Adresse, wird nichts geraten; vergangene, annullierte und gelöschte
+    Events zählen nicht als offen. Eine Antwort auf eine Mail folgt deren Event
+    dagegen immer, auch wenn es annulliert ist.
+15. **Suche im Dialog** beginnt bei einem bekannten Absender mit dessen
+    Adresse, zeigt höchstens 20 Treffer und bittet sonst um Eingrenzung;
+    „Zuordnung lösen“ legt eine falsch zugeordnete Mail zurück.
+
 Geplant (vom Betreiber gewünschte Verbesserungen gegenüber Bookitup):
 
 6. **Zuordnungsvorschlag** statt stillem „ohne Eventbezug“, wenn ein Kontakt
-   mehrere Events hat (IMAP-03).
+   mehrere Events hat (umgesetzt in IMAP-03a: „Vorschlag übernehmen“).
 7. **„Kontakt anlegen“** für unbekannte Absender neben „Event daraus
-   erstellen“ (IMAP-03).
+   erstellen“ (IMAP-03b).
 8. **Gelesen-Abgleich** zum IMAP-Server (IMAP-04).
 9. **Eingang im Event-Logbuch und als Glocke** (IMAP-04).

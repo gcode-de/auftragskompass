@@ -263,11 +263,85 @@ async function recordFailure(
   );
 }
 
+type Assignment = {
+  eventId: string | null;
+  contactId: string | null;
+  suggestedEventId: string | null;
+};
+const references = (mail: Pick<InboundMail, 'inReplyTo' | 'references'>) =>
+  [mail.inReplyTo, ...mail.references.split(/\s+/).reverse()].filter(
+    (value): value is string => Boolean(value),
+  );
+
+/**
+ * IMAP-03a, header-only like Bookitup: a reply follows the event of the mail
+ * it answers (In-Reply-To, then References from the newest). Otherwise one
+ * active contact with this sender address and exactly one open event assign
+ * it; several open events only suggest the next one.
+ */
+export async function assignInbound(
+  client: Pick<PoolClient, 'query'>,
+  tenantId: string,
+  mail: Pick<InboundMail, 'from' | 'inReplyTo' | 'references'>,
+  now: Date,
+): Promise<Assignment> {
+  const none = { eventId: null, contactId: null, suggestedEventId: null };
+  const ids = references(mail);
+  if (ids.length) {
+    const replied = await client.query<{
+      event_id: string;
+      contact_id: string | null;
+    }>(
+      `SELECT m.event_id::text, m.contact_id::text FROM mail_messages m
+         JOIN events e ON e.tenant_id=m.tenant_id AND e.id=m.event_id
+        WHERE m.tenant_id=$1 AND m.message_id=ANY($2::text[])
+          AND e.deleted_at IS NULL
+        ORDER BY array_position($2::text[], m.message_id), m.created_at
+        LIMIT 1`,
+      [tenantId, ids],
+    );
+    const found = replied.rows[0];
+    if (found)
+      return {
+        eventId: found.event_id,
+        contactId: found.contact_id,
+        suggestedEventId: null,
+      };
+  }
+  if (!mail.from || mail.from.includes(',')) return none;
+  const contacts = await client.query<{ id: string }>(
+    `SELECT id::text FROM contacts
+      WHERE tenant_id=$1 AND email=$2 AND state='active' LIMIT 2`,
+    [tenantId, mail.from],
+  );
+  if (contacts.rows.length !== 1) return none;
+  const contactId = contacts.rows[0]!.id;
+  const open = await client.query<{ id: string }>(
+    `SELECT e.id::text FROM event_contacts c
+       JOIN events e ON e.tenant_id=c.tenant_id AND e.id=c.event_id
+      WHERE c.tenant_id=$1 AND c.contact_id=$2 AND e.deleted_at IS NULL
+        AND e.status IN ('inquiry','option','booked')
+        AND (e.event_date IS NULL
+             OR e.event_date >= ($3::timestamptz AT TIME ZONE e.time_zone)::date)
+      ORDER BY e.event_date NULLS LAST, e.id
+      LIMIT 2`,
+    [tenantId, contactId, now],
+  );
+  if (open.rows.length === 1)
+    return { eventId: open.rows[0]!.id, contactId, suggestedEventId: null };
+  return {
+    eventId: null,
+    contactId,
+    suggestedEventId: open.rows[0]?.id ?? null,
+  };
+}
+
 async function storeMessages(
   client: PoolClient,
   account: SyncAccountRow,
   uidValidity: bigint,
   messages: { uid: number; receivedAt: Date; mail: InboundMail }[],
+  now: Date,
 ) {
   let imported = 0;
   for (const { uid, receivedAt, mail } of messages) {
@@ -281,12 +355,15 @@ async function storeMessages(
       );
       if (known.rowCount) continue;
     }
+    const assigned = await assignInbound(client, account.tenant_id, mail, now);
     const inserted = await client.query(
       `INSERT INTO mail_messages
          (tenant_id,id,account_id,direction,folder,subject,body_text,body_html,
           from_address,to_addresses,cc_addresses,message_id,in_reply_to,
-          reference_ids,imap_uid,imap_uid_validity,created_at,updated_at)
-       VALUES ($1,$2,$3,'in','inbox',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,now())
+          reference_ids,imap_uid,imap_uid_validity,created_at,updated_at,
+          event_id,contact_id,suggested_event_id)
+       VALUES ($1,$2,$3,'in','inbox',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,now(),
+               $16,$17,$18)
        ON CONFLICT DO NOTHING`,
       [
         account.tenant_id,
@@ -304,6 +381,9 @@ async function storeMessages(
         uid,
         uidValidity.toString(),
         receivedAt,
+        assigned.eventId,
+        assigned.contactId,
+        assigned.suggestedEventId,
       ],
     );
     imported += inserted.rowCount ?? 0;
@@ -398,6 +478,7 @@ export async function runMailboxSyncPass(
         account,
         result.uidValidity,
         parsed,
+        now,
       );
       // The cursor only grows within one UIDVALIDITY; a reset starts over.
       await client.query(

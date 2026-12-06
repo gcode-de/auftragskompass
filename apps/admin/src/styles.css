@@ -2374,6 +2374,53 @@ time {
   gap: 0.5rem;
   min-height: 44px;
 }
+/* IMAP-03a: "Event zuweisen" reuses the picker's scrolling list; each event
+   is one full-width button with its name over date and status. */
+.event-assign-dialog {
+  width: min(100%, 32rem);
+}
+.event-assign-results {
+  max-height: min(50dvh, 22rem);
+  overflow-y: auto;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  border-block: 1px solid var(--border);
+}
+.event-assign-choice {
+  display: grid;
+  gap: 0.1rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.4rem 0.35rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.event-assign-choice:hover {
+  background: var(--hover-surface);
+}
+.event-assign-choice strong {
+  overflow-wrap: anywhere;
+}
+.event-assign-choice span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.mail-assign-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-block: 0.5rem;
+}
+.mail-assign-suggestion p {
+  margin: 0;
+}
 .form-dialog-footer {
   display: flex;
   flex-wrap: wrap;

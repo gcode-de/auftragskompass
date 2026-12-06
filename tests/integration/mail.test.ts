@@ -1051,7 +1051,9 @@ test('delivers a claimed job once, records sent_at and audits mail.sent', async 
     subject: 'Fictional offer follow-up',
     text: 'Synthetic body text.',
     html: null,
-    messageId: null,
+    // IMAP-03a: a stable id from the message row and the sender domain, so a
+    // reply's In-Reply-To finds the event and a retry repeats the same id.
+    messageId: `<${message.id}@example.invalid>`,
   });
   const row = (
     await pool.query(

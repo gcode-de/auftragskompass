@@ -89,10 +89,24 @@ Laufzeitbefund und Abweichungen:
 - [ ] **IMAP-05 — Anhänge.** Eingehende Anhänge über den Speicheradapter mit
       Typ-/Größenprüfung und Quarantäne; bis dahin werden sie nicht
       übernommen (Abweichung 10).
-- [ ] **IMAP-03 — Zuordnung.** Antworten über In-Reply-To/References zum
-      Event der gesendeten Mail, sonst Absender → Kontakt → einziges offenes
-      Event, sonst Vorschlag zum Bestätigen. „Event zuweisen“, „Event daraus
-      erstellen“ und „Kontakt anlegen“ an der Mail; Ordner „ohne Eventbezug“.
+- [x] **IMAP-03a — Zuordnung und „Event zuweisen“.** Gesendete Mails
+      erhalten vor dem ersten Versuch eine feste Message-ID
+      (`<Mail-ID@Absenderdomain>`). Beim Abruf folgt eine Antwort über
+      In-Reply-To, dann References (neueste zuerst) dem Event der beantworteten
+      Mail. Sonst ordnet ein einziger aktiver Kontakt mit der Absenderadresse
+      und genau einem offenen Event (Anfrage/Option/Gebucht, nicht vergangen,
+      nicht gelöscht) zu; mehrere offene Events ergeben nur einen Vorschlag
+      (das nächste). Ordner „Ohne Eventbezug“, „Vorschlag übernehmen“, Dialog
+      „Event zuweisen“ mit Suche (Absender vorbelegt) und „Zuordnung lösen“;
+      eingehende Mails können in den Papierkorb. Migration
+      `0112_mail_assignment.sql`. Abnahme: Integration (Kopfzeilen,
+      Kontakt/Event-Regeln, mehrdeutige Adresse, Vorschlag, Zuweisen/Lösen mit
+      401/400/404, Audit, Papierkorb, Message-ID beim Versand), Komponente
+      (Ordner, Vorschlag, Dialog-Suche und Grenzfälle), Chromium (Zuweisen,
+      axe, 320/1280). Commit `feat: assign incoming mail to events`.
+- [ ] **IMAP-03b — „Event daraus erstellen“ und „Kontakt anlegen“.** An einer
+      Mail ohne Eventbezug: neues Event (Anfrage) mit dem Absender als Kontakt
+      und die Mail daran; für unbekannte Absender einen Kontakt anlegen.
 - [ ] **IMAP-04 — Gelesen-Abgleich und Hinweise.** Gelesen/erledigt setzt
       `\Seen` auf dem Server; eine neue Kundenmail erscheint im Logbuch des
       Events und als Glocke.

@@ -123,6 +123,20 @@ Fehler landen als Code in `mail_mailbox_sync.error_code` und über
 `provider_tls_failed`, `encryption_unavailable`, `internal`. Serverantworten
 und Zugangsdaten werden weder gespeichert noch geloggt.
 
+## Zuordnung eingehender Mails (IMAP-03a)
+
+Gesendete Mails tragen die Message-ID `<Mail-ID@Absenderdomain>`, gespeichert
+vor dem ersten Versuch. Beim Abruf: Antwort-Kopfzeilen (In-Reply-To, dann
+References) → Event der beantworteten Mail; sonst ein eindeutiger aktiver
+Kontakt mit der Absenderadresse → dessen einziges offenes Event; bei mehreren
+offenen Events nur `suggested_event_id` (das nächste). `GET
+/api/v1/mail/messages?unassigned=true` liefert eingehende Mails ohne Event mit
+`suggestedEventId`/`suggestedEventName`. `POST
+/api/v1/mail/messages/:id/assign` mit `{ "eventId": uuid | null }`
+(Administration, CSRF) setzt oder löst die Zuordnung und löscht den Vorschlag;
+unbekannte oder gelöschte Events und ausgehende Mails antworten `404`.
+Audit: `mail.message_assigned`.
+
 ## Was für echten Versand fehlt
 
 Die Oberfläche und die Tests sind vollständig synthetisch; es sind **keine
