@@ -229,7 +229,9 @@ test(
     } finally {
       await Promise.allSettled(
         [project, target].map((name) =>
-          compose(name, ['down', '-v', '--remove-orphans']),
+          // --rmi local: drop the images this run built, or every run leaks
+          // a full set of aktest* images until the Docker disk is full.
+          compose(name, ['down', '-v', '--remove-orphans', '--rmi', 'local']),
         ),
       );
       await rm(dir, { recursive: true, force: true });
