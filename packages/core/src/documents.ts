@@ -2762,7 +2762,14 @@ export function documentRepository(
         // BKP019.c2: a correction only exists with a source document, never from
         // a template. The template stays manageable, but it can create nothing -
         // a clear 400 instead of a CHECK violation.
-        if (template.kind === 'correction')
+        // VA-01: reminder, delivery note and packing list exist as templates
+        // only until their documents arrive (VA-02).
+        if (
+          template.kind === 'correction' ||
+          template.kind === 'reminder' ||
+          template.kind === 'delivery_note' ||
+          template.kind === 'packing_list'
+        )
           throw new DocumentError('invalid_kind');
         await assertReference(tx, 'event', input.eventId);
         await assertReference(tx, 'contact', input.contactId);

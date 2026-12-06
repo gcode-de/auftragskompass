@@ -374,6 +374,9 @@ test('the template toolbar starts unfiltered and keeps every populated group', a
     'Anzahlungsrechnungen',
     'Rechnungen',
     'Rechnungskorrekturen',
+    'Mahnungen',
+    'Lieferscheine',
+    'Packlisten',
     'Weitere Dokumentarten',
   ]);
   expect(
@@ -3646,4 +3649,59 @@ test('under the small business rule new template positions start at 0 % without 
     { taxBasisPoints: 1900 },
     { description: 'Fictional untaxed extra', taxBasisPoints: 0 },
   ]);
+});
+
+// VA-01: Bookitup's Lieferschein and Packliste list quantity and unit only;
+// a Mahnung keeps the priced positions of an invoice.
+test('a delivery note or packing list template hides prices and sends none', async () => {
+  const writes = setup((body) => createdResponse(body));
+  render(<DocumentTemplatesPanel csrfToken="fictional-csrf" />);
+  await screen.findByRole('button', { name: 'Vorlage anlegen' });
+  openCreate();
+  const kind = screen.getByLabelText('Dokumentart') as HTMLSelectElement;
+  expect(Array.from(kind.options).map((option) => option.textContent)).toEqual([
+    'Angebot',
+    'Auftragsbestätigung',
+    'Anzahlungsrechnung',
+    'Rechnung',
+    'Rechnungskorrektur',
+    'Mahnung',
+    'Lieferschein',
+    'Packliste',
+  ]);
+  fireEvent.change(screen.getByLabelText('Einzelpreis (Brutto) in Euro'), {
+    target: { value: '99.00' },
+  });
+  fireEvent.change(kind, { target: { value: 'reminder' } });
+  expect(screen.getByLabelText('Einzelpreis (Brutto) in Euro')).toBeTruthy();
+  fireEvent.change(kind, { target: { value: 'delivery_note' } });
+  expect(screen.queryByLabelText(/Einzelpreis/)).toBeNull();
+  expect(screen.queryByLabelText('Steuersatz in Prozent')).toBeNull();
+  expect(screen.queryByLabelText(/Rabatt in/)).toBeNull();
+  expect(screen.getByText('Menge und Einheit')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Bezeichnung'), {
+    target: { value: 'Fiktiver Lieferschein' },
+  });
+  fireEvent.change(screen.getByLabelText('Beschreibung'), {
+    target: { value: 'Fiktive Fotobox' },
+  });
+  fireEvent.change(screen.getByLabelText('Menge'), { target: { value: '2' } });
+  fireEvent.submit(
+    screen.getByRole('button', { name: 'Vorlage speichern' }).closest('form')!,
+  );
+  await screen.findByText('Gespeichert.');
+  expect(writes[0]!.body).toMatchObject({
+    kind: 'delivery_note',
+    positions: [
+      {
+        description: 'Fiktive Fotobox',
+        quantity: 2,
+        unitPriceMinor: 0,
+        taxBasisPoints: 0,
+        discountBasisPoints: 0,
+        discountAmountMinor: null,
+        priceBasis: 'gross',
+      },
+    ],
+  });
 });

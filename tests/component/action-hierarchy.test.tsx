@@ -1258,7 +1258,7 @@ test('password, import, template and number panels name a tier for every action'
   // every other range keeps an equally usable, quieter save beside its preview.
   expectHierarchy(numbers, 'Nummernkreise');
   const frames = Array.from(numbers.querySelectorAll('fieldset'));
-  expect(frames.length, 'Nummernkreise: one frame per document kind').toBe(5);
+  expect(frames.length, 'Nummernkreise: one frame per document kind').toBe(8);
   expect(
     frames.filter(
       (frame) => frame.querySelector('button.primary-action') !== null,
@@ -1301,6 +1301,9 @@ test('a fully configured number surface keeps its save primary on the first rang
           'deposit_invoice',
           'invoice',
           'correction',
+          'reminder',
+          'delivery_note',
+          'packing_list',
         ].map((kind) => ({
           kind,
           pattern: 'X-{YYYY}-{SEQ}',
@@ -1317,7 +1320,7 @@ test('a fully configured number surface keeps its save primary on the first rang
   await waitFor(() =>
     expect(
       within(numbers).getAllByRole('button', { name: /^Vorschau \(/ }).length,
-    ).toBe(5),
+    ).toBe(8),
   );
   expectHierarchy(numbers, 'Nummernkreise (vollständig)');
   const frames = Array.from(numbers.querySelectorAll('fieldset'));

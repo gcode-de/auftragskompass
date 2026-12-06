@@ -31,7 +31,7 @@ Abweichungen:
 3. **Einzelbeleg.** Gültigkeit und Zahlungsziel lassen sich je Entwurf weiter
    im Editor ändern, wie bisher.
 
-## Vorlagenarten (VA-01, offen)
+## Vorlagenarten (VA-01 umgesetzt, VA-02 offen)
 
 Beobachtet im Dialog „Dokument-Typ auswählen“ (Plus-Knopf der Vorlagenliste):
 Angebot, Auftragsbestätigung, Rechnung, Abschlagsrechnung, Gutschrift,
@@ -53,3 +53,27 @@ diesen Arten und zeigt leere Gruppen mit „Noch nichts hinzugefügt.“
   („Es muss mindestens eine Vorlage pro Typ existieren.“). Die drei beim
   Abgleich angelegten Testvorlagen („AK Test …“) bleiben deshalb in der
   stillgelegten Instanz stehen.
+
+Weitere Laufzeitbefunde:
+
+- **Nummernkreise** (Einstellungen → Dokumente → Nummernkreise): Es gibt eigene
+  Kreise für Lieferschein, Packliste, Gutschrift und Storno, aber keinen für
+  Mahnungen.
+- **Neuer Beleg** (Dokumente → „+“): Der Dialog „Vorlage wählen“ fragt nach
+  Dokumentenart, Vorlage und Kunde. Jede Art lässt sich frei anlegen.
+
+Umsetzung in AuftragsKompass (VA-01): Die Vorlagenliste, der Editor und die
+Nummernkreise kennen Mahnung, Lieferschein und Packliste. Bei Lieferschein und
+Packliste blendet der Editor die Preisfelder aus, und das PDF zeigt nur Menge
+und Einheit. Belege dieser Arten folgen mit VA-02.
+
+Abweichungen:
+
+4. **Nummernkreis für Mahnungen.** AuftragsKompass bietet auch für Mahnungen
+   einen eigenen Kreis (Vorgabe `MA-{YYYY}-{SEQ}`), damit jeder fertige Beleg
+   eine eindeutige Nummer trägt.
+5. **Unterschrift und Fahrtkosten.** Den Reiter „Unterschrift“ des
+   Lieferscheins und die Fahrtkosten-Felder übernimmt AuftragsKompass nicht.
+   Es gibt dafür bisher kein passendes Gegenstück.
+6. **Letzte Vorlage einer Art.** AuftragsKompass archiviert Vorlagen, statt sie
+   zu löschen, und verlangt keine Mindestzahl je Art.

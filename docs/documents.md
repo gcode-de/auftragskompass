@@ -1025,6 +1025,18 @@ gilt nie als abgelaufen. Dokumentvorlagen können 0 als Vorgabe setzen.
 Migration 0083 erweitert dafür die CHECK-Regeln von `documents` und
 `document_templates`.
 
+### Vorlagenarten Mahnung, Lieferschein und Packliste (VA-01, 06.12.2026)
+
+`documentKinds` umfasst zusätzlich `reminder`, `delivery_note` und
+`packing_list`. Migration 0108 erweitert dafür die CHECK-Regeln von
+`document_templates` und `document_number_sequences`. Eine Mahnung führt
+Preise wie eine Rechnung. Lieferschein und Packliste speichern in den
+Vorlagenpositionen weder Preis noch Steuer noch Rabatt; der Server setzt diese
+Werte beim Speichern auf 0. Ihr PDF druckt die Spalten Pos., Beschreibung und
+Menge, ohne Summenblock, Gesamtrabatt und Kleinunternehmer-Erklärung. Ein
+Entwurf aus diesen Vorlagen wird mit `invalid_kind` abgelehnt, bis VA-02 die
+Belege in der Eventakte einführt.
+
 ### Zentrale Fristen (FR-01, 06.12.2026)
 
 Wie Bookitup („Fristen“ unter den Dokumentvorlagen) gibt es eine Gültigkeit

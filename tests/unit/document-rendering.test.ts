@@ -171,6 +171,49 @@ describe('renderDocumentHtml', () => {
         date: '27.10.2030',
       },
     };
+  // VA-01: Bookitup's Lieferschein and Packliste list quantity and unit only.
+  test.each(['delivery_note', 'packing_list'] as const)(
+    'a %s prints quantity and unit without prices, totals or tax note',
+    (kind) => {
+      const html = renderDocumentHtml({
+        ...base,
+        kind,
+        layout: {
+          ...layout,
+          smallBusiness: true,
+          smallBusinessNote: 'Fiktive Steuererklärung',
+        },
+        lines: [
+          { ...line, description: 'Fictional box', unit: 'Stück', quantity: 2 },
+          { kind: 'info', description: 'Fiktiver Hinweis' },
+        ],
+      });
+      expect(html).toContain('<table class="positions quantities">');
+      expect(html).toContain(
+        '<thead><tr><th>Pos.</th><th>Beschreibung</th><th>Menge</th></tr></thead>',
+      );
+      expect(html).toContain(
+        '<tr><td>1</td><td>Fictional box</td><td>2 Stück</td></tr>',
+      );
+      expect(html).toContain('<td colspan="3">Fiktiver Hinweis</td>');
+      expect(html).toContain('.positions.quantities td:last-child');
+      expect(html).not.toMatch(
+        /199,00|Netto|Brutto|Umsatzsteuer|<table class="totals/,
+      );
+      expect(html).not.toContain('Fiktive Steuererklärung');
+      const narrow = renderDocumentHtml({
+        ...base,
+        kind,
+        layout: { ...layout, showPositionNumbers: false },
+        lines: [{ kind: 'info', description: 'Fiktiver Hinweis' }],
+      });
+      expect(narrow).toContain('<td colspan="2">Fiktiver Hinweis</td>');
+      // A reminder keeps the priced table of an invoice.
+      expect(renderDocumentHtml({ ...base, kind: 'reminder' })).toContain(
+        '<th>Einzelpreis</th>',
+      );
+    },
+  );
   test('renders a deterministic document with number, date and totals', () => {
     const html = renderDocumentHtml(base);
     expect(html).toBe(renderDocumentHtml(base));
@@ -211,6 +254,9 @@ describe('renderDocumentHtml', () => {
     ['order_confirmation', 'Auftragsbestätigung'],
     ['deposit_invoice', 'Anzahlungsrechnung'],
     ['correction', 'Rechnungskorrektur'],
+    ['reminder', 'Mahnung'],
+    ['delivery_note', 'Lieferschein'],
+    ['packing_list', 'Packliste'],
   ] as const)(
     'uses the document kind and number as the %s title',
     (kind, label) => {
