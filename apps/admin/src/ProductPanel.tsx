@@ -171,7 +171,7 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
   const createTrigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const actionToggleRefs = useRef(new Map<string, HTMLButtonElement>());
-  const { on: smallBusiness } = useSmallBusiness();
+  const { on: smallBusiness, rate } = useSmallBusiness();
   const [rows, setRows] = useState<Product[]>([]),
     [editing, setEditing] = useState<Product | null>(null),
     [open, setOpen] = useState(false),
@@ -284,7 +284,7 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
   }
   function openNew() {
     if (open || saving.current) return;
-    start(blankDraft(smallBusiness ? 0 : 1900), null);
+    start(blankDraft(smallBusiness ? 0 : rate), null);
   }
   function openEdit(row: Product) {
     if (open || saving.current) return;

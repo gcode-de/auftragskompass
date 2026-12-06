@@ -23,6 +23,7 @@ import { ProductPanel } from './ProductPanel.js';
 import { DocumentTemplatesPanel } from './DocumentTemplatesPanel.js';
 import { DocumentNumbersPanel } from './DocumentNumbersPanel.js';
 import { DocumentLayoutPanel } from './DocumentLayoutPanel.js';
+import { VatSettingsPanel } from './VatSettingsPanel.js';
 import { ResourcePanel } from './ResourcePanel.js';
 import { ResourceSettingsPanel } from './ResourceSettingsPanel.js';
 import { MailWorkspace } from './MailWorkspace.js';
@@ -294,6 +295,12 @@ export function AuthPanel() {
               <DocumentLayoutPanel
                 csrfToken={user.csrfToken}
                 active={route === 'document-layout'}
+              />
+            </div>
+            <div hidden={route !== 'vat'}>
+              <VatSettingsPanel
+                csrfToken={user.csrfToken}
+                active={route === 'vat'}
               />
             </div>
             <div hidden={route !== 'export'}>

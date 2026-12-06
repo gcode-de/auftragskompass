@@ -539,6 +539,8 @@ export const documentLayouts = pgTable('document_layouts', {
     .default(
       'Aufgrund des Kleinunternehmerstatus gem. § 19 UStG erheben wir keine Umsatzsteuer und weisen diese daher auch nicht aus.',
     ),
+  // KU-03: the general rate new positions start with (Bookitup "MwSt.-Satz").
+  vatBasisPoints: integer('vat_basis_points').notNull().default(1900),
   logoKey: text('logo_key'),
   logoMediaType: text('logo_media_type'),
   version: integer('version').notNull().default(1),

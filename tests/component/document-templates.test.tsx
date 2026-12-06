@@ -3612,7 +3612,7 @@ test('under the small business rule new template positions start at 0 % without 
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, options?: RequestInit) =>
-      url === '/api/v1/document-layout'
+      url === '/api/v1/vat-settings'
         ? Response.json({ smallBusiness: true })
         : inner(url, options),
     ),

@@ -128,6 +128,7 @@ test('resolves deep links, settings and browser history without losing search', 
     ['#settings-products', 'products'],
     ['#settings-website', 'website'],
     ['#settings-workflows', 'workflows'],
+    ['#settings-vat', 'vat'],
     ['#contact-synthetic', 'contacts'],
     ['#locations', 'events'],
     ['#unknown', 'events'],
@@ -155,7 +156,7 @@ test('settings navigation groups its areas like Bookitup in links and select', a
   const select = within(settingsNavigation).getByRole('combobox', {
     name: 'Einstellungsbereich',
   }) as HTMLSelectElement;
-  expect(select.options).toHaveLength(18);
+  expect(select.options).toHaveLength(19);
   expect(select.value).toBe('#settings-resources');
   // UI-PARITY-01: every option keeps its own hash; groups are optgroups.
   expect(
@@ -180,6 +181,7 @@ test('settings navigation groups its areas like Bookitup in links and select', a
     ['Dokumente', 'Dokument-Vorlagen', '#settings-templates'],
     ['Dokumente', 'Produkte', '#settings-products'],
     ['Dokumente', 'Dokument-Layout', '#settings-document-layout'],
+    ['Dokumente', 'Mehrwertsteuer', '#settings-vat'],
     ['Dokumente', 'Nummernkreise', '#settings-numbers'],
     ['Dokumente', 'Dateibibliothek', '#settings-files'],
     ['Daten', 'Datenimport', '#import-review'],
@@ -210,6 +212,7 @@ test('settings navigation groups its areas like Bookitup in links and select', a
         'Dokument-Vorlagen',
         'Produkte',
         'Dokument-Layout',
+        'Mehrwertsteuer',
         'Nummernkreise',
         'Dateibibliothek',
       ],

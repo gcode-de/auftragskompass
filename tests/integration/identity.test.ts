@@ -100,7 +100,7 @@ test('migrations serialize, restart safely and detect changed history', async ()
   // QW5 (0081) widens the audit vocabulary by the withdrawn planned send.
   // UI-BKP-04 (0082) records note edits and widens the audit vocabulary.
   // INVOICE-AMENDMENT-01 adds append-only amendments beside existing invoices.
-  expect(applied.at(-1)!.name).toBe('0105_document_layout_small_business.sql');
+  expect(applied.at(-1)!.name).toBe('0106_document_layout_vat_rate.sql');
   expect(
     (
       await pool.query<{ table_name: string }>(

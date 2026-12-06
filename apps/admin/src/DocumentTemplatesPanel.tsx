@@ -452,8 +452,11 @@ function PlaceholderPicker({
 
 export function DocumentTemplatesPanel({ csrfToken }: { csrfToken: string }) {
   // KU-02: under § 19 UStG new positions start at 0 % and hide basis and rate.
-  const { on: smallBusiness } = useSmallBusiness(),
-    newPosition = () => emptyPosition(smallBusiness ? '0,00' : '19,00');
+  const { on: smallBusiness, rate } = useSmallBusiness(),
+    newPosition = () =>
+      emptyPosition(
+        smallBusiness ? '0,00' : formatHundredths(rate).replace('.', ','),
+      );
   const [rows, setRows] = useState<Template[]>([]),
     [products, setProducts] = useState<Product[]>([]),
     [catalogState, setCatalogState] = useState<

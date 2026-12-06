@@ -980,6 +980,17 @@ a.workspace-title:hover {
   align-items: center;
   min-height: 2.75rem;
 }
+/* KU-03: the VAT settings read top to bottom: field, hint, its own button. */
+.vat-settings fieldset {
+  grid-template-columns: minmax(0, 1fr);
+}
+.vat-settings input[inputmode='decimal'] {
+  max-width: 12rem;
+}
+.vat-settings fieldset p {
+  margin: 0;
+  color: var(--muted);
+}
 .document-layout-actions,
 .document-layout-preview-links {
   display: flex;

@@ -1432,7 +1432,7 @@ test('under the small business rule products start at 0 % and hide basis and rat
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, options?: RequestInit) =>
-      url === '/api/v1/document-layout'
+      url === '/api/v1/vat-settings'
         ? Response.json({ smallBusiness: true })
         : crud(url, options),
     ),
@@ -1480,4 +1480,29 @@ test('a rate counts as zero in every spelling and nothing else does', () => {
     expect(zeroRate(text), text).toBe(true);
   for (const text of ['', ',', '19', '0,5', '0.01', 'x'])
     expect(zeroRate(text), text).toBe(false);
+});
+
+test('a new product starts with the general VAT rate', async () => {
+  const crud = crudFetcher([row]);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, options?: RequestInit) =>
+      url === '/api/v1/vat-settings'
+        ? Response.json({ smallBusiness: false, vatBasisPoints: 700 })
+        : crud(url, options),
+    ),
+  );
+  render(
+    <SmallBusinessProvider>
+      <ProductPanel csrfToken="fictional-csrf" />
+    </SmallBusinessProvider>,
+  );
+  await screen.findByText(summaryText(rowText));
+  await waitFor(async () => {
+    const dialog = await openCreate();
+    expect(
+      within(dialog).getByLabelText<HTMLInputElement>('Steuersatz in Prozent')
+        .value,
+    ).toBe('7.00');
+  });
 });
