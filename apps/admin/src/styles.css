@@ -7652,6 +7652,62 @@ input[type='checkbox'].switch:disabled {
 .mail-workspace-list .event-mail-open {
   width: 100%;
 }
+/* MAIL-UI-01: the list row - who and date on one line, the subject below
+   (strong while open), the event as a quiet third line. */
+.mail-workspace-list .mail-row {
+  gap: 0.1rem;
+  padding-block: 0.5rem;
+}
+.mail-row-top {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.mail-row-dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--action);
+}
+.mail-row-who {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mail-row-date {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.mail-row-subject {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mail-row-subject[data-open] {
+  font-weight: 600;
+}
+.mail-row-clip {
+  flex: none;
+  width: 0.9rem;
+  height: 0.9rem;
+  color: var(--muted);
+}
+.mail-row-event {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .mail-workspace-folders .nav-action[aria-current='page'] {
   background: var(--selected-surface);
 }

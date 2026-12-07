@@ -98,6 +98,22 @@ Laufzeitbefund und Abweichungen:
       (Navigation, Seite, Dialog, Fehlerhinweis), Chromium (Einrichten über
       die Einstellungen, axe). Commit
       `feat: gather all mail settings on one settings page`.
+- [x] **MAIL-UI-01 — Listenzeilen wie Bookitup.** Jede Mailzeile im
+      Postfach zeigt den Kontaktnamen (sonst die Adresse, bei gesendeten Mails
+      „An …“), ein kurzes Datum (Uhrzeit heute, „gestern“, Tag, sonst mit
+      Jahr), den Betreff mit Büroklammer bei Anhängen und das Event mit Datum.
+      Ein Punkt und fetter Betreff markieren unerledigte eingehende Mails,
+      für Screenreader als Wort. Die Listen-API liefert dafür `contactName`,
+      `eventName`, `eventDate` und `hasAttachments`, ohne Migration. Abnahme:
+      Integration (Felder), Komponente (Datum, Zeile), Chromium (Screenshot).
+      Commit `feat: show contact, event and attachments in mail list rows`.
+- [ ] **MAIL-UI-02 — Werkzeugleisten.** Über der Liste Ordnername,
+      Aktualisieren und „Alle erledigt“ in einer Zeile; im Lesebereich
+      Antworten, Erledigt, Event zuweisen und Papierkorb oben über der Mail.
+- [ ] **MAIL-UI-03 — Website-Anfragen im Posteingang.** Der Block steht
+      kompakt und nur mit Inhalt über den Mails.
+- [ ] **IMAP-06 — Jetzt abrufen.** Der Aktualisieren-Knopf stößt einen
+      sofortigen IMAP-Abruf an und zeigt, wann zuletzt abgerufen wurde.
 - [x] **IMAP-05 — Anhänge.** Echte Anhänge eingehender Mails (nicht die
       Inline-Teile des HTML, höchstens 50) werden an ihren Bytes erkannt: PDF,
       PNG und JPEG bis 10 MB liegen inhaltsadressiert (`mailin-<sha256>`) im

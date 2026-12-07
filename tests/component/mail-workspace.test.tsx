@@ -1,4 +1,5 @@
 import { mailboxStatusText } from '../../apps/admin/src/MailboxSetupDialog.js';
+import { mailListDate } from '../../apps/admin/src/MailWorkspace.js';
 import {
   cleanup,
   fireEvent,
@@ -755,4 +756,84 @@ test('the reader lists attachments with their size and why some were held', asyn
     '20 KB · nicht übernommen, größer als 10 MB',
   );
   expect(list.textContent).toContain('300 B · nicht gespeichert');
+});
+
+// MAIL-UI-01: the short list date of a mail client.
+test('the list date is the time today, "gestern", the day, then with year', () => {
+  const now = new Date(2030, 5, 15, 18, 0);
+  expect(mailListDate(new Date(2030, 5, 15, 9, 5).toISOString(), now)).toBe(
+    '09:05',
+  );
+  expect(mailListDate(new Date(2030, 5, 14, 23, 0).toISOString(), now)).toBe(
+    'gestern',
+  );
+  expect(mailListDate(new Date(2030, 2, 3, 12, 0).toISOString(), now)).toBe(
+    '03.03.',
+  );
+  expect(mailListDate(new Date(2029, 11, 31, 12, 0).toISOString(), now)).toBe(
+    '31.12.29',
+  );
+});
+
+// MAIL-UI-01: a row names the contact, marks an open mail and an attachment
+// in words for screen readers, and shows its event with the date.
+test('a list row shows contact, open state, attachment and event', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.startsWith('/api/v1/website-inquiries'))
+        return Response.json({ items: [], total: 0, offset: 0, limit: 25 });
+      if (url.startsWith('/api/v1/mail/messages?'))
+        return Response.json([
+          {
+            id: 'fictional-in',
+            subject: 'Fiktive Frage',
+            direction: 'in',
+            editState: 'open',
+            sendState: 'none',
+            from: 'kunde@example.invalid',
+            to: 'info@example.invalid',
+            sentAt: null,
+            createdAt: '2030-06-15T08:00:00Z',
+            scheduledFor: null,
+            sendErrorCode: null,
+            eventId: 'fictional-event',
+            contactName: 'Fiktive Kundin',
+            eventName: 'Fiktive Hochzeit',
+            eventDate: '2030-07-12',
+            hasAttachments: true,
+          },
+          {
+            id: 'fictional-done',
+            subject: 'Fiktiver Dank',
+            direction: 'in',
+            editState: 'done',
+            sendState: 'none',
+            from: 'fremd@example.invalid',
+            to: 'info@example.invalid',
+            sentAt: null,
+            createdAt: '2030-06-14T08:00:00Z',
+            scheduledFor: null,
+            sendErrorCode: null,
+            eventId: null,
+            contactName: null,
+            eventName: null,
+            eventDate: null,
+            hasAttachments: false,
+          },
+        ]);
+      return Response.json([]);
+    }),
+  );
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  const open = await screen.findByRole('button', { name: /Fiktive Frage/ });
+  expect(open.textContent).toContain('Unerledigt: ');
+  expect(open.textContent).toContain('Fiktive Kundin');
+  expect(open.textContent).toContain('(mit Anhang)');
+  expect(open.textContent).toContain('Fiktive Hochzeit · 12.07.2030');
+  expect(open.textContent).not.toContain('kunde@example.invalid');
+  const done = screen.getByRole('button', { name: /Fiktiver Dank/ });
+  expect(done.textContent).toContain('fremd@example.invalid');
+  expect(done.textContent).not.toContain('Unerledigt');
+  expect(done.textContent).not.toContain('Anhang');
 });

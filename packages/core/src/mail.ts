@@ -270,6 +270,11 @@ export type MailMessageSummary = {
   // assignment until the operator confirms it.
   suggestedEventId: string | null;
   suggestedEventName: string | null;
+  // MAIL-UI-01: what the list row shows beside sender and subject.
+  contactName: string | null;
+  eventName: string | null;
+  eventDate: string | null;
+  hasAttachments: boolean;
 };
 type MailDraftEdit = {
   to: string;
@@ -642,6 +647,18 @@ const messageColumns = sql`m.id::text AS id, m.account_id::text AS account_id,
   m.suggested_event_id::text AS suggested_event_id,
   (SELECT e.name FROM events e WHERE e.tenant_id=m.tenant_id
       AND e.id=m.suggested_event_id) AS suggested_event_name,
+  (SELECT c.name FROM contacts c WHERE c.tenant_id=m.tenant_id
+      AND c.id=m.contact_id) AS contact_name,
+  (SELECT e.name FROM events e WHERE e.tenant_id=m.tenant_id
+      AND e.id=m.event_id) AS event_name,
+  (SELECT e.event_date::text FROM events e WHERE e.tenant_id=m.tenant_id
+      AND e.id=m.event_id) AS event_date,
+  (EXISTS (SELECT 1 FROM mail_inbound_attachments a
+            WHERE a.tenant_id=m.tenant_id AND a.message_id=m.id)
+   OR EXISTS (SELECT 1 FROM mail_attachments a
+            WHERE a.tenant_id=m.tenant_id AND a.message_id=m.id)
+   OR EXISTS (SELECT 1 FROM mail_file_attachments a
+            WHERE a.tenant_id=m.tenant_id AND a.message_id=m.id)) AS has_attachments,
   to_char(m.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
   to_char(m.sent_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS sent_at`;
 const outboxColumns = sql`o.id::text AS id, o.message_id::text AS message_id,
@@ -716,6 +733,10 @@ type MessageQueryRow = {
   event_id: string | null;
   suggested_event_id: string | null;
   suggested_event_name: string | null;
+  contact_name?: string | null;
+  event_name?: string | null;
+  event_date?: string | null;
+  has_attachments?: boolean;
   created_at: string;
   sent_at: string | null;
   send_error_code?: string | null;
@@ -754,6 +775,10 @@ function toSummary(row: MessageQueryRow): MailMessageSummary {
       : null,
     suggestedEventId: row.suggested_event_id,
     suggestedEventName: row.suggested_event_name,
+    contactName: row.contact_name ?? null,
+    eventName: row.event_name ?? null,
+    eventDate: row.event_date ?? null,
+    hasAttachments: row.has_attachments === true,
   };
 }
 function toDetail(
@@ -3022,6 +3047,10 @@ const summarySchema = {
     'scheduledFor',
     'suggestedEventId',
     'suggestedEventName',
+    'contactName',
+    'eventName',
+    'eventDate',
+    'hasAttachments',
   ],
   properties: {
     id: { type: 'string', format: 'uuid' },
@@ -3042,6 +3071,10 @@ const summarySchema = {
     scheduledFor: nullableText,
     suggestedEventId: nullableUuid,
     suggestedEventName: nullableText,
+    contactName: nullableText,
+    eventName: nullableText,
+    eventDate: nullableText,
+    hasAttachments: { type: 'boolean' },
   },
 } as const;
 // QW5: an ISO instant or null; the repository checks it is a future time.

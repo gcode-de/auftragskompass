@@ -178,12 +178,13 @@ const rows = async () =>
   Object.fromEntries(
     (
       await pool.query<{
+        id: string;
         subject: string;
         event_id: string | null;
         contact_id: string | null;
         suggested_event_id: string | null;
       }>(
-        `SELECT subject, event_id::text, contact_id::text, suggested_event_id::text
+        `SELECT id::text, subject, event_id::text, contact_id::text, suggested_event_id::text
            FROM mail_messages WHERE tenant_id=$1 AND direction='in'`,
         [tenantId],
       )
@@ -298,6 +299,39 @@ test('the list offers "ohne Eventbezug" with the suggestion, and assigning settl
     [tenantId, suggested.id],
   );
   expect(audit.rows[0].n).toBe(2);
+});
+
+// MAIL-UI-01: each list row names the contact, the event with its date and
+// whether the mail carries attachments, so the list reads like Bookitup's.
+test('list rows carry contact name, event and an attachment flag', async () => {
+  const found = await rows();
+  const placed = found['Fiktiv 2']!,
+    unknown = found['Fiktiv 6']!;
+  await pool.query(
+    `INSERT INTO mail_inbound_attachments (tenant_id,message_id,id,position,
+       filename,size_bytes,state)
+     VALUES ($1,$2,$3,0,'fiktiv.zip',10,'blocked_type')`,
+    [tenantId, placed.id, randomUUID()],
+  );
+  const list = (
+    await app.inject({
+      url: '/api/v1/mail/messages?folder=inbox',
+      headers: { cookie },
+    })
+  ).json() as Record<string, unknown>[];
+  const byId = Object.fromEntries(list.map((row) => [row.id, row]));
+  expect(byId[placed.id]).toMatchObject({
+    contactName: 'Fiktive Person',
+    eventName: 'Fiktives Event ' + ids.singleOpen.slice(0, 4),
+    eventDate: '2030-07-01',
+    hasAttachments: true,
+  });
+  expect(byId[unknown.id]).toMatchObject({
+    contactName: null,
+    eventName: null,
+    eventDate: null,
+    hasAttachments: false,
+  });
 });
 
 test('an incoming mail can be moved to the trash and restored to the inbox', async () => {

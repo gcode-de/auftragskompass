@@ -44,6 +44,10 @@ type Mail = {
   contactId?: string | null;
   suggestedEventId?: string | null;
   suggestedEventName?: string | null;
+  contactName?: string | null;
+  eventName?: string | null;
+  eventDate?: string | null;
+  hasAttachments?: boolean;
 };
 type Detail = {
   revision: string;
@@ -88,6 +92,34 @@ function dateText(value: string) {
     dateStyle: 'medium',
     timeStyle: 'short',
   });
+}
+// MAIL-UI-01: the list's short date like a mail client - the time today,
+// "gestern", the day this year, otherwise the day with a two-digit year.
+export function mailListDate(value: string, now = new Date()) {
+  const date = new Date(value);
+  const day = (moment: Date) =>
+    moment.toLocaleDateString('de-DE', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+  if (day(date) === day(now))
+    return date.toLocaleTimeString('de-DE', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (day(date) === day(yesterday)) return 'gestern';
+  return date.toLocaleDateString('de-DE', {
+    day: '2-digit',
+    month: '2-digit',
+    ...(date.getFullYear() === now.getFullYear() ? {} : { year: '2-digit' }),
+  });
+}
+function eventDateText(value: string) {
+  const [year, month, day] = value.split('-');
+  return `${day}.${month}.${year}`;
 }
 function plainAsHtml(text: string) {
   return (
@@ -496,16 +528,12 @@ export function MailWorkspace({
             <li className="event-mail" key={row.id}>
               <button
                 type="button"
-                className="event-mail-open"
+                className="event-mail-open mail-row"
                 aria-pressed={selected?.id === row.id}
                 disabled={busy}
                 onClick={(event) => void open(row, event.currentTarget)}
               >
-                <strong>{row.subject || '(ohne Betreff)'}</strong>
-                <span className="event-mail-meta">
-                  {row.direction === 'in' ? row.from : row.to} ·{' '}
-                  {dateText(row.sentAt ?? row.createdAt)}
-                </span>
+                <MailRow row={row} />
               </button>
             </li>
           ))}
@@ -919,5 +947,56 @@ export function MailWorkspace({
       )}
       <Snackbar message={notice} />
     </section>
+  );
+}
+
+// MAIL-UI-01: one list row like Bookitup's - who, short date, subject with a
+// paperclip, and the event the mail belongs to. A dot marks an incoming mail
+// that is still open; screen readers hear it as words.
+function MailRow({ row }: { row: Mail }) {
+  const open = row.direction === 'in' && row.editState === 'open';
+  const address = row.direction === 'in' ? row.from : row.to;
+  const who = row.contactName || address || '(ohne Adresse)';
+  const when = row.sentAt ?? row.createdAt;
+  return (
+    <>
+      <span className="mail-row-top">
+        {open && <span className="mail-row-dot" aria-hidden="true" />}
+        {open && <span className="sr-only">Unerledigt: </span>}
+        <span className="mail-row-who">
+          {row.direction === 'out' && 'An '}
+          {who}
+        </span>
+        <time className="mail-row-date" dateTime={when} title={dateText(when)}>
+          {mailListDate(when)}
+        </time>
+      </span>
+      <span className="mail-row-subject" data-open={open || undefined}>
+        {row.subject || '(ohne Betreff)'}
+        {row.hasAttachments && (
+          <>
+            <svg
+              className="mail-row-clip"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m21 11-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4L15.5 7" />
+            </svg>
+            <span className="sr-only"> (mit Anhang)</span>
+          </>
+        )}
+      </span>
+      {row.eventName && (
+        <span className="mail-row-event">
+          {row.eventName}
+          {row.eventDate && ' · ' + eventDateText(row.eventDate)}
+        </span>
+      )}
+    </>
   );
 }
