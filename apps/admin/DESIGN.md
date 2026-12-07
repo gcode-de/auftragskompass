@@ -618,17 +618,16 @@ Bei abweichendem Event-Hauptkontakt zeigt der Rechnungseditor unter
 „Kopfdaten und Einleitung“ eine Auswahl zur Übernahme des benannten Kontakts.
 Die Auswahl wird zusammen mit den anderen Entwurfsänderungen gespeichert.
 
-Bei einem fertigen Angebot öffnet „Bearbeiten“ zuerst den Dialog „Dokument
-bereits fertig“. „Trotzdem bearbeiten“ öffnet einen verknüpften Entwurf.
-„Abbrechen“ und Escape geben den Fokus an die Zeile zurück. Bei Rechnungen,
-Anzahlungsrechnungen und Auftragsbestätigungen führt „Korrigieren“ über die
-Richtungsauswahl zum Editor des Korrekturentwurfs.
-
-Bei einer fertigen Rechnung oder Anzahlungsrechnung warnt „Bearbeiten“ vor
-möglichem vorherigem Versand. „Trotzdem bearbeiten“ öffnet den regulären Editor
-mit allen bisherigen Inhalten. „Überarbeitung finalisieren“ stellt die neue
-Fassung unter derselben Nummer bereit. „Frühere Fassungen“ im Bestätigungsdialog
-enthält die archivierten Rechnungs- und früheren Berichtigungs-PDFs.
+Bei jedem fertigen Dokument außer einer Korrektur und einem zurückgezogenen
+Angebot warnt „Bearbeiten“ im Dialog „<Art> bereits finalisiert“ vor möglichem
+vorherigem Versand (DOC-REV-02). „Trotzdem bearbeiten“ öffnet den regulären
+Editor mit allen bisherigen Inhalten; darüber steht „Überarbeitung von <Art>
+<Nummer>“ mit dem Link auf die bisherige Fassung. „Überarbeitung finalisieren“
+stellt die neue Fassung unter derselben Nummer bereit. „Frühere Fassungen“ im
+Bestätigungsdialog enthält die archivierten PDFs. „Abbrechen“ und Escape geben
+den Fokus an die Zeile zurück. Bei Rechnungen, Anzahlungsrechnungen und
+Auftragsbestätigungen führt „Korrigieren“ über die Richtungsauswahl zum Editor
+des Korrekturentwurfs.
 
 ### Filterspalte der Dokumentübersicht
 

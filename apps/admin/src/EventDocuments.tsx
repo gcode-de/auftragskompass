@@ -618,7 +618,7 @@ export function EventDocuments({
     [confirmWithdrawId, setConfirmWithdrawId] = useState(''),
     [revisionSourceId, setRevisionSourceId] = useState(''),
     [invoiceHistoryId, setInvoiceHistoryId] = useState(''),
-    [invoiceRevision, setInvoiceRevision] = useState<{
+    [sameNumberRevision, setSameNumberRevision] = useState<{
       draft: DocumentRow;
       sourceNumber: string;
     } | null>(null),
@@ -787,10 +787,10 @@ export function EventDocuments({
     blankInvoiceContextChanged,
     blankInvoiceInvalid,
   ]);
-  const editingInvoiceRevision =
-    invoiceRevision?.draft.id === editorId ? invoiceRevision : null;
+  const editingRevision =
+    sameNumberRevision?.draft.id === editorId ? sameNumberRevision : null;
   const editorEntry =
-    editingInvoiceRevision?.draft ??
+    editingRevision?.draft ??
     documents.find(
       (entry) =>
         entry.id === editorId &&
@@ -1484,102 +1484,6 @@ export function EventDocuments({
     setRevisionSourceId('');
     document.getElementById('revise-document-' + sourceId)?.focus();
   }
-  async function reviseOffer(source: DocumentRow) {
-    if (mutating.current || recordRemoving || editorBusy || editorDirty) return;
-    mutating.current = true;
-    setBusy(source.id);
-    setMessage('');
-    try {
-      let revision: DocumentRow | undefined;
-      try {
-        const reply = await fetch(
-          '/api/v1/documents/' + source.id + '/revision',
-          {
-            method: 'POST',
-            headers: {
-              'content-type': 'application/json',
-              'x-csrf-token': csrfToken,
-            },
-            body: JSON.stringify({ version: source.version }),
-          },
-        );
-        if (
-          !reply.ok &&
-          reply.status < 500 &&
-          ![408, 429].includes(reply.status)
-        ) {
-          const result = (await reply.json().catch(() => null)) as {
-            error?: string;
-          } | null;
-          setMessage(
-            reply.status === 409
-              ? 'Das Angebot wurde inzwischen geändert. Bitte den aktuellen Stand prüfen.'
-              : result?.error === 'missing_reference'
-                ? 'Für dieses Angebot fehlen gespeicherte Angaben, die für eine Überarbeitung nötig sind.'
-                : 'Das Angebot konnte nicht überarbeitet werden. Bitte Status und Anmeldung prüfen.',
-          );
-          await load().catch(() => setReloadWarning(true));
-          return;
-        }
-        if (!reply.ok) throw new Error('revision-unconfirmed');
-        const created = (await reply.json()) as DocumentRow;
-        if (
-          typeof created?.id !== 'string' ||
-          !created.id ||
-          created.id === source.id ||
-          created.kind !== 'offer' ||
-          created.eventId !== eventId ||
-          created.contactId !== source.contactId ||
-          created.predecessorDocumentId !== source.id ||
-          created.predecessorNumber !== source.number ||
-          (created.state !== 'draft' && created.state !== 'final') ||
-          !Number.isSafeInteger(created.version) ||
-          created.version < 1 ||
-          !Number.isSafeInteger(created.grossMinor) ||
-          created.grossMinor < 0 ||
-          !Number.isFinite(Date.parse(created.issuedAt))
-        )
-          throw new Error('revision-unconfirmed');
-        const refreshed =
-          created.state === 'final' &&
-          (await load({ requiredDocumentId: created.id }).catch(() => {
-            setReloadWarning(true);
-            return undefined;
-          }));
-        if (!refreshed)
-          setDocuments((current) => [
-            { ...current.find((row) => row.id === created.id), ...created },
-            ...current.filter((row) => row.id !== created.id),
-          ]);
-        revision = created;
-      } catch {
-        // A lost reply can have committed. The list identifies the direct
-        // successor, and repeating this endpoint returns the same successor.
-        const rows = await load().catch(() => undefined);
-        revision = rows?.find(
-          (row) =>
-            row.kind === 'offer' &&
-            row.eventId === eventId &&
-            row.predecessorDocumentId === source.id,
-        );
-      }
-      if (!revision) {
-        setMessage(
-          'Der Status der Überarbeitung ist unklar. Bitte am selben Angebot erneut auf „Bearbeiten“ klicken.',
-        );
-      } else if (revision.state === 'draft') {
-        setMessage('Überarbeitung als Entwurf geöffnet.');
-        editorTrigger.current = 'revise-document-' + source.id;
-        setEditorId(revision.id);
-      } else {
-        setMessage('Die Überarbeitung wurde bereits finalisiert.');
-      }
-    } finally {
-      mutating.current = false;
-      setBusy('');
-    }
-  }
-
   async function finalize(id: string, version: number) {
     if (mutating.current || editorBusy || editorDirty) return;
     mutating.current = true;
@@ -1615,7 +1519,7 @@ export function EventDocuments({
         );
         if (result.error === 'conflict') {
           setEditorId('');
-          setInvoiceRevision(null);
+          setSameNumberRevision(null);
         }
         // Refresh a possibly stale row, but keep the explanatory message.
         try {
@@ -1626,12 +1530,13 @@ export function EventDocuments({
       } else {
         const result = (await reply.json()) as { number?: string };
         setEditorId('');
-        setInvoiceRevision(null);
+        setSameNumberRevision(null);
         setEditorDirty(false);
         setMessage(
-          editingInvoiceRevision
-            ? 'Rechnung ' +
-                editingInvoiceRevision.sourceNumber +
+          editingRevision
+            ? kindName(editingRevision.draft) +
+                ' ' +
+                editingRevision.sourceNumber +
                 ' überarbeitet.'
             : result.number
               ? 'Finalisiert als ' + result.number + '.'
@@ -1651,7 +1556,7 @@ export function EventDocuments({
       setBusy('');
     }
   }
-  async function reviseInvoice(source: DocumentRow) {
+  async function reviseDocument(source: DocumentRow) {
     if (
       mutating.current ||
       recordRemoving ||
@@ -1665,7 +1570,7 @@ export function EventDocuments({
     setMessage('');
     try {
       const reply = await fetch(
-        '/api/v1/documents/' + source.id + '/invoice-revision',
+        '/api/v1/documents/' + source.id + '/same-number-revision',
         {
           method: 'POST',
           headers: {
@@ -1675,14 +1580,22 @@ export function EventDocuments({
           body: JSON.stringify({ version: source.version }),
         },
       );
-      if (reply.status === 409) {
+      if (reply.status === 409 || reply.status === 400) {
+        const { error } = ((await reply.json().catch(() => null)) ?? {}) as {
+          error?: string;
+        };
         setMessage(
-          'Die Rechnung wurde zwischenzeitlich geändert. Bitte erneut auf „Bearbeiten“ klicken.',
+          error === 'conflict'
+            ? kindName(source) +
+                ' wurde zwischenzeitlich geändert. Bitte erneut auf „Bearbeiten“ klicken.'
+            : error === 'missing_reference'
+              ? 'Für dieses Dokument fehlen gespeicherte Angaben, die für eine Überarbeitung nötig sind.'
+              : 'Dieses Dokument lässt sich nicht mehr überarbeiten. Gibt es bereits eine neuere Fassung?',
         );
         await load().catch(() => setReloadWarning(true));
         return;
       }
-      if (!reply.ok) throw new Error('invoice-revision');
+      if (!reply.ok) throw new Error('revision');
       const draft = (await reply.json()) as DocumentRow;
       if (
         !draft?.id ||
@@ -1691,8 +1604,8 @@ export function EventDocuments({
         draft.state !== 'draft' ||
         draft.eventId !== eventId
       )
-        throw new Error('invoice-revision');
-      setInvoiceRevision({ draft, sourceNumber: source.number });
+        throw new Error('revision');
+      setSameNumberRevision({ draft, sourceNumber: source.number });
       editorTrigger.current = 'revise-document-' + source.id;
       setEditorId(draft.id);
     } catch {
@@ -3438,7 +3351,7 @@ export function EventDocuments({
     );
   }
   function finalizeAction(entry: DocumentRow) {
-    const revising = editingInvoiceRevision?.draft.id === entry.id;
+    const revising = editingRevision?.draft.id === entry.id;
     return (
       <button
         type="button"
@@ -3464,7 +3377,6 @@ export function EventDocuments({
     );
   }
   function revisionAction(entry: DocumentRow) {
-    const invoice = entry.kind !== 'offer';
     return (
       <>
         <button
@@ -3488,27 +3400,24 @@ export function EventDocuments({
             onDismiss={() => closeRevisionDialog(entry.id)}
           >
             <h4 id={'revise-heading-' + entry.id}>
-              {invoice
-                ? 'Rechnung bereits finalisiert'
-                : 'Dokument bereits fertig'}
+              {kindName(entry) + ' bereits finalisiert'}
             </h4>
             <p id={'revise-description-' + entry.id}>
-              {invoice
-                ? 'Diese Rechnung wurde bereits finalisiert und möglicherweise verschickt. Beim erneuten Finalisieren bleibt die Rechnungsnummer gleich. Die bisherige PDF-Fassung wird archiviert.'
-                : 'Die Bearbeitung öffnet einen neuen Entwurf. Das bisherige Angebot bleibt als Original erhalten.'}
+              {kindName(entry) +
+                ' ' +
+                entry.number +
+                ' wurde bereits finalisiert und möglicherweise verschickt. Beim erneuten Finalisieren bleibt die Nummer gleich. Die bisherige PDF-Fassung wird archiviert.'}
             </p>
-            {invoice && (
-              <button
-                type="button"
-                className="tertiary-action"
-                onClick={() => {
-                  setRevisionSourceId('');
-                  setInvoiceHistoryId(entry.id);
-                }}
-              >
-                Frühere Fassungen
-              </button>
-            )}
+            <button
+              type="button"
+              className="tertiary-action"
+              onClick={() => {
+                setRevisionSourceId('');
+                setInvoiceHistoryId(entry.id);
+              }}
+            >
+              Frühere Fassungen
+            </button>
             <div className="form-dialog-footer">
               <button
                 className="secondary-action"
@@ -3522,8 +3431,7 @@ export function EventDocuments({
                 type="button"
                 onClick={() => {
                   closeRevisionDialog(entry.id);
-                  if (invoice) void reviseInvoice(entry);
-                  else void reviseOffer(entry);
+                  void reviseDocument(entry);
                 }}
               >
                 Trotzdem bearbeiten
@@ -3534,7 +3442,7 @@ export function EventDocuments({
         {invoiceHistoryId === entry.id && entry.number && (
           <InvoiceHistoryDialog
             invoiceId={entry.id}
-            number={entry.number}
+            label={kindName(entry) + ' ' + entry.number}
             timeZone={timeZone}
             onDismiss={() => {
               setInvoiceHistoryId('');
@@ -3549,13 +3457,13 @@ export function EventDocuments({
     if (!entry.predecessorDocumentId || !entry.predecessorNumber) return null;
     return (
       <p className="document-meta">
-        Überarbeitung von{' '}
+        Überarbeitung von {kindName(entry)}{' '}
         <a
           href={'/api/v1/documents/' + entry.predecessorDocumentId + '/pdf'}
           target="_blank"
           rel="noreferrer"
           aria-label={
-            'Vorgängerangebot ' + entry.predecessorNumber + ' als PDF öffnen'
+            'Bisherige Fassung ' + entry.predecessorNumber + ' als PDF öffnen'
           }
         >
           {entry.predecessorNumber}
@@ -3919,10 +3827,12 @@ export function EventDocuments({
                   Bereitstellen
                 </button>
               )}
+              {/* DOC-REV-02: every finalized document except a correction is
+                  revised under its number; a withdrawn offer stays closed. */}
               {entry.state === 'final' &&
                 entry.number &&
-                (entry.kind === 'invoice' ||
-                  entry.kind === 'deposit_invoice') &&
+                entry.kind !== 'correction' &&
+                entry.offerStatus !== 'withdrawn' &&
                 revisionAction(entry)}
               {/* BKP019.c2: only a finalized claim is corrected, and only as an
                   explicit step - the correction starts as a draft with its own
@@ -3989,7 +3899,6 @@ export function EventDocuments({
                 entry.kind === 'offer' &&
                 entry.offerStatus !== 'withdrawn' && (
                   <>
-                    {revisionAction(entry)}
                     {(entry.offerStatus ?? null) === null && (
                       <button
                         type="button"
@@ -4761,11 +4670,6 @@ export function EventDocuments({
         {message && <p role="status">{message}</p>}
         {reloadWarning && <div className="reload-warning">{reloadNotice}</div>}
         {revisionOrigin(editorEntry)}
-        {editingInvoiceRevision && (
-          <p className="document-meta">
-            Überarbeitung von Rechnung {editingInvoiceRevision.sourceNumber}
-          </p>
-        )}
         <OfferDraftEditor
           documentId={editorEntry.id}
           {...(contactId
@@ -4777,16 +4681,16 @@ export function EventDocuments({
           onClose={() => {
             setEditorDirty(false);
             setEditorId('');
-            setInvoiceRevision(null);
+            setSameNumberRevision(null);
           }}
           onDirtyChange={setEditorDirty}
           onBusyChange={setEditorBusy}
           onProtectedChange={onEditorProtectedChange}
           onSavedMetadata={(metadata) => {
-            if (editingInvoiceRevision) {
-              setInvoiceRevision({
-                ...editingInvoiceRevision,
-                draft: { ...editingInvoiceRevision.draft, ...metadata },
+            if (editingRevision) {
+              setSameNumberRevision({
+                ...editingRevision,
+                draft: { ...editingRevision.draft, ...metadata },
               });
               return;
             }

@@ -2154,7 +2154,7 @@ async function offerDraftScenario(browser: Browser) {
     });
     let revisionCalls = 0;
     await page.route(
-      '**/api/v1/documents/' + blankCreated.id + '/revision',
+      '**/api/v1/documents/' + blankCreated.id + '/same-number-revision',
       async (route) => {
         const response = await route.fetch();
         expect(response.status()).toBe(201);
@@ -2165,7 +2165,7 @@ async function offerDraftScenario(browser: Browser) {
     );
     await revise.press('Enter');
     const revisionWarning = page.getByRole('dialog', {
-      name: 'Dokument bereits fertig',
+      name: 'Angebot bereits finalisiert',
     });
     await expect(revisionWarning).toBeVisible();
     const cancelButton = revisionWarning.getByRole('button', {
@@ -2191,6 +2191,12 @@ async function offerDraftScenario(browser: Browser) {
     expect(revisionCalls).toBe(0);
     await revise.press('Enter');
     await confirmButton.click();
+    // DOC-REV-02: a lost reply opens nothing; the retry opens the same draft.
+    await expect(
+      page.getByText(/Die Überarbeitung konnte nicht geöffnet werden/),
+    ).toBeVisible();
+    await revise.click();
+    await confirmButton.click();
 
     await expect(editor.getByLabel('Betreff')).toHaveValue(
       'Fictional standalone offer',
@@ -2206,7 +2212,7 @@ async function offerDraftScenario(browser: Browser) {
         .getByRole('checkbox', { name: 'Optionale Position' }),
     ).toBeChecked();
     const originalPdf = page.getByRole('link', {
-      name: `Vorgängerangebot ${blankFinalized.number} als PDF öffnen`,
+      name: `Bisherige Fassung ${blankFinalized.number} als PDF öffnen`,
     });
     await expect(originalPdf).toHaveAttribute(
       'href',
@@ -2234,9 +2240,10 @@ async function offerDraftScenario(browser: Browser) {
       'Fictional standalone offer',
     );
     await editor.getByRole('button', { name: 'Bearbeitung schließen' }).click();
-    await expect(originalPdf).toHaveCount(1);
+    // The draft lives only in the editor, never as a second offer row.
+    await expect(originalPdf).toHaveCount(0);
     await expect(revise).toBeFocused();
-    expect(revisionCalls).toBe(2);
+    expect(revisionCalls).toBe(3);
 
     // DOC-PRODUCT-01.6: a position becomes a real product master record. An
     // unclear answer is never repeated blindly: the product list is read and
