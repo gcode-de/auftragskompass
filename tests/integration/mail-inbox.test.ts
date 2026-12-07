@@ -16,7 +16,9 @@ import {
 } from '../../packages/core/src/mail.js';
 import {
   MailboxReadError,
+  requestMailboxSync,
   runMailboxSyncPass,
+  startMailboxSync,
   type MailboxCursor,
   type MailboxMessage,
   type MailboxReaderOptions,
@@ -339,4 +341,71 @@ test('the mailbox status route needs a session and names only codes', async () =
     },
   ]);
   expect(answer.body).not.toContain('synthetic-imap-secret');
+});
+
+// IMAP-06: "Jetzt abrufen" signals the worker, which runs a pass at once
+// instead of waiting for the interval; repeated signals fold into one.
+test('a fetch-now signal runs a pass at once and the route needs a session', async () => {
+  let reads = 0;
+  const loop = startMailboxSync(pool, () => undefined, 3600000, {
+    createReader: () => ({
+      read: async () => {
+        reads += 1;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return { uidValidity: 1n, messages: [] };
+      },
+    }),
+    key,
+    now: () => new Date('2030-06-15T10:00:00Z'),
+  });
+  try {
+    const until = async (check: () => boolean) => {
+      for (let i = 0; i < 100 && !check(); i++)
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(check()).toBe(true);
+    };
+    await until(() => reads >= 1);
+    // The listener needs a moment to be registered after the first pass.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const before = reads;
+    expect(
+      (await app.inject({ method: 'POST', url: '/api/v1/mail/fetch-now' }))
+        .statusCode,
+    ).toBe(401);
+    const login = await app.inject({
+      method: 'POST',
+      url: '/auth/login',
+      headers: { origin: 'https://admin.example.invalid' },
+      payload: { identifier: 'fictional.inbox', password },
+    });
+    const cookie = `${login.cookies[0]!.name}=${login.cookies[0]!.value}`;
+    const csrf = (
+      await app.inject({ url: '/auth/me', headers: { cookie } })
+    ).json().csrfToken as string;
+    const answer = await app.inject({
+      method: 'POST',
+      url: '/api/v1/mail/fetch-now',
+      headers: {
+        cookie,
+        'x-csrf-token': csrf,
+        origin: 'https://admin.example.invalid',
+      },
+    });
+    expect(answer.statusCode).toBe(202);
+    await until(() => reads === before + 1);
+    // Three signals while one pass runs end in at most two more passes.
+    await requestMailboxSync(pool);
+    await requestMailboxSync(pool);
+    await requestMailboxSync(pool);
+    await until(() => reads >= before + 2);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(reads).toBeLessThanOrEqual(before + 3);
+  } finally {
+    await loop.stop();
+  }
+  // After stop no signal starts a pass any more.
+  const stoppedAt = reads;
+  await requestMailboxSync(pool);
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(reads).toBe(stoppedAt);
 });

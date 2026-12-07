@@ -126,6 +126,20 @@ Fehler landen als Code in `mail_mailbox_sync.error_code` und über
 `provider_tls_failed`, `encryption_unavailable`, `internal`. Serverantworten
 und Zugangsdaten werden weder gespeichert noch geloggt.
 
+## Jetzt abrufen (IMAP-06)
+
+Im Postfach stößt das Abrufsymbol („Jetzt abrufen“) über
+`POST /api/v1/mail/fetch-now` (Sitzung, CSRF, `202` ohne Inhalt) einen
+sofortigen Lauf an: Die Route sendet nur `pg_notify('ak_mailbox_sync', '')`,
+der Worker hört mit einer eigenen Verbindung (`LISTEN`) und startet einen
+Lauf. Läuft schon einer, folgt höchstens ein weiterer; der Inhalt des Signals
+wird ignoriert. Geht die Hörverbindung verloren, verbindet der Worker beim
+nächsten Minutentakt neu, bis dahin liest der Takt weiter. Die Oberfläche
+wartet bis etwa 20 Sekunden, bis jedes Postfach einen neueren Abruf oder
+Fehler meldet, lädt dann die Liste neu und zeigt „Zuletzt abgerufen: …“.
+Ohne Postfach mit IMAP-Host lädt das Symbol („Mails aktualisieren“) nur die
+Liste neu.
+
 ## Zuordnung eingehender Mails (IMAP-03a)
 
 Gesendete Mails tragen die Message-ID `<Mail-ID@Absenderdomain>`, gespeichert

@@ -704,30 +704,85 @@ export async function runMailboxSyncPass(
   return imported;
 }
 
+// IMAP-06: "Jetzt abrufen" - the API signals this channel; the worker that
+// listens runs one pass at once. The payload is ignored, so nothing a caller
+// sends can steer the pass; repeated signals fold into one extra pass.
+export const mailboxSyncChannel = 'ak_mailbox_sync';
+export async function requestMailboxSync(pool: Pool) {
+  await pool.query('SELECT pg_notify($1, $2)', [mailboxSyncChannel, '']);
+}
+
 export function startMailboxSync(
   pool: Pool,
   report: (failure: MailboxSyncFailure) => void,
   intervalMs = 60000,
   config: MailboxSyncConfig,
 ) {
-  let pending: Promise<void> | null = null;
+  let pending: Promise<void> | null = null,
+    again = false,
+    stopped = false,
+    listener: PoolClient | null = null,
+    connecting: Promise<void> | null = null;
   const run = () => {
-    if (pending) return;
+    if (pending) {
+      again = true;
+      return;
+    }
     pending = runMailboxSyncPass(pool, report, config)
       .then(() => {})
       .catch(() => report({ type: 'database' }))
       .finally(() => {
         pending = null;
+        if (again && !stopped) {
+          again = false;
+          run();
+        }
       });
   };
+  // A lost listening connection is replaced at the next tick; until then the
+  // interval still reads every mailbox.
+  const drop = (client: PoolClient) => {
+    if (listener !== client) return;
+    listener = null;
+    client.release(true);
+  };
+  const listen = () => {
+    if (stopped || listener || connecting) return;
+    connecting = pool
+      .connect()
+      .then(async (client) => {
+        client.on('error', () => drop(client));
+        client.on('notification', (message) => {
+          if (message.channel === mailboxSyncChannel && !stopped) run();
+        });
+        listener = client;
+        try {
+          await client.query('LISTEN ' + mailboxSyncChannel);
+        } catch {
+          drop(client);
+        }
+        if (stopped) drop(client);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        connecting = null;
+      });
+  };
+  listen();
   run();
-  const timer = setInterval(run, intervalMs);
+  const timer = setInterval(() => {
+    listen();
+    run();
+  }, intervalMs);
   timer.unref();
   return {
     // A provider problem is shown at the mailbox, not as worker ill health.
     ready: () => true,
     stop: async () => {
+      stopped = true;
       clearInterval(timer);
+      await connecting;
+      if (listener) drop(listener);
       await pending;
     },
   };

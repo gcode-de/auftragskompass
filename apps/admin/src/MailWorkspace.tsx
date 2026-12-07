@@ -195,16 +195,59 @@ export function MailWorkspace({
     try {
       const response = await fetch('/api/v1/mail/mailbox-status');
       const list: unknown = response.ok ? await response.json() : null;
-      if (Array.isArray(list))
-        setStatuses(
-          Object.fromEntries(
-            (list as MailboxStatus[]).map((entry) => [entry.accountId, entry]),
-          ),
-        );
+      if (!Array.isArray(list)) return null;
+      const next = Object.fromEntries(
+        (list as MailboxStatus[]).map((entry) => [entry.accountId, entry]),
+      );
+      setStatuses(next);
+      return next;
     } catch {
       // The status is a hint; the mailbox itself stays usable without it.
+      return null;
     }
   }
+  // IMAP-06: "Jetzt abrufen" asks the worker for a pass and waits until every
+  // inbox reports a newer fetch or failure (at most about 20 seconds), then
+  // reloads the list. Without an inbox it only reloads the list.
+  const inboxes = (accounts ?? []).filter((account) => account.imapHost);
+  const [fetching, setFetching] = useState(false);
+  async function fetchNow() {
+    if (!inboxes.length) return void load();
+    setFetching(true);
+    try {
+      const stamp = (status: MailboxStatus | undefined) =>
+        (status?.syncedAt ?? '') + '|' + (status?.failedAt ?? '');
+      const before = Object.fromEntries(
+        inboxes.map((account) => [account.id, stamp(statuses[account.id])]),
+      );
+      const response = await fetch('/api/v1/mail/fetch-now', {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken },
+      });
+      if (response.ok)
+        for (let attempt = 0; attempt < 13; attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          const next = await loadStatuses();
+          if (
+            next &&
+            inboxes.every(
+              (account) => stamp(next[account.id]) !== before[account.id],
+            )
+          )
+            break;
+        }
+    } catch {
+      // The list below still reloads; the status line names the last fetch.
+    } finally {
+      setFetching(false);
+      await load();
+    }
+  }
+  const lastFetch = inboxes
+    .map((account) => statuses[account.id]?.syncedAt)
+    .filter((value): value is string => Boolean(value))
+    .sort()
+    .at(-1);
   useEffect(() => {
     void loadAccounts();
     void loadStatuses();
@@ -586,10 +629,13 @@ export function MailWorkspace({
           <button
             type="button"
             className="icon-action tier-quiet-icon"
-            aria-label="Mails aktualisieren"
-            title="Mails aktualisieren"
-            disabled={busy || loading}
-            onClick={() => void load()}
+            aria-label={
+              inboxes.length ? 'Jetzt abrufen' : 'Mails aktualisieren'
+            }
+            title={inboxes.length ? 'Jetzt abrufen' : 'Mails aktualisieren'}
+            aria-busy={fetching || undefined}
+            disabled={busy || loading || fetching}
+            onClick={() => void fetchNow()}
           >
             <svg
               viewBox="0 0 24 24"
@@ -604,6 +650,15 @@ export function MailWorkspace({
             </svg>
           </button>
         </div>
+        {inboxes.length > 0 && (
+          <p className="mail-list-fetched" role="status">
+            {fetching
+              ? 'Mails werden abgerufen …'
+              : lastFetch
+                ? 'Zuletzt abgerufen: ' + mailListDate(lastFetch)
+                : ''}
+          </p>
+        )}
         {folder === 'Posteingang' && (
           <WebsiteInbox
             mailbox

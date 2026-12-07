@@ -128,8 +128,15 @@ Laufzeitbefund und Abweichungen:
       `feat: reply to incoming mail with threading headers`.
 - [ ] **MAIL-UI-03 — Website-Anfragen im Posteingang.** Der Block steht
       kompakt und nur mit Inhalt über den Mails.
-- [ ] **IMAP-06 — Jetzt abrufen.** Der Aktualisieren-Knopf stößt einen
-      sofortigen IMAP-Abruf an und zeigt, wann zuletzt abgerufen wurde.
+- [x] **IMAP-06 — Jetzt abrufen.** Mit Posteingang heißt das
+      Aktualisieren-Symbol „Jetzt abrufen“: `POST /api/v1/mail/fetch-now`
+      signalisiert per `pg_notify`, der Worker hört per `LISTEN` und startet
+      sofort einen Lauf (gebündelt, Wiederverbindung im Takt). Die Liste
+      wartet auf den neueren Abruf, lädt neu und zeigt „Zuletzt abgerufen: …“;
+      ohne Posteingang lädt das Symbol nur die Liste. Ohne Migration.
+      Abnahme: Integration (Signal startet Lauf, Bündelung, nach Stopp kein
+      Lauf, Route 401/202), Komponente (Warten und Neuladen, ohne Postfach).
+      Commit `feat: fetch the inbox now on request`.
 - [x] **IMAP-05 — Anhänge.** Echte Anhänge eingehender Mails (nicht die
       Inline-Teile des HTML, höchstens 50) werden an ihren Bytes erkannt: PDF,
       PNG und JPEG bis 10 MB liegen inhaltsadressiert (`mailin-<sha256>`) im
