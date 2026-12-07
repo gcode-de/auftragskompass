@@ -7664,6 +7664,25 @@ input[type='checkbox'].switch:disabled {
   flex: 1 1 auto;
   margin: 0;
 }
+/* IMAP-06: when the inboxes were last read, quiet under the folder name. */
+.mail-list-fetched {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.mail-list-toolbar [aria-busy='true'] svg {
+  animation: mail-fetch-spin 1s linear infinite;
+}
+@keyframes mail-fetch-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mail-list-toolbar [aria-busy='true'] svg {
+    animation: none;
+  }
+}
 .mail-reader-actions,
 .mail-reader-event {
   display: flex;

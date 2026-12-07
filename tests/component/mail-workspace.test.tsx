@@ -8,6 +8,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -1025,4 +1026,75 @@ test('"Antworten" drafts a reply to the sender and sends it as a reply', async (
   expect(String(compose.body.bodyHtml)).toContain('schrieb a@example.invalid:');
   // The incoming mail itself was never overwritten.
   expect(posts.some((post) => post.url.endsWith('/open-1'))).toBe(false);
+});
+
+// IMAP-06: with an inbox the refresh asks the worker for a pass, waits for a
+// newer fetch and then reloads; without one it only reloads the list.
+test('"Jetzt abrufen" signals the worker, waits for the fetch and reloads', async () => {
+  const calls: string[] = [];
+  let synced = '2030-06-15T08:00:00Z';
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push((init?.method ?? 'GET') + ' ' + url);
+      if (url.startsWith('/api/v1/website-inquiries'))
+        return Response.json({ items: [], total: 0, offset: 0, limit: 25 });
+      if (url === '/api/v1/mail/accounts')
+        return Response.json([
+          {
+            id: 'a',
+            name: 'a',
+            fromAddress: 'a@example.invalid',
+            imapHost: 'imap.example.invalid',
+          },
+        ]);
+      if (url === '/api/v1/mail/mailbox-status')
+        return Response.json([
+          { accountId: 'a', syncedAt: synced, errorCode: null, failedAt: null },
+        ]);
+      if (url === '/api/v1/mail/fetch-now') {
+        synced = '2030-06-15T08:05:00Z';
+        return new Response(null, { status: 202 });
+      }
+      return Response.json([]);
+    }),
+  );
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  const button = await screen.findByRole('button', { name: 'Jetzt abrufen' });
+  await screen.findByText(/^Zuletzt abgerufen: /);
+  const lists = () =>
+    calls.filter((call) => call.startsWith('GET /api/v1/mail/messages?'))
+      .length;
+  const listsBefore = lists();
+  fireEvent.click(button);
+  expect(await screen.findByText('Mails werden abgerufen …')).toBeTruthy();
+  expect(button.getAttribute('aria-busy')).toBe('true');
+  await waitFor(() => expect(lists()).toBe(listsBefore + 1), {
+    timeout: 4000,
+  });
+  expect(calls).toContain('POST /api/v1/mail/fetch-now');
+  expect(button.getAttribute('aria-busy')).toBeNull();
+});
+
+test('without an inbox the refresh only reloads the list', async () => {
+  const calls: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push((init?.method ?? 'GET') + ' ' + url);
+      if (url.startsWith('/api/v1/website-inquiries'))
+        return Response.json({ items: [], total: 0, offset: 0, limit: 25 });
+      return Response.json([]);
+    }),
+  );
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  await screen.findByText('Keine Mails in diesem Ordner.');
+  fireEvent.click(screen.getByRole('button', { name: 'Mails aktualisieren' }));
+  await waitFor(() =>
+    expect(
+      calls.filter((call) => call.startsWith('GET /api/v1/mail/messages?')),
+    ).toHaveLength(2),
+  );
+  expect(calls.some((call) => call.includes('fetch-now'))).toBe(false);
+  expect(screen.queryByText(/Zuletzt abgerufen/)).toBeNull();
 });

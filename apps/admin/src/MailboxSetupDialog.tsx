@@ -25,6 +25,7 @@ export type MailboxStatus = {
   accountId: string;
   syncedAt: string | null;
   errorCode: string | null;
+  failedAt?: string | null;
 };
 const mailboxFailures: Record<string, string> = {
   provider_auth_failed:

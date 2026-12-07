@@ -7,7 +7,7 @@ import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
 import { encryptTelegramToken, decryptTelegramToken } from './telegram.js';
 import { readDocumentPdf } from './document-artifacts.js';
-import { mailboxStatuses } from './mail-inbox.js';
+import { mailboxStatuses, requestMailboxSync } from './mail-inbox.js';
 import { eventRepository } from './events.js';
 import {
   contentDispositionHeader,
@@ -3421,6 +3421,21 @@ export function registerMailRoutes(
       try {
         await repo.requireMember(request.authSession!.userId);
         return await mailboxStatuses(pool, tenantId);
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  // IMAP-06: "Jetzt abrufen" - asks the worker for a pass now. It only
+  // signals; the answer is the status route above once the pass is done.
+  app.post(
+    '/api/v1/mail/fetch-now',
+    { schema: { response: { 202: { type: 'null' } } } },
+    async (request, reply) => {
+      try {
+        await repo.requireMember(request.authSession!.userId);
+        await requestMailboxSync(pool);
+        return reply.code(202).send();
       } catch (error) {
         return failure(error, reply);
       }

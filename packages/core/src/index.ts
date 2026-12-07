@@ -272,6 +272,8 @@ export {
   type MailboxStatus,
   type MailboxSyncConfig,
   type MailboxSyncFailure,
+  mailboxSyncChannel,
+  requestMailboxSync,
 } from './mail-inbox.js';
 
 export { registerImportRoutes } from './import-routes.js';
