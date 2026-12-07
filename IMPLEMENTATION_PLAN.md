@@ -107,9 +107,20 @@ Laufzeitbefund und Abweichungen:
       `eventName`, `eventDate` und `hasAttachments`, ohne Migration. Abnahme:
       Integration (Felder), Komponente (Datum, Zeile), Chromium (Screenshot).
       Commit `feat: show contact, event and attachments in mail list rows`.
-- [ ] **MAIL-UI-02 — Werkzeugleisten.** Über der Liste Ordnername,
-      Aktualisieren und „Alle erledigt“ in einer Zeile; im Lesebereich
-      Antworten, Erledigt, Event zuweisen und Papierkorb oben über der Mail.
+- [x] **MAIL-UI-02 — Werkzeugleisten.** Über der Liste stehen Ordnername,
+      „Alle erledigt“ (nur bei offenen eingehenden Mails, markiert die Seite
+      einzeln und hält beim ersten Fehler ehrlich an) und das
+      Aktualisieren-Symbol in einer Zeile. Im Lesebereich stehen Zurück und
+      die Aktionen (Erledigt, Event zuweisen, Papierkorb, Entwurf/Planung)
+      oben über der Mail; darunter das Event als Link „Event: Name · Datum“
+      oder „Event daraus erstellen“/„Kontakt anlegen“. Ohne Backend-Änderung.
+      Abnahme: Komponente (alle erledigt, Fehler, Reihenfolge, Eventlink),
+      Chromium. Commit `feat: put the mail actions into toolbars`.
+- [ ] **MAIL-REPLY-01 — Antworten.** Im Lesebereich einer eingehenden Mail
+      öffnet „Antworten“ einen Entwurf an den Absender mit „AW: “-Betreff,
+      zitiertem Text und Event/Kontakt der Mail; der Versand setzt
+      `In-Reply-To` und `References`, damit die Kundenantwort wieder beim
+      Event landet.
 - [ ] **MAIL-UI-03 — Website-Anfragen im Posteingang.** Der Block steht
       kompakt und nur mit Inhalt über den Mails.
 - [ ] **IMAP-06 — Jetzt abrufen.** Der Aktualisieren-Knopf stößt einen

@@ -110,7 +110,9 @@ test('the mailbox has its own main navigation and returns from the mobile reader
   await expect(mail).toBeHidden();
   await page.screenshot({ path: info.outputPath('postfach-mobil.png') });
   const back = page.getByRole('button', { name: 'Zurück', exact: true });
-  await expect(back).toHaveCSS('display', 'inline-flex');
+  // MAIL-UI-02: in the reader's action row the button is a flex item, so
+  // inline-flex computes as flex; icon and label stay in one row either way.
+  await expect(back).toHaveCSS('display', /flex$/);
   await expect(back.locator('svg')).toHaveAttribute('aria-hidden', 'true');
   await back.click();
   await expect(mail).toBeVisible();

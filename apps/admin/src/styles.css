@@ -7652,6 +7652,32 @@ input[type='checkbox'].switch:disabled {
 .mail-workspace-list .event-mail-open {
   width: 100%;
 }
+/* MAIL-UI-02: the folder name with its quiet actions in one row, and the
+   reader's actions on top of the mail. */
+.mail-list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.mail-list-toolbar h2 {
+  flex: 1 1 auto;
+  margin: 0;
+}
+.mail-reader-actions,
+.mail-reader-event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block: 0.5rem 0.75rem;
+}
+.mail-reader-event {
+  margin-block: 0.25rem 0.75rem;
+}
+.mail-reader-actions .back-action {
+  margin-inline-end: auto;
+}
 /* MAIL-UI-01: the list row - who and date on one line, the subject below
    (strong while open), the event as a quiet third line. */
 .mail-workspace-list .mail-row {
