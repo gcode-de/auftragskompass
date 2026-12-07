@@ -144,6 +144,18 @@ Laufzeitbefund und Abweichungen:
       Abnahme: Integration (Signal startet Lauf, Bündelung, nach Stopp kein
       Lauf, Route 401/202), Komponente (Warten und Neuladen, ohne Postfach).
       Commit `feat: fetch the inbox now on request`.
+- [x] **DOC-REV-02 — Alle fertigen Dokumente unter derselben Nummer überarbeiten.**
+      „Bearbeiten“ wirkt bei Angeboten, Auftragsbestätigungen, Mahnungen,
+      Lieferscheinen und Packlisten wie bei Rechnungen: verknüpfter Entwurf im
+      Editor, „Überarbeitung finalisieren“ ersetzt die Fassung unter derselben
+      Nummer, die frühere PDF liegt unter „Frühere Fassungen“. Korrekturen und
+      zurückgezogene Angebote bleiben ausgenommen; Angebotsstatus und Annahme
+      bleiben erhalten; Anzahlungen begrenzen den neuen Auftragsbetrag. Der
+      bisherige Weg mit neuer Angebotsnummer entfällt, alte Nachfolger bleiben.
+      Migration 0115. Abnahme: Integration (gleiche Nummer, Archiv, Gültigkeit,
+      Anzahlungsgrenze, Korrektur/zurückgezogen/Altnachfolger abgelehnt,
+      Constraints), Komponente (Aktion je Art, Dialog, Fehlerfälle), Chromium.
+      Commit `feat: revise every finalized document under the same number`.
 - [x] **DOC-DISCOUNT-NET-01 — Euro-Gesamtrabatt auf Nettopreise netto abziehen.**
       Gemeldet: 400 € netto, optionale Position, 50 € Rabatt ergab die falsche
       Summe, weil der Kern den Betrag vom Brutto abzog. Bei reinen

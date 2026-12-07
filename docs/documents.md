@@ -15,10 +15,19 @@ den Eventtitel und den Ort, beispielsweise „für das Event am 14.11.2030
 
 ## Finalisierte Dokumente bearbeiten
 
-„Bearbeiten“ bei einem fertigen Angebot zeigt vor der Anlage eines
-Überarbeitungsentwurfs eine Bestätigung. Der Entwurf übernimmt die Positionen,
-Texte und den Gesamtrabatt und verweist auf das Original. Wiederholung
-öffnet denselben Nachfolgeentwurf.
+Seit DOC-REV-02 (07.12.2026) überarbeitet „Bearbeiten“ jedes fertige Dokument
+wie eine Rechnung unter derselben Nummer: Angebote, Auftragsbestätigungen,
+Rechnungen, Anzahlungsrechnungen, Mahnungen, Lieferscheine und Packlisten.
+Ausgenommen sind Korrekturen (Gutschrift/Lastschrift) mit ihrer eigenen
+Betragsgrenze und zurückgezogene Angebote. Ein Angebot behält dabei seinen
+Status samt Annahme; die frühere Fassung bleibt im Archiv. Bei Angeboten und
+Auftragsbestätigungen darf der neue Betrag nicht unter die bereits gestellten
+Anzahlungen fallen (`deposits_exceed_order`). Die Gültigkeitsfrist eines
+Angebots wird ab dem unveränderten Ausstellungsdatum neu berechnet.
+
+Angebote, die vor DOC-REV-02 überarbeitet wurden, behalten ihren nummerierten
+Nachfolger. Bearbeitet wird dann nur noch dieser neuere Beleg; das Original
+antwortet mit `invalid_state`.
 
 Für fertige Rechnungen, Anzahlungsrechnungen und Auftragsbestätigungen öffnet
 „Korrigieren“ nach Wahl von Gutschrift oder Lastschrift den verknüpften
@@ -47,8 +56,11 @@ Anhänge behalten ihre gespeicherten PDF-Dateien. Erfasste Zahlungen bleiben
 bestehen. Der neue Zahlbetrag muss zu ihnen und zu bereits verrechneten
 Anzahlungen passen.
 
-`POST /api/v1/documents/:id/invoice-revision` öffnet mit der Version der
-Rechnung den vorhandenen Überarbeitungsentwurf oder legt ihn an. Der Entwurf
+`POST /api/v1/documents/:id/same-number-revision` öffnet mit der Version des
+Dokuments den vorhandenen Überarbeitungsentwurf oder legt ihn an; die Antwort
+nennt `predecessorDocumentId` und `predecessorNumber`. Die früheren Namen
+`/invoice-revision` und `/revision` antworten gleich. Migration 0115 erlaubt
+verknüpfte Entwürfe für jede Belegart. Der Entwurf
 verwendet die bestehenden Routen für Speichern, Vorschau und Finalisieren. Er
 erscheint außerhalb des Editors nicht als zusätzliche Rechnung. Bei der
 Finalisierung erhält die bestehende Rechnung die neue Fassung, die bisherige
@@ -67,7 +79,7 @@ Rechnungsentwürfe.
 | Zustand     | Bedeutung                                                  | Nummer               | Snapshot/PDF                   |
 | ----------- | ---------------------------------------------------------- | -------------------- | ------------------------------ |
 | `draft`     | bearbeitbarer Snapshot, Angebot auch ohne Vorlage          | keine                | keiner                         |
-| `final`     | finalisiert, Rechnungsfassungen atomar überarbeitbar       | eindeutig je Mandant | HTML-Hash und PDF-Hash gesetzt |
+| `final`     | finalisiert, Fassungen atomar überarbeitbar                | eindeutig je Mandant | HTML-Hash und PDF-Hash gesetzt |
 | `withdrawn` | zurückgezogen (Domänenregel vorhanden, noch kein Endpunkt) | keine                | keiner                         |
 
 Die Übersicht `GET /api/v1/documents` liefert die Kopfdaten ohne Positionen und
