@@ -86,6 +86,18 @@ Laufzeitbefund und Abweichungen:
       parallele Läufe, Fehlercodes, Statusroute), Vertrag gegen GreenMail
       (IMAPS, kein `\Seen`, Anmelde-/TLS-/Verbindungsfehler), Komponente
       (Statuszeile). Commit `feat: read the mailbox inbox through imap`.
+- [x] **MAIL-SET-01 — Alle Mail-Einstellungen auf einer Seite.** Auf
+      Wunsch des Betreibers (07.12.2026, bewusste Abweichung von Bookitup)
+      ersetzt der eine Menüpunkt Einstellungen → „E-Mail“ (`#settings-mail`)
+      die drei Seiten Vorlagen, Ein- & Ausgangsserver und Signatur: Postfächer
+      mit Abrufstatus, „Postfach bearbeiten“ und „Postfach hinzufügen“ (Dialog
+      „Posteingang einrichten“), Buchhaltungs-Mail, Signaturen und Vorlagen
+      untereinander. Alte Adressen führen auf die Seite. Im Postfach steht
+      unter den Ordnern nur noch ein Hinweis, wenn ein Abruf scheitert, mit
+      Link zur Einstellung. Ohne Backend-Änderung. Abnahme: Komponente
+      (Navigation, Seite, Dialog, Fehlerhinweis), Chromium (Einrichten über
+      die Einstellungen, axe). Commit
+      `feat: gather all mail settings on one settings page`.
 - [x] **IMAP-05 — Anhänge.** Echte Anhänge eingehender Mails (nicht die
       Inline-Teile des HTML, höchstens 50) werden an ihren Bytes erkannt: PDF,
       PNG und JPEG bis 10 MB liegen inhaltsadressiert (`mailin-<sha256>`) im

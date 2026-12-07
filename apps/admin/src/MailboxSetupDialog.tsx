@@ -21,6 +21,40 @@ export type MailboxAccount = {
   hasSecret: boolean;
 };
 
+export type MailboxStatus = {
+  accountId: string;
+  syncedAt: string | null;
+  errorCode: string | null;
+};
+const mailboxFailures: Record<string, string> = {
+  provider_auth_failed:
+    'Abruf fehlgeschlagen: Anmeldung abgelehnt. Benutzername und Passwort prüfen.',
+  provider_timeout: 'Abruf fehlgeschlagen: Der Server antwortet nicht.',
+  provider_unavailable:
+    'Abruf fehlgeschlagen: Server nicht erreichbar. IMAP-Host prüfen.',
+  provider_tls_failed:
+    'Abruf fehlgeschlagen: Die verschlüsselte Verbindung wurde abgelehnt.',
+  encryption_unavailable:
+    'Abruf fehlgeschlagen: Das Passwort lässt sich nicht entschlüsseln. Bitte neu speichern.',
+};
+// IMAP-02: one quiet line per inbox; a failure names the operator's next step.
+// MAIL-SET-01: shown in the settings, and only failures in the mailbox.
+export function mailboxStatusText(status: MailboxStatus | undefined) {
+  if (status?.errorCode)
+    return (
+      mailboxFailures[status.errorCode] ??
+      'Abruf fehlgeschlagen. Der nächste Versuch folgt automatisch.'
+    );
+  if (!status?.syncedAt) return 'Posteingang verbunden, erster Abruf folgt.';
+  return (
+    'Zuletzt abgerufen: ' +
+    new Date(status.syncedAt).toLocaleString('de-DE', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    })
+  );
+}
+
 const errors: Record<string, string> = {
   secret_required: 'Für ein aktives Postfach wird ein Passwort benötigt.',
   encryption_unavailable:

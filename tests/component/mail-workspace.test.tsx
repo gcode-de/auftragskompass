@@ -1,9 +1,13 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { mailboxStatusText } from '../../apps/admin/src/MailboxSetupDialog.js';
 import {
-  MailWorkspace,
-  mailboxStatusText,
-} from '../../apps/admin/src/MailWorkspace.js';
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
+import { afterEach, expect, test, vi } from 'vitest';
+import { MailWorkspace } from '../../apps/admin/src/MailWorkspace.js';
 
 afterEach(() => {
   cleanup();
@@ -284,55 +288,9 @@ test.each([
   );
 });
 
-// IMAP-01: Bookitup's mailbox block under the folders opens the setup dialog.
-test('the mailbox block under the folders opens the setup and reloads after saving', async () => {
-  let accounts: unknown[] = [];
-  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url.startsWith('/api/v1/website-inquiries'))
-      return Response.json({ items: [], total: 0, offset: 0, limit: 25 });
-    if (url === '/api/v1/mail/accounts' && init?.method === 'POST') {
-      accounts = [
-        {
-          id: 'fictional-account',
-          name: 'versand@example.invalid',
-          fromAddress: 'versand@example.invalid',
-          description: 'Fiktives Hauptpostfach',
-          imapHost: 'imap.example.invalid',
-        },
-      ];
-      return Response.json(accounts[0], { status: 201 });
-    }
-    if (url === '/api/v1/mail/accounts') return Response.json(accounts);
-    return Response.json([]);
-  });
-  vi.stubGlobal('fetch', fetcher);
-  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
-  const setup = await screen.findByRole('button', {
-    name: 'Posteingang einrichten',
-  });
-  fireEvent.click(setup);
-  await screen.findByRole('heading', { name: 'Posteingang einrichten' });
-  for (const [label, value] of [
-    ['E-Mail-Adresse', 'versand@example.invalid'],
-    ['SMTP-Host', 'smtp.example.invalid'],
-    ['Passwort', 'fictional-secret-password'],
-  ])
-    fireEvent.change(screen.getByLabelText(label!), { target: { value } });
-  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
-  expect(
-    await screen.findByRole('button', {
-      name: 'Postfach bearbeiten: versand@example.invalid',
-    }),
-  ).toBeTruthy();
-  expect(screen.getByText('Fiktives Hauptpostfach')).toBeTruthy();
-  expect(await screen.findByText('Postfach gespeichert.')).toBeTruthy();
-  expect(
-    screen.queryByRole('heading', { name: 'Posteingang einrichten' }),
-  ).toBeNull();
-});
-
-// IMAP-02: each inbox shows its last fetch or the operator's next step.
-test('the mailbox block shows the last fetch and a failure as a next step', async () => {
+// MAIL-SET-01: below the folders only a failed fetch shows, with the way
+// to the mail settings; healthy and send-only mailboxes stay out of sight.
+test('below the folders only a failed mailbox shows, linked to its setting', async () => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
@@ -365,24 +323,32 @@ test('the mailbox block shows the last fetch and a failure as a next step', asyn
             accountId: 'a',
             syncedAt: null,
             errorCode: 'provider_auth_failed',
-            failedAt: '2030-06-15T10:00:00Z',
+          },
+          {
+            accountId: 'b',
+            syncedAt: '2030-06-15T10:00:00Z',
+            errorCode: null,
           },
         ]);
       return Response.json([]);
     }),
   );
   render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  const hint = await screen.findByRole('alert');
+  expect(within(hint).getByText('a@example.invalid')).toBeTruthy();
   expect(
-    await screen.findByText(
-      /Anmeldung abgelehnt. Benutzername und Passwort prüfen/,
-    ),
+    within(hint).getByText(/Anmeldung abgelehnt. Benutzername und Passwort/),
   ).toBeTruthy();
   expect(
-    screen.getByText('Posteingang verbunden, erster Abruf folgt.'),
-  ).toBeTruthy();
+    within(hint)
+      .getByRole('link', { name: 'Postfach in den Einstellungen prüfen' })
+      .getAttribute('href'),
+  ).toBe('#settings-mail');
+  expect(screen.queryByText('b@example.invalid')).toBeNull();
+  expect(screen.queryByText('c@example.invalid')).toBeNull();
   expect(
-    screen.getByText('Empfange E-Mails direkt in AuftragsKompass'),
-  ).toBeTruthy();
+    screen.queryByRole('button', { name: /Posteingang einrichten/ }),
+  ).toBeNull();
 });
 
 test('the status line names the fetch time and an unknown failure honestly', () => {

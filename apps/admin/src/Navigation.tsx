@@ -81,14 +81,9 @@ const settingsGroups: readonly (
     ],
   },
   { label: null, links: [['settings-resources', 'Ressourcen']] },
-  {
-    label: 'E-Mail',
-    links: [
-      ['settings-mail-templates', 'Vorlagen'],
-      ['settings-mail', 'Ein- & Ausgangsserver'],
-      ['settings-mail-signatures', 'Signatur'],
-    ],
-  },
+  // MAIL-SET-01: unlike Bookitup's three pages, one page holds every mail
+  // setting - they are rarely touched and need no jumping back and forth.
+  { label: null, links: [['settings-mail', 'E-Mail']] },
   {
     label: 'Dokumente',
     links: [
@@ -118,8 +113,6 @@ export type WorkspaceRoute =
   | 'subscriptions'
   | 'telegram'
   | 'mail'
-  | 'mail-templates'
-  | 'mail-signatures'
   | 'import'
   | 'security'
   | 'inquiry'
@@ -140,8 +133,6 @@ export const settingsRoutes: ReadonlySet<WorkspaceRoute> = new Set([
   'subscriptions',
   'telegram',
   'mail',
-  'mail-templates',
-  'mail-signatures',
   'import',
   'security',
   'export',
@@ -165,8 +156,6 @@ const settingsHashes = {
   subscriptions: 'settings-calendar',
   telegram: 'settings-telegram',
   mail: 'settings-mail',
-  'mail-templates': 'settings-mail-templates',
-  'mail-signatures': 'settings-mail-signatures',
   import: 'import-review',
   security: 'settings-security',
   export: 'settings-export',
@@ -195,9 +184,13 @@ function readRoute(): WorkspaceRoute {
   if (hash === 'import-review') return 'import';
   if (hash === 'settings-calendar') return 'subscriptions';
   if (hash === 'settings-telegram') return 'telegram';
-  if (hash === 'settings-mail') return 'mail';
-  if (hash === 'settings-mail-templates') return 'mail-templates';
-  if (hash === 'settings-mail-signatures') return 'mail-signatures';
+  // MAIL-SET-01: the former template and signature pages are part of it.
+  if (
+    hash === 'settings-mail' ||
+    hash === 'settings-mail-templates' ||
+    hash === 'settings-mail-signatures'
+  )
+    return 'mail';
   if (hash === 'settings-inquiry') return 'inquiry';
   if (hash === 'settings-export') return 'export';
   if (hash === 'settings-security') return 'security';

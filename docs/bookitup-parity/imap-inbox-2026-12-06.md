@@ -47,9 +47,12 @@ Antwortadresse wirken bei jedem Versand dieses Postfachs.
    abgefragt; der Port ist der übliche verschlüsselte IMAP-Port.
 4. **Ein leerer IMAP-Host** bedeutet „nur versenden“. So bleiben bestehende
    Versandkonten unverändert nutzbar.
-5. **Ort der Einrichtung.** Die Kontoverwaltung zieht aus Einstellungen →
-   E-Mail-Versand ins Postfach; dort bleibt nur die Buchhaltungs-Mail mit
-   einem Verweis.
+5. **Ort der Einrichtung.** Die Kontoverwaltung zog mit IMAP-01 ins
+   Postfach. Seit MAIL-SET-01 (Entscheidung des Betreibers vom 07.12.2026)
+   liegt sie stattdessen auf der einen Einstellungsseite „E-Mail“ zusammen
+   mit Buchhaltungs-Mail, Signaturen und Vorlagen; Bookitup verteilt das auf
+   das Postfach und drei Einstellungsseiten. Im Postfach bleibt nur ein
+   Hinweis bei gescheitertem Abruf.
 
 IMAP-02 (umgesetzt): Der Worker liest den Posteingang jede Minute nur
 lesend; Bookitup-Nutzer sehen Mails dort ebenfalls ohne Zutun.

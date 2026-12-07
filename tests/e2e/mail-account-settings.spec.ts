@@ -145,13 +145,31 @@ test('the mailbox setup dialog creates and changes an account in Chromium', asyn
     await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
     await expect(page.getByText(login, { exact: true })).toBeAttached();
 
-    // IMAP-01: the settings only point to the mailbox, where Bookitup's
-    // "Posteingang einrichten" dialog now owns the account.
-    await page.goto(origin + '/#settings-mail');
-    const settings = page.getByRole('region', { name: 'E-Mail-Versand' });
-    await settings.getByRole('link', { name: 'Mails', exact: true }).click();
-    await expect(page).toHaveURL(/#postfach$/);
-    const folders = page.getByRole('navigation', { name: 'Mailordner' });
+    // MAIL-SET-01: the mailboxes are set up on the one mail settings page.
+    await page
+      .getByRole('navigation', { name: 'Hauptnavigation' })
+      .getByRole('link', { name: 'Einstellungen', exact: true })
+      .click();
+    await page
+      .getByRole('navigation', { name: 'Einstellungen', exact: true })
+      .getByRole('link', { name: 'E-Mail', exact: true })
+      .click();
+    await expect(page).toHaveURL(/#settings-mail$/);
+    const folders = page.getByRole('region', { name: 'Postfächer' });
+    // Signatures and templates share the page; no jumping between pages.
+    await expect(
+      page.getByRole('region', { name: 'E-Mail-Signaturen' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'E-Mail-Vorlagen' }),
+    ).toBeVisible();
+    const pageResults = await new AxeBuilder({ page })
+      .include('#settings')
+      .analyze();
+    expect(pageResults.violations).toEqual([]);
+    await page.locator('#settings').screenshot({
+      path: 'tests/test-results/mail-settings-page.png',
+    });
     await folders
       .getByRole('button', { name: 'Posteingang einrichten', exact: true })
       .click();
