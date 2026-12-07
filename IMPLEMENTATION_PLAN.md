@@ -144,6 +144,18 @@ Laufzeitbefund und Abweichungen:
       Abnahme: Integration (Signal startet Lauf, Bündelung, nach Stopp kein
       Lauf, Route 401/202), Komponente (Warten und Neuladen, ohne Postfach).
       Commit `feat: fetch the inbox now on request`.
+- [x] **MAIL-ATTACH-02 — Anhänge mit einem Menü.** Im Mail-Dialog steht
+      neben „Anhänge“ ein Knopf „Anhang hinzufügen“ (Büroklammer); sein
+      Popover-Menü bietet „Vom Computer hochladen“, die fertigen Dokumente des
+      Events und die Dateien der Bibliothek. Bereits angehängtes fehlt dort,
+      eine leere Gruppe sagt das. Auswahl hängt an, schließt das Menü und gibt
+      den Fokus an den Knopf zurück; Escape schließt nur das Menü. Die Anhänge
+      stehen als kompakte Chips (36px, Name mit Ellipse, Löschen mit
+      Rückfrage). Abweichung: das Löschziel misst 32px statt 44px (über dem
+      24px-Minimum), damit die Chips klein bleiben. Ohne Backend-Änderung.
+      Abnahme: Komponente (Menü, leere Gruppen, Escape, Liste, Versand),
+      Chromium (Menü, Escape, Bibliotheksdatei, axe bei 320px). Commit
+      `feat: add mail attachments from one compact menu`.
 - [x] **IMAP-05 — Anhänge.** Echte Anhänge eingehender Mails (nicht die
       Inline-Teile des HTML, höchstens 50) werden an ihren Bytes erkannt: PDF,
       PNG und JPEG bis 10 MB liegen inhaltsadressiert (`mailin-<sha256>`) im
