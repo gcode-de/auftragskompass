@@ -1,5 +1,8 @@
 import { mailboxStatusText } from '../../apps/admin/src/MailboxSetupDialog.js';
-import { mailListDate } from '../../apps/admin/src/MailWorkspace.js';
+import {
+  mailListDate,
+  replySubject,
+} from '../../apps/admin/src/MailWorkspace.js';
 import {
   cleanup,
   fireEvent,
@@ -950,4 +953,76 @@ test('the reader shows its actions above the mail and the event as a link', asyn
   expect(
     screen.queryByRole('button', { name: 'Event daraus erstellen' }),
   ).toBeNull();
+});
+
+// MAIL-REPLY-01: "Antworten" opens a new mail to the sender with "AW: " and
+// the quoted text; it is sent as a reply, and cancelling returns to the mail.
+test('the reply subject gets "AW: " once', () => {
+  expect(replySubject('Frage')).toBe('AW: Frage');
+  expect(replySubject(' Re: Frage ')).toBe('Re: Frage');
+  expect(replySubject('AW:Frage')).toBe('AW:Frage');
+  expect(replySubject('Antw: Frage')).toBe('Antw: Frage');
+});
+
+test('"Antworten" drafts a reply to the sender and sends it as a reply', async () => {
+  const posts: { url: string; body: Record<string, unknown> }[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/v1/website-inquiries'))
+        return Response.json({ items: [], total: 0, offset: 0, limit: 25 });
+      if (init?.method && init.method !== 'GET') {
+        posts.push({ url, body: JSON.parse(String(init.body)) });
+        return Response.json({}, { status: 201 });
+      }
+      if (url.startsWith('/api/v1/mail/messages?'))
+        return Response.json(toolbarRows());
+      if (url.startsWith('/api/v1/mail/messages/'))
+        return Response.json({
+          revision: '1',
+          bodyText: 'Fiktive Frage <mit> Zeichen',
+          cc: '',
+        });
+      return Response.json([]);
+    }),
+  );
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Fiktiv offen 1/ }),
+  );
+  await screen.findByText('Fiktive Frage <mit> Zeichen');
+  fireEvent.click(screen.getByRole('button', { name: 'Antworten' }));
+  expect(
+    await screen.findByRole('heading', { name: 'Antworten' }),
+  ).toBeTruthy();
+  expect(screen.getByLabelText('Empfänger')).toHaveProperty(
+    'value',
+    'a@example.invalid',
+  );
+  expect(screen.getByLabelText('Betreff')).toHaveProperty(
+    'value',
+    'AW: Fiktiv offen 1',
+  );
+  // Cancelling returns to the mail, not to the list.
+  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+  expect(
+    await screen.findByRole('heading', { name: 'Fiktiv offen 1' }),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Antworten' }));
+  await screen.findByRole('heading', { name: 'Antworten' });
+  fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+  await screen.findByText('Versand eingeplant.');
+  const compose = posts.find((post) => post.url.endsWith('/compose'))!;
+  expect(compose.body).toMatchObject({
+    to: 'a@example.invalid',
+    subject: 'AW: Fiktiv offen 1',
+    replyToMessageId: 'open-1',
+  });
+  expect(String(compose.body.bodyHtml)).toContain(
+    '<blockquote><p>Fiktive Frage &lt;mit&gt; Zeichen</p></blockquote>',
+  );
+  expect(String(compose.body.bodyHtml)).toContain('schrieb a@example.invalid:');
+  // The incoming mail itself was never overwritten.
+  expect(posts.some((post) => post.url.endsWith('/open-1'))).toBe(false);
 });

@@ -116,11 +116,16 @@ Laufzeitbefund und Abweichungen:
       oder „Event daraus erstellen“/„Kontakt anlegen“. Ohne Backend-Änderung.
       Abnahme: Komponente (alle erledigt, Fehler, Reihenfolge, Eventlink),
       Chromium. Commit `feat: put the mail actions into toolbars`.
-- [ ] **MAIL-REPLY-01 — Antworten.** Im Lesebereich einer eingehenden Mail
-      öffnet „Antworten“ einen Entwurf an den Absender mit „AW: “-Betreff,
-      zitiertem Text und Event/Kontakt der Mail; der Versand setzt
-      `In-Reply-To` und `References`, damit die Kundenantwort wieder beim
-      Event landet.
+- [x] **MAIL-REPLY-01 — Antworten.** Im Lesebereich einer eingehenden Mail
+      öffnet „Antworten“ einen Entwurf an den Absender mit „AW: “-Betreff und
+      zitiertem Text; „Abbrechen“ führt zur Mail zurück. `compose` nimmt
+      `replyToMessageId`, übernimmt Konto, Kontakt und Event der Mail und setzt
+      beim Versand `In-Reply-To` und `References`, damit die Kundenantwort
+      wieder beim Event landet. Ohne Migration (Spalten aus 0111). Abnahme:
+      Integration (Kopfzeilen, Übernahme, ausdrücklich ohne Event, fremde oder
+      ausgehende Mail 400), SMTP-Vertrag (Kopfzeilen auf der Leitung),
+      Komponente (Entwurf, Abbrechen, Versand, Escaping). Commit
+      `feat: reply to incoming mail with threading headers`.
 - [ ] **MAIL-UI-03 — Website-Anfragen im Posteingang.** Der Block steht
       kompakt und nur mit Inhalt über den Mails.
 - [ ] **IMAP-06 — Jetzt abrufen.** Der Aktualisieren-Knopf stößt einen

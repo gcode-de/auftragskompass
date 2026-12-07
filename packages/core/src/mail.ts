@@ -235,6 +235,9 @@ export type MailComposeInput = {
   signatureId?: string | null;
   // QW5: send later - an ISO instant; absent or null sends at once.
   sendAt?: string | null;
+  // MAIL-REPLY-01: the incoming mail this one answers. Its headers thread the
+  // reply; its account, contact and event apply unless given explicitly.
+  replyToMessageId?: string | null;
 };
 export type MailOutboxRow = {
   id: string;
@@ -2093,6 +2096,51 @@ export function mailRepository(
         } catch {
           throw new MailError('invalid_content');
         }
+        // MAIL-REPLY-01: a reply threads under the incoming mail (In-Reply-To,
+        // References) and stays with its account, contact and event.
+        let reply: {
+          inReplyTo: string | null;
+          references: string;
+        } | null = null;
+        if (input.replyToMessageId) {
+          const original = await tx.execute<{
+            account_id: string;
+            contact_id: string | null;
+            event_id: string | null;
+            message_id: string | null;
+            reference_ids: string;
+          }>(
+            sql`SELECT account_id::text AS account_id,
+                       contact_id::text AS contact_id,
+                       event_id::text AS event_id, message_id, reference_ids
+                  FROM mail_messages
+                 WHERE tenant_id=${tenantId}
+                   AND id=${input.replyToMessageId}::uuid AND direction='in'`,
+          );
+          const found = original.rows[0];
+          if (!found) throw new MailError('invalid_link');
+          const chain = [
+            ...found.reference_ids.split(/\s+/).filter(Boolean),
+            ...(found.message_id ? [found.message_id] : []),
+          ];
+          // References may grow long; the newest ids matter most.
+          let references = chain.join(' ');
+          while (references.length > 8000) {
+            chain.shift();
+            references = chain.join(' ');
+          }
+          reply = { inReplyTo: found.message_id, references };
+          input = {
+            ...input,
+            accountId: input.accountId ?? found.account_id,
+            contactId:
+              input.contactId === undefined
+                ? found.contact_id
+                : input.contactId,
+            eventId:
+              input.eventId === undefined ? found.event_id : input.eventId,
+          };
+        }
         // A contact or event of another tenant is not a link this tenant owns.
         if (input.contactId) {
           const linked = await tx.execute<{ id: string }>(
@@ -2164,11 +2212,12 @@ export function mailRepository(
           INSERT INTO mail_messages AS m
             (tenant_id,id,account_id,direction,folder,subject,body_text,
              body_html,to_addresses,cc_addresses,contact_id,event_id,
-             send_state)
+             send_state,in_reply_to,reference_ids)
           VALUES (${tenantId},${messageId}::uuid,${account}::uuid,'out','drafts',
                   ${subject},${text},${html || null},${to},${cc || ''},
                   ${input.contactId ?? null}::uuid,${input.eventId ?? null}::uuid,
-                  ${saveAsDraft ? 'none' : 'scheduled'})`);
+                  ${saveAsDraft ? 'none' : 'scheduled'},
+                  ${reply?.inReplyTo ?? null},${reply?.references ?? ''})`);
         await insertAttachments(tx, messageId, documents, files);
         await insertInline(tx, messageId, signature?.inline);
         await appendAudit(
@@ -2572,6 +2621,8 @@ type AttemptRow = {
   cc_addresses: string;
   bcc_addresses: string;
   message_id: string | null;
+  in_reply_to: string | null;
+  reference_ids: string;
   enabled: boolean;
   smtp_host: string;
   smtp_port: number | null;
@@ -2612,6 +2663,7 @@ async function prepareMailAttempt(
   const { rows } = await client.query<AttemptRow>(
     `SELECT o.idempotency_key, m.subject, m.body_text, m.body_html, m.from_address, m.to_addresses,
             m.cc_addresses, m.bcc_addresses, m.message_id,
+            m.in_reply_to, m.reference_ids,
             a.enabled, a.smtp_host, a.smtp_port, a.smtp_security, a.from_name,
             a.from_address AS account_from_address, a.username,
             a.bcc_address AS account_bcc_address, a.reply_to_address,
@@ -2792,6 +2844,11 @@ async function prepareMailAttempt(
       text: row.body_text,
       html: row.body_html,
       messageId: row.message_id,
+      // MAIL-REPLY-01: thread the reply under the customer's mail.
+      ...(row.in_reply_to ? { inReplyTo: row.in_reply_to } : {}),
+      ...(row.reference_ids.trim()
+        ? { references: row.reference_ids.trim() }
+        : {}),
       ...(attachments.length ? { attachments } : {}),
     },
   };
@@ -3846,6 +3903,7 @@ export function registerMailRoutes(
             },
             signatureId: { type: 'string', format: 'uuid' },
             sendAt: sendAtSchema,
+            replyToMessageId: { type: 'string', format: 'uuid' },
           },
         },
         response: {

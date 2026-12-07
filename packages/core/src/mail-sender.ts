@@ -44,6 +44,9 @@ export type MailSendContent = {
   text: string;
   html: string | null;
   messageId: string | null;
+  // MAIL-REPLY-01: the headers that thread a reply.
+  inReplyTo?: string;
+  references?: string;
   attachments?: readonly MailSendAttachment[];
 };
 /** Redacted diagnosis only. Each code names one operator action, nothing else. */
@@ -207,6 +210,8 @@ export function smtpMailSender(options: SmtpSenderOptions): MailSender {
           ...(content.messageId === null
             ? {}
             : { messageId: content.messageId }),
+          ...(content.inReplyTo ? { inReplyTo: content.inReplyTo } : {}),
+          ...(content.references ? { references: content.references } : {}),
           // Only the bytes and the name we were handed: no path, no stream that
           // could read something else after the decision was made.
           ...(content.attachments?.length

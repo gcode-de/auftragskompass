@@ -331,8 +331,18 @@ describe('SMTP sender against a local mock', () => {
       ...content,
       html: '<p>Synthetic html body.</p>',
       messageId: '<fictional-thread@example.invalid>',
+      // MAIL-REPLY-01: the reply headers reach the wire as given.
+      inReplyTo: '<fictional-question@example.invalid>',
+      references:
+        '<fictional-first@example.invalid> <fictional-question@example.invalid>',
     });
     expect(result).toBe('sent');
+    expect(mock.state.message?.toLowerCase()).toContain(
+      'in-reply-to: <fictional-question@example.invalid>',
+    );
+    expect(mock.state.message?.toLowerCase()).toContain(
+      'references: <fictional-first@example.invalid>',
+    );
     expect(transportOptions[0]?.requireTLS).toBe(false);
     expect(mock.state.message?.toLowerCase()).toContain(
       'message-id: <fictional-thread@example.invalid>',

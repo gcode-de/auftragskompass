@@ -3553,3 +3553,98 @@ test('the account blind copy joins the envelope once and its reply address is se
     );
   }
 });
+
+// MAIL-REPLY-01: a reply threads under the customer's mail and stays with its
+// account, contact and event; only an incoming mail of this tenant counts.
+test('a reply carries In-Reply-To and References and keeps the mail links', async () => {
+  await pool.query('DELETE FROM mail_outbox');
+  const repo = mailRepository(pool, tenantId, encryptionKey);
+  const contactId = await seedContact(tenantId),
+    eventId = await seedEvent(tenantId),
+    inboundId = randomUUID();
+  await pool.query(
+    `INSERT INTO mail_messages (tenant_id,id,account_id,direction,folder,
+       subject,from_address,message_id,reference_ids,contact_id,event_id)
+     VALUES ($1,$2,$3,'in','inbox','Fiktive Frage','kunde@example.invalid',
+             '<frage@example.invalid>','<a@example.invalid> <b@example.invalid>',
+             $4,$5)`,
+    [tenantId, inboundId, accountId, contactId, eventId],
+  );
+  const { job } = await repo.scheduleCompose(actorId, {
+    requestId: 'fictional-reply-1',
+    to: 'kunde@example.invalid',
+    subject: 'AW: Fiktive Frage',
+    bodyHtml: '<p>Fiktive Antwort</p>',
+    replyToMessageId: inboundId,
+  });
+  const stored = (
+    await pool.query(
+      `SELECT account_id::text, contact_id::text, event_id::text, in_reply_to,
+              reference_ids
+         FROM mail_messages WHERE tenant_id=$1 AND id=$2`,
+      [tenantId, job.messageId],
+    )
+  ).rows[0];
+  expect(stored).toEqual({
+    account_id: accountId,
+    contact_id: contactId,
+    event_id: eventId,
+    in_reply_to: '<frage@example.invalid>',
+    reference_ids:
+      '<a@example.invalid> <b@example.invalid> <frage@example.invalid>',
+  });
+  const { calls, createSender } = stubSender('sent');
+  await runMailOutboxPass(pool, () => {}, { createSender, key: encryptionKey });
+  expect(calls[0]!.content).toMatchObject({
+    inReplyTo: '<frage@example.invalid>',
+    references:
+      '<a@example.invalid> <b@example.invalid> <frage@example.invalid>',
+  });
+
+  // An explicit "no event" wins over the original's event.
+  const { job: unlinked } = await repo.scheduleCompose(actorId, {
+    requestId: 'fictional-reply-2',
+    to: 'kunde@example.invalid',
+    subject: 'AW: Fiktive Frage',
+    bodyHtml: '<p>Ohne Event</p>',
+    eventId: null,
+    replyToMessageId: inboundId,
+  });
+  expect(
+    (
+      await pool.query(
+        'SELECT event_id FROM mail_messages WHERE tenant_id=$1 AND id=$2',
+        [tenantId, unlinked.messageId],
+      )
+    ).rows[0],
+  ).toEqual({ event_id: null });
+
+  // A plain mail sends without threading headers.
+  await pool.query('DELETE FROM mail_outbox');
+  await repo.scheduleCompose(actorId, {
+    requestId: 'fictional-reply-3',
+    to: 'kunde@example.invalid',
+    subject: 'Fiktiv neu',
+    bodyHtml: '<p>Neu</p>',
+  });
+  const plain = stubSender('sent');
+  await runMailOutboxPass(pool, () => {}, {
+    createSender: plain.createSender,
+    key: encryptionKey,
+  });
+  expect(plain.calls[0]!.content).not.toHaveProperty('inReplyTo');
+  expect(plain.calls[0]!.content).not.toHaveProperty('references');
+
+  // Our own outgoing mail or an unknown id is no reply target.
+  const outgoing = await repo.createMessage(actorId, draft());
+  for (const target of [outgoing.id, randomUUID()])
+    await expect(
+      repo.scheduleCompose(actorId, {
+        requestId: 'fictional-reply-bad-' + target,
+        to: 'kunde@example.invalid',
+        subject: 'AW',
+        bodyHtml: '<p>x</p>',
+        replyToMessageId: target,
+      }),
+    ).rejects.toMatchObject({ reason: 'invalid_link' });
+});

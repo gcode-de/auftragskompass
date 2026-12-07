@@ -85,7 +85,15 @@ type Draft = {
   subject: string;
   bodyHtml: string;
   revision?: string;
+  // MAIL-REPLY-01: the incoming mail this draft answers.
+  replyTo?: string;
 };
+// MAIL-REPLY-01: "AW: " once, however the customer's client prefixed it.
+export function replySubject(subject: string) {
+  return /^\s*(aw|re|antw)\s*:/i.test(subject)
+    ? subject.trim()
+    : 'AW: ' + subject.trim();
+}
 
 function dateText(value: string) {
   return new Date(value).toLocaleString('de-DE', {
@@ -282,6 +290,35 @@ export function MailWorkspace({
         setError('Der Mailtext konnte nicht geladen werden.');
     }
   }
+  // MAIL-REPLY-01: Bookitup's "Antworten" - a new mail to the sender with the
+  // quoted text below an empty first line; the server threads it.
+  function beginReply() {
+    if (!selected || !detail) return;
+    requestId.current = crypto.randomUUID();
+    const quoted = plainAsHtml(detail.bodyText).replace(/^<p>|<\/p>$/g, '');
+    setDraft({
+      to: selected.from,
+      subject: replySubject(selected.subject),
+      bodyHtml:
+        '<p></p><p>Am ' +
+        dateText(selected.sentAt ?? selected.createdAt) +
+        ' schrieb ' +
+        plainAsHtml(selected.from).replace(/^<p>|<\/p>$/g, '') +
+        ':</p><blockquote><p>' +
+        quoted +
+        '</p></blockquote>',
+      replyTo: selected.id,
+    });
+  }
+
+  // Leaving a reply returns to the mail it answers, not to the list.
+  function closeDraft() {
+    if (!draft?.replyTo) return void closeReader();
+    if (working.current || (dirty.current && !window.confirm(discard))) return;
+    dirty.current = false;
+    setDraft(null);
+  }
+
   function beginEditing(trigger: HTMLButtonElement, newMail = false) {
     if (newMail) {
       if (!closeReader(false)) return;
@@ -455,7 +492,7 @@ export function MailWorkspace({
       };
       if (send && (!draft.to.trim() || !draft.subject.trim()))
         throw Error('Bitte Empfänger und Betreff eingeben.');
-      if (selected) {
+      if (selected && !draft.replyTo) {
         const saved = (await request('/messages/' + selected.id, 'PUT', {
           ...content,
           revision: draft.revision,
@@ -471,6 +508,7 @@ export function MailWorkspace({
         await request('/compose', 'POST', {
           ...content,
           requestId: requestId.current,
+          ...(draft.replyTo ? { replyToMessageId: draft.replyTo } : {}),
           ...(send ? { sendAt: at } : { saveAsDraft: true }),
         });
       }
@@ -625,9 +663,7 @@ export function MailWorkspace({
           tabIndex={-1}
           aria-label="Gewählte Mail"
         >
-          {draft && (
-            <BackButton disabled={busy} onClick={() => closeReader()} />
-          )}
+          {draft && <BackButton disabled={busy} onClick={closeDraft} />}
           {error && <p role="alert">{error}</p>}
           {draft ? (
             <form
@@ -636,7 +672,13 @@ export function MailWorkspace({
                 save(true);
               }}
             >
-              <h2>{selected ? 'Mail bearbeiten' : 'Neue Mail'}</h2>
+              <h2>
+                {draft.replyTo
+                  ? 'Antworten'
+                  : selected
+                    ? 'Mail bearbeiten'
+                    : 'Neue Mail'}
+              </h2>
               <fieldset disabled={busy}>
                 <label>
                   Empfänger
@@ -693,7 +735,7 @@ export function MailWorkspace({
                   <button
                     className="tertiary-action"
                     type="button"
-                    onClick={() => closeReader()}
+                    onClick={closeDraft}
                   >
                     Abbrechen
                   </button>
@@ -752,6 +794,18 @@ export function MailWorkspace({
                       </button>
                     </>
                   )}
+                  {selected.direction === 'in' &&
+                    folder !== 'Papierkorb' &&
+                    detail && (
+                      <button
+                        type="button"
+                        className="secondary-action"
+                        disabled={busy}
+                        onClick={beginReply}
+                      >
+                        Antworten
+                      </button>
+                    )}
                   {selected.direction === 'in' && folder !== 'Papierkorb' && (
                     <button
                       type="button"

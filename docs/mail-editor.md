@@ -159,6 +159,20 @@ antwortet die Route `400 missing_placeholder`: `{{total}}` und
 `{{documentLink}}` gibt es nur beim Dokumentversand, Kontakt- und
 Eventwerte nur mit zugeordnetem Kontakt bzw. Event.
 
+## Antworten (MAIL-REPLY-01)
+
+Im Postfach öffnet „Antworten“ an einer eingehenden Mail einen neuen Entwurf
+an den Absender mit „AW: “-Betreff (nicht doppelt, auch nicht nach „Re:“) und
+dem Text der Mail als Zitat unter „Am … schrieb …:“. „Abbrechen“ führt zurück
+zur Mail. `POST /api/v1/mail/compose` nimmt dafür `replyToMessageId` (nur eine
+eingehende Mail des Mandanten, sonst `400 invalid_link`). Die Antwort
+übernimmt Konto, Kontakt und Event der Mail, sofern der Auftrag sie nicht
+ausdrücklich setzt (`eventId: null` heißt „ohne Event“). Gespeichert und beim
+Versand gesetzt werden `In-Reply-To` (die Message-ID der Kundenmail) und
+`References` (deren Kette plus diese ID, bei Überlänge ohne die ältesten).
+So ordnet der Abruf die nächste Kundenantwort über die Kopfzeilen wieder dem
+Event zu.
+
 ## Versandstatus (MAIL-STATUS-01)
 
 Ein Dialog bestätigt nur, dass der Auftrag in `mail_outbox` liegt; versendet
