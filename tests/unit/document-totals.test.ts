@@ -788,3 +788,32 @@ describe('allocateTotalDiscount', () => {
     );
   });
 });
+
+// DOC-DISCOUNT-NET-01: a net amount takes its gross share from the document's
+// own gross/net ratio, is refused above the net sum and is 0 without a net sum.
+test('a net amount lowers the gross by its share of the tax', () => {
+  expect(
+    applyTotalDiscount(
+      { netMinor: 40000, grossMinor: 47600 },
+      { kind: 'net_amount', value: 5000 },
+    ),
+  ).toEqual({ discountMinor: 5950, payableMinor: 41650 });
+  expect(
+    applyTotalDiscount(
+      { netMinor: 40000, grossMinor: 47600 },
+      { kind: 'net_amount', value: 40000 },
+    ),
+  ).toEqual({ discountMinor: 47600, payableMinor: 0 });
+  expect(() =>
+    applyTotalDiscount(
+      { netMinor: 40000, grossMinor: 47600 },
+      { kind: 'net_amount', value: 40001 },
+    ),
+  ).toThrow(DocumentTotalsError);
+  expect(
+    applyTotalDiscount(
+      { netMinor: 0, grossMinor: 0 },
+      { kind: 'net_amount', value: 0 },
+    ),
+  ).toEqual({ discountMinor: 0, payableMinor: 0 });
+});

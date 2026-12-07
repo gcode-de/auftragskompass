@@ -1000,6 +1000,20 @@ abgeleiteten Forderungen sind unverändert. Fertige Belege bleiben, wie sie
 gedruckt wurden. Betreiberentscheidung vom 25.11.2026 („Anteilig je
 Steuersatz“); eine Bestätigung durch die Steuerberatung bleibt empfohlen.
 
+### Euro-Rabatt auf Nettopreise (DOC-DISCOUNT-NET-01, 07.12.2026)
+
+Sind alle Positionen netto bepreist, zählt ein Euro-Gesamtrabatt netto
+(`totalDiscountKind: "net_amount"`, Migration 0116). Der Editor nennt das Feld
+„Gesamtrabatt in Euro (netto)“, sonst „(brutto)“. Der Bruttoabzug ist
+`Betrag × Brutto / Netto` des Dokuments, ganzzahlig gerundet; die Verteilung
+auf die Steuersätze folgt danach der Regel oben. Beispiel: 400,00 € netto,
+19 % USt, 50,00 € Rabatt → 350,00 € netto, 66,50 € USt, 416,50 € zu zahlen.
+Optionale Positionen zählen nicht mit. Ein Betrag über der Nettosumme wird
+abgelehnt. Das PDF druckt „Gesamtrabatt netto“ mit dem eingegebenen Betrag.
+Der Platzhalter `{{total}}` nennt seitdem den Zahlbetrag nach Gesamtrabatt.
+Der Summenblock im Editor zeigt unter dem gespeicherten Gesamtbetrag den
+gespeicherten Rabatt und den „Zu zahlenden Betrag“.
+
 ## Zeilenbeträge in der Preisgrundlage der Position (25.11.2026)
 
 Jede Positionszeile im PDF liest sich in ihrer eigenen Preisgrundlage: Ist der

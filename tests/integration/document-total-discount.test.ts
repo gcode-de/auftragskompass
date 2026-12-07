@@ -208,7 +208,7 @@ const baseContent = {
 async function draftOf(
   tenant: Tenant,
   discount?: {
-    kind: 'percent' | 'amount' | null;
+    kind: 'percent' | 'amount' | 'net_amount' | null;
     value?: number | null;
     note?: string | null;
   },
@@ -1030,6 +1030,100 @@ test('the open amount and the overpayment guard use the discounted payable', asy
     claimMinor: 22900,
     paidMinor: 22900,
     openMinor: 0,
+  });
+});
+
+// DOC-DISCOUNT-NET-01: the reported case - 400,00 EUR net, one optional
+// position and 50,00 EUR off a net offer. The amount lowers the net sum, the
+// tax follows, and the paper, the placeholder and the claim agree.
+test('a net euro discount lowers the net sum of a net-priced offer', async () => {
+  const lines = [
+    {
+      productId: null,
+      description: 'Fictional print package',
+      quantity: 1,
+      unit: 'Pauschale',
+      unitPriceMinor: 40000,
+      priceBasis: 'net' as const,
+      taxBasisPoints: 1900,
+      discountBasisPoints: 0,
+    },
+    {
+      productId: null,
+      description: 'Fictional optional extra',
+      quantity: 1,
+      unit: 'Stück',
+      unitPriceMinor: 10000,
+      priceBasis: 'net' as const,
+      taxBasisPoints: 1900,
+      discountBasisPoints: 0,
+      optional: true,
+    },
+  ];
+  const draft = await draftOf(
+    beta,
+    { kind: 'net_amount', value: 5000 },
+    { lines },
+  );
+  expect(draft).toMatchObject({
+    netMinor: 40000,
+    taxMinor: 7600,
+    grossMinor: 47600,
+    totalDiscountKind: 'net_amount',
+    totalDiscountValue: 5000,
+  });
+  await expect(
+    draftOf(beta, { kind: 'net_amount', value: 40001 }, { lines }),
+  ).rejects.toMatchObject({ reason: 'invalid_content' });
+  const offer = await beta.repo.finalize(beta.actor, draft.id, draft.version);
+  const html = beta.rendered.at(-1)!;
+  expect(printedPayable(html)).toBe(41650);
+  expect(html).toContain('Gesamtrabatt netto</td><td>-50,00 €');
+  expect(html).toContain('Netto nach Rabatt</td><td>350,00 €');
+  expect(html).toContain('Umsatzsteuer 19 % nach Rabatt</td><td>66,50 €');
+  expect(html).toContain('Gesamt 416,50 €.');
+  const sent = await beta.repo.changeOfferStatus(beta.actor, offer.id, {
+      status: 'sent',
+      version: offer.version,
+    }),
+    accepted = await beta.repo.changeOfferStatus(beta.actor, offer.id, {
+      status: 'accepted',
+      version: sent.version,
+      channel: 'email',
+    }),
+    confirmationDraft = await beta.repo.createOrderConfirmation(
+      beta.actor,
+      accepted.id,
+      accepted.version,
+    ),
+    confirmation = await beta.repo.finalize(
+      beta.actor,
+      confirmationDraft.id,
+      confirmationDraft.version,
+    ),
+    invoiceDraft = await beta.repo.createInvoice(
+      beta.actor,
+      confirmation.id,
+      confirmation.version,
+    ),
+    invoice = await beta.repo.finalize(
+      beta.actor,
+      invoiceDraft.id,
+      invoiceDraft.version,
+    );
+  expect(invoice).toMatchObject({ totalDiscountKind: 'net_amount' });
+  expect(await paymentBalance(pool, beta.id, invoice.id)).toMatchObject({
+    grossMinor: 47600,
+    claimMinor: 41650,
+    openMinor: 41650,
+  });
+  await expect(
+    pool.query(
+      `UPDATE documents SET total_discount_kind = 'net' WHERE tenant_id=$1 AND id=$2`,
+      [beta.id, draft.id],
+    ),
+  ).rejects.toMatchObject({
+    constraint: 'documents_total_discount_kind_check',
   });
 });
 
