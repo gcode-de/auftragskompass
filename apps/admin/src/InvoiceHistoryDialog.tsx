@@ -5,12 +5,13 @@ type Version = { revision: number; createdAt: string; fullInvoice?: boolean };
 
 export function InvoiceHistoryDialog({
   invoiceId,
-  number,
+  label,
   timeZone,
   onDismiss,
 }: {
   invoiceId: string;
-  number: string;
+  /** Kind and number, e.g. "Angebot AN-2030-0001". */
+  label: string;
   timeZone: string;
   onDismiss: () => void;
 }) {
@@ -39,7 +40,7 @@ export function InvoiceHistoryDialog({
       onDismiss={onDismiss}
     >
       <h3 id="invoice-history">Frühere Fassungen</h3>
-      <p>Rechnung {number}</p>
+      <p>{label}</p>
       {failed ? (
         <p role="alert">Die früheren Fassungen konnten nicht geladen werden.</p>
       ) : versions === null ? (
@@ -53,9 +54,7 @@ export function InvoiceHistoryDialog({
                 target="_blank"
                 rel="noreferrer"
               >
-                {fullInvoice
-                  ? 'Archivierte Rechnungsfassung'
-                  : 'Berichtigungs-PDF'}{' '}
+                {fullInvoice ? 'Archivierte Fassung' : 'Berichtigungs-PDF'}{' '}
                 {revision} öffnen
               </a>
               {' · '}
@@ -69,7 +68,7 @@ export function InvoiceHistoryDialog({
           ))}
         </ul>
       ) : (
-        <p>Für diese Rechnung gibt es noch keine frühere Fassung.</p>
+        <p>Es gibt noch keine frühere Fassung.</p>
       )}
       <div className="form-dialog-footer">
         <button type="button" className="secondary-action" onClick={onDismiss}>
