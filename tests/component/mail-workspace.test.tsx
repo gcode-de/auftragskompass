@@ -1150,3 +1150,50 @@ test('website inquiries sit closed above the mails and reload with the list', as
   ).toBeTruthy();
   expect(reads).toBe(2);
 });
+
+// MAIL-UI-03: more than one page of website inquiries can be paged through;
+// each end of the range disables its own direction.
+test('website inquiries page through older and newer entries', async () => {
+  const offsets: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.startsWith('/api/v1/website-inquiries')) {
+        const offset = Number(
+          new URL(url, 'http://x').searchParams.get('offset'),
+        );
+        offsets.push(String(offset));
+        return Response.json({
+          items: [
+            {
+              id: 'fictional-inquiry-' + offset,
+              eventId: null,
+              original: {
+                receivedAt: '2030-06-15T08:00:00Z',
+                fields: [{ label: 'Name', value: 'Fiktiv ' + offset }],
+              },
+            },
+          ],
+          total: 30,
+          offset,
+          limit: 25,
+        });
+      }
+      return Response.json([]);
+    }),
+  );
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  await screen.findByText('Website-Anfragen (30)');
+  const newer = screen.getByRole('button', { name: 'Neuere Anfragen' }),
+    older = screen.getByRole('button', { name: 'Ältere Anfragen' });
+  expect(newer).toHaveProperty('disabled', true);
+  expect(older).toHaveProperty('disabled', false);
+  fireEvent.click(older);
+  await screen.findAllByText('Fiktiv 25');
+  expect(
+    screen.getByRole('button', { name: 'Ältere Anfragen' }),
+  ).toHaveProperty('disabled', true);
+  fireEvent.click(screen.getByRole('button', { name: 'Neuere Anfragen' }));
+  await screen.findAllByText('Fiktiv 0');
+  expect(offsets).toEqual(['0', '25', '0']);
+});
