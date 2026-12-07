@@ -837,3 +837,117 @@ test('a list row shows contact, open state, attachment and event', async () => {
   expect(done.textContent).not.toContain('Unerledigt');
   expect(done.textContent).not.toContain('Anhang');
 });
+
+// MAIL-UI-02: "Alle erledigt" marks each open incoming mail of the page done
+// and stops honestly at the first failure; the reader's actions sit on top.
+function toolbarRows() {
+  const base = {
+    direction: 'in',
+    sendState: 'none',
+    to: 'info@example.invalid',
+    sentAt: null,
+    createdAt: '2030-06-15T08:00:00Z',
+    scheduledFor: null,
+    sendErrorCode: null,
+    contactId: 'fictional-contact',
+    hasAttachments: false,
+  };
+  return [
+    {
+      ...base,
+      id: 'open-1',
+      subject: 'Fiktiv offen 1',
+      from: 'a@example.invalid',
+      editState: 'open',
+      eventId: 'fictional-event',
+      eventName: 'Fiktive Hochzeit',
+      eventDate: '2030-07-12',
+    },
+    {
+      ...base,
+      id: 'open-2',
+      subject: 'Fiktiv offen 2',
+      from: 'b@example.invalid',
+      editState: 'open',
+      eventId: null,
+    },
+    {
+      ...base,
+      id: 'done-1',
+      subject: 'Fiktiv erledigt',
+      from: 'c@example.invalid',
+      editState: 'done',
+      eventId: null,
+    },
+  ];
+}
+function toolbarFetcher(
+  calls: string[],
+  failOn?: string,
+): (url: string, init?: RequestInit) => Promise<Response> {
+  return async (url, init) => {
+    if (url.startsWith('/api/v1/website-inquiries'))
+      return Response.json({ items: [], total: 0, offset: 0, limit: 25 });
+    if (init?.method === 'POST') {
+      calls.push(url + ' ' + String(init.body));
+      if (failOn && url.includes(failOn))
+        return Response.json({ error: 'internal' }, { status: 500 });
+      return new Response(null, { status: 204 });
+    }
+    if (url.startsWith('/api/v1/mail/messages?')) {
+      calls.push('list');
+      return Response.json(toolbarRows());
+    }
+    if (url.startsWith('/api/v1/mail/messages/'))
+      return Response.json({ revision: '1', bodyText: 'Fiktiv', cc: '' });
+    return Response.json([]);
+  };
+}
+
+test('"Alle erledigt" marks the open incoming mails done and reloads', async () => {
+  const calls: string[] = [];
+  vi.stubGlobal('fetch', vi.fn(toolbarFetcher(calls)));
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Alle erledigt' }));
+  expect(
+    await screen.findByText('2 Mails als erledigt markiert.'),
+  ).toBeTruthy();
+  expect(calls.filter((call) => call.includes('/done'))).toEqual([
+    '/api/v1/mail/messages/open-1/done {"done":true}',
+    '/api/v1/mail/messages/open-2/done {"done":true}',
+  ]);
+  expect(calls.filter((call) => call === 'list')).toHaveLength(2);
+});
+
+test('"Alle erledigt" stops at a failure, says so and still reloads', async () => {
+  const calls: string[] = [];
+  vi.stubGlobal('fetch', vi.fn(toolbarFetcher(calls, 'open-2')));
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Alle erledigt' }));
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(screen.queryByText(/als erledigt markiert/)).toBeNull();
+  expect(calls.filter((call) => call === 'list')).toHaveLength(2);
+});
+
+test('the reader shows its actions above the mail and the event as a link', async () => {
+  vi.stubGlobal('fetch', vi.fn(toolbarFetcher([])));
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Fiktiv offen 1/ }),
+  );
+  const heading = await screen.findByRole('heading', {
+    name: 'Fiktiv offen 1',
+  });
+  const done = screen.getByRole('button', { name: 'Erledigt' });
+  expect(
+    done.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    screen
+      .getByRole('link', { name: 'Event: Fiktive Hochzeit · 12.07.2030' })
+      .getAttribute('href'),
+  ).toBe('#event-fictional-event');
+  expect(
+    screen.queryByRole('button', { name: 'Event daraus erstellen' }),
+  ).toBeNull();
+});
