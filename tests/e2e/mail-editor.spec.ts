@@ -724,10 +724,21 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
       compose.getByLabel('Signatur').locator('option:checked'),
     ).toHaveText('Fiktive Signatur (Standard)');
     await compose.getByLabel('Betreff').fill('Fiktive freie Mail');
-    await compose
-      .getByLabel('Aus Bibliothek')
-      .selectOption({ label: 'Dropped Datei.pdf' });
-    await compose.getByRole('button', { name: 'Datei hinzufügen' }).click();
+    // MAIL-ATTACH-02: one menu offers the computer, documents and library.
+    const attach = compose.getByRole('button', { name: 'Anhang hinzufügen' });
+    await attach.click();
+    const attachMenu = compose.getByRole('group', {
+      name: 'Anhang hinzufügen',
+    });
+    await expect(attachMenu).toBeVisible();
+    // Escape closes the menu only; the mail stays open.
+    await page.keyboard.press('Escape');
+    await expect(attachMenu).toBeHidden();
+    await expect(compose).toBeVisible();
+    await attach.click();
+    await attachMenu.getByRole('button', { name: 'Dropped Datei.pdf' }).click();
+    await expect(attachMenu).toBeHidden();
+    await expect(attach).toBeFocused();
     await expect(
       compose.getByText('Dropped Datei.pdf', { exact: true }),
     ).toBeVisible();

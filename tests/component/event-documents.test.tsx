@@ -5601,6 +5601,19 @@ async function openMailSend(trigger: HTMLElement) {
   return screen.findByRole('dialog', { name: 'Dokument per E-Mail senden' });
 }
 
+// MAIL-ATTACH-02: one menu adds an event document or a library file.
+function addAttachment(dialog: HTMLElement, name: string) {
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Anhang hinzufügen' }),
+  );
+  const menu = within(dialog).getByRole('group', { name: 'Anhang hinzufügen' });
+  fireEvent.click(within(menu).getByRole('button', { name }));
+  // Adding closes the menu and hands the focus back to its toggle.
+  expect(
+    within(dialog).queryByRole('group', { name: 'Anhang hinzufügen' }),
+  ).toBeNull();
+}
+
 // ATTACH-01b: jsdom has no elementFromPoint, so ProseMirror's own drop handler -
 // which runs before React's bubbling one - would throw on the way to the drop
 // zone. The stub only lives for the synchronous dispatch.
@@ -6420,20 +6433,34 @@ test('the attachment list names every source and each removal asks first', async
   );
   expect(within(dialog).queryByText('Angebot AN-2030-0001')).toBeNull();
   // A second event document and a library file can be added.
-  fireEvent.change(within(dialog).getByLabelText('Aus Event-Dokumenten'), {
-    target: { value: 'doc-extra' },
-  });
-  fireEvent.click(
-    within(dialog).getByRole('button', { name: 'Dokument hinzufügen' }),
-  );
+  addAttachment(dialog, 'Angebot AN-2030-0042');
   expect(within(dialog).getByText('Angebot AN-2030-0042')).toBeTruthy();
-  fireEvent.change(within(dialog).getByLabelText('Aus Bibliothek'), {
-    target: { value: '44444444-0000-4000-8000-000000000011' },
-  });
-  fireEvent.click(
-    within(dialog).getByRole('button', { name: 'Datei hinzufügen' }),
-  );
+  addAttachment(dialog, 'Fictional Datei');
   expect(within(dialog).getByText('Fictional Datei')).toBeTruthy();
+  const toggle = () =>
+    within(dialog).getByRole('button', { name: 'Anhang hinzufügen' });
+  const menu = () =>
+    within(dialog).getByRole('group', { name: 'Anhang hinzufügen' });
+  expect(document.activeElement).toBe(toggle());
+  // What is attached is no longer offered; an empty section says so.
+  fireEvent.click(toggle());
+  expect(
+    within(menu()).getByText('Keine weiteren fertigen Dokumente'),
+  ).toBeTruthy();
+  expect(within(menu()).getByText('Keine weiteren Dateien')).toBeTruthy();
+  fireEvent.keyDown(menu(), { key: 'Escape' });
+  expect(
+    within(dialog).queryByRole('group', { name: 'Anhang hinzufügen' }),
+  ).toBeNull();
+  expect(document.activeElement).toBe(toggle());
+  // Escape closed the menu only; the mail dialog stays open.
+  expect(dialog.isConnected).toBe(true);
+  // The chips form one named list.
+  expect(
+    within(within(dialog).getByRole('list', { name: 'Anhänge' })).getAllByRole(
+      'listitem',
+    ),
+  ).toHaveLength(2);
   fireEvent.click(within(dialog).getByRole('button', { name: 'Senden' }));
   await screen.findByText(
     'Mail in der Warteschlange. Den Versandstatus zeigt der Bereich „E-Mails“.',
@@ -7181,19 +7208,9 @@ test('the free event mail applies a template and carries chosen attachments', as
     'value',
     'Erinnerung für {{contact}}',
   );
-  fireEvent.change(within(dialog).getByLabelText('Aus Event-Dokumenten'), {
-    target: { value: finalized.id },
-  });
-  fireEvent.click(
-    within(dialog).getByRole('button', { name: 'Dokument hinzufügen' }),
-  );
+  addAttachment(dialog, 'Angebot AN-2030-0001');
   expect(within(dialog).getByText('Angebot AN-2030-0001')).toBeTruthy();
-  fireEvent.change(within(dialog).getByLabelText('Aus Bibliothek'), {
-    target: { value: '44444444-0000-4000-8000-000000000011' },
-  });
-  fireEvent.click(
-    within(dialog).getByRole('button', { name: 'Datei hinzufügen' }),
-  );
+  addAttachment(dialog, 'Fictional Datei');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Senden' }));
   await screen.findByText(
     'Mail in der Warteschlange. Den Versandstatus zeigt der Bereich „E-Mails“.',

@@ -21,6 +21,11 @@ import {
 import { exactMinorUnits } from './FilesPanel.js';
 import { parseHundredths } from './decimal.js';
 import { useAutoRefresh } from './auto-refresh.js';
+import {
+  menuPanelProps,
+  menuRendered,
+  menuToggleProps,
+} from './popover-menu.js';
 
 type DocumentRow = {
   id: string;
@@ -162,6 +167,39 @@ type MailFileAttachment = {
 // ATTACH-01a: one named attachment list; every removal asks first - also the
 // document the mail was started for.
 type MailNamedAttachment = { id: string; label: string };
+
+// MAIL-ATTACH-02: the stroke icons of the attachment field.
+function PaperclipIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m21 11-8.6 8.6a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4L15.6 7" />
+    </svg>
+  );
+}
+function FileIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+    </svg>
+  );
+}
 
 function TrashButton({
   label,
@@ -679,14 +717,14 @@ export function EventDocuments({
     [mailLibraryFiles, setMailLibraryFiles] = useState<MailNamedAttachment[]>(
       [],
     ),
-    [mailDocId, setMailDocId] = useState(''),
-    [mailFileId, setMailFileId] = useState(''),
+    [attachMenuOpen, setAttachMenuOpen] = useState(false),
     // ATTACH-01b: dropped or chosen files travel through the library upload.
     [uploading, setUploading] = useState(false),
     [uploadNotice, setUploadNotice] = useState(''),
     [uploadFail, setUploadFail] = useState(''),
     [dragging, setDragging] = useState(false),
     mutating = useRef(false),
+    attachFileInput = useRef<HTMLInputElement>(null),
     createSummary = useRef<HTMLButtonElement>(null),
     uncertainReload = useRef<HTMLButtonElement>(null),
     createDialog = useRef<HTMLDialogElement>(null),
@@ -2380,6 +2418,20 @@ export function EventDocuments({
     main: DocumentRow | null,
     onApplyTemplate: () => void,
   ) {
+    const attachableDocuments = documents.filter(
+        (doc) =>
+          doc.state === 'final' &&
+          doc.id !== main?.id &&
+          !mailDocs.some((item) => item.id === doc.id),
+      ),
+      attachableLibraryFiles = mailLibraryFiles.filter(
+        (file) => !mailFiles.some((item) => item.libraryFileId === file.id),
+      );
+    // The toggle, not the closing menu, keeps the focus.
+    const closeAttachMenu = () => {
+      setAttachMenuOpen(false);
+      document.querySelector<HTMLElement>('.mail-attach-toggle')?.focus();
+    };
     return (
       <>
         {/* Applying a template replaces the draft once - the
@@ -2414,157 +2466,186 @@ export function EventDocuments({
           </button>
         </div>
         {templateNotice && <p role="status">{templateNotice}</p>}
-        {/* ATTACH-01b: files can be dropped onto the text area
-    above or chosen here; every upload is named, good or
-    bad. */}
-        <div className="mail-upload-row">
-          <label>
-            Datei zum Anhängen wählen
-            <input
-              type="file"
-              multiple
-              disabled={busy !== '' || mailUncertain || uploading}
-              onChange={(event) => {
-                const files = event.target.files;
-                if (files?.length) void uploadFiles(files);
-                event.target.value = '';
-              }}
-            />
-          </label>
-        </div>
-        {uploading && <p role="status">Datei wird hochgeladen …</p>}
-        {uploadNotice && <p role="status">{uploadNotice}</p>}
-        {uploadFail && <p role="alert">{uploadFail}</p>}
-        {/* ATTACH-01a: one named list for every attachment -
-    the document itself, extra event documents and library
-    files - and each removal asks before it happens. */}
-        <ul className="mail-file-attachments">
-          {main && mailAttachDocument && (
-            <li>
-              <span>
-                {kindName(main)} {main.number}
-              </span>
-              <TrashButton
-                label={`${kindName(main)} ${main.number} entfernen`}
-                disabled={busy !== '' || mailUncertain}
-                onConfirm={() => setMailAttachDocument(false)}
-              />
-            </li>
+        {/* MAIL-ATTACH-02: one compact attachment field - the files as
+    small chips, and one menu that adds from the computer, the event's
+    documents or the library. Dropping onto the text area still works;
+    every upload is named, good or bad, and each removal still asks. */}
+        <div className="mail-attachments-field">
+          <div className="mail-attachments-head">
+            <span id="mail-attachments-label">Anhänge</span>
+            <span className="mail-attach-menu">
+              <button
+                type="button"
+                className="secondary-action mail-attach-toggle"
+                aria-haspopup="true"
+                disabled={busy !== '' || mailUncertain || uploading}
+                {...menuToggleProps(
+                  'mail-attach-menu',
+                  attachMenuOpen,
+                  setAttachMenuOpen,
+                )}
+              >
+                <PaperclipIcon />
+                Anhang hinzufügen
+              </button>
+              {menuRendered(attachMenuOpen) && (
+                <div
+                  className="popover-menu mail-attach-panel"
+                  role="group"
+                  aria-label="Anhang hinzufügen"
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape') return;
+                    // Escape closes the menu only, not the mail dialog.
+                    event.preventDefault();
+                    event.stopPropagation();
+                    closeAttachMenu();
+                  }}
+                  {...menuPanelProps(
+                    'mail-attach-menu',
+                    attachMenuOpen,
+                    setAttachMenuOpen,
+                  )}
+                >
+                  {attachMenuOpen && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          closeAttachMenu();
+                          attachFileInput.current?.click();
+                        }}
+                      >
+                        Vom Computer hochladen …
+                      </button>
+                      <p className="mail-attach-heading">Event-Dokumente</p>
+                      {attachableDocuments.length ? (
+                        attachableDocuments.map((doc) => (
+                          <button
+                            key={doc.id}
+                            type="button"
+                            onClick={() => {
+                              setMailDocs((current) =>
+                                current.concat({
+                                  id: doc.id,
+                                  label: `${kindName(doc)} ${doc.number}`,
+                                }),
+                              );
+                              closeAttachMenu();
+                            }}
+                          >
+                            {kindName(doc)} {doc.number}
+                          </button>
+                        ))
+                      ) : (
+                        <p className="mail-attach-empty">
+                          Keine weiteren fertigen Dokumente
+                        </p>
+                      )}
+                      <p className="mail-attach-heading">Bibliothek</p>
+                      {attachableLibraryFiles.length ? (
+                        attachableLibraryFiles.map((file) => (
+                          <button
+                            key={file.id}
+                            type="button"
+                            onClick={() => {
+                              setMailFiles((current) =>
+                                current.concat({
+                                  libraryFileId: file.id,
+                                  name: file.label,
+                                  mediaType: 'application/pdf',
+                                  sizeBytes: 0,
+                                }),
+                              );
+                              closeAttachMenu();
+                            }}
+                          >
+                            {file.label}
+                          </button>
+                        ))
+                      ) : (
+                        <p className="mail-attach-empty">
+                          Keine weiteren Dateien
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </span>
+          </div>
+          <input
+            ref={attachFileInput}
+            className="sr-only"
+            type="file"
+            multiple
+            tabIndex={-1}
+            aria-label="Datei zum Anhängen wählen"
+            disabled={busy !== '' || mailUncertain || uploading}
+            onChange={(event) => {
+              const files = event.target.files;
+              if (files?.length) void uploadFiles(files);
+              event.target.value = '';
+            }}
+          />
+          {uploading && <p role="status">Datei wird hochgeladen …</p>}
+          {uploadNotice && <p role="status">{uploadNotice}</p>}
+          {uploadFail && <p role="alert">{uploadFail}</p>}
+          {(main && mailAttachDocument) ||
+          mailDocs.length ||
+          mailFiles.length ? (
+            <ul
+              className="mail-file-attachments"
+              aria-labelledby="mail-attachments-label"
+            >
+              {main && mailAttachDocument && (
+                <li>
+                  <FileIcon />
+                  <span title={`${kindName(main)} ${main.number}`}>
+                    {kindName(main)} {main.number}
+                  </span>
+                  <TrashButton
+                    label={`${kindName(main)} ${main.number} entfernen`}
+                    disabled={busy !== '' || mailUncertain}
+                    onConfirm={() => setMailAttachDocument(false)}
+                  />
+                </li>
+              )}
+              {mailDocs.map((doc) => (
+                <li key={doc.id}>
+                  <FileIcon />
+                  <span title={doc.label}>{doc.label}</span>
+                  <TrashButton
+                    label={`${doc.label} entfernen`}
+                    disabled={busy !== '' || mailUncertain}
+                    onConfirm={() =>
+                      setMailDocs((current) =>
+                        current.filter((item) => item.id !== doc.id),
+                      )
+                    }
+                  />
+                </li>
+              ))}
+              {mailFiles.map((file) => (
+                <li key={file.libraryFileId}>
+                  <FileIcon />
+                  <span title={file.name}>{file.name}</span>
+                  <TrashButton
+                    label={`${file.name} entfernen`}
+                    disabled={busy !== '' || mailUncertain}
+                    onConfirm={() =>
+                      setMailFiles((current) =>
+                        current.filter(
+                          (item) => item.libraryFileId !== file.libraryFileId,
+                        ),
+                      )
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mail-attach-none">Keine Anhänge</p>
           )}
-          {mailDocs.map((doc) => (
-            <li key={doc.id}>
-              <span>{doc.label}</span>
-              <TrashButton
-                label={`${doc.label} entfernen`}
-                disabled={busy !== '' || mailUncertain}
-                onConfirm={() =>
-                  setMailDocs((current) =>
-                    current.filter((item) => item.id !== doc.id),
-                  )
-                }
-              />
-            </li>
-          ))}
-          {mailFiles.map((file) => (
-            <li key={file.libraryFileId}>
-              <span>{file.name}</span>
-              <TrashButton
-                label={`${file.name} entfernen`}
-                disabled={busy !== '' || mailUncertain}
-                onConfirm={() =>
-                  setMailFiles((current) =>
-                    current.filter(
-                      (item) => item.libraryFileId !== file.libraryFileId,
-                    ),
-                  )
-                }
-              />
-            </li>
-          ))}
-        </ul>
-        <div className="mail-template-row">
-          <label>
-            Aus Event-Dokumenten
-            <select
-              value={mailDocId}
-              onChange={(event) => setMailDocId(event.target.value)}
-            >
-              <option value="">Dokument wählen</option>
-              {documents
-                .filter(
-                  (doc) =>
-                    doc.state === 'final' &&
-                    doc.id !== main?.id &&
-                    !mailDocs.some((item) => item.id === doc.id),
-                )
-                .map((doc) => (
-                  <option key={doc.id} value={doc.id}>
-                    {kindName(doc)} {doc.number}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            className="secondary-action"
-            disabled={!mailDocId || busy !== '' || mailUncertain}
-            onClick={() => {
-              const doc = documents.find((item) => item.id === mailDocId);
-              if (!doc) return;
-              setMailDocs((current) =>
-                current.concat({
-                  id: doc.id,
-                  label: `${kindName(doc)} ${doc.number}`,
-                }),
-              );
-              setMailDocId('');
-            }}
-          >
-            Dokument hinzufügen
-          </button>
-        </div>
-        <div className="mail-template-row">
-          <label>
-            Aus Bibliothek
-            <select
-              value={mailFileId}
-              onChange={(event) => setMailFileId(event.target.value)}
-            >
-              <option value="">Datei wählen</option>
-              {mailLibraryFiles
-                .filter(
-                  (file) =>
-                    !mailFiles.some((item) => item.libraryFileId === file.id),
-                )
-                .map((file) => (
-                  <option key={file.id} value={file.id}>
-                    {file.label}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            className="secondary-action"
-            disabled={!mailFileId || busy !== '' || mailUncertain}
-            onClick={() => {
-              const file = mailLibraryFiles.find(
-                (item) => item.id === mailFileId,
-              );
-              if (!file) return;
-              setMailFiles((current) =>
-                current.concat({
-                  libraryFileId: file.id,
-                  name: file.label,
-                  mediaType: 'application/pdf',
-                  sizeBytes: 0,
-                }),
-              );
-              setMailFileId('');
-            }}
-          >
-            Datei hinzufügen
-          </button>
         </div>
       </>
     );
@@ -2762,8 +2843,7 @@ export function EventDocuments({
     setMailFiles([]);
     setMailAttachDocument(true);
     setMailDocs([]);
-    setMailDocId('');
-    setMailFileId('');
+    setAttachMenuOpen(false);
     setMailUncertain(false);
     setMailPreview(null);
     setMailPreviewState('idle');
@@ -2794,8 +2874,7 @@ export function EventDocuments({
     // MAIL-EVENT-02: the shared attachment state starts empty for this mail.
     setMailFiles([]);
     setMailDocs([]);
-    setMailDocId('');
-    setMailFileId('');
+    setAttachMenuOpen(false);
     setMailTemplateId('');
     setTemplateNotice('');
     setUploadNotice('');
