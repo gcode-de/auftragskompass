@@ -314,8 +314,8 @@ test('keeps the complete field contract and edits with the row version', async (
     ['Kategorie', '', '120'],
     ['Beschreibung', '', '2000'],
     ['Bestand', '1', ''],
-    ['Puffer vorher (Tage)', '2', ''],
-    ['Puffer nachher (Tage)', '2', ''],
+    ['Puffer vorher (Tage)', '1', ''],
+    ['Puffer nachher (Tage)', '1', ''],
     ['Sortierung', '0', ''],
   ];
   for (const [label, value, maxLength] of fields) {
@@ -351,8 +351,9 @@ test('keeps the complete field contract and edits with the row version', async (
     category: 'Fotobox',
     description: 'Fictional note',
     quantity: 4,
-    beforeDays: 2,
-    afterDays: 2,
+    // RES-DAY-01: one day before and after is the default.
+    beforeDays: 1,
+    afterDays: 1,
     position: 0,
     state: 'active',
     blocked: false,

@@ -1917,11 +1917,11 @@ test('a confirmed resource save stays visible in the list when the parent refres
   listFails = true;
   fireEvent.submit(
     screen
-      .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+      .getByRole('button', { name: 'Zuweisung speichern' })
       .closest('form')!,
   );
   expect(
-    await screen.findAllByText('Ressourcen und Termin gespeichert.'),
+    await screen.findAllByText('Ressourcen gespeichert.'),
   ).not.toHaveLength(0);
   await screen.findByText(/Trefferliste wird danach aktualisiert/);
   fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
@@ -3512,7 +3512,7 @@ test('refreshes a changed event list after leaving its record via hash navigatio
   await screen.findByText('Keine Events gefunden.');
 });
 
-test('resource date save across months keeps the open record mounted until confirmation finishes', async () => {
+test('resource save keeps the open record mounted until confirmation finishes', async () => {
   const january = { ...row, eventDate: '2031-01-10' };
   let saved = false,
     release!: (response: Response) => void;
@@ -3560,25 +3560,26 @@ test('resource date save across months keeps the open record mounted until confi
   const resources = await screen.findByRole('region', {
     name: 'Ressourcenzuweisung',
   });
-  const date = await within(resources).findByLabelText('Eventdatum');
+  // RES-DAY-01: the date moves in the event itself; here the status does.
+  const status = await within(resources).findByLabelText('Buchungsstatus');
   await waitFor(() =>
-    expect((date as HTMLInputElement).closest('fieldset')?.disabled).toBe(
+    expect((status as HTMLSelectElement).closest('fieldset')?.disabled).toBe(
       false,
     ),
   );
-  fireEvent.change(date, { target: { value: '2031-02-10' } });
+  fireEvent.change(status, { target: { value: 'option' } });
   fireEvent.submit(
     within(resources)
-      .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+      .getByRole('button', { name: 'Zuweisung speichern' })
       .closest('form')!,
   );
-  await within(resources).findByText('Zuweisung und Termin gespeichert.');
+  await within(resources).findByText('Zuweisung gespeichert.');
   expect(record.isConnected).toBe(true);
   expect(resources.isConnected).toBe(true);
   expect(screen.getByRole('region', { name: 'Event-Details' })).toBe(record);
   release(
     Response.json({
-      event: { ...january, eventDate: '2031-02-10', version: 2 },
+      event: { ...january, status: 'option', version: 2 },
       contacts: [],
       location: null,
       eventType: null,
@@ -3586,7 +3587,7 @@ test('resource date save across months keeps the open record mounted until confi
       activities: [],
     }),
   );
-  await screen.findByText('Ressourcen und Termin gespeichert.');
+  await screen.findByText('Ressourcen gespeichert.');
   expect(record.isConnected).toBe(true);
 });
 
@@ -3802,13 +3803,13 @@ test('confirmed resource booking refreshes the open card projection without clos
   await waitFor(() =>
     expect(
       within(group)
-        .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+        .getByRole('button', { name: 'Zuweisung speichern' })
         .matches(':disabled'),
     ).toBe(false),
   );
   fireEvent.submit(
     within(group)
-      .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+      .getByRole('button', { name: 'Zuweisung speichern' })
       .closest('form')!,
   );
   await screen.findByText(/Fictional box/);
@@ -3889,13 +3890,13 @@ test.each(['failure', 'missing', 'older', 'malformed', 'missing-version'])(
     await waitFor(() =>
       expect(
         within(group)
-          .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+          .getByRole('button', { name: 'Zuweisung speichern' })
           .matches(':disabled'),
       ).toBe(false),
     );
     fireEvent.submit(
       within(group)
-        .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+        .getByRole('button', { name: 'Zuweisung speichern' })
         .closest('form')!,
     );
     await screen.findByText('Ressourcenstand nicht aktualisiert');

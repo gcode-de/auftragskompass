@@ -1538,7 +1538,7 @@ export function EventDetails({
                 onConfirmed={(row) => {
                   adoptExternal(row);
                   onResourceConfirmed?.(row);
-                  setMessage('Ressourcen und Termin gespeichert.');
+                  setMessage('Ressourcen gespeichert.');
                 }}
                 onReconcile={async () => {
                   if (!(await load(true))) throw Error('reload not adopted');
@@ -1548,7 +1548,7 @@ export function EventDetails({
                 onChanged={async () => {
                   try {
                     if (!(await load(true))) throw Error('reload not adopted');
-                    await onChanged('Ressourcen und Termin gespeichert.');
+                    await onChanged('Ressourcen gespeichert.');
                   } catch (error) {
                     setReloadWarning(true);
                     throw error;

@@ -44,8 +44,8 @@ const texts = [
 ] as const;
 const numbers = [
   ['quantity', 'Bestand', 1, 10000],
-  ['beforeDays', 'Puffer vorher (Tage)', 2, 365],
-  ['afterDays', 'Puffer nachher (Tage)', 2, 365],
+  ['beforeDays', 'Puffer vorher (Tage)', 1, 365],
+  ['afterDays', 'Puffer nachher (Tage)', 1, 365],
   ['position', 'Sortierung', 0, 9999],
 ] as const;
 // RES-BKP-02: Bookitup's resource types and its explanations of them.

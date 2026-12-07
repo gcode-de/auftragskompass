@@ -6,6 +6,30 @@
 
 **Neue Session:** Zuerst die [Projektübergabe mit Funktionsstand und Skill-Vorgaben](docs/handoff.md) lesen und den tatsächlichen Repository-/Betriebsstand verifizieren.
 
+## Ressourcen einfacher zuweisen (Nutzauftrag 07.12.2026)
+
+Vergleich mit Bookitup (`docs/bookitup-parity/resources-2026-11-01.md`): dort
+schlägt die Planungsgruppe den Ereignistag ganztägig vor. Bei uns brauchte eine
+Zuweisung Beginn und Ende des Events und fragte Datum und Zeiten im
+Ressourcenbereich ein zweites Mal ab.
+
+- [x] **RES-DAY-01 — Ressourcen aus dem Eventdatum, ein Tag Puffer.** Ein
+      Event mit Datum, aber ohne Uhrzeiten leiht seinen Ressourcen den ganzen
+      lokalen Tag (00:00 bis 24:00, Zeitzone des Events); mit Beginn und Ende
+      bleibt es bei diesen Zeiten. Server (`eventBasePeriod`, auch beim Halten)
+      und Oberfläche rechnen gleich. Im Ressourcenbereich des Events stehen
+      Datum und Zeiten nicht mehr als Felder, sondern als Zeile „Zeitraum aus
+      dem Event: …“; geändert werden sie im Event selbst. Die Import-Prüfung
+      behält ihre Terminfelder. Der eigene Zeitraum je Einheit bleibt unter
+      „Erweitert“. Neue Ressourcen haben 1 Tag Puffer vorher und nachher
+      (bisher 2). Ohne Migration. Abnahme: Unit (Zeiten, ganzer Tag inkl.
+      Zeitumstellung, ohne Datum), Integration (nur Datum bucht Tag plus
+      Puffer, Nachbartag im Puffer abgelehnt, ohne Datum `invalid_period`),
+      Komponente (Zeitraumzeile, Standardpuffer), Chromium. Commit
+      `feat: reserve resources for the event day without times`.
+- [ ] **RES-AUTO-01 — Konzept: Ressourcen aus bestätigten Positionen.**
+      Zurückgestellt; erst Konzept besprechen.
+
 ## Kleinunternehmerregelung wie Bookitup (Nutzauftrag 06.12.2026)
 
 RG-06 aus der Bookitup-Inventur. Laufzeitbefund aus der stillgelegten

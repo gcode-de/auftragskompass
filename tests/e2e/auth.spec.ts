@@ -5482,10 +5482,10 @@ async function signInScenario(
       .getByRole('combobox', { name: 'Buchungsstatus', exact: true })
       .selectOption('booked');
     await assignment
-      .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+      .getByRole('button', { name: 'Zuweisung speichern' })
       .click();
     await expect(
-      record.getByText('Ressourcen und Termin gespeichert.', { exact: true }),
+      record.getByText('Ressourcen gespeichert.', { exact: true }),
     ).toBeVisible();
     await expect(
       assignment.getByLabel('FB2 · Einheit 1 zuweisen', { exact: true }),
@@ -5496,47 +5496,26 @@ async function signInScenario(
         exact: true,
       }),
     ).toHaveValue('booked');
-    // The business date follows the local start day and is read-only.
-    const assignmentDate = assignment.getByLabel('Eventdatum');
-    await expect(assignmentDate).toHaveAttribute('readonly', '');
+    // RES-DAY-01: the period comes from the event; date and times are edited
+    // in the event itself, not again here.
+    await expect(assignment.getByLabel('Eventdatum')).toHaveCount(0);
+    await expect(
+      assignment.getByText(
+        /^Zeitraum aus dem Event: 16\.10\.2030, 18:00 – 16\.10\.2030, 20:00/,
+      ),
+    ).toBeVisible();
     await expect(assignment.getByLabel(/UTC-Versatz/)).toHaveCount(0);
     const fb2 = assignment.getByRole('group', { name: /FB2 · Einheit 1/ });
     await fb2.getByText(/^Erweitert: eigener Dispositionszeitraum/).click();
     await expect(fb2.getByLabel('Zeitraum: FB2 · Einheit 1')).toBeVisible();
     await fb2.getByText(/^Erweitert: eigener Dispositionszeitraum/).click();
-    await assignment
-      .getByLabel('Eventbeginn', { exact: true })
-      .fill('2030-10-20T18:00');
-    await assignment
-      .getByLabel('Eventende', { exact: true })
-      .fill('2030-10-20T20:00');
-    await expect(assignmentDate).toHaveValue('2030-10-20');
-    await assignment
-      .getByRole('button', {
-        name: 'Verfügbarkeit prüfen: FB2 · Einheit 1',
-        exact: true,
-      })
-      .click();
-    await expect(
-      assignment.getByText('Verfügbarkeit aktualisiert.', { exact: true }),
-    ).toBeVisible();
-    await assignment
-      .getByRole('button', { name: 'Zuweisung und Termin speichern' })
-      .click();
-    await expect(
-      record.getByText('Ressourcen und Termin gespeichert.', { exact: true }),
-    ).toBeVisible();
-    await record.getByRole('button', { name: 'Details', exact: true }).click();
-    await expect(
-      record.getByText(/Ressourcenzuordnung und Dispositionszeitraum geändert/),
-    ).toBeVisible();
     // H037/BKP014.1: the card names the stored day and time window explicitly.
     const resourceRow = events
       .locator('li.event-card')
       .filter({ hasText: 'Fictional resource booking' });
-    await expect(resourceRow.locator('.event-date-day')).toHaveText('20');
+    await expect(resourceRow.locator('.event-date-day')).toHaveText('16');
     await expect(resourceRow.locator('.event-date-label')).toHaveText(
-      'So / Okt',
+      'Mi / Okt',
     );
     await expect(resourceRow.locator('.event-time')).toHaveText(
       '18:00–20:00 Uhr',
@@ -5656,7 +5635,7 @@ async function signInScenario(
       }
     }
     await page.setViewportSize({ width: 1280, height: 720 });
-    await calendar.getByLabel('Kalenderdatum').fill('2030-10-20');
+    await calendar.getByLabel('Kalenderdatum').fill('2030-10-16');
     await calendar
       .getByRole('combobox', { name: 'Kalenderansicht', exact: true })
       .selectOption('day');
@@ -6266,10 +6245,11 @@ async function signInScenario(
       await currentRecord
         .getByRole('button', { name: 'Ressourcen', exact: true })
         .click();
-      const dispositionStart = currentRecord.getByLabel('Eventbeginn', {
-        exact: true,
-      });
-      await dispositionStart.fill('2030-10-27T16:30');
+      // RES-DAY-01: the resource draft (here its status) survives a switch.
+      const dispositionStart = currentRecord
+        .getByRole('region', { name: 'Ressourcenzuweisung' })
+        .getByRole('combobox', { name: 'Buchungsstatus', exact: true });
+      await dispositionStart.selectOption('option');
       await currentRecord
         .getByRole('button', { name: 'Details', exact: true })
         .click();
@@ -6277,7 +6257,7 @@ async function signInScenario(
       await currentRecord
         .getByRole('button', { name: 'Ressourcen', exact: true })
         .click();
-      await expect(dispositionStart).toHaveValue('2030-10-27T16:30');
+      await expect(dispositionStart).toHaveValue('option');
       // BKP013.1: the documents sit in Dateien, the head stays visible there,
       // and the narrow frame keeps contact and place behind one disclosure.
       await expect(
@@ -6295,7 +6275,7 @@ async function signInScenario(
       await currentRecord
         .getByRole('button', { name: 'Ressourcen', exact: true })
         .click();
-      await expect(dispositionStart).toHaveValue('2030-10-27T16:30');
+      await expect(dispositionStart).toHaveValue('option');
       await currentRecord
         .getByRole('heading', {
           name: 'Event: Fictional Future Event',

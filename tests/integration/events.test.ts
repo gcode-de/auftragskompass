@@ -223,6 +223,92 @@ test('events link only tenant-owned active records, preserve archived references
   ).rejects.toMatchObject({ code: '23514' });
 });
 
+test('RES-DAY-01: a dated event without times books a unit for its whole day plus buffers', async () => {
+  const repo = eventRepository(pool, tenantId),
+    resource = await resourceRepository(pool, tenantId).save(actorId, {
+      name: 'Synthetic day resource',
+      code: 'SYN-DAY',
+      category: 'Fictional equipment',
+      description: 'Fictional fixture',
+      quantity: 1,
+      beforeDays: 1,
+      afterDays: 1,
+      blocked: false,
+      state: 'active',
+      position: 0,
+    }),
+    unit = (await reservationRepository(pool, tenantId).units(resource.id))[0]!,
+    dateOnly = {
+      ...input,
+      eventTypeId: null,
+      packageId: null,
+      locationId: null,
+      primaryContactId: null,
+      additionalContactIds: [],
+      startsAt: null,
+      endsAt: null,
+    },
+    base = { ...dateOnly, eventDate: '2033-06-10' },
+    dated = await repo.save(actorId, base),
+    booked = await repo.save(
+      actorId,
+      { ...base, status: 'booked' },
+      dated.id,
+      dated.version,
+      [{ unitId: unit.id, periodSource: 'event' }],
+    );
+  const [row] = (
+    await reservationRepository(pool, tenantId).list(dated.id)
+  ).filter((entry) => entry.unitId === unit.id);
+  // The local day 10.06. (Berlin summer time) with one day before and after.
+  expect(row).toMatchObject({
+    state: 'booked',
+    periodSource: 'event',
+    baseStart: new Date('2033-06-09T22:00:00Z'),
+    baseEnd: new Date('2033-06-10T22:00:00Z'),
+    startsAt: new Date('2033-06-08T22:00:00Z'),
+    endsAt: new Date('2033-06-11T22:00:00Z'),
+  });
+  // A second dated event on the next day meets the buffer and is refused.
+  const other = await repo.save(actorId, {
+    ...dateOnly,
+    name: 'Synthetic neighbour',
+    eventDate: '2033-06-11',
+  });
+  await expect(
+    repo.save(
+      actorId,
+      {
+        ...dateOnly,
+        name: 'Synthetic neighbour',
+        eventDate: '2033-06-11',
+        status: 'booked',
+      },
+      other.id,
+      other.version,
+      [{ unitId: unit.id, periodSource: 'event' }],
+    ),
+  ).rejects.toThrow('resource_conflict');
+  // An undated event still has no period to lend.
+  const undated = await repo.save(actorId, {
+    ...dateOnly,
+    name: 'Synthetic undated',
+    eventDate: null,
+  });
+  await expect(
+    repo.save(
+      actorId,
+      { ...dateOnly, name: 'Synthetic undated', eventDate: null },
+      undated.id,
+      undated.version,
+      [{ unitId: unit.id, periodSource: 'event' }],
+    ),
+  ).rejects.toThrow('invalid_period');
+  await repo.remove(actorId, booked.id, booked.version);
+  await repo.remove(actorId, other.id, other.version);
+  await repo.remove(actorId, undated.id, undated.version);
+});
+
 test('event removal hides it from active reads, releases reservations, and restore does not rebook', async () => {
   const repo = eventRepository(pool, tenantId),
     base = {

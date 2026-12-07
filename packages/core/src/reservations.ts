@@ -12,6 +12,7 @@ import { appendAudit } from './audit.js';
 import {
   bufferedPeriod,
   effectiveState,
+  eventBasePeriod,
   stateAfterEvent,
 } from './reservation-rules.js';
 export class ReservationError extends Error {}
@@ -210,12 +211,9 @@ export function reservationRepository(pool: Pool, tenantId: string) {
           throw new ReservationError('unit_unavailable');
         const manual =
             input.baseStart !== undefined || input.baseEnd !== undefined,
-          start = manual
-            ? (input.baseStart ?? null)
-            : (event.startsAt?.toISOString() ?? null),
-          end = manual
-            ? (input.baseEnd ?? null)
-            : (event.endsAt?.toISOString() ?? null);
+          [eventStart, eventEnd] = eventBasePeriod(event),
+          start = manual ? (input.baseStart ?? null) : eventStart,
+          end = manual ? (input.baseEnd ?? null) : eventEnd;
         const period = bufferedPeriod(
           start,
           end,

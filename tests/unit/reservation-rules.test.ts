@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import {
   bufferedPeriod,
   effectiveState,
+  eventBasePeriod,
   stateAfterEvent,
 } from '../../packages/core/src/reservation-rules.js';
 test('buffers use tenant calendar days once across both DST transitions and multiday periods', () => {
@@ -105,4 +106,45 @@ test('reversed or incomplete base periods and invalid zones fail without a reser
       new Date('2030-01-01'),
     ),
   ).toBe('hold');
+});
+
+test('RES-DAY-01: an event lends its times, else its whole local day, else nothing', () => {
+  const zone = 'Europe/Berlin';
+  expect(
+    eventBasePeriod({
+      startsAt: new Date('2032-06-10T10:00:00Z'),
+      endsAt: new Date('2032-06-10T12:00:00Z'),
+      eventDate: '2032-06-10',
+      timeZone: zone,
+    }),
+  ).toEqual(['2032-06-10T10:00:00.000Z', '2032-06-10T12:00:00.000Z']);
+  // Summer: local midnight is 22:00 UTC the day before.
+  expect(
+    eventBasePeriod({
+      startsAt: null,
+      endsAt: null,
+      eventDate: '2032-06-10',
+      timeZone: zone,
+    }),
+  ).toEqual(['2032-06-09T22:00:00.000Z', '2032-06-10T22:00:00.000Z']);
+  // The autumn change makes the local day 25 hours long.
+  expect(
+    eventBasePeriod({
+      startsAt: null,
+      endsAt: null,
+      eventDate: '2026-10-25',
+      timeZone: zone,
+    }),
+  ).toEqual(['2026-10-24T22:00:00.000Z', '2026-10-25T23:00:00.000Z']);
+  expect(
+    eventBasePeriod({ startsAt: null, endsAt: null, timeZone: zone }),
+  ).toEqual([null, null]);
+  expect(
+    eventBasePeriod({
+      startsAt: null,
+      endsAt: null,
+      eventDate: 'not-a-date',
+      timeZone: zone,
+    }),
+  ).toEqual([null, null]);
 });

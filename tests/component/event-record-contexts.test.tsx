@@ -303,14 +303,14 @@ test('a dirty status or resource draft survives every work area switch', async (
   ) as HTMLSelectElement;
   fireEvent.change(status, { target: { value: 'inquiry' } });
   fireEvent.click(tab('Ressourcen'));
-  const start = (await screen.findByLabelText('Eventbeginn', {
-    exact: true,
-  })) as HTMLInputElement;
-  fireEvent.change(start, { target: { value: '2026-10-18T18:00' } });
+  const resourceStatus = within(
+    await screen.findByRole('region', { name: 'Ressourcenzuweisung' }),
+  ).getByLabelText('Buchungsstatus') as HTMLSelectElement;
+  fireEvent.change(resourceStatus, { target: { value: 'option' } });
   for (const name of ['Dateien', 'E-Mails', 'Details', 'Dateien'])
     fireEvent.click(tab(name));
   fireEvent.click(tab('Ressourcen'));
-  expect(start.value).toBe('2026-10-18T18:00');
+  expect(resourceStatus.value).toBe('option');
   fireEvent.click(tab('Details'));
   expect(status.value).toBe('inquiry');
   // The notes stand under the details, like in Bookitup.

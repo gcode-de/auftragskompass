@@ -882,7 +882,7 @@ test('resource assignment, blocks, documents and website inbox stay on one prima
   expect(
     classifiedPrimaryLabel(assignments),
     'Ressourcenzuweisung: the save action is the primary',
-  ).toMatch(/Zuweisung und Termin speichern/);
+  ).toMatch(/Zuweisung speichern/);
   cleanup();
 
   render(<ResourceBlocks csrfToken="csrf" />);
