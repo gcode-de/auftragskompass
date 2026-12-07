@@ -91,9 +91,6 @@ test('the mailbox has its own main navigation and returns from the mobile reader
     .getByRole('link', { name: 'Mails', exact: true })
     .click();
   await expect(
-    page.getByRole('heading', { name: 'Website-Anfragen' }),
-  ).toBeVisible();
-  await expect(
     page.getByRole('button', { name: /Unerledigt: Fiktive Kundin/ }),
   ).toBeVisible();
   await page

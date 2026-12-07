@@ -211,8 +211,13 @@ export function MailWorkspace({
   // reloads the list. Without an inbox it only reloads the list.
   const inboxes = (accounts ?? []).filter((account) => account.imapHost);
   const [fetching, setFetching] = useState(false);
+  // MAIL-UI-03: the refresh also re-reads the website inquiries above.
+  const [fetchRevision, setFetchRevision] = useState(0);
   async function fetchNow() {
-    if (!inboxes.length) return void load();
+    if (!inboxes.length) {
+      setFetchRevision((value) => value + 1);
+      return void load();
+    }
     setFetching(true);
     try {
       const stamp = (status: MailboxStatus | undefined) =>
@@ -240,6 +245,7 @@ export function MailWorkspace({
       // The list below still reloads; the status line names the last fetch.
     } finally {
       setFetching(false);
+      setFetchRevision((value) => value + 1);
       await load();
     }
   }
@@ -662,6 +668,7 @@ export function MailWorkspace({
         {folder === 'Posteingang' && (
           <WebsiteInbox
             mailbox
+            revision={fetchRevision}
             csrfToken={csrfToken}
             onImported={onInquiryImported}
           />
