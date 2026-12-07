@@ -259,14 +259,11 @@ export function AuthPanel() {
               <TelegramSettingsPanel csrfToken={user.csrfToken} />
               <InquiryEmailSettingsPanel csrfToken={user.csrfToken} />
             </div>
+            {/* MAIL-SET-01: every mail setting on one page. */}
             <div hidden={route !== 'mail'}>
               <MailAccountSettingsPanel csrfToken={user.csrfToken} />
-            </div>
-            <div hidden={route !== 'mail-templates'}>
-              <MailTemplatesPanel csrfToken={user.csrfToken} />
-            </div>
-            <div hidden={route !== 'mail-signatures'}>
               <MailSignaturesPanel csrfToken={user.csrfToken} />
+              <MailTemplatesPanel csrfToken={user.csrfToken} />
             </div>
             <div hidden={route !== 'import'}>
               <ImportPanel

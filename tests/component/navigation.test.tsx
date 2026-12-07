@@ -156,7 +156,7 @@ test('settings navigation groups its areas like Bookitup in links and select', a
   const select = within(settingsNavigation).getByRole('combobox', {
     name: 'Einstellungsbereich',
   }) as HTMLSelectElement;
-  expect(select.options).toHaveLength(19);
+  expect(select.options).toHaveLength(17);
   expect(select.value).toBe('#settings-resources');
   // UI-PARITY-01: every option keeps its own hash; groups are optgroups.
   expect(
@@ -175,9 +175,7 @@ test('settings navigation groups its areas like Bookitup in links and select', a
     ['Integrationen', 'Kontaktformulare', '#settings-inquiry'],
     ['Integrationen', 'Website-Eingänge', '#settings-website'],
     ['', 'Ressourcen', '#settings-resources'],
-    ['E-Mail', 'Vorlagen', '#settings-mail-templates'],
-    ['E-Mail', 'Ein- & Ausgangsserver', '#settings-mail'],
-    ['E-Mail', 'Signatur', '#settings-mail-signatures'],
+    ['', 'E-Mail', '#settings-mail'],
     ['Dokumente', 'Dokument-Vorlagen', '#settings-templates'],
     ['Dokumente', 'Produkte', '#settings-products'],
     ['Dokumente', 'Dokument-Layout', '#settings-document-layout'],
@@ -205,7 +203,6 @@ test('settings navigation groups its areas like Bookitup in links and select', a
       'Integrationen',
       ['Kalender-Abos', 'Telegram', 'Kontaktformulare', 'Website-Eingänge'],
     ],
-    ['E-Mail', ['Vorlagen', 'Ein- & Ausgangsserver', 'Signatur']],
     [
       'Dokumente',
       [
@@ -754,6 +751,26 @@ test('the file library lives in the settings, also under its old address', () =>
       .getByRole('link', { name: 'Dateibibliothek' })
       .getAttribute('aria-current'),
   ).toBe('page');
+});
+
+// MAIL-SET-01: one settings page holds every mail setting; the old
+// addresses of the three former pages still lead there.
+test('all mail settings are one settings area, also under the old addresses', () => {
+  for (const hash of [
+    '#settings-mail',
+    '#settings-mail-templates',
+    '#settings-mail-signatures',
+  ]) {
+    window.history.replaceState(null, '', '/' + hash);
+    const view = render(<Workspace />);
+    expect(screen.getByLabelText('Arbeitsbereich').textContent).toBe('mail');
+    view.unmount();
+    render(<SettingsNavigation />);
+    expect(
+      screen.getByRole('link', { name: 'E-Mail' }).getAttribute('aria-current'),
+    ).toBe('page');
+    cleanup();
+  }
 });
 
 // BKP006: the desktop collapse control belongs to the compact brand row, so it

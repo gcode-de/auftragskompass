@@ -4447,8 +4447,8 @@ export function EventDocuments({
                       </button>
                       {!accountingRecipient && (
                         <span className="document-card-hint">
-                          Unter Einstellungen → E-Mail → Ein- &amp;
-                          Ausgangsserver eine Buchhaltungs-Mail hinterlegen.
+                          Unter Einstellungen → E-Mail eine Buchhaltungs-Mail
+                          hinterlegen.
                         </span>
                       )}
                     </li>

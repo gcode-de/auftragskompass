@@ -5,8 +5,9 @@ import { mailChangedEvent } from './MailBell.js';
 import { useEffect, useRef, useState } from 'react';
 import { MailBodyEditor } from './MailBodyEditor.js';
 import {
-  MailboxSetupDialog,
+  mailboxStatusText,
   type MailboxAccount,
+  type MailboxStatus,
 } from './MailboxSetupDialog.js';
 import { Snackbar } from './Snackbar.js';
 import { WebsiteInbox } from './WebsiteInbox.js';
@@ -100,38 +101,6 @@ function plainAsHtml(text: string) {
   );
 }
 const discard = 'Ungespeicherte Änderungen an der Mail verwerfen?';
-type MailboxStatus = {
-  accountId: string;
-  syncedAt: string | null;
-  errorCode: string | null;
-};
-const mailboxFailures: Record<string, string> = {
-  provider_auth_failed:
-    'Abruf fehlgeschlagen: Anmeldung abgelehnt. Benutzername und Passwort prüfen.',
-  provider_timeout: 'Abruf fehlgeschlagen: Der Server antwortet nicht.',
-  provider_unavailable:
-    'Abruf fehlgeschlagen: Server nicht erreichbar. IMAP-Host prüfen.',
-  provider_tls_failed:
-    'Abruf fehlgeschlagen: Die verschlüsselte Verbindung wurde abgelehnt.',
-  encryption_unavailable:
-    'Abruf fehlgeschlagen: Das Passwort lässt sich nicht entschlüsseln. Bitte neu speichern.',
-};
-// IMAP-02: one quiet line per inbox; a failure names the operator's next step.
-export function mailboxStatusText(status: MailboxStatus | undefined) {
-  if (status?.errorCode)
-    return (
-      mailboxFailures[status.errorCode] ??
-      'Abruf fehlgeschlagen. Der nächste Versuch folgt automatisch.'
-    );
-  if (!status?.syncedAt) return 'Posteingang verbunden, erster Abruf folgt.';
-  return (
-    'Zuletzt abgerufen: ' +
-    new Date(status.syncedAt).toLocaleString('de-DE', {
-      dateStyle: 'short',
-      timeStyle: 'short',
-    })
-  );
-}
 
 export function MailWorkspace({
   csrfToken,
@@ -167,10 +136,9 @@ export function MailWorkspace({
   const backTo = useRef<HTMLButtonElement | null>(null);
   const reader = useRef<HTMLElement>(null);
   const restoreFocusOnClose = useRef(false);
-  // IMAP-01: the mailboxes below the folders, as in Bookitup's sidebar.
+  // MAIL-SET-01: the mailboxes are set up under Einstellungen → E-Mail; below
+  // the folders only a failed fetch shows, with the way to its setting.
   const [accounts, setAccounts] = useState<MailboxAccount[] | null>(null);
-  const [setup, setSetup] = useState<MailboxAccount | 'new' | null>(null);
-  const setupTrigger = useRef<HTMLButtonElement | null>(null);
   async function loadAccounts() {
     try {
       const response = await fetch('/api/v1/mail/accounts');
@@ -201,10 +169,6 @@ export function MailWorkspace({
     void loadAccounts();
     void loadStatuses();
   }, []);
-  function closeSetup() {
-    setSetup(null);
-    setupTrigger.current?.focus();
-  }
 
   useEffect(
     () => registerUnsavedChanges(() => dirty.current || working.current, true),
@@ -462,6 +426,9 @@ export function MailWorkspace({
     (selected.sendState === 'failed' || selected.sendState === 'uncertain')
       ? mailDeliveryFailureText(selected.sendErrorCode)
       : '';
+  const failedMailboxes = (accounts ?? []).filter(
+    (account) => account.imapHost && statuses[account.id]?.errorCode,
+  );
   return (
     <section className="mail-workspace" aria-label="Postfach">
       <nav className="mail-workspace-folders" aria-label="Mailordner">
@@ -485,71 +452,20 @@ export function MailWorkspace({
             {value}
           </button>
         ))}
-        {accounts && (
-          <div className="mailbox-accounts">
-            {accounts.map((account) => (
+        {failedMailboxes.length > 0 && (
+          <div className="mailbox-accounts" role="alert">
+            {failedMailboxes.map((account) => (
               <div key={account.id} className="mailbox-account">
                 <h3>{account.fromAddress || account.name}</h3>
-                {account.description && (
-                  <p className="field-hint">{account.description}</p>
-                )}
                 <p className="field-hint">
-                  {account.imapHost
-                    ? mailboxStatusText(statuses[account.id])
-                    : 'Empfange E-Mails direkt in AuftragsKompass'}
+                  {mailboxStatusText(statuses[account.id])}
                 </p>
-                <button
-                  type="button"
-                  className="secondary-action"
-                  aria-label={
-                    (account.imapHost
-                      ? 'Postfach bearbeiten: '
-                      : 'Posteingang einrichten: ') +
-                    (account.fromAddress || account.name)
-                  }
-                  onClick={(event) => {
-                    setupTrigger.current = event.currentTarget;
-                    setSetup(account);
-                  }}
-                >
-                  {account.imapHost
-                    ? 'Postfach bearbeiten'
-                    : 'Posteingang einrichten'}
-                </button>
               </div>
             ))}
-            {accounts.length === 0 && (
-              <div className="mailbox-account">
-                <p className="field-hint">
-                  Empfange E-Mails direkt in AuftragsKompass
-                </p>
-                <button
-                  type="button"
-                  className="secondary-action"
-                  onClick={(event) => {
-                    setupTrigger.current = event.currentTarget;
-                    setSetup('new');
-                  }}
-                >
-                  Posteingang einrichten
-                </button>
-              </div>
-            )}
+            <a href="#settings-mail">Postfach in den Einstellungen prüfen</a>
           </div>
         )}
       </nav>
-      {setup && (
-        <MailboxSetupDialog
-          account={setup === 'new' ? null : setup}
-          csrfToken={csrfToken}
-          onClose={closeSetup}
-          onSaved={() => {
-            closeSetup();
-            setNotice('Postfach gespeichert.');
-            void loadAccounts();
-          }}
-        />
-      )}
       <div
         className="mail-workspace-list"
         data-reading={Boolean(selected || draft)}

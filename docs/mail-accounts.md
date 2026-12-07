@@ -1,13 +1,16 @@
-# E-Mail-Postfach: Einrichtung (MAIL-ACCOUNT-01, IMAP-01)
+# E-Mail-Postfach: Einrichtung (MAIL-ACCOUNT-01, IMAP-01, MAIL-SET-01)
 
-Seit IMAP-01 richtet der Betreiber das Postfach wie bei Bookitup unter
-**Mails** ein: Unter den Mailordnern steht je Postfach die Adresse mit
-„Posteingang einrichten“ (noch ohne IMAP-Host) oder „Postfach bearbeiten“.
+Seit MAIL-SET-01 (07.12.2026) richtet der Betreiber das Postfach unter
+**Einstellungen → E-Mail** (`#settings-mail`) ein; dieselbe Seite enthält
+Buchhaltungs-Mail, Signaturen und Vorlagen. Je Postfach stehen Adresse,
+Beschreibung und Abrufstatus mit „Posteingang einrichten“ (noch ohne
+IMAP-Host) oder „Postfach bearbeiten“; „Postfach hinzufügen“ legt ein
+weiteres an. Unter den Mailordnern erscheint nur noch ein Hinweis, wenn ein
+Abruf scheitert, mit Link zu dieser Seite.
 Der Dialog „Posteingang einrichten“ fragt E-Mail-Adresse, Absendername,
 SMTP (Host, Port, StartTLS oder SSL-verschlüsselt), IMAP-Host, Benutzername,
 Passwort und unter „Andere“ BCC, Antwortadresse und Beschreibung ab.
-Einstellungen → E-Mail-Versand (`#settings-mail`) enthält nur noch die
-Buchhaltungs-Mail und einen Verweis. Das Speichern sendet selbst keine
+Das Speichern sendet selbst keine
 E-Mail; echter Versand entsteht nur über die dokumentierten Versandaktionen
 und die idempotente Outbox.
 

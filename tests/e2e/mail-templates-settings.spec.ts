@@ -196,9 +196,9 @@ test('mail templates are managed in the settings in Chromium', async ({
       exact: true,
     });
     await settingsNavigation
-      .getByRole('link', { name: 'Vorlagen', exact: true })
+      .getByRole('link', { name: 'E-Mail', exact: true })
       .click();
-    await expect(page).toHaveURL(/#settings-mail-templates$/);
+    await expect(page).toHaveURL(/#settings-mail$/);
     const section = page.getByRole('region', { name: 'E-Mail-Vorlagen' });
 
     // The stored template is listed with its state; editing opens the form
@@ -291,11 +291,7 @@ test('mail templates are managed in the settings in Chromium', async ({
 
     // MAIL-SIG-01a: a signature with an uploaded logo, shown back as image.
     await page.setViewportSize({ width: 1280, height: 900 });
-    // UI-PARITY-01: the signature has its own page under E-Mail.
-    await page
-      .getByRole('navigation', { name: 'Einstellungen' })
-      .getByRole('link', { name: 'Signatur', exact: true })
-      .click();
+    // MAIL-SET-01: the signatures share the mail settings page.
     const signatures = page.getByRole('region', { name: 'E-Mail-Signaturen' });
     await signatures.getByRole('button', { name: 'Signatur anlegen' }).click();
     await signatures.getByLabel('Bezeichnung').fill('Fiktive Signatur');
