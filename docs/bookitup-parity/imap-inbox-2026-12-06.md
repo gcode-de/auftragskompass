@@ -112,3 +112,12 @@ Geplant (vom Betreiber gewünschte Verbesserungen gegenüber Bookitup):
    Adresse dem Kontakt zu).
 8. **Gelesen-Abgleich** zum IMAP-Server (umgesetzt in IMAP-04 als Erledigt-Abgleich).
 9. **Eingang im Event-Logbuch und als Glocke** (umgesetzt in IMAP-04).
+
+## Nachträge vom 07.12.2026
+
+- **MAIL-UI-01/02:** Listenzeilen und Werkzeugleisten folgen der Beobachtung
+  oben (Absender, Datum, Punkt, Büroklammer; Aktualisieren und „alle“ über der
+  Liste; Aktionen über der Mail). Statt „alle gelesen“ heißt es „Alle
+  erledigt“, weil AuftragsKompass gelesen und erledigt nicht trennt (IMAP-04).
+- **MAIL-REPLY-01:** „Antworten“ fehlte bis dahin. Es antwortet mit
+  Kopfzeilen, damit die Zuordnung über In-Reply-To und References greift.
