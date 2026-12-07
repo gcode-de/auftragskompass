@@ -51,7 +51,9 @@ test('the mailbox opens in the inbox and switches to server-filtered folders', a
   expect(folders.textContent).toContain(
     'PosteingangUnerledigtOhne EventbezugGesendetEntwürfeGeplantFehlgeschlagenPapierkorb',
   );
-  await screen.findByRole('heading', { name: 'Website-Anfragen' });
+  // MAIL-UI-03: without website inquiries the block stays out of sight.
+  await screen.findByText('Keine Mails in diesem Ordner.');
+  expect(screen.queryByText(/Website-Anfragen/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Gesendet' }));
   fireEvent.click(
     await screen.findByRole('button', { name: /Synthetic sent mail/ }),
@@ -1097,4 +1099,54 @@ test('without an inbox the refresh only reloads the list', async () => {
   );
   expect(calls.some((call) => call.includes('fetch-now'))).toBe(false);
   expect(screen.queryByText(/Zuletzt abgerufen/)).toBeNull();
+});
+
+// MAIL-UI-03: website inquiries are one closed line with their count above the
+// mails; a failed read says so briefly; the refresh reads them again.
+test('website inquiries sit closed above the mails and reload with the list', async () => {
+  let reads = 0,
+    fail = false;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.startsWith('/api/v1/website-inquiries')) {
+        reads += 1;
+        if (fail) return new Response(null, { status: 500 });
+        return Response.json({
+          items: [
+            {
+              id: 'fictional-inquiry',
+              eventId: 'fictional-event',
+              original: {
+                receivedAt: '2030-06-15T08:00:00Z',
+                fields: [
+                  { label: 'Vorname', value: 'Fiktiva' },
+                  { label: 'Nachname', value: 'Muster' },
+                ],
+              },
+            },
+          ],
+          total: 1,
+          offset: 0,
+          limit: 25,
+        });
+      }
+      return Response.json([]);
+    }),
+  );
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  const summary = await screen.findByText('Website-Anfragen (1)');
+  const block = summary.closest('details')!;
+  expect(block.open).toBe(false);
+  expect(within(block).getByText('Fiktiva Muster')).toBeTruthy();
+  expect(
+    within(block).getByRole('link', { name: 'Zum Event' }).getAttribute('href'),
+  ).toBe('#event-fictional-event');
+  expect(screen.queryByRole('button', { name: /Website-Eingänge/ })).toBeNull();
+  fail = true;
+  fireEvent.click(screen.getByRole('button', { name: 'Mails aktualisieren' }));
+  expect(
+    await screen.findByText('Website-Anfragen konnten nicht geladen werden.'),
+  ).toBeTruthy();
+  expect(reads).toBe(2);
 });

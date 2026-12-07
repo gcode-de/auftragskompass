@@ -7697,8 +7697,29 @@ input[type='checkbox'].switch:disabled {
 .mail-reader-actions .back-action {
   margin-inline-end: auto;
 }
+/* MAIL-UI-03: the website inquiries as one closed line above the mails. */
+.website-inbox-mail {
+  margin-block: 0.25rem 0.5rem;
+}
+.website-inbox-mail > summary {
+  min-height: 44px;
+  padding-block: 0.6rem;
+  color: var(--quiet-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.website-inbox-mail > ul {
+  margin: 0;
+  padding-inline-start: 1rem;
+}
 /* MAIL-UI-01: the list row - who and date on one line, the subject below
    (strong while open), the event as a quiet third line. */
+.mail-workspace-list .event-mail-list {
+  margin-top: 0.25rem;
+}
+.mail-workspace-list .event-mail-list > li {
+  padding-block: 0.25rem;
+}
 .mail-workspace-list .mail-row {
   gap: 0.1rem;
   padding-block: 0.5rem;

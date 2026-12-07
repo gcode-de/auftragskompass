@@ -126,8 +126,15 @@ Laufzeitbefund und Abweichungen:
       ausgehende Mail 400), SMTP-Vertrag (Kopfzeilen auf der Leitung),
       Komponente (Entwurf, Abbrechen, Versand, Escaping). Commit
       `feat: reply to incoming mail with threading headers`.
-- [ ] **MAIL-UI-03 — Website-Anfragen im Posteingang.** Der Block steht
-      kompakt und nur mit Inhalt über den Mails.
+- [x] **MAIL-UI-03 — Website-Anfragen im Posteingang.** Ohne Anfragen
+      erscheint nichts; sonst steht über den Mails eine zugeklappte Zeile
+      „Website-Anfragen (N)“ mit den Anfragen und ihrem Eventlink, bei mehr
+      als 25 mit Blättern. Ein Ladefehler steht als kurze Meldung dort. Der
+      eigene Aktualisieren-Knopf entfällt; das Abrufsymbol der Liste lädt den
+      Block mit. Die Mailzeilen rücken enger zusammen. Ohne Backend-Änderung.
+      Abnahme: Komponente (versteckt ohne Anfragen, zugeklappt mit Zahl,
+      Eventlink, Fehler, Neuladen), Chromium. Commit
+      `feat: fold the website inquiries into one line in the inbox`.
 - [x] **IMAP-06 — Jetzt abrufen.** Mit Posteingang heißt das
       Aktualisieren-Symbol „Jetzt abrufen“: `POST /api/v1/mail/fetch-now`
       signalisiert per `pg_notify`, der Worker hört per `LISTEN` und startet

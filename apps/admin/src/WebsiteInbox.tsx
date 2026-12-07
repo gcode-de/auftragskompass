@@ -10,11 +10,14 @@ export function WebsiteInbox({
   csrfToken,
   timeZone,
   mailbox = false,
+  revision = 0,
   onImported,
 }: {
   csrfToken: string;
   timeZone?: string | undefined;
   mailbox?: boolean;
+  // MAIL-UI-03: the mailbox's refresh reloads this block too.
+  revision?: number;
   onImported: () => Promise<void>;
 }) {
   const sequence = useRef(0);
@@ -46,7 +49,7 @@ export function WebsiteInbox({
   // sequence guard below.
   useEffect(() => {
     void load();
-  }, []);
+  }, [revision]);
   useAutoRefresh(
     () => void load(),
     () => loading,
@@ -56,24 +59,79 @@ export function WebsiteInbox({
       ++sequence.current;
     };
   }, []);
+  // MAIL-UI-03: in the mailbox the inquiries are one closed line above the
+  // mails, and nothing at all while there are none.
+  if (mailbox) {
+    if (failed)
+      return (
+        <p role="alert" className="website-inbox-mail">
+          Website-Anfragen konnten nicht geladen werden.
+        </p>
+      );
+    if (!page || page.total === 0) return null;
+    return (
+      <details className="website-inbox-mail">
+        <summary>Website-Anfragen ({page.total})</summary>
+        <ul>
+          {page.items.map((item) => (
+            <li key={item.id}>
+              <details className="website-inquiry">
+                <summary>
+                  {item.original.fields
+                    .slice(0, 2)
+                    .map((field) => field.value)
+                    .join(' ')}
+                </summary>
+                {item.eventId && (
+                  <a href={'#event-' + item.eventId}>Zum Event</a>
+                )}
+                <OriginalInquiryContents
+                  original={item.original}
+                  timeZone={timeZone}
+                />
+              </details>
+            </li>
+          ))}
+        </ul>
+        {page.total > page.limit && (
+          <div className="form-actions">
+            <button
+              type="button"
+              className="tertiary-action"
+              disabled={loading || page.offset === 0}
+              onClick={() => void load(Math.max(0, page.offset - page.limit))}
+            >
+              Neuere Anfragen
+            </button>
+            <button
+              type="button"
+              className="tertiary-action"
+              disabled={loading || page.offset + page.limit >= page.total}
+              onClick={() => void load(page.offset + page.limit)}
+            >
+              Ältere Anfragen
+            </button>
+          </div>
+        )}
+      </details>
+    );
+  }
   return (
     <section
-      id={mailbox ? undefined : 'website-inbox'}
+      id="website-inbox"
       className="website-inbox"
-      aria-label={mailbox ? 'Website-Anfragen' : 'Website-Eingänge (Diagnose)'}
+      aria-label="Website-Eingänge (Diagnose)"
     >
-      <h2>{mailbox ? 'Website-Anfragen' : 'Website-Eingänge (Diagnose)'}</h2>
-      {!mailbox && (
-        <p>
-          Technische Diagnose: Hier stehen nur Eingänge, deren automatische
-          Übernahme als Option noch aussteht – etwa nach einem vorübergehenden
-          Zustell- oder Verarbeitungsfehler. Normale Eingänge werden ohne Klick
-          zur Option und erscheinen in der Eventliste. Die manuelle Übernahme
-          erzeugt eine Option und keine feste Buchung; ohne passenden Kontakt
-          bleibt der Vorgang bewusst ohne Kontaktzuordnung. Ein Rückstand ist
-          ein Betriebszustand, kein Pflichtschritt vor der Eventanlage.
-        </p>
-      )}
+      <h2>Website-Eingänge (Diagnose)</h2>
+      <p>
+        Technische Diagnose: Hier stehen nur Eingänge, deren automatische
+        Übernahme als Option noch aussteht – etwa nach einem vorübergehenden
+        Zustell- oder Verarbeitungsfehler. Normale Eingänge werden ohne Klick
+        zur Option und erscheinen in der Eventliste. Die manuelle Übernahme
+        erzeugt eine Option und keine feste Buchung; ohne passenden Kontakt
+        bleibt der Vorgang bewusst ohne Kontaktzuordnung. Ein Rückstand ist ein
+        Betriebszustand, kein Pflichtschritt vor der Eventanlage.
+      </p>
       <button
         type="button"
         className="tertiary-action"
@@ -94,19 +152,16 @@ export function WebsiteInbox({
         <>
           {page.total === 0 ? (
             <p>
-              {mailbox
-                ? 'Keine Website-Anfragen.'
-                : 'Keine offenen Ausnahmen. Neue Website-Eingänge werden automatisch als Option angelegt.'}
+              Keine offenen Ausnahmen. Neue Website-Eingänge werden automatisch
+              als Option angelegt.
             </p>
           ) : (
             <>
               <p>
                 {page.total}{' '}
-                {mailbox
-                  ? 'Website-Anfragen'
-                  : page.total === 1
-                    ? 'Eingang nicht automatisch angelegt'
-                    : 'Eingänge nicht automatisch angelegt'}{' '}
+                {page.total === 1
+                  ? 'Eingang nicht automatisch angelegt'
+                  : 'Eingänge nicht automatisch angelegt'}{' '}
                 · angezeigt {page.offset + 1}–
                 {Math.min(page.offset + page.items.length, page.total)}
               </p>
