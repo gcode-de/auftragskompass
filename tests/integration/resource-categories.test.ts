@@ -269,24 +269,50 @@ test('the navigation switch is read by every session and changed by an administr
   ).toBe(401);
   expect(
     (await app.inject({ url: '/api/v1/settings/resources', headers })).json(),
-  ).toEqual({ hideNavigation: false });
+  ).toEqual({
+    hideNavigation: false,
+    autoReserve: 'acceptance',
+    offerHold: false,
+  });
   const saved = await app.inject({
     method: 'PUT',
     url: '/api/v1/settings/resources',
     headers,
     payload: { hideNavigation: true },
   });
-  expect(saved.json()).toEqual({ hideNavigation: true });
-  expect(
-    (await app.inject({ url: '/api/v1/settings/resources', headers })).json(),
-  ).toEqual({ hideNavigation: true });
-  const invalid = await app.inject({
+  expect(saved.json()).toEqual({
+    hideNavigation: true,
+    autoReserve: 'acceptance',
+    offerHold: false,
+  });
+  // RES-AUTO-01: each switch saves alone and keeps the others.
+  const auto = await app.inject({
     method: 'PUT',
     url: '/api/v1/settings/resources',
     headers,
-    payload: { hideNavigation: 'yes' },
+    payload: { autoReserve: 'booked', offerHold: true },
   });
-  expect(invalid.statusCode).toBe(400);
+  expect(auto.json()).toEqual({
+    hideNavigation: true,
+    autoReserve: 'booked',
+    offerHold: true,
+  });
+  expect(
+    (await app.inject({ url: '/api/v1/settings/resources', headers })).json(),
+  ).toEqual({ hideNavigation: true, autoReserve: 'booked', offerHold: true });
+  for (const payload of [
+    { hideNavigation: 'yes' },
+    { autoReserve: 'always' },
+    {},
+  ]) {
+    const invalid = await app.inject({
+      method: 'PUT',
+      url: '/api/v1/settings/resources',
+      headers,
+      payload,
+    });
+    expect(invalid.statusCode).toBe(400);
+  }
 });
 
 // RES-BKP-02: every resource is an item, a set or a case.

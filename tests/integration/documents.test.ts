@@ -26,6 +26,7 @@ import {
 import { documentPaymentRepository } from '../../packages/core/src/document-payments.js';
 import { readDocumentPdf } from '../../packages/core/src/document-artifacts.js';
 import { eventRepository } from '../../packages/core/src/events.js';
+import { resourceRepository } from '../../packages/core/src/resources.js';
 import {
   StorageError,
   type StorageAdapter,
@@ -12518,4 +12519,311 @@ test('a sent offer without reaction becomes a reminder after the period', async 
     version: offer.version,
   });
   expect(await reminders.list('open', later)).toEqual([]);
+});
+
+// RES-AUTO-01: confirmed positions reserve the resources linked to their
+// products; a shortage becomes a task, a revision or a withdrawal gives back.
+async function autoReserveContext(scope: string) {
+  const context = await confirmationContext(scope),
+    resources = resourceRepository(pool, scope),
+    resource = (name: string, code: string, quantity: number) =>
+      resources.save(context.actor, {
+        name,
+        code,
+        category: 'Fictional equipment',
+        description: '',
+        quantity,
+        beforeDays: 1,
+        afterDays: 1,
+        blocked: false,
+        state: 'active',
+        position: 10,
+      }),
+    box = await resource('Fictional auto box', 'AUTO-BOX', 2),
+    printer = await resource('Fictional auto printer', 'AUTO-PRN', 1),
+    product = (name: string) => {
+      const id = randomUUID();
+      return pool
+        .query(
+          `INSERT INTO products (tenant_id,id,name,description,unit,price_minor,price_basis,
+            tax_basis_points,state,position,version)
+           VALUES ($1,$2,$3,'','Stück',40000,'net',1900,'active',0,1)`,
+          [scope, id, name],
+        )
+        .then(() => id);
+    },
+    bundle = await product('Fictional print bundle'),
+    extra = await product('Fictional extra box');
+  // The bundle asks for a box and a printer; the optional extra for a box.
+  await pool.query(
+    `INSERT INTO resource_products (tenant_id,resource_id,product_id)
+     VALUES ($1,$2,$4),($1,$3,$4),($1,$2,$5)`,
+    [scope, box.id, printer.id, bundle, extra],
+  );
+  const line = (productId: string, optional = false) => ({
+    productId,
+    description: 'Fictional position',
+    quantity: 1,
+    unit: 'Stück',
+    unitPriceMinor: 40000,
+    taxBasisPoints: 1900,
+    discountBasisPoints: 0,
+    ...(optional ? { optional: true } : {}),
+  });
+  async function offerFor(eventId: string, lines: unknown[]) {
+    const draft = await context.repo.createDraft(context.actor, {
+        templateId: context.templateId,
+        eventId,
+        contactId: context.contact,
+      }),
+      filled = await context.repo.updateDraftContent(context.actor, draft.id, {
+        version: draft.version,
+        // No {{date}}: an undated event must still finalize.
+        ...confirmationTexts,
+        introText: 'Fiktive Feier.',
+        lines: lines as unknown as typeof confirmationLines,
+      });
+    return context.repo.finalize(context.actor, filled.id, filled.version);
+  }
+  async function accept(id: string, version: number) {
+    const sent = await context.repo.changeOfferStatus(context.actor, id, {
+      status: 'sent',
+      version,
+    });
+    return context.repo.changeOfferStatus(context.actor, id, {
+      status: 'accepted',
+      version: sent.version,
+      channel: 'email',
+    });
+  }
+  async function reserved(eventId: string) {
+    return (
+      await pool.query<{
+        code: string;
+        ordinal: number;
+        state: string;
+        source: string | null;
+        starts_at: Date;
+        ends_at: Date;
+      }>(
+        `SELECT r.code, u.ordinal, v.state, v.source_document_id AS source,
+                v.starts_at, v.ends_at
+           FROM reservations v
+           JOIN resource_units u ON u.tenant_id=v.tenant_id AND u.id=v.unit_id
+           JOIN resources r ON r.tenant_id=u.tenant_id AND r.id=u.resource_id
+          WHERE v.tenant_id=$1 AND v.event_id=$2 AND v.state IN ('hold','booked')
+          ORDER BY r.code, u.ordinal`,
+        [scope, eventId],
+      )
+    ).rows;
+  }
+  async function otherEvent(status = 'option') {
+    const id = randomUUID();
+    await pool.query(
+      `INSERT INTO events (tenant_id,id,name,status,event_type_id,package_id,location_id,source,
+        event_date,starts_at,ends_at,time_zone,description,notes_html,version)
+       VALUES ($1,$2,'Fictional Second Party',$3,NULL,NULL,NULL,'synthetic','2030-11-14',
+        NULL,NULL,'Europe/Berlin','','',1)`,
+      [scope, id, status],
+    );
+    return id;
+  }
+  const settings = (autoReserve: string, offerHold = false) =>
+    pool.query(
+      `INSERT INTO resource_settings (tenant_id,auto_reserve,offer_hold) VALUES ($1,$2,$3)
+       ON CONFLICT (tenant_id) DO UPDATE SET auto_reserve=$2, offer_hold=$3`,
+      [scope, autoReserve, offerHold],
+    );
+  return {
+    ...context,
+    bundle,
+    extra,
+    line,
+    offerFor,
+    accept,
+    reserved,
+    otherEvent,
+    settings,
+  };
+}
+
+test('RES-AUTO-01: the yes reserves linked units, a shortage is a task, revision and withdrawal give back', async () => {
+  const scope = randomUUID(),
+    auto = await autoReserveContext(scope);
+  // A finalized offer alone holds nothing by default.
+  const offer = await auto.offerFor(auto.event, [
+    auto.line(auto.bundle),
+    auto.line(auto.extra, true),
+  ]);
+  expect(await auto.reserved(auto.event)).toEqual([]);
+  const accepted = await auto.accept(offer.id, offer.version);
+  // The optional extra does not count: one box, one printer, the whole local
+  // day 14.11.2030 with one day before and after; the event is an option.
+  expect(await auto.reserved(auto.event)).toEqual([
+    {
+      code: 'AUTO-BOX',
+      ordinal: 1,
+      state: 'hold',
+      source: offer.id,
+      starts_at: new Date('2030-11-12T23:00:00Z'),
+      ends_at: new Date('2030-11-15T23:00:00Z'),
+    },
+    expect.objectContaining({ code: 'AUTO-PRN', ordinal: 1, state: 'hold' }),
+  ]);
+  // A further offer for the event reserves nothing until its own yes.
+  const further = await auto.offerFor(auto.event, [auto.line(auto.bundle)]);
+  expect(further.state).toBe('final');
+  expect(await auto.reserved(auto.event)).toHaveLength(2);
+
+  // A second party the same day gets the second box; no printer is left.
+  const second = await auto.otherEvent(),
+    secondOffer = await auto.offerFor(second, [auto.line(auto.bundle)]),
+    secondAccepted = await auto.accept(secondOffer.id, secondOffer.version);
+  expect(await auto.reserved(second)).toEqual([
+    expect.objectContaining({ code: 'AUTO-BOX', ordinal: 2, state: 'hold' }),
+  ]);
+  const tasks = async (eventId: string) =>
+    (
+      await pool.query<{ title: string }>(
+        `SELECT title FROM tasks WHERE tenant_id=$1 AND event_id=$2 AND status='open'`,
+        [scope, eventId],
+      )
+    ).rows.map((row) => row.title);
+  expect(await tasks(second)).toEqual([
+    'Ressource fehlt: 1 × Fictional auto printer',
+  ]);
+  // Withdrawing the second offer gives its box back.
+  await auto.repo.changeOfferStatus(auto.actor, secondOffer.id, {
+    status: 'withdrawn',
+    version: secondAccepted.version,
+  });
+  expect(await auto.reserved(second)).toEqual([]);
+
+  // A revision that swaps the bundle for the plain extra box keeps the box
+  // and gives the printer back.
+  const revision = await auto.repo.createSameNumberRevision(
+      auto.actor,
+      offer.id,
+      accepted.version,
+    ),
+    revised = await auto.repo.updateDraftContent(auto.actor, revision.id, {
+      version: revision.version,
+      ...confirmationTexts,
+      lines: [auto.line(auto.extra)] as unknown as typeof confirmationLines,
+    });
+  await auto.repo.finalize(auto.actor, revised.id, revised.version);
+  expect(
+    (await auto.reserved(auto.event)).map((row) => [row.code, row.source]),
+  ).toEqual([['AUTO-BOX', offer.id]]);
+});
+
+test('RES-AUTO-01: the settings switch it off, hold at the offer or wait for the booking', async () => {
+  const scope = randomUUID(),
+    auto = await autoReserveContext(scope);
+  await auto.settings('off', true);
+  const off = await auto.offerFor(auto.event, [auto.line(auto.bundle)]),
+    offAccepted = await auto.accept(off.id, off.version);
+  expect(await auto.reserved(auto.event)).toEqual([]);
+
+  // A hold already at the finalized offer.
+  await auto.settings('acceptance', true);
+  const held = await auto.otherEvent();
+  await auto.offerFor(held, [auto.line(auto.bundle)]);
+  expect((await auto.reserved(held)).map((row) => row.state)).toEqual([
+    'hold',
+    'hold',
+  ]);
+
+  // "Erst bei Gebucht": the yes waits, the booking reserves firmly.
+  await auto.settings('booked');
+  const later = randomUUID();
+  await pool.query(
+    `INSERT INTO events (tenant_id,id,name,status,event_type_id,package_id,location_id,source,
+      event_date,starts_at,ends_at,time_zone,description,notes_html,version)
+     VALUES ($1,$2,'Fictional Later Party','option',NULL,NULL,NULL,'synthetic','2030-12-05',
+      NULL,NULL,'Europe/Berlin','','',1)`,
+    [scope, later],
+  );
+  const laterOffer = await auto.offerFor(later, [auto.line(auto.bundle)]);
+  await auto.accept(laterOffer.id, laterOffer.version);
+  expect(await auto.reserved(later)).toEqual([]);
+  const events = eventRepository(pool, scope),
+    row = (await events.detail(later)).event;
+  await events.save(
+    auto.actor,
+    {
+      name: row.name,
+      status: 'booked',
+      eventTypeId: null,
+      packageId: null,
+      locationId: null,
+      primaryContactId: null,
+      additionalContactIds: [],
+      source: 'synthetic',
+      eventDate: '2030-12-05',
+      startsAt: null,
+      endsAt: null,
+      description: '',
+      notesHtml: '',
+    },
+    later,
+    row.version,
+  );
+  expect((await auto.reserved(later)).map((r) => [r.code, r.state])).toEqual([
+    ['AUTO-BOX', 'booked'],
+    ['AUTO-PRN', 'booked'],
+  ]);
+
+  // Without a date nothing is reserved; the task says why.
+  await auto.settings('acceptance');
+  const undated = randomUUID();
+  await pool.query(
+    `INSERT INTO events (tenant_id,id,name,status,event_type_id,package_id,location_id,source,
+      event_date,starts_at,ends_at,time_zone,description,notes_html,version)
+     VALUES ($1,$2,'Fictional Undated Party','option',NULL,NULL,NULL,'synthetic',NULL,
+      NULL,NULL,'Europe/Berlin','','',1)`,
+    [scope, undated],
+  );
+  const undatedOffer = await auto.offerFor(undated, [auto.line(auto.bundle)]);
+  await auto.accept(undatedOffer.id, undatedOffer.version);
+  expect(await auto.reserved(undated)).toEqual([]);
+  expect(
+    (
+      await pool.query(
+        `SELECT title FROM tasks WHERE tenant_id=$1 AND event_id=$2`,
+        [scope, undated],
+      )
+    ).rows,
+  ).toEqual([{ title: 'Ressourcen reservieren: Eventdatum fehlt' }]);
+
+  // A finalized confirmation reserves too: the box left that day (the held
+  // party took the first box and the only printer).
+  const confirmation = await auto.repo.createOrderConfirmation(
+    auto.actor,
+    off.id,
+    offAccepted.version,
+  );
+  const draft = await auto.repo.updateDraftContent(
+    auto.actor,
+    confirmation.id,
+    {
+      version: confirmation.version,
+      ...confirmationTexts,
+      introText: 'Fiktive Feier.',
+      lines: [auto.line(auto.bundle)] as unknown as typeof confirmationLines,
+    },
+  );
+  await documentNumberRepository(pool, scope).save(
+    auto.actor,
+    'order_confirmation',
+    { pattern: 'AB-{YYYY}-{SEQ}', minLength: 4, nextValue: 1 },
+  );
+  await auto.repo.finalize(auto.actor, draft.id, draft.version);
+  expect(
+    (await auto.reserved(auto.event)).map((row) => [
+      row.code,
+      row.ordinal,
+      row.source,
+    ]),
+  ).toEqual([['AUTO-BOX', 2, confirmation.id]]);
 });

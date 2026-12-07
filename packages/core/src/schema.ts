@@ -273,6 +273,7 @@ export const reservations = pgTable('reservations', {
   startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
   endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
   expiresAt: timestamp('expires_at', { withTimezone: true }),
+  sourceDocumentId: uuid('source_document_id'),
 });
 
 export const importPromises = pgTable('import_promises', {

@@ -34,6 +34,20 @@ const errors: Record<string, string> = {
   not_found: 'Die Kategorie gibt es nicht mehr. Die Liste ist neu geladen.',
 };
 const failed = 'Speichern fehlgeschlagen. Bitte erneut versuchen.';
+type AutoReserve = 'off' | 'acceptance' | 'booked';
+const autoReserveChoices: [AutoReserve, string, string][] = [
+  [
+    'acceptance',
+    'Bei Zusage',
+    'Wenn das Angebot angenommen oder eine Auftragsbestätigung bzw. Rechnung finalisiert wird.',
+  ],
+  [
+    'booked',
+    'Erst bei „Gebucht“',
+    'Wenn das Event auf „Gebucht“ wechselt, aus den angenommenen Dokumenten.',
+  ],
+  ['off', 'Aus', 'Ressourcen werden nur von Hand zugewiesen.'],
+];
 const loadFailed = 'Die Ressourcen-Einstellungen konnten nicht geladen werden.';
 
 /** Parents first, each followed by its own sub-categories. */
@@ -73,6 +87,8 @@ function below(rows: readonly ResourceCategory[], id: string) {
 export function ResourceSettingsPanel({ csrfToken }: { csrfToken: string }) {
   const [rows, setRows] = useState<ResourceCategory[]>([]),
     [hidden, setHidden] = useState(false),
+    [autoReserve, setAutoReserve] = useState<AutoReserve>('acceptance'),
+    [offerHold, setOfferHold] = useState(false),
     [loading, setLoading] = useState(true),
     [message, setMessage] = useState(''),
     [error, setError] = useState(''),
@@ -94,10 +110,14 @@ export function ResourceSettingsPanel({ csrfToken }: { csrfToken: string }) {
       ]);
       if (!categories.ok || !settings.ok) throw Error('load');
       setRows((await categories.json()) as ResourceCategory[]);
-      setHidden(
-        ((await settings.json()) as { hideNavigation?: boolean })
-          .hideNavigation === true,
-      );
+      const stored = (await settings.json()) as {
+        hideNavigation?: boolean;
+        autoReserve?: AutoReserve;
+        offerHold?: boolean;
+      };
+      setHidden(stored.hideNavigation === true);
+      setAutoReserve(stored.autoReserve ?? 'acceptance');
+      setOfferHold(stored.offerHold === true);
       // A reload never hides why it happened (e.g. a conflict).
       setError((current) => (current === loadFailed ? '' : current));
     } catch {
@@ -150,6 +170,25 @@ export function ResourceSettingsPanel({ csrfToken }: { csrfToken: string }) {
       );
     } catch {
       setHidden(!next);
+      report('failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // RES-AUTO-01: each choice saves at once, like the navigation switch.
+  async function saveAuto(
+    patch: { autoReserve?: AutoReserve; offerHold?: boolean },
+    undo: () => void,
+    done: string,
+  ) {
+    setBusy(true);
+    try {
+      await send('/api/v1/settings/resources', 'PUT', patch);
+      setError('');
+      setMessage(done);
+    } catch {
+      undo();
       report('failed');
     } finally {
       setBusy(false);
@@ -250,6 +289,72 @@ export function ResourceSettingsPanel({ csrfToken }: { csrfToken: string }) {
           onChange={(event) => void toggle(event.currentTarget.checked)}
         />
       </label>
+      <section
+        className="settings-subcard resource-auto-settings"
+        aria-labelledby="resource-auto-heading"
+      >
+        <h3 id="resource-auto-heading">Automatisch reservieren</h3>
+        <p className="muted">
+          Positionen mit einem verknüpften Produkt reservieren ihre Ressource
+          für den Eventtag samt Puffer, die erste freie Einheit zuerst. Ist
+          keine frei, entsteht eine Aufgabe am Event. Welche Ressource ein
+          Produkt belegt, legst du in der Ressourcenakte unter „Verknüpfte
+          Produkte“ fest.
+        </p>
+        <fieldset disabled={loading || busy}>
+          <legend>Reservieren</legend>
+          {autoReserveChoices.map(([value, label, hint]) => (
+            <label key={value} className="radio-row">
+              <input
+                type="radio"
+                name="autoReserve"
+                value={value}
+                checked={autoReserve === value}
+                onChange={() => {
+                  const before = autoReserve;
+                  setAutoReserve(value);
+                  void saveAuto(
+                    { autoReserve: value },
+                    () => setAutoReserve(before),
+                    'Automatische Reservierung gespeichert.',
+                  );
+                }}
+              />
+              <span>
+                <strong>{label}</strong>
+                <span className="muted">{hint}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <label className="switch-row">
+          <span>
+            <strong>Schon beim Angebot vormerken</strong>
+            <span className="muted">
+              Ein finalisiertes Angebot merkt seine Ressourcen unverbindlich
+              vor. Ein zurückgezogenes Angebot gibt sie wieder frei.
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            className="switch"
+            checked={offerHold}
+            disabled={loading || busy || autoReserve === 'off'}
+            onChange={(event) => {
+              const next = event.currentTarget.checked;
+              setOfferHold(next);
+              void saveAuto(
+                { offerHold: next },
+                () => setOfferHold(!next),
+                next
+                  ? 'Angebote merken ihre Ressourcen vor.'
+                  : 'Angebote merken nichts mehr vor.',
+              );
+            }}
+          />
+        </label>
+      </section>
       <section className="settings-subcard" aria-labelledby="category-heading">
         <div className="card-head">
           <h3 id="category-heading">Kategorien</h3>

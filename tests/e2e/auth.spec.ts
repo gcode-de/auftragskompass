@@ -3630,6 +3630,15 @@ async function signInScenario(
         name: /Ressourcen-Modul in Navigation ausblenden/,
       }),
     ).not.toBeChecked();
+    // RES-AUTO-01: reserving on the customer's yes is the default.
+    await expect(
+      resourceSettings.getByRole('radio', { name: /Bei Zusage/ }),
+    ).toBeChecked();
+    await expect(
+      resourceSettings.getByRole('switch', {
+        name: /Schon beim Angebot vormerken/,
+      }),
+    ).not.toBeChecked();
     const settingsTheme = await page.locator('html').getAttribute('data-theme');
     for (const theme of ['light', 'dark']) {
       await page

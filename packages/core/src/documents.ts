@@ -1,3 +1,8 @@
+import {
+  releaseFromDocument,
+  reserveFromDocument,
+  syncDocumentReservations,
+} from './resource-auto.js';
 import { randomUUID } from 'node:crypto';
 import { Temporal } from '@js-temporal/polyfill';
 import type { Pool } from 'pg';
@@ -1946,6 +1951,8 @@ export function documentRepository(
       await insertLines(tx, sourceId, draft.lines);
       await tx.delete(documents).where(and(scope, eq(documents.id, draft.id)));
       await appendAudit(tx, tenantId, 'document.finalized', actorId, sourceId);
+      // RES-AUTO-01: the revised positions decide what stays reserved.
+      await syncDocumentReservations(tx, tenantId, actorId, sourceId);
     } catch (error) {
       translate(error);
     }
@@ -3845,6 +3852,12 @@ export function documentRepository(
           translate(error);
         }
         await appendAudit(tx, tenantId, 'document.finalized', actorId, id);
+        // RES-AUTO-01: a finalized offer may hold, a confirmation or an
+        // invoice reserves - per the resource settings.
+        if (document.kind === 'offer')
+          await reserveFromDocument(tx, tenantId, actorId, id, 'offer');
+        else if (['order_confirmation', 'invoice'].includes(document.kind))
+          await reserveFromDocument(tx, tenantId, actorId, id, 'binding');
         return (await readOne(tx, id))!;
       });
     },
@@ -3939,6 +3952,12 @@ export function documentRepository(
           actorId,
           id,
         );
+        // RES-AUTO-01: the customer's yes reserves; a withdrawal gives back
+        // what this offer reserved.
+        if (accepting)
+          await reserveFromDocument(tx, tenantId, actorId, id, 'binding');
+        else if (input.status === 'withdrawn')
+          await releaseFromDocument(tx, tenantId, actorId, id, true);
         return await offerRowOf(tx, id, at, zone);
       });
     },

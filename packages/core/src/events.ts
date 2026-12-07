@@ -1,3 +1,4 @@
+import { reserveForBookedEvent } from './resource-auto.js';
 import { database, type Connection } from './database.js';
 import { registerCalendarRoutes } from './calendar.js';
 import { csv } from './contacts.js';
@@ -1025,6 +1026,10 @@ export function eventRepository(pool: Connection, tenantId: string) {
               { id: eventId, ...values },
               assignments,
             );
+          // RES-AUTO-01 ("erst bei Gebucht"): turning booked reserves from the
+          // accepted documents; an explicit assignment stays the operator's.
+          else if (input.status === 'booked' && old?.status !== 'booked')
+            await reserveForBookedEvent(tx, tenantId, actorId, eventId);
           await appendAudit(
             tx,
             tenantId,

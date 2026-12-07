@@ -1,6 +1,6 @@
 # Konzept RES-AUTO-01: Ressourcen aus bestätigten Positionen
 
-Stand: 07.12.2026. Status: **Vorschlag zur Besprechung**, nicht umgesetzt.
+Stand: 07.12.2026. Status: **besprochen und umgesetzt** (RES-AUTO-01). Entscheidungen: bei Zusage reservieren, Angebote merken nicht vor, Pakete belegen mehrere Ressourcen – alles in Einstellungen → Ressourcen umstellbar.
 
 ## Ziel
 
