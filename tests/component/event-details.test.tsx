@@ -584,10 +584,10 @@ test('a rejected booking can discard only its status draft, correct resources, a
   fireEvent.click(checkboxB);
   fireEvent.submit(
     screen
-      .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+      .getByRole('button', { name: 'Zuweisung speichern' })
       .closest('form')!,
   );
-  await screen.findByText('Ressourcen und Termin gespeichert.');
+  await screen.findByText('Ressourcen gespeichert.');
   const writes = fetcher.mock.calls.filter(
     ([, options]) => options?.method === 'PUT',
   );
@@ -1111,15 +1111,15 @@ test('dirty resource assignment values survive the automatic background refresh'
   });
   fireEvent.click(screen.getByRole('button', { name: 'Ressourcen' }));
   await screen.findByLabelText('Fictional box · Einheit 1 zuweisen');
-  const start = screen.getByLabelText('Eventbeginn', {
-    exact: true,
-  }) as HTMLInputElement;
-  fireEvent.change(start, { target: { value: '2026-10-18T18:00' } });
+  const status = within(
+    screen.getByRole('region', { name: 'Ressourcenzuweisung' }),
+  ).getByLabelText('Buchungsstatus') as HTMLSelectElement;
+  fireEvent.change(status, { target: { value: 'option' } });
   const loads = detailLoads(fetcher);
   returnToApp();
   await screen.findByText(/Aktualisierung steht aus/);
   expect(detailLoads(fetcher)).toBe(loads);
-  expect(start.value).toBe('2026-10-18T18:00');
+  expect(status.value).toBe('option');
   expect(confirm).not.toHaveBeenCalled();
 });
 
@@ -1639,7 +1639,7 @@ test('resource draft locks metadata, and a confirmed resource version survives f
   expect(name.closest('fieldset')?.disabled).toBe(true);
   fireEvent.submit(
     within(assignment)
-      .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+      .getByRole('button', { name: 'Zuweisung speichern' })
       .closest('form')!,
   );
   await screen.findByText(/Gespeichert, aber/);
@@ -1776,7 +1776,7 @@ test('resource conflict reconciliation adopts the new version before another boo
   const save = () =>
     fireEvent.submit(
       screen
-        .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+        .getByRole('button', { name: 'Zuweisung speichern' })
         .closest('form')!,
     );
   save();
@@ -1790,12 +1790,12 @@ test('resource conflict reconciliation adopts the new version before another boo
   await waitFor(() =>
     expect(
       screen
-        .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+        .getByRole('button', { name: 'Zuweisung speichern' })
         .matches(':disabled'),
     ).toBe(false),
   );
   expect(changed).toHaveBeenCalledWith('Serverstand aktualisiert.');
-  expect(screen.queryByText('Ressourcen und Termin gespeichert.')).toBeNull();
+  expect(screen.queryByText('Ressourcen gespeichert.')).toBeNull();
   save();
   await waitFor(() =>
     expect(
@@ -1937,7 +1937,7 @@ test('resource reconciliation resets the selection when the server version is un
   fireEvent.click(input);
   fireEvent.submit(
     screen
-      .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+      .getByRole('button', { name: 'Zuweisung speichern' })
       .closest('form')!,
   );
   await screen.findByText(/Inzwischen geändert/);
@@ -1994,7 +1994,7 @@ test('a failed generic reload cannot release an unresolved status conflict', asy
   fireEvent.click(screen.getByRole('button', { name: 'Ressourcen' }));
   expect(
     screen
-      .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+      .getByRole('button', { name: 'Zuweisung speichern' })
       .matches(':disabled'),
   ).toBe(true);
 });
@@ -2026,7 +2026,7 @@ test('a failed generic reload cannot release an unresolved resource conflict', a
   await screen.findByText(/Keine physischen Einheiten/);
   fireEvent.submit(
     screen
-      .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+      .getByRole('button', { name: 'Zuweisung speichern' })
       .closest('form')!,
   );
   await screen.findByText(/Inzwischen geändert/);
@@ -2072,7 +2072,7 @@ test('generic reload with a newer version preserves access to resource reconcili
   await screen.findByText(/Keine physischen Einheiten/);
   fireEvent.submit(
     screen
-      .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+      .getByRole('button', { name: 'Zuweisung speichern' })
       .closest('form')!,
   );
   await screen.findByText(/Inzwischen geändert/);
@@ -2090,14 +2090,14 @@ test('generic reload with a newer version preserves access to resource reconcili
   });
   expect(
     screen
-      .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+      .getByRole('button', { name: 'Zuweisung speichern' })
       .matches(':disabled'),
   ).toBe(true);
   fireEvent.click(reconcile);
   await waitFor(() =>
     expect(
       screen
-        .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+        .getByRole('button', { name: 'Zuweisung speichern' })
         .matches(':disabled'),
     ).toBe(false),
   );

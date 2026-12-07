@@ -5,7 +5,7 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { reservations, resources, resourceUnits } from './schema.js';
 import type { Transaction } from './access.js';
 import { appendAudit } from './audit.js';
-import { bufferedPeriod } from './reservation-rules.js';
+import { bufferedPeriod, eventBasePeriod } from './reservation-rules.js';
 
 export type ResourceAssignment = {
   unitId: string;
@@ -18,6 +18,7 @@ export type ReservableEvent = {
   status: string;
   startsAt: Date | null;
   endsAt: Date | null;
+  eventDate?: string | null;
   timeZone: string;
 };
 export class ResourcePlanError extends Error {}
@@ -67,6 +68,7 @@ export async function resourcePlan(
         sql`reservation_is_active(${reservations.state},${reservations.expiresAt},statement_timestamp())`,
       ),
     );
+  const [eventStart, eventEnd] = eventBasePeriod(event);
   return units.map(({ unit, resource }) => {
     const old = active.find(
       (row) =>
@@ -80,11 +82,11 @@ export async function resourcePlan(
     const periodSource = request?.periodSource ?? old?.periodSource ?? 'event';
     const baseStart =
       periodSource === 'event'
-        ? (event.startsAt?.toISOString() ?? null)
+        ? eventStart
         : (request?.baseStart ?? old?.baseStart.toISOString() ?? null);
     const baseEnd =
       periodSource === 'event'
-        ? (event.endsAt?.toISOString() ?? null)
+        ? eventEnd
         : (request?.baseEnd ?? old?.baseEnd.toISOString() ?? null);
     const beforeDays = old?.beforeDays ?? resource.beforeDays,
       afterDays = old?.afterDays ?? resource.afterDays;

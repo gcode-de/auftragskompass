@@ -83,6 +83,23 @@ const errors: Record<string, string> = {
 // Local wall-clock input that does not exist (spring gap) or is ambiguous
 // (autumn overlap) is reported by the field itself. Saving must still focus it,
 // and inside the collapsed advanced section it must be revealed first.
+// RES-DAY-01: an event lends its own times, else its whole local day - the
+// same rule as the server, so the check uses the period that will be booked.
+function eventBase(event: EventRow): [string, string] | null {
+  if (event.startsAt && event.endsAt) return [event.startsAt, event.endsAt];
+  if (!event.eventDate) return null;
+  const next = new Date(event.eventDate + 'T12:00:00Z');
+  next.setUTCDate(next.getUTCDate() + 1);
+  const start = resolveEventTime(event.eventDate + 'T00:00', event.timeZone),
+    end = resolveEventTime(
+      next.toISOString().slice(0, 10) + 'T00:00',
+      event.timeZone,
+    );
+  return start.kind === 'unique' && end.kind === 'unique'
+    ? [start.instant, end.instant]
+    : null;
+}
+const days = (count: number) => count + (count === 1 ? ' Tag' : ' Tage');
 function intrinsicField(resolution: LocalTime, name: string) {
   if (resolution.kind === 'nonexistent' || resolution.kind === 'invalid')
     return name;
@@ -216,13 +233,28 @@ export function ResourceAssignments({
     try {
       const data = new FormData(form.current!),
         manual = value(data, 'source-' + unit.unitId) === 'manual',
+        base = importReview ? null : eventBase(event),
         unitStart = manual
           ? resolveField(data, 'start-' + unit.unitId, unit.baseStart)
-          : resolveField(data, 'startsAt', event.startsAt),
+          : importReview
+            ? resolveField(data, 'startsAt', event.startsAt)
+            : base
+              ? ({ kind: 'unique', instant: base[0] } as const)
+              : ({ kind: 'empty' } as const),
         unitEnd = manual
           ? resolveField(data, 'end-' + unit.unitId, unit.baseEnd)
-          : resolveField(data, 'endsAt', event.endsAt);
+          : importReview
+            ? resolveField(data, 'endsAt', event.endsAt)
+            : base
+              ? ({ kind: 'unique', instant: base[1] } as const)
+              : ({ kind: 'empty' } as const);
       if (unitStart.kind !== 'unique' || unitEnd.kind !== 'unique') {
+        if (!manual && !importReview) {
+          setMessage(
+            'Das Event hat noch kein Datum. Erst das Eventdatum eintragen.',
+          );
+          return;
+        }
         const focusName = manual
           ? intrinsicField(unitStart, 'start-' + unit.unitId) ||
             intrinsicField(unitEnd, 'end-' + unit.unitId) ||
@@ -282,10 +314,16 @@ export function ResourceAssignments({
     const mark = (name: string) => {
       if (!focus) focus = name;
     };
-    const rawStart = value(data, 'startsAt'),
-      rawEnd = value(data, 'endsAt'),
-      start = resolveField(data, 'startsAt', event.startsAt),
-      end = resolveField(data, 'endsAt', event.endsAt);
+    // In an event the schedule is edited in the event itself; only the import
+    // review captures it here.
+    const rawStart = importReview ? value(data, 'startsAt') : '',
+      rawEnd = importReview ? value(data, 'endsAt') : '',
+      start = importReview
+        ? resolveField(data, 'startsAt', event.startsAt)
+        : ({ kind: 'empty' } as const),
+      end = importReview
+        ? resolveField(data, 'endsAt', event.endsAt)
+        : ({ kind: 'empty' } as const);
     // Validate in DOM order so the first reported problem is also focused.
     for (const [name, resolution] of [
       ['startsAt', start],
@@ -362,15 +400,19 @@ export function ResourceAssignments({
     setBusy(true);
     setMessage('');
     try {
-      const payload = {
-        ...event,
-        status: value(data, 'bookingStatus'),
-        eventDate:
-          dateDerived && rawStart ? rawStart.slice(0, 10) : eventDate || null,
-        startsAt: start.kind === 'unique' ? start.instant : null,
-        endsAt: end.kind === 'unique' ? end.instant : null,
-        assignments,
-      };
+      const payload = importReview
+        ? {
+            ...event,
+            status: value(data, 'bookingStatus'),
+            eventDate:
+              dateDerived && rawStart
+                ? rawStart.slice(0, 10)
+                : eventDate || null,
+            startsAt: start.kind === 'unique' ? start.instant : null,
+            endsAt: end.kind === 'unique' ? end.instant : null,
+            assignments,
+          }
+        : { ...event, status: value(data, 'bookingStatus'), assignments };
       const response = await fetch(path, {
         method: 'PUT',
         headers: {
@@ -420,7 +462,7 @@ export function ResourceAssignments({
       }
       // The PUT is confirmed. Report it first; a failing reload is a refresh
       // problem, not a reason to submit the booking again.
-      setMessage('Zuweisung und Termin gespeichert.');
+      setMessage('Zuweisung gespeichert.');
       dirty.current = false;
       onDirtyChange?.(false);
       try {
@@ -487,6 +529,21 @@ export function ResourceAssignments({
           timeZone: event.timeZone,
         }).format(new Date(value))
       : 'Offen';
+  }
+  function periodText() {
+    if (event.startsAt && event.endsAt)
+      return `Zeitraum aus dem Event: ${time(event.startsAt)} – ${time(event.endsAt)}, dazu der Puffer je Ressource.`;
+    if (event.eventDate)
+      return `Zeitraum aus dem Event: ${new Intl.DateTimeFormat('de-DE', {
+        weekday: 'short',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(
+        new Date(event.eventDate + 'T12:00:00Z'),
+      )}, ganzer Tag, dazu der Puffer je Ressource.`;
+    return 'Das Event hat noch kein Datum. Mit einem Eventdatum lassen sich Ressourcen für den ganzen Tag reservieren.';
   }
   function manual(unit: Unit) {
     return (sources[unit.unitId] ?? unit.periodSource) === 'manual';
@@ -556,51 +613,56 @@ export function ResourceAssignments({
             </select>
           </label>
         </fieldset>
-        <fieldset
-          disabled={busy || loading || !loaded || locked || unconfirmed}
-        >
-          <legend>Termin</legend>
-          <label>
-            Eventdatum
-            <input
-              type="date"
-              name="eventDate"
-              value={eventDate}
-              readOnly={dateDerived}
-              aria-describedby="assignment-date-help"
-              onChange={(e) => setEventDate(e.currentTarget.value)}
+        {!importReview && (
+          <p className="resource-assign-period">{periodText()}</p>
+        )}
+        {importReview && (
+          <fieldset
+            disabled={busy || loading || !loaded || locked || unconfirmed}
+          >
+            <legend>Termin</legend>
+            <label>
+              Eventdatum
+              <input
+                type="date"
+                name="eventDate"
+                value={eventDate}
+                readOnly={dateDerived}
+                aria-describedby="assignment-date-help"
+                onChange={(e) => setEventDate(e.currentTarget.value)}
+              />
+            </label>
+            <EventTimeField
+              name="startsAt"
+              label="Eventbeginn"
+              timeZone={event.timeZone}
+              idPrefix="assignment"
+              instant={event.startsAt}
+              error={errorsByField.startsAt}
+              onChange={(next) => {
+                setDateDerived(Boolean(next));
+                if (next) setEventDate(next.slice(0, 10));
+              }}
             />
-          </label>
-          <EventTimeField
-            name="startsAt"
-            label="Eventbeginn"
-            timeZone={event.timeZone}
-            idPrefix="assignment"
-            instant={event.startsAt}
-            error={errorsByField.startsAt}
-            onChange={(next) => {
-              setDateDerived(Boolean(next));
-              if (next) setEventDate(next.slice(0, 10));
-            }}
-          />
-          <EventTimeField
-            name="endsAt"
-            label="Eventende"
-            timeZone={event.timeZone}
-            idPrefix="assignment"
-            instant={event.endsAt}
-            error={errorsByField.endsAt}
-          />
-          <p id="assignment-date-help">
-            {dateDerived
-              ? 'Wird aus dem Beginn übernommen. Um das Datum zu ändern, den Beginn ändern.'
-              : 'Ohne Uhrzeiten bleibt ein Datum oder ein undatiertes Event möglich. Mit Beginn wird das Datum aus dessen lokalem Starttag übernommen.'}
-          </p>
-          <p>
-            Beginn und Ende gemeinsam oder gar nicht. Das Ende muss nach dem
-            Beginn liegen. Änderungen hier gelten für das gesamte Event.
-          </p>
-        </fieldset>
+            <EventTimeField
+              name="endsAt"
+              label="Eventende"
+              timeZone={event.timeZone}
+              idPrefix="assignment"
+              instant={event.endsAt}
+              error={errorsByField.endsAt}
+            />
+            <p id="assignment-date-help">
+              {dateDerived
+                ? 'Wird aus dem Beginn übernommen. Um das Datum zu ändern, den Beginn ändern.'
+                : 'Ohne Uhrzeiten bleibt ein Datum oder ein undatiertes Event möglich. Mit Beginn wird das Datum aus dessen lokalem Starttag übernommen.'}
+            </p>
+            <p>
+              Beginn und Ende gemeinsam oder gar nicht. Das Ende muss nach dem
+              Beginn liegen. Änderungen hier gelten für das gesamte Event.
+            </p>
+          </fieldset>
+        )}
         {!units.length && loaded && (
           <p>
             Keine physischen Einheiten vorhanden. Zuerst Ressourcen anlegen.
@@ -627,9 +689,8 @@ export function ResourceAssignments({
                 {label} zuweisen
               </label>
               <p className="resource-assign-buffer">
-                {unit.beforeDays} Tage vorher, {unit.afterDays} Tage nachher.
-                Einschließlich Puffer: {time(unit.startsAt)} –{' '}
-                {time(unit.endsAt)}
+                {days(unit.beforeDays)} vorher, {days(unit.afterDays)} nachher.
+                Belegt: {time(unit.startsAt)} – {time(unit.endsAt)}
               </p>
               {/* UI-BKP-15: the outcome as a quiet coloured pill; the
                   words stay the same. */}
@@ -733,7 +794,7 @@ export function ResourceAssignments({
         >
           {importReview
             ? 'Geprüfte Bestandszusage übernehmen'
-            : 'Zuweisung und Termin speichern'}
+            : 'Zuweisung speichern'}
         </button>
       </form>
     </section>

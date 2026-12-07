@@ -77,10 +77,10 @@ test('resource assignment shows buffers, previews availability and books with ev
   await screen.findByText('Verfügbarkeit aktualisiert.');
   fireEvent.submit(
     screen
-      .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+      .getByRole('button', { name: 'Zuweisung speichern' })
       .closest('form')!,
   );
-  await screen.findByText('Zuweisung und Termin gespeichert.');
+  await screen.findByText('Zuweisung gespeichert.');
   expect(changed).toHaveBeenCalledOnce();
   const call = fetcher.mock.calls.find(
     ([, options]) => options?.method === 'PUT',
@@ -94,9 +94,13 @@ test('resource assignment shows buffers, previews availability and books with ev
     endsAt: '2030-10-16T18:00:00Z',
     assignments: [{ unitId: 'synthetic-box', periodSource: 'event' }],
   });
+  // RES-DAY-01: the event's date and times are named, not edited here.
+  expect(screen.queryByLabelText('Eventdatum')).toBeNull();
   expect(
-    (screen.getByLabelText('Eventdatum') as HTMLInputElement).readOnly,
-  ).toBe(true);
+    screen.getByText(
+      /Zeitraum aus dem Event: 16\.10\.2030, 18:00 – 16\.10\.2030, 20:00/,
+    ),
+  ).toBeTruthy();
 });
 
 test('a business conflict keeps the assignment draft editable for a same-version retry', async () => {
@@ -139,13 +143,13 @@ test('a business conflict keeps the assignment draft editable for a same-version
   expect(
     (
       screen.getByRole('button', {
-        name: 'Zuweisung und Termin speichern',
+        name: 'Zuweisung speichern',
       }) as HTMLButtonElement
     ).disabled,
   ).toBe(false);
 
   submit();
-  await screen.findByText('Zuweisung und Termin gespeichert.');
+  await screen.findByText('Zuweisung gespeichert.');
   const writes = fetcher.mock.calls.filter(
     ([, options]) => options?.method === 'PUT',
   );
@@ -161,16 +165,17 @@ test('a business conflict keeps the assignment draft editable for a same-version
   expect(confirmed).toHaveBeenCalledOnce();
 });
 
-const mount = (changed = async () => {}) =>
+const mount = (changed = async () => {}, importReview = false) =>
   render(
-    <ResourceAssignments event={event} csrfToken="csrf" onChanged={changed} />,
+    <ResourceAssignments
+      event={event}
+      csrfToken="csrf"
+      onChanged={changed}
+      importReview={importReview}
+    />,
   );
 const submit = () =>
-  fireEvent.submit(
-    screen
-      .getByRole('button', { name: 'Zuweisung und Termin speichern' })
-      .closest('form')!,
-  );
+  fireEvent.submit(document.querySelector('.resource-assign form')!);
 test('manual resource times use the tenant timezone and preserve per-unit periods', async () => {
   const fetcher = vi.fn(async (_url: string, options?: RequestInit) =>
     options
@@ -185,7 +190,7 @@ test('manual resource times use the tenant timezone and preserve per-unit period
   expect(screen.queryByText(/Zeitzone:/)).toBeNull();
   expect(screen.getByText(/Vormerkungen sind keine feste Zusage/)).toBeTruthy();
   submit();
-  await screen.findByText('Zuweisung und Termin gespeichert.');
+  await screen.findByText('Zuweisung gespeichert.');
   const payload = JSON.parse(
     String(fetcher.mock.calls.find(([, options]) => options)?.[1]?.body),
   );
@@ -302,14 +307,11 @@ test('load errors, empty resource lists, and unavailable periods remain explicit
   expect(
     (
       screen.getByRole('button', {
-        name: 'Zuweisung und Termin speichern',
+        name: 'Zuweisung speichern',
       }) as HTMLButtonElement
     ).disabled,
   ).toBe(true);
-  expect(
-    (screen.getByRole('group', { name: 'Termin' }) as HTMLFieldSetElement)
-      .disabled,
-  ).toBe(true);
+  expect(screen.queryByRole('group', { name: 'Termin' })).toBeNull();
   cleanup();
   fetcher.mockResolvedValue(Response.json({ invalid: 'synthetic' }));
   mount();
@@ -332,7 +334,7 @@ test('load errors, empty resource lists, and unavailable periods remain explicit
   );
   mount();
   await screen.findByLabelText('Fictional box · Einheit 1 zuweisen');
-  expect(screen.getByText(/Einschließlich Puffer: Offen – Offen/)).toBeTruthy();
+  expect(screen.getByText(/Belegt: Offen – Offen/)).toBeTruthy();
   fireEvent.change(
     screen.getByLabelText('Zeitraum: Fictional box · Einheit 1'),
     { target: { value: 'manual' } },
@@ -351,7 +353,7 @@ test('preview failures and invalid or ambiguous time input do not claim availabi
     .fn()
     .mockImplementation(async () => Response.json([resource]));
   vi.stubGlobal('fetch', fetcher);
-  mount();
+  mount(undefined, true);
   await screen.findByLabelText('Fictional box · Einheit 1 zuweisen');
   const preview = screen.getByRole('button', {
     name: 'Verfügbarkeit prüfen: Fictional box · Einheit 1',
@@ -377,7 +379,7 @@ test('preview failures and invalid or ambiguous time input do not claim availabi
   expect(
     (
       screen.getByRole('button', {
-        name: 'Zuweisung und Termin speichern',
+        name: 'Geprüfte Bestandszusage übernehmen',
       }) as HTMLButtonElement
     ).disabled,
   ).toBe(true);
@@ -410,7 +412,7 @@ test('import review reuses assignment controls through its own protected endpoin
   fireEvent.click(
     screen.getByRole('button', { name: 'Geprüfte Bestandszusage übernehmen' }),
   );
-  await screen.findByText('Zuweisung und Termin gespeichert.');
+  await screen.findByText('Zuweisung gespeichert.');
   const [url, options] = fetcher.mock.calls.find(
     ([, options]) => options?.method === 'PUT',
   )!;
@@ -446,11 +448,11 @@ test('a confirmed booking stays saved when the reload fails and the reload can b
   mount(changed);
   await screen.findByLabelText('Fictional box · Einheit 1 zuweisen');
   const form = screen
-    .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+    .getByRole('button', { name: 'Zuweisung speichern' })
     .closest('form')!;
   fireEvent.submit(form);
   fireEvent.submit(form);
-  await screen.findByText('Zuweisung und Termin gespeichert.');
+  await screen.findByText('Zuweisung gespeichert.');
   await screen.findByText(/Event-Details konnten nicht neu geladen werden/);
   expect(puts).toBe(1);
   expect(changed).toHaveBeenCalledOnce();
@@ -482,11 +484,12 @@ test('a retry keeps unsaved resource input and reports the dirty state upward', 
       csrfToken="csrf"
       onChanged={changed}
       onDirtyChange={dirty}
+      importReview
     />,
   );
   await screen.findByLabelText('Fictional box · Einheit 1 zuweisen');
   submit();
-  await screen.findByText('Zuweisung und Termin gespeichert.');
+  await screen.findByText('Zuweisung gespeichert.');
   await screen.findByText(/Event-Details konnten nicht neu geladen werden/);
   const start = screen.getByLabelText('Eventbeginn', {
     exact: true,
@@ -523,13 +526,20 @@ const payload = (fetcher: ReturnType<typeof vi.fn>) =>
         ?.body,
     ),
   );
+// RES-DAY-01: the schedule fields remain only in the import review; an event
+// edits its date and times in the event itself.
 const mountFor = (rows: unknown[], changed = vi.fn(async () => {})) => {
   const fetcher = vi.fn(async (_url: string, options?: RequestInit) =>
     options ? Response.json(event) : Response.json(rows),
   );
   vi.stubGlobal('fetch', fetcher);
   render(
-    <ResourceAssignments event={event} csrfToken="csrf" onChanged={changed} />,
+    <ResourceAssignments
+      event={event}
+      csrfToken="csrf"
+      onChanged={changed}
+      importReview
+    />,
   );
   return { fetcher, changed };
 };
@@ -569,7 +579,7 @@ test('both repeated autumn hours need an explicit, distinct choice per field', a
   fireEvent.change(startChoice, { target: { value: 'earlier' } });
   fireEvent.change(endChoice, { target: { value: 'later' } });
   submit();
-  await screen.findByText('Zuweisung und Termin gespeichert.');
+  await screen.findByText('Zuweisung gespeichert.');
   const body = payload(fetcher);
   expect(body.startsAt).toBe('2030-10-27T00:30:00Z');
   expect(body.endsAt).toBe('2030-10-27T01:45:00Z');
@@ -592,6 +602,7 @@ test('an unchanged saved time inside the repeated hour keeps its exact instant',
       event={ambiguous}
       csrfToken="csrf"
       onChanged={async () => {}}
+      importReview
     />,
   );
   await screen.findByLabelText('Fictional box · Einheit 1 zuweisen');
@@ -600,7 +611,7 @@ test('an unchanged saved time inside the repeated hour keeps its exact instant',
       .value,
   ).toBe('earlier');
   submit();
-  await screen.findByText('Zuweisung und Termin gespeichert.');
+  await screen.findByText('Zuweisung gespeichert.');
   expect(payload(fetcher)).toMatchObject({
     startsAt: '2030-10-27T00:30:00.500Z',
     endsAt: '2030-10-27T01:45:00.750Z',
@@ -637,7 +648,12 @@ test('a changed date never reuses the previous summer or winter offset', async (
   vi.stubGlobal('fetch', fetcher);
   const changed = vi.fn(async () => {});
   render(
-    <ResourceAssignments event={summer} csrfToken="csrf" onChanged={changed} />,
+    <ResourceAssignments
+      event={summer}
+      csrfToken="csrf"
+      onChanged={changed}
+      importReview
+    />,
   );
   await screen.findByLabelText('Fictional box · Einheit 1 zuweisen');
   fireEvent.change(screen.getByLabelText('Eventbeginn', { exact: true }), {
@@ -647,7 +663,7 @@ test('a changed date never reuses the previous summer or winter offset', async (
     target: { value: '2030-12-15T20:00' },
   });
   submit();
-  await screen.findByText('Zuweisung und Termin gespeichert.');
+  await screen.findByText('Zuweisung gespeichert.');
   expect(payload(fetcher)).toMatchObject({
     startsAt: '2030-12-15T17:00:00Z',
     endsAt: '2030-12-15T19:00:00Z',
@@ -689,7 +705,7 @@ test('the derived business date is read-only until the start is cleared', async 
   expect(date.readOnly).toBe(false);
   fireEvent.change(date, { target: { value: '2030-10-20' } });
   submit();
-  await screen.findByText('Zuweisung und Termin gespeichert.');
+  await screen.findByText('Zuweisung gespeichert.');
   expect(payload(fetcher)).toMatchObject({
     startsAt: null,
     endsAt: null,
@@ -728,7 +744,7 @@ test('a stored custom schedule stays visible and is preserved while collapsed', 
     screen.getByText(/gespeichert: .*01\.10\.2030.*02\.10\.2030/),
   ).toBeTruthy();
   submit();
-  await screen.findByText('Zuweisung und Termin gespeichert.');
+  await screen.findByText('Zuweisung gespeichert.');
   expect(payload(fetcher).assignments[0]).toEqual({
     unitId: 'synthetic-box',
     periodSource: 'manual',
@@ -870,6 +886,7 @@ test('editor and event file keep their own time error ids at the same time', asy
         event={row}
         csrfToken="csrf"
         onChanged={async () => {}}
+        importReview
       />
     </>,
   );
@@ -948,7 +965,7 @@ test('a booking write keeps the effective place untouched', async () => {
   });
   fireEvent.submit(
     screen
-      .getByRole('button', { name: 'Zuweisung und Termin speichern' })
+      .getByRole('button', { name: 'Zuweisung speichern' })
       .closest('form')!,
   );
   await waitFor(() => expect(bodies).toHaveLength(1));
@@ -998,7 +1015,7 @@ test.each(['malformed', 'conflict', 'unknown', 'server_error'])(
             : /Verbindung fehlgeschlagen/,
     );
     const button = screen.getByRole('button', {
-      name: 'Zuweisung und Termin speichern',
+      name: 'Zuweisung speichern',
     }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(dirty).toHaveBeenLastCalledWith(true);

@@ -34,6 +34,29 @@ export function bufferedPeriod(
     throw Error('invalid_period');
   }
 }
+// RES-DAY-01: the period an event lends its resources. With a start and an end
+// that is the event's own time; with only a date it is the whole local day, so
+// a dated event can take a box without times. Without either it stays open.
+export function eventBasePeriod(event: {
+  startsAt: Date | null;
+  endsAt: Date | null;
+  eventDate?: string | null;
+  timeZone: string;
+}): [string | null, string | null] {
+  if (event.startsAt && event.endsAt)
+    return [event.startsAt.toISOString(), event.endsAt.toISOString()];
+  if (!event.eventDate) return [null, null];
+  try {
+    const day = Temporal.PlainDate.from(event.eventDate),
+      at = (date: Temporal.PlainDate) =>
+        new Date(
+          date.toZonedDateTime(event.timeZone).epochMilliseconds,
+        ).toISOString();
+    return [at(day), at(day.add({ days: 1 }))];
+  } catch {
+    return [null, null];
+  }
+}
 export function effectiveState(
   state: ReservationState,
   expiresAt: Date | null,
