@@ -27,8 +27,27 @@ Ressourcenbereich ein zweites Mal ab.
       Puffer, Nachbartag im Puffer abgelehnt, ohne Datum `invalid_period`),
       Komponente (Zeitraumzeile, Standardpuffer), Chromium. Commit
       `feat: reserve resources for the event day without times`.
-- [ ] **RES-AUTO-01 — Konzept: Ressourcen aus bestätigten Positionen.**
-      Zurückgestellt; erst Konzept besprechen.
+- [x] **RES-AUTO-01 — Ressourcen aus bestätigten Positionen.** Nach dem
+      besprochenen Konzept (`docs/resources-auto-booking-concept.md`):
+      Positionen mit einem Produkt, das in der Ressourcenakte verknüpft ist,
+      reservieren je Menge die ersten freien Einheiten für den Eventzeitraum
+      (Tag oder Zeiten plus Puffer); optionale Positionen zählen nicht.
+      Auslöser in Einstellungen → Ressourcen → „Automatisch reservieren“:
+      „Bei Zusage“ (Standard: Angebot angenommen, Auftragsbestätigung oder
+      Rechnung finalisiert), „Erst bei Gebucht“ oder „Aus“; dazu der Schalter
+      „Schon beim Angebot vormerken“ (Standard aus). Gebuchtes Event ⇒ feste
+      Buchung, sonst Vormerkung. Bereits reservierte Einheiten zählen mit,
+      nichts doppelt. Kein Dokument scheitert: Mangel oder fehlendes Datum
+      ergibt eine offene Aufgabe am Event (keine zweite gleiche). Jede
+      Reservierung merkt sich ihr Dokument (`source_document_id`): eine
+      Überarbeitung gibt Überzähliges frei (höchste Einheit zuerst) und
+      ergänzt Neues, ein zurückgezogenes Angebot gibt alles frei; Zuweisungen
+      von Hand bleiben unberührt. Migration 0117 (Einstellungen, Herkunft).
+      Abnahme: Integration (Annahme, Optional, keine Dopplung, Mangel und
+      Aufgabe, Zurückziehen, Überarbeitung, Aus, Vormerken, Gebucht,
+      Bestätigung, ohne Datum; Route, Teil-Speichern, 400), Komponente
+      (Einstellungen, Fehler), Chromium. Commit
+      `feat: reserve resources from confirmed positions`.
 
 ## Kleinunternehmerregelung wie Bookitup (Nutzauftrag 06.12.2026)
 

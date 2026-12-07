@@ -1,3 +1,4 @@
+import { autoReserveModes } from './resource-auto.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Pool } from 'pg';
 import { sql } from 'drizzle-orm';
@@ -264,36 +265,73 @@ export function registerResourceCategoryRoutes(
       return reply.code(401).send({ error: 'unauthorized' });
     const { rows } = await drizzle(pool).execute<{
       hide_navigation: boolean;
-    }>(sql`SELECT hide_navigation FROM resource_settings
-            WHERE tenant_id = ${tenantId}`);
-    return { hideNavigation: rows[0]?.hide_navigation ?? false };
+      auto_reserve: string;
+      offer_hold: boolean;
+    }>(sql`SELECT hide_navigation, auto_reserve, offer_hold
+             FROM resource_settings WHERE tenant_id = ${tenantId}`);
+    return {
+      hideNavigation: rows[0]?.hide_navigation ?? false,
+      // RES-AUTO-01: the defaults of 0117 before the first save.
+      autoReserve: rows[0]?.auto_reserve ?? 'acceptance',
+      offerHold: rows[0]?.offer_hold ?? false,
+    };
   });
 
-  app.put<{ Body: { hideNavigation: boolean } }>(
+  // Each switch saves on its own: an omitted field keeps its stored value.
+  app.put<{
+    Body: {
+      hideNavigation?: boolean;
+      autoReserve?: (typeof autoReserveModes)[number];
+      offerHold?: boolean;
+    };
+  }>(
     '/api/v1/settings/resources',
     {
       schema: {
         body: {
           type: 'object',
           additionalProperties: false,
-          required: ['hideNavigation'],
-          properties: { hideNavigation: { type: 'boolean' } },
+          minProperties: 1,
+          properties: {
+            hideNavigation: { type: 'boolean' },
+            autoReserve: { type: 'string', enum: [...autoReserveModes] },
+            offerHold: { type: 'boolean' },
+          },
         },
       },
     },
     async (request, reply) => {
-      const actor = request.authSession!.userId;
+      const actor = request.authSession!.userId,
+        body = request.body;
       try {
-        await admin(actor, async (tx) => {
-          await tx.execute(sql`
-            INSERT INTO resource_settings (tenant_id, hide_navigation)
-            VALUES (${tenantId}, ${request.body.hideNavigation})
-            ON CONFLICT (tenant_id) DO UPDATE
-              SET hide_navigation = EXCLUDED.hide_navigation,
-                  updated_at = now()`);
+        const row = await admin(actor, async (tx) => {
+          const { rows } = await tx.execute<{
+            hide_navigation: boolean;
+            auto_reserve: string;
+            offer_hold: boolean;
+          }>(sql`
+            INSERT INTO resource_settings (tenant_id, hide_navigation,
+                                           auto_reserve, offer_hold)
+            VALUES (${tenantId}, ${body.hideNavigation ?? false},
+                    ${body.autoReserve ?? 'acceptance'},
+                    ${body.offerHold ?? false})
+            ON CONFLICT (tenant_id) DO UPDATE SET
+              hide_navigation = coalesce(${body.hideNavigation ?? null}::boolean,
+                                         resource_settings.hide_navigation),
+              auto_reserve = coalesce(${body.autoReserve ?? null}::text,
+                                      resource_settings.auto_reserve),
+              offer_hold = coalesce(${body.offerHold ?? null}::boolean,
+                                    resource_settings.offer_hold),
+              updated_at = now()
+            RETURNING hide_navigation, auto_reserve, offer_hold`);
           await appendAudit(tx, tenantId, 'resource_settings.updated', actor);
+          return rows[0]!;
         });
-        return { hideNavigation: request.body.hideNavigation };
+        return {
+          hideNavigation: row.hide_navigation,
+          autoReserve: row.auto_reserve,
+          offerHold: row.offer_hold,
+        };
       } catch (error) {
         return failure(error, reply);
       }

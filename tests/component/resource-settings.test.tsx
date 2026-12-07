@@ -108,6 +108,62 @@ test('the page shows the switch and the categories with their usage', async () =
   expect((toggle as HTMLInputElement).checked).toBe(false);
 });
 
+// RES-AUTO-01: the trigger and the offer hold save at once, one field each.
+test('the automatic reservation saves its trigger and the offer hold alone', async () => {
+  let fail = false;
+  const calls = server(undefined, (url, init) => {
+    if (url !== '/api/v1/settings/resources') return undefined;
+    if (init.method === 'PUT')
+      return fail ? new Response(null, { status: 500 }) : Response.json({});
+    return Response.json({
+      hideNavigation: false,
+      autoReserve: 'acceptance',
+      offerHold: false,
+    });
+  });
+  render(<ResourceSettingsPanel csrfToken="csrf" />);
+  await screen.findByText('Fotobox');
+  const card = screen.getByRole('region', { name: 'Automatisch reservieren' }),
+    acceptance = within(card).getByRole('radio', {
+      name: /Bei Zusage/,
+    }) as HTMLInputElement,
+    booked = within(card).getByRole('radio', {
+      name: /Erst bei „Gebucht“/,
+    }) as HTMLInputElement,
+    off = within(card).getByRole('radio', { name: /Aus/ }),
+    hold = within(card).getByRole('switch', {
+      name: /Schon beim Angebot vormerken/,
+    }) as HTMLInputElement;
+  expect(acceptance.checked).toBe(true);
+  expect(hold.checked).toBe(false);
+  fireEvent.click(booked);
+  await screen.findByText('Automatische Reservierung gespeichert.');
+  await waitFor(() => expect(hold.disabled).toBe(false));
+  fireEvent.click(hold);
+  await screen.findByText('Angebote merken ihre Ressourcen vor.');
+  expect(calls).toEqual([
+    {
+      url: '/api/v1/settings/resources',
+      method: 'PUT',
+      body: { autoReserve: 'booked' },
+    },
+    {
+      url: '/api/v1/settings/resources',
+      method: 'PUT',
+      body: { offerHold: true },
+    },
+  ]);
+  // Switched off, the offer hold has nothing to act on.
+  fireEvent.click(off);
+  await waitFor(() => expect(hold.disabled).toBe(true));
+  // A failed save restores the previous choice.
+  fail = true;
+  await waitFor(() => expect(acceptance.disabled).toBe(false));
+  fireEvent.click(acceptance);
+  await screen.findByRole('alert');
+  expect((off as HTMLInputElement).checked).toBe(true);
+});
+
 test('the switch saves at once, tells the navigation and rolls back on failure', async () => {
   let fail = false;
   const calls = server(undefined, (url, init) =>
@@ -119,7 +175,9 @@ test('the switch saves at once, tells the navigation and rolls back on failure',
   window.addEventListener(resourceSettingsEvent, announced);
   render(<ResourceSettingsPanel csrfToken="csrf" />);
   await screen.findByText('Fotobox');
-  const toggle = screen.getByRole('switch') as HTMLInputElement;
+  const toggle = screen.getByRole('switch', {
+    name: /Ressourcen-Modul in Navigation ausblenden/,
+  }) as HTMLInputElement;
   fireEvent.click(toggle);
   await screen.findByText('Ressourcen sind in der Navigation ausgeblendet.');
   expect(calls).toEqual([

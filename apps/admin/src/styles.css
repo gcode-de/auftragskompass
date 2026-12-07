@@ -7245,6 +7245,50 @@ input[type='checkbox'].switch:disabled {
     transition: none;
   }
 }
+/* RES-AUTO-01: the trigger as three radio rows (44px each, the hint under
+   the label), followed by the offer switch of the same card. */
+.resource-auto-settings {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.resource-auto-settings > h3,
+.resource-auto-settings > p {
+  margin: 0;
+}
+.resource-auto-settings > fieldset {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.resource-auto-settings legend {
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+.radio-row {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  min-height: 44px;
+  padding-block: 0.35rem;
+  cursor: pointer;
+}
+.radio-row > input {
+  flex: none;
+  margin-top: 0.2rem;
+}
+.radio-row > span {
+  display: grid;
+  gap: 0.15rem;
+}
+.radio-row .muted {
+  font-size: 0.8rem;
+}
+.resource-auto-settings > .switch-row {
+  margin-block: 0.75rem 0;
+}
 .settings-subcard {
   padding: 1rem 1.25rem;
   border: 1px solid var(--border);
