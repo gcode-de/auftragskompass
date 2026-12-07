@@ -31,6 +31,44 @@ test('the mailbox has its own main navigation and returns from the mobile reader
         ],
       });
     }
+    // MAIL-UI-01: incoming rows with contact, event, open dot and clip.
+    if (
+      url.pathname === '/api/v1/mail/messages' &&
+      url.searchParams.get('folder') === 'inbox'
+    ) {
+      const row = (n: number, extra: Record<string, unknown>) => ({
+        id: '00000000-0000-4000-8000-00000000000' + n,
+        direction: 'in',
+        sendState: 'none',
+        editState: 'done',
+        subject: 'Fiktive Nachricht ' + n,
+        from: 'absender' + n + '@example.invalid',
+        to: 'info@example.invalid',
+        createdAt: '2030-07-1' + n + 'T09:15:00Z',
+        sentAt: null,
+        hasAttachments: false,
+        ...extra,
+      });
+      return route.fulfill({
+        json: [
+          row(3, {
+            editState: 'open',
+            subject: 'Rückfrage zur Fotobox am Samstag',
+            contactName: 'Fiktive Kundin',
+            eventName: 'Fiktive Hochzeit',
+            eventDate: '2030-08-02',
+            hasAttachments: true,
+          }),
+          row(2, { editState: 'open', subject: 'Anfrage Firmenfeier' }),
+          row(1, {
+            subject: 'Danke für den schönen Abend',
+            contactName: 'Fiktiver Kunde mit sehr langem Namen GmbH & Co. KG',
+            eventName: 'Fiktives Sommerfest',
+            eventDate: '2030-07-01',
+          }),
+        ],
+      });
+    }
     if (url.pathname === '/api/v1/mail/messages/' + id)
       return route.fulfill({
         json: { bodyText: 'Hallo, hier ist das fiktive Angebot.', cc: '' },
@@ -55,6 +93,12 @@ test('the mailbox has its own main navigation and returns from the mobile reader
   await expect(
     page.getByRole('heading', { name: 'Website-Anfragen' }),
   ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /Unerledigt: Fiktive Kundin/ }),
+  ).toBeVisible();
+  await page
+    .locator('.mail-workspace-list')
+    .screenshot({ path: info.outputPath('postfach-liste.png') });
   await page.getByRole('button', { name: 'Gesendet', exact: true }).click();
   const mail = page.getByRole('button', { name: /Fiktives Angebot/ });
   await mail.click();
