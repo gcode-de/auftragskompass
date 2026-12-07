@@ -118,7 +118,7 @@ const catalogProducts = [
 // DOC-PRODUCT-01.5: a draft may carry one discount for the whole document. The
 // absent case is the normal one, so the fields stay optional here.
 type TestTotalDiscount = {
-  totalDiscountKind?: 'percent' | 'amount';
+  totalDiscountKind?: 'percent' | 'amount' | 'net_amount';
   totalDiscountValue?: number;
   totalDiscountNote?: string | null;
 };
@@ -3069,7 +3069,7 @@ test('a percent total discount sends basis points and its note, euro sends the e
     target: { value: 'amount' },
   });
   expect(within(group).queryByLabelText('Gesamtrabatt in Prozent')).toBeNull();
-  const amount = within(group).getByLabelText('Gesamtrabatt in Euro');
+  const amount = within(group).getByLabelText(/^Gesamtrabatt in Euro/);
   // Euro mode never reinterprets the percentage as an amount.
   expect(amount).toHaveProperty('value', '0.00');
   fireEvent.change(amount, { target: { value: '25' } });
@@ -3089,6 +3089,53 @@ test('a percent total discount sends basis points and its note, euro sends the e
   });
 });
 
+// DOC-DISCOUNT-NET-01: on net prices the euro discount is a net amount - named
+// so at the field, sent as `net_amount` and summed like the PDF.
+test('a euro discount on net prices is sent and shown as a net amount', async () => {
+  const { calls } = setup({
+    initial: {
+      ...detail(content, 1, {
+        totalDiscountKind: 'net_amount',
+        totalDiscountValue: 5000,
+      }),
+      netMinor: 40000,
+      taxMinor: 7600,
+      grossMinor: 47600,
+    },
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  await screen.findByLabelText('Betreff');
+  const summary = screen.getByRole('group', { name: 'Summen und Hinweise' });
+  expect(
+    within(summary).getByText('Gesamtrabatt netto: −50,00 €'),
+  ).toBeTruthy();
+  expect(
+    within(summary).getByText('Zu zahlender Betrag: 416,50 €'),
+  ).toBeTruthy();
+  const group = screen.getByRole('group', { name: 'Gesamtrabatt' });
+  expect(within(group).getByLabelText('Art des Gesamtrabatts')).toHaveProperty(
+    'value',
+    'amount',
+  );
+  // The fixture line is gross, so the amount reads and travels as gross.
+  expect(
+    within(group).getByLabelText('Gesamtrabatt in Euro (brutto)'),
+  ).toHaveProperty('value', '50.00');
+  fireEvent.click(screen.getByRole('radio', { name: 'Netto' }));
+  const amount = within(group).getByLabelText('Gesamtrabatt in Euro (netto)');
+  fireEvent.change(amount, { target: { value: '60' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Änderungen speichern' }));
+  await waitFor(() =>
+    expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
+      totalDiscountKind: 'net_amount',
+      totalDiscountValue: 6000,
+    }),
+  );
+});
+
 // EDITOR-LAYOUT-01: the kind and its one number field form a single block; a
 // kind switch keeps both typed values instead of resetting the other one.
 test('the total discount keeps its percentage and its amount across kind switches', async () => {
@@ -3105,7 +3152,7 @@ test('the total discount keeps its percentage and its amount across kind switche
     target: { value: '12,50' },
   });
   fireEvent.change(kind, { target: { value: 'amount' } });
-  fireEvent.change(within(group).getByLabelText('Gesamtrabatt in Euro'), {
+  fireEvent.change(within(group).getByLabelText(/^Gesamtrabatt in Euro/), {
     target: { value: '25' },
   });
   // One number field at a time, named by the kind beside it.
@@ -3116,7 +3163,7 @@ test('the total discount keeps its percentage and its amount across kind switche
   ).toHaveProperty('value', '12,50');
   expect(within(group).queryByLabelText('Gesamtrabatt in Euro')).toBeNull();
   fireEvent.change(kind, { target: { value: 'amount' } });
-  expect(within(group).getByLabelText('Gesamtrabatt in Euro')).toHaveProperty(
+  expect(within(group).getByLabelText(/^Gesamtrabatt in Euro/)).toHaveProperty(
     'value',
     '25',
   );
@@ -3149,7 +3196,7 @@ test('a stored total discount loads into the controls and "Kein Gesamtrabatt" cl
     'value',
     'amount',
   );
-  expect(within(group).getByLabelText('Gesamtrabatt in Euro')).toHaveProperty(
+  expect(within(group).getByLabelText(/^Gesamtrabatt in Euro/)).toHaveProperty(
     'value',
     '25.00',
   );
@@ -3224,7 +3271,7 @@ test('a rejected total discount stays a visible hint error without losing the in
   fireEvent.change(within(group).getByLabelText('Art des Gesamtrabatts'), {
     target: { value: 'amount' },
   });
-  fireEvent.change(within(group).getByLabelText('Gesamtrabatt in Euro'), {
+  fireEvent.change(within(group).getByLabelText(/^Gesamtrabatt in Euro/), {
     target: { value: '249,01' },
   });
   fireEvent.change(
@@ -3239,7 +3286,7 @@ test('a rejected total discount stays a visible hint error without losing the in
     'Gesamtrabatt',
   );
   expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(1);
-  expect(within(group).getByLabelText('Gesamtrabatt in Euro')).toHaveProperty(
+  expect(within(group).getByLabelText(/^Gesamtrabatt in Euro/)).toHaveProperty(
     'value',
     '249,01',
   );
@@ -3248,7 +3295,7 @@ test('a rejected total discount stays a visible hint error without losing the in
   ).toHaveProperty('value', 'Fiktiver zu hoher Abzug');
   expect(
     within(group)
-      .getByLabelText('Gesamtrabatt in Euro')
+      .getByLabelText(/^Gesamtrabatt in Euro/)
       .getAttribute('aria-invalid'),
   ).toBe('true');
 });

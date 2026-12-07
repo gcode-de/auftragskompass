@@ -182,8 +182,13 @@ export function assertTotalsConsistent(totals: DocumentTotals): void {
 // shrinks. How the tax follows the discount is `allocateTotalDiscount` (QW7). A rate is basis points (1000 = 10 %), an amount is
 // minor units, and neither is ever clamped: a deduction above the gross is a
 // typing mistake, exactly like a discount above its line.
+// DOC-DISCOUNT-NET-01: `net_amount` is a fixed amount on a net-priced document.
+// It lowers the net sum; its gross share is `value x gross / net` of the
+// document, so every rate keeps its proportion (the same split as QW7).
 export type TotalDiscount =
-  { kind: 'percent'; value: number } | { kind: 'amount'; value: number };
+  | { kind: 'percent'; value: number }
+  | { kind: 'amount'; value: number }
+  | { kind: 'net_amount'; value: number };
 export type TotalDiscountResult = {
   /** The resolved deduction in minor units. */
   discountMinor: number;
@@ -191,15 +196,26 @@ export type TotalDiscountResult = {
   payableMinor: number;
 };
 
+// A net amount above the net sum is refused like any other overshoot.
+function netDiscountGross(value: number, net: number, gross: number) {
+  if (value > net) throw new DocumentTotalsError('invalid');
+  return net === 0
+    ? 0
+    : Number(roundedRatio(BigInt(value) * BigInt(gross), BigInt(net)));
+}
+
 export function applyTotalDiscount(
-  totals: Pick<DocumentTotals, 'grossMinor'>,
+  // `netMinor` is only read by a net amount, which cannot be resolved without it.
+  totals: Pick<DocumentTotals, 'grossMinor'> & { netMinor?: number },
   discount: TotalDiscount | null | undefined,
 ): TotalDiscountResult {
   const grossMinor = safe(totals.grossMinor);
   if (discount === null || discount === undefined)
     return { discountMinor: 0, payableMinor: grossMinor };
   if (
-    (discount.kind !== 'percent' && discount.kind !== 'amount') ||
+    (discount.kind !== 'percent' &&
+      discount.kind !== 'amount' &&
+      discount.kind !== 'net_amount') ||
     !Number.isSafeInteger(discount.value) ||
     discount.value < 0 ||
     (discount.kind === 'percent' && discount.value > 10000)
@@ -210,7 +226,9 @@ export function applyTotalDiscount(
         ? Number(
             roundedRatio(BigInt(grossMinor) * BigInt(discount.value), 10000n),
           )
-        : discount.value,
+        : discount.kind === 'net_amount'
+          ? netDiscountGross(discount.value, safe(totals.netMinor!), grossMinor)
+          : discount.value,
     payableMinor = grossMinor - discountMinor;
   // A rate can never exceed the gross (10000 is the whole document), so only a
   // typed amount can overshoot - and it is refused, never clamped to zero.

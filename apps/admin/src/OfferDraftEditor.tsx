@@ -116,9 +116,10 @@ type DraftDetail = {
   dueDate?: string | null;
   /**
    * DOC-PRODUCT-01.5: the one document discount. Absent on every answer without
-   * one, so an old payload keeps exactly its old shape.
+   * one, so an old payload keeps exactly its old shape. DOC-DISCOUNT-NET-01:
+   * `net_amount` is the euro discount of a net-priced document.
    */
-  totalDiscountKind?: 'percent' | 'amount' | null;
+  totalDiscountKind?: 'percent' | 'amount' | 'net_amount' | null;
   totalDiscountValue?: number | null;
   totalDiscountNote?: string | null;
   netMinor: number;
@@ -169,7 +170,7 @@ type DraftContentValues = {
   validityDays: number;
   serviceDate?: string | null;
   paymentTermDays?: number | null;
-  totalDiscountKind?: 'percent' | 'amount' | null;
+  totalDiscountKind?: 'percent' | 'amount' | 'net_amount' | null;
   totalDiscountValue?: number | null;
   totalDiscountNote?: string | null;
 };
@@ -179,10 +180,12 @@ function valuesOf(
   contactId: string | null,
 ): DraftValues {
   const totalDiscountKind =
-    values.totalDiscountKind === 'percent' ||
-    values.totalDiscountKind === 'amount'
-      ? values.totalDiscountKind
-      : '';
+    values.totalDiscountKind === 'percent'
+      ? 'percent'
+      : values.totalDiscountKind === 'amount' ||
+          values.totalDiscountKind === 'net_amount'
+        ? 'amount'
+        : '';
   return {
     contactId,
     subject: values.subject,
@@ -244,7 +247,8 @@ function isDetail(value: unknown): value is DraftDetail {
     (detail.totalDiscountKind === undefined ||
       detail.totalDiscountKind === null ||
       detail.totalDiscountKind === 'percent' ||
-      detail.totalDiscountKind === 'amount') &&
+      detail.totalDiscountKind === 'amount' ||
+      detail.totalDiscountKind === 'net_amount') &&
     (detail.totalDiscountValue === undefined ||
       detail.totalDiscountValue === null ||
       (Number.isSafeInteger(detail.totalDiscountValue) &&
@@ -398,7 +402,12 @@ function decimalInvalid(value: string) {
 // names both halves and the note as null. The percentage is sent in basis points
 // like a position, the euro amount as exact minor units like a price; a blank
 // note is null, never an empty string that would print empty brackets.
-function totalDiscountDraft(values: DraftValues) {
+// DOC-DISCOUNT-NET-01: a euro discount counts in the price basis of the
+// document - net prices take a net amount, gross or mixed prices a gross one.
+function totalDiscountDraft(
+  values: DraftValues,
+  basis: 'gross' | 'net' | 'mixed',
+) {
   if (
     values.totalDiscountKind !== 'percent' &&
     values.totalDiscountKind !== 'amount'
@@ -409,7 +418,10 @@ function totalDiscountDraft(values: DraftValues) {
       totalDiscountNote: null,
     };
   return {
-    totalDiscountKind: values.totalDiscountKind,
+    totalDiscountKind:
+      values.totalDiscountKind === 'amount' && basis === 'net'
+        ? ('net_amount' as const)
+        : values.totalDiscountKind,
     totalDiscountValue: parseHundredths(
       values.totalDiscountKind === 'percent'
         ? values.totalDiscountPercent
@@ -419,6 +431,33 @@ function totalDiscountDraft(values: DraftValues) {
       ? values.totalDiscountNote
       : null,
   };
+}
+
+// The stored discount resolved like `applyTotalDiscount` on the server: exact
+// integers, halves rounded up.
+function savedTotalDiscount(detail: {
+  grossMinor: number;
+  netMinor: number;
+  totalDiscountKind?: 'percent' | 'amount' | 'net_amount' | null;
+  totalDiscountValue?: number | null;
+}) {
+  const { grossMinor: gross, netMinor: net } = detail,
+    value = detail.totalDiscountValue ?? 0,
+    ratio = (a: number, b: number, c: number) =>
+      c === 0
+        ? 0
+        : Number((BigInt(a) * BigInt(b) + BigInt(c) / 2n) / BigInt(c));
+  const discountMinor =
+    detail.totalDiscountKind === 'percent'
+      ? ratio(gross, value, 10000)
+      : detail.totalDiscountKind === 'amount'
+        ? value
+        : detail.totalDiscountKind === 'net_amount'
+          ? ratio(value, gross, net)
+          : null;
+  return discountMinor === null
+    ? null
+    : { discountMinor, payableMinor: gross - discountMinor };
 }
 
 function totalDiscountInvalid(values: DraftValues) {
@@ -856,6 +895,7 @@ export function OfferDraftEditor({
         }
       }),
     isBlocked = conflict || uncertain;
+  const savedDiscount = detail ? savedTotalDiscount(detail) : null;
   const hasPricedLines = lineValues.some((line) => line.kind !== 'info'),
     hasOptionalLines = lineValues.some(
       (line) => line.kind !== 'info' && line.optional,
@@ -1367,7 +1407,7 @@ export function OfferDraftEditor({
         // DOC-PRODUCT-01.5: kind and value travel together, and "Kein
         // Gesamtrabatt" names both halves as null. The editor never computes a
         // second total - the server owns every sum.
-        ...totalDiscountDraft(values),
+        ...totalDiscountDraft(values, documentBasis),
         // RG-07: only an invoice family body carries the two dates, so the
         // offer and the confirmation keep exactly the body they always sent.
         ...(showsDates
@@ -2160,7 +2200,9 @@ export function OfferDraftEditor({
                     <label>
                       {totalDiscountKind === 'percent'
                         ? 'Gesamtrabatt in Prozent'
-                        : 'Gesamtrabatt in Euro'}
+                        : documentBasis === 'net'
+                          ? 'Gesamtrabatt in Euro (netto)'
+                          : 'Gesamtrabatt in Euro (brutto)'}
                       <input
                         type="text"
                         inputMode="decimal"
@@ -2225,10 +2267,38 @@ export function OfferDraftEditor({
                       </p>
                     </>
                   )}
-                  <p className="offer-draft-total">
+                  <p
+                    className={
+                      savedDiscount
+                        ? 'offer-draft-subtotal'
+                        : 'offer-draft-total'
+                    }
+                  >
                     Gespeicherter Gesamtbetrag:{' '}
                     {exactMinorUnits(detail.grossMinor)} €
                   </p>
+                  {/* DOC-DISCOUNT-NET-01: the saved discount and what is left
+                    to pay, in the arithmetic of the PDF. */}
+                  {savedDiscount && (
+                    <>
+                      <p className="offer-draft-subtotal">
+                        {detail.totalDiscountKind === 'net_amount'
+                          ? 'Gesamtrabatt netto'
+                          : 'Gesamtrabatt'}
+                        : −
+                        {exactMinorUnits(
+                          detail.totalDiscountKind === 'net_amount'
+                            ? (detail.totalDiscountValue ?? 0)
+                            : savedDiscount.discountMinor,
+                        )}{' '}
+                        €
+                      </p>
+                      <p className="offer-draft-total">
+                        Zu zahlender Betrag:{' '}
+                        {exactMinorUnits(savedDiscount.payableMinor)} €
+                      </p>
+                    </>
+                  )}
                 </div>
                 {hasOptionalLines && (
                   <p className="document-hint">

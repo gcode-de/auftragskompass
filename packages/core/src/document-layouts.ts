@@ -170,8 +170,8 @@ export type DocumentInvoiceDates = {
  * the print cannot disagree with the claim of the stored document.
  */
 export type DocumentTotalDiscount = {
-  kind: 'percent' | 'amount';
-  /** Basis points for `percent`, minor units for `amount` - as entered. */
+  kind: 'percent' | 'amount' | 'net_amount';
+  /** Basis points for `percent`, minor units for both amounts - as entered. */
   value: number;
   /** Free text an operator typed; escaped and line-broken at render time. */
   note?: string;
@@ -529,11 +529,19 @@ ${taxRows}
     layout.totalDiscount && !quantityOnly
       ? `    <table class="totals">
       <tr><td>Gesamtrabatt${
+        // DOC-DISCOUNT-NET-01: a net amount prints as typed; the rows below
+        // show what it leaves of net and tax.
+        layout.totalDiscount.kind === 'net_amount' ? ' netto' : ''
+      }${
         layout.totalDiscount.note
           ? ` (${lines(layout.totalDiscount.note)})`
           : ''
       }</td><td>${formatMinorUnits(
-        -printed(layout.totalDiscount.discountMinor),
+        -printed(
+          layout.totalDiscount.kind === 'net_amount'
+            ? layout.totalDiscount.value
+            : layout.totalDiscount.discountMinor,
+        ),
       )} €</td></tr>
 ${discountTaxRows}${
           settlement || reference

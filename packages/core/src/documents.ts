@@ -270,8 +270,9 @@ export const acceptanceNoteMaxLength = 2000;
 export const bankAccountMaxLength = 500;
 // DOC-PRODUCT-01.5: a comment-level discount is either a rate or a fixed amount.
 // The closed set is repeated by the CHECK in 0063.
-export type TotalDiscountKind = 'percent' | 'amount';
-export const totalDiscountKinds = ['percent', 'amount'] as const;
+// DOC-DISCOUNT-NET-01 adds `net_amount` (0116).
+export type TotalDiscountKind = 'percent' | 'amount' | 'net_amount';
+export const totalDiscountKinds = ['percent', 'amount', 'net_amount'] as const;
 // The same documented bound as the printed account: a note is a remark, not a
 // paragraph. Repeated by the CHECK in 0063 and by the route's `maxLength`.
 export const totalDiscountNoteMaxLength = 500;
@@ -799,7 +800,8 @@ function totalDiscountOfDocument(document: {
   totalDiscountNote?: string | null;
 }): (TotalDiscount & { note?: string }) | null {
   const kind = document.totalDiscountKind;
-  if (kind !== 'percent' && kind !== 'amount') return null;
+  if (kind !== 'percent' && kind !== 'amount' && kind !== 'net_amount')
+    return null;
   return {
     kind,
     value: document.totalDiscountValue ?? 0,
@@ -809,11 +811,11 @@ function totalDiscountOfDocument(document: {
 // The discount is bounded by the gross it deducts from: a deduction above the
 // sum is a typing mistake, never a clamped zero. Every amount stays integral.
 function payableMinorOf(
-  grossMinor: number,
+  totals: { grossMinor: number; netMinor: number },
   discount: TotalDiscount | null,
 ): number {
   try {
-    return applyTotalDiscount({ grossMinor }, discount).payableMinor;
+    return applyTotalDiscount(totals, discount).payableMinor;
   } catch (error) {
     if (error instanceof DocumentTotalsError)
       throw new DocumentError('invalid_content');
@@ -1503,6 +1505,7 @@ export function documentRepository(
     invoice: {
       id: string;
       grossMinor: number;
+      netMinor: number;
       totalDiscountKind?: TotalDiscountKind | null;
       totalDiscountValue?: number | null;
     },
@@ -1527,7 +1530,7 @@ export function documentRepository(
       ),
       sourcePayable = await payableMinorOfRow(connection, sourceDocumentId),
       invoicePayable = payableMinorOf(
-        invoice.grossMinor,
+        invoice,
         totalDiscountOfDocument(invoice),
       );
     if (
@@ -1625,11 +1628,12 @@ export function documentRepository(
       // so paper and claim cannot drift. A document without a discount answers
       // exactly its stored gross and not a byte more.
       totalDiscount = totalDiscountOfDocument(document),
-      payableMinor = payableMinorOf(totals.grossMinor, totalDiscount),
+      payableMinor = payableMinorOf(totals, totalDiscount),
       recipient = recipientOf(contact),
       values: Partial<Record<TemplatePlaceholder, string>> = {
         contact: contact.name,
-        total: formatMinorUnits(totals.grossMinor) + ' €',
+        // The amount the customer pays, after the document discount.
+        total: formatMinorUnits(payableMinor) + ' €',
         documentLink: dependencies.origin + '/#document-' + document.id,
       };
     if (event) {
@@ -1851,14 +1855,8 @@ export function documentRepository(
     const original = await readOne(tx, sourceId);
     if (!original?.number || !original.pdfHash || original.state !== 'final')
       throw new DocumentError('invalid_state');
-    const before = payableMinorOf(
-      original.grossMinor,
-      totalDiscountOfDocument(original),
-    );
-    const after = payableMinorOf(
-      draft.grossMinor,
-      totalDiscountOfDocument(draft),
-    );
+    const before = payableMinorOf(original, totalDiscountOfDocument(original));
+    const after = payableMinorOf(draft, totalDiscountOfDocument(draft));
     const { applied, sourceDocumentId } = await settlementOf(tx, sourceId);
     if ((applied ?? 0) > after)
       throw new DocumentError('deposits_exceed_order');
@@ -3649,10 +3647,7 @@ export function documentRepository(
             ? totalDiscountOfDocument(document)
             : totalDiscount;
         if (effectiveDiscount)
-          payableMinorOf(
-            totals?.grossMinor ?? document.grossMinor,
-            effectiveDiscount,
-          );
+          payableMinorOf(totals ?? document, effectiveDiscount);
         await tx
           .update(documents)
           .set({

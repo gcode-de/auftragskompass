@@ -144,6 +144,15 @@ Laufzeitbefund und Abweichungen:
       Abnahme: Integration (Signal startet Lauf, Bündelung, nach Stopp kein
       Lauf, Route 401/202), Komponente (Warten und Neuladen, ohne Postfach).
       Commit `feat: fetch the inbox now on request`.
+- [x] **DOC-DISCOUNT-NET-01 — Euro-Gesamtrabatt auf Nettopreise netto abziehen.**
+      Gemeldet: 400 € netto, optionale Position, 50 € Rabatt ergab die falsche
+      Summe, weil der Kern den Betrag vom Brutto abzog. Bei reinen
+      Nettopreisen sendet der Editor `net_amount`; Kern, Zahlbetrags-SQL und
+      PDF ziehen netto ab (Brutto-Anteil = Betrag × Brutto/Netto). Editor zeigt
+      Rabatt und Zahlbetrag, `{{total}}` den Zahlbetrag. Migration 0116.
+      Abnahme: Unit (Formel, Grenze), Integration (gemeldeter Fall bis zur
+      Rechnung, Forderung, PDF, Constraint), Komponente (Feld, Versand,
+      Summen). Commit `fix: take a euro discount off the net sum of net prices`.
 - [x] **IMAP-05 — Anhänge.** Echte Anhänge eingehender Mails (nicht die
       Inline-Teile des HTML, höchstens 50) werden an ihren Bytes erkannt: PDF,
       PNG und JPEG bis 10 MB liegen inhaltsadressiert (`mailin-<sha256>`) im

@@ -169,6 +169,11 @@ export function payableMinorSql(alias: 'documents' | 'c' | 'd'): SQL {
       'gross_minor',
     )}::numeric * ${column('total_discount_value')} / 10000)::bigint
     WHEN 'amount' THEN ${column('total_discount_value')}
+    WHEN 'net_amount' THEN coalesce(round(${column(
+      'total_discount_value',
+    )}::numeric * ${column('gross_minor')} / nullif(${column(
+      'net_minor',
+    )}, 0))::bigint, 0)
     ELSE 0::bigint END)`;
 }
 // `document_payments` is deliberately not mirrored in `schema.ts`: like the
