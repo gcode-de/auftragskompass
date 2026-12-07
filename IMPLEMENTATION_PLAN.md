@@ -156,6 +156,18 @@ Laufzeitbefund und Abweichungen:
       Anzahlungsgrenze, Korrektur/zurückgezogen/Altnachfolger abgelehnt,
       Constraints), Komponente (Aktion je Art, Dialog, Fehlerfälle), Chromium.
       Commit `feat: revise every finalized document under the same number`.
+- [x] **MAIL-ATTACH-02 — Anhänge mit einem Menü.** Im Mail-Dialog steht
+      neben „Anhänge“ ein Knopf „Anhang hinzufügen“ (Büroklammer); sein
+      Popover-Menü bietet „Vom Computer hochladen“, die fertigen Dokumente des
+      Events und die Dateien der Bibliothek. Bereits angehängtes fehlt dort,
+      eine leere Gruppe sagt das. Auswahl hängt an, schließt das Menü und gibt
+      den Fokus an den Knopf zurück; Escape schließt nur das Menü. Die Anhänge
+      stehen als kompakte Chips (36px, Name mit Ellipse, Löschen mit
+      Rückfrage). Abweichung: das Löschziel misst 32px statt 44px (über dem
+      24px-Minimum), damit die Chips klein bleiben. Ohne Backend-Änderung.
+      Abnahme: Komponente (Menü, leere Gruppen, Escape, Liste, Versand),
+      Chromium (Menü, Escape, Bibliotheksdatei, axe bei 320px). Commit
+      `feat: add mail attachments from one compact menu`.
 - [x] **DOC-DISCOUNT-NET-01 — Euro-Gesamtrabatt auf Nettopreise netto abziehen.**
       Gemeldet: 400 € netto, optionale Position, 50 € Rabatt ergab die falsche
       Summe, weil der Kern den Betrag vom Brutto abzog. Bei reinen
