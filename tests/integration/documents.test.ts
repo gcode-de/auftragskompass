@@ -3936,15 +3936,12 @@ test('the offer status route keeps auth, CSRF, projection and error contracts', 
       url: '/api/v1/documents?include=offer',
       cookies,
     });
+    // DOC-REV-02: the draft lives only in the editor, never as a second row.
     expect(
       withRevision
         .json()
         .find((row: { id: string }) => row.id === revision.json().id),
-    ).toMatchObject({
-      predecessorDocumentId: offer.id,
-      predecessorNumber: single.json().number,
-      sourceDocumentId: null,
-    });
+    ).toBeUndefined();
     // `state` stays the content axis: `sent` is still not a state value.
     expect(
       (await app.inject({ url: '/api/v1/documents?state=sent', cookies }))
@@ -5569,7 +5566,31 @@ test('an offer with only optional positions can be finalized at zero', async () 
   );
 });
 
-test('a concurrent offer revision preserves the accepted original and its follow-up', async () => {
+// Before DOC-REV-02 an offer revision received its own number. Such a successor
+// is recreated directly in the database, the state that data still has.
+async function legacyOfferRevision(
+  repo: ReturnType<typeof documentRepository>,
+  actor: string,
+  scope: string,
+  offer: { id: string; version: number },
+  number: string,
+) {
+  const draft = await repo.createSameNumberRevision(
+    actor,
+    offer.id,
+    offer.version,
+  );
+  await pool.query(
+    `UPDATE documents d SET state = 'final', number = $3, finalized_at = now(),
+       snapshot_hash = o.snapshot_hash, pdf_hash = o.pdf_hash, version = d.version + 1
+     FROM documents o
+     WHERE d.tenant_id = $1 AND d.id = $2 AND o.tenant_id = $1 AND o.id = $4`,
+    [scope, draft.id, number, offer.id],
+  );
+  return (await repo.get(draft.id))!;
+}
+
+test('a concurrent offer revision keeps the accepted original, its number and its follow-up', async () => {
   const context = await confirmationContext(randomUUID()),
     { repo, actor, scope } = context,
     draft = await confirmationDraft(context),
@@ -5599,10 +5620,8 @@ test('a concurrent offer revision preserves the accepted original and its follow
     ],
   });
   await expect(
-    repo.createOfferRevision(actor, saved.id, saved.version),
-  ).rejects.toMatchObject({
-    reason: 'invalid_state',
-  });
+    repo.createSameNumberRevision(actor, saved.id, saved.version),
+  ).rejects.toMatchObject({ reason: 'invalid_state' });
   const original = await repo.finalize(actor, saved.id, saved.version),
     pdf = await repo.pdf(original.id),
     sent = await repo.changeOfferStatus(actor, original.id, {
@@ -5621,25 +5640,18 @@ test('a concurrent offer revision preserves the accepted original and its follow
       accepted.version,
     );
   await expect(
-    repo.createOfferRevision(actor, original.id, original.version),
-  ).rejects.toMatchObject({
-    reason: 'conflict',
-  });
-  await expect(
-    repo.createOfferRevision(actor, followUp.id, followUp.version),
-  ).rejects.toMatchObject({
-    reason: 'invalid_kind',
-  });
+    repo.createSameNumberRevision(actor, original.id, original.version),
+  ).rejects.toMatchObject({ reason: 'conflict' });
   await expect(
     documentRepository(
       pool,
       otherTenantId,
       context.run.deps,
-    ).createOfferRevision(otherActorId, original.id, accepted.version),
+    ).createSameNumberRevision(otherActorId, original.id, accepted.version),
   ).rejects.toMatchObject({ reason: 'not_found' });
   const [revision, replay] = await Promise.all([
-    repo.createOfferRevision(actor, original.id, accepted.version),
-    repo.createOfferRevision(actor, original.id, accepted.version),
+    repo.createSameNumberRevision(actor, original.id, accepted.version),
+    repo.createSameNumberRevision(actor, original.id, accepted.version),
   ]);
   expect(replay.id).toBe(revision.id);
   expect(revision).toMatchObject({
@@ -5666,55 +5678,21 @@ test('a concurrent offer revision preserves the accepted original and its follow
   );
   expect(revision.lines[0]!.id).not.toBe(saved.lines[0]!.id);
   expect(
-    (await repo.list({ eventId: context.event, include: 'offer' })).find(
-      (row) => row.id === revision.id,
-    ),
-  ).toMatchObject({
-    sourceDocumentId: null,
-    predecessorDocumentId: original.id,
-    predecessorNumber: original.number,
-    offerStatus: null,
-    acceptedAt: null,
-    validUntil: null,
+    (await repo.list({ eventId: context.event })).map((row) => row.id),
+  ).not.toContain(revision.id);
+  const extra = await repo.createDraft(actor, {
+    templateId: context.templateId,
   });
-  const edited = await repo.updateDraftContent(actor, revision.id, {
-    ...confirmationTexts,
-    subject: 'Fictional revised offer for {{contact}}',
-    lines: revision.lines,
-    version: revision.version,
-  });
-  const issued = await repo.finalize(actor, edited.id, edited.version);
-  expect(issued.number).toBe('AN-2030-0002');
-  expect(
-    await repo.createOfferRevision(actor, original.id, original.version),
-  ).toMatchObject({
-    id: issued.id,
-    state: 'final',
-  });
-  const next = await repo.createOfferRevision(actor, issued.id, issued.version);
-  expect(next).toMatchObject({
-    predecessorDocumentId: issued.id,
-    predecessorNumber: issued.number,
-    state: 'draft',
-  });
-  await expect(
-    pool.query(
-      'UPDATE documents SET predecessor_document_id=$1 WHERE tenant_id=$2 AND id=$3',
-      [original.id, scope, next.id],
-    ),
-  ).rejects.toMatchObject({
-    code: '23505',
-    constraint: 'documents_revision_predecessor_unique',
-  });
-  await expect(
-    pool.query(
-      'UPDATE documents SET predecessor_document_id=$1 WHERE tenant_id=$2 AND id=$3',
-      [next.id, scope, next.id],
-    ),
-  ).rejects.toMatchObject({
-    code: '23514',
-    constraint: 'documents_revision_predecessor_check',
-  });
+  for (const [id, predecessor, code, constraint] of [
+    [extra.id, original.id, '23505', 'documents_revision_predecessor_unique'],
+    [revision.id, revision.id, '23514', 'documents_revision_predecessor_check'],
+  ] as const)
+    await expect(
+      pool.query(
+        'UPDATE documents SET predecessor_document_id=$1 WHERE tenant_id=$2 AND id=$3',
+        [predecessor, scope, id],
+      ),
+    ).rejects.toMatchObject({ code, constraint });
   const foreignDraft = await documentRepository(
     pool,
     otherTenantId,
@@ -5723,43 +5701,27 @@ test('a concurrent offer revision preserves the accepted original and its follow
   await expect(
     pool.query(
       'UPDATE documents SET predecessor_document_id=$1 WHERE tenant_id=$2 AND id=$3',
-      [foreignDraft.id, scope, next.id],
+      [foreignDraft.id, scope, revision.id],
     ),
   ).rejects.toMatchObject({
     code: '23503',
     constraint: 'documents_revision_predecessor_fk',
   });
-  const nextIssued = await repo.finalize(actor, next.id, next.version),
-    nextWithdrawn = await repo.changeOfferStatus(actor, next.id, {
-      version: nextIssued.version,
-      status: 'withdrawn',
-    });
-  await expect(
-    repo.createOfferRevision(actor, next.id, nextWithdrawn.version),
-  ).rejects.toMatchObject({
-    reason: 'invalid_state',
+  const edited = await repo.updateDraftContent(actor, revision.id, {
+    ...confirmationTexts,
+    subject: 'Fictional revised offer for {{contact}}',
+    lines: revision.lines,
+    version: revision.version,
   });
-  const sentRevision = await repo.changeOfferStatus(actor, issued.id, {
-      version: issued.version,
-      status: 'sent',
-    }),
-    acceptedRevision = await repo.changeOfferStatus(actor, issued.id, {
-      version: sentRevision.version,
-      status: 'accepted',
-      channel: 'email',
-    });
-  await expect(
-    repo.createOrderConfirmation(actor, issued.id, acceptedRevision.version),
-  ).rejects.toMatchObject({
-    reason: 'duplicate',
-  });
-  expect(await repo.pdf(original.id)).toEqual(pdf);
-  expect(await repo.get(original.id)).toMatchObject({
-    subject: confirmationTexts.subject,
+  const issued = await repo.finalize(actor, edited.id, edited.version);
+  expect(issued).toMatchObject({
+    id: original.id,
     number: original.number,
-    snapshotHash: original.snapshotHash,
-    pdfHash: original.pdfHash,
-    version: accepted.version,
+    subject: 'Fictional revised offer for {{contact}}',
+  });
+  expect(await repo.get(revision.id)).toBeNull();
+  expect(await repo.invoiceAmendmentPdf(original.id, 1)).toMatchObject({
+    bytes: pdf.bytes,
   });
   expect(await repo.get(followUp.id)).toEqual(followUp);
   expect(
@@ -5776,12 +5738,13 @@ test('a concurrent offer revision preserves the accepted original and its follow
 test('concurrent confirmations of two accepted revisions create only one order', async () => {
   const offer = await confirmedOffer(randomUUID()),
     { repo, actor } = offer,
-    revision = await repo.createOfferRevision(
+    issued = await legacyOfferRevision(
+      repo,
       actor,
-      offer.offerId,
-      offer.version,
+      offer.scope,
+      { id: offer.offerId, version: offer.version },
+      'AN-ALT-0001',
     ),
-    issued = await repo.finalize(actor, revision.id, revision.version),
     sent = await repo.changeOfferStatus(actor, issued.id, {
       version: issued.version,
       status: 'sent',
@@ -10466,14 +10429,7 @@ test('finalized invoices can be revised in the full editor under the same number
     expect((await post(original.version, false)).statusCode).toBe(403);
     expect((await post(original.version + 1)).statusCode).toBe(409);
     await expect(
-      order.repo.createInvoiceRevision(
-        order.actor,
-        order.confirmation.id,
-        order.confirmation.version,
-      ),
-    ).rejects.toMatchObject({ reason: 'invalid_kind' });
-    await expect(
-      order.repo.createInvoiceRevision(
+      order.repo.createSameNumberRevision(
         otherActorId,
         original.id,
         original.version,
@@ -10484,7 +10440,7 @@ test('finalized invoices can be revised in the full editor under the same number
         pool,
         otherTenantId,
         order.run.deps,
-      ).createInvoiceRevision(otherActorId, original.id, original.version),
+      ).createSameNumberRevision(otherActorId, original.id, original.version),
     ).rejects.toMatchObject({ reason: 'not_found' });
     const [opened, retry] = await Promise.all([
       post(original.version),
@@ -10495,7 +10451,7 @@ test('finalized invoices can be revised in the full editor under the same number
     const editing = opened.json<typeof original>();
     expect(editing.state).toBe('draft');
     await expect(
-      order.repo.createInvoiceRevision(
+      order.repo.createSameNumberRevision(
         order.actor,
         editing.id,
         editing.version,
@@ -10627,7 +10583,7 @@ test('finalized invoices can be revised in the full editor under the same number
       receivedOn: '2020-02-29',
       method: 'cash',
     });
-    const second = await order.repo.createInvoiceRevision(
+    const second = await order.repo.createSameNumberRevision(
       order.actor,
       original.id,
       published.version,
@@ -10670,11 +10626,184 @@ test('finalized invoices can be revised in the full editor under the same number
   }
 });
 
+// DOC-REV-02: an offer and a confirmation follow the invoice path - one hidden
+// draft, the same number, the earlier PDF in the archive.
+test('offers and confirmations are revised under the same number', async () => {
+  const order = await settlementOrder(randomUUID());
+  await settlementRanges(order);
+  const offerPdf = await order.repo.pdf(order.offer.id);
+  const [offerBefore] = await order.repo.list({
+    kind: 'offer',
+    include: 'offer',
+  });
+  const offerDraft = await order.repo.createSameNumberRevision(
+    order.actor,
+    order.offer.id,
+    order.offer.version,
+  );
+  expect(offerDraft).toMatchObject({
+    kind: 'offer',
+    state: 'draft',
+    predecessorDocumentId: order.offer.id,
+    predecessorNumber: order.offer.number,
+  });
+  expect(
+    await order.repo.createSameNumberRevision(
+      order.actor,
+      order.offer.id,
+      order.offer.version,
+    ),
+  ).toEqual(offerDraft);
+  expect(
+    (await order.repo.list({ kind: 'offer' })).map((row) => row.id),
+  ).toEqual([order.offer.id]);
+  const editedOffer = await order.repo.updateDraftContent(
+    order.actor,
+    offerDraft.id,
+    {
+      ...confirmationTexts,
+      version: offerDraft.version,
+      validityDays: 30,
+      lines: settlementDepositLine(150000),
+    },
+  );
+  expect(
+    (await order.repo.preview(editedOffer.id)).bytes.subarray(0, 5).toString(),
+  ).toBe('%PDF-');
+  const revisedOffer = await order.repo.finalize(
+    order.actor,
+    editedOffer.id,
+    editedOffer.version,
+  );
+  expect(revisedOffer).toMatchObject({
+    id: order.offer.id,
+    number: order.offer.number,
+    grossMinor: 150000,
+  });
+  const [offerRow] = await order.repo.list({ kind: 'offer', include: 'offer' });
+  expect(offerRow).toMatchObject({
+    id: order.offer.id,
+    offerStatus: 'accepted',
+    validUntil: expect.any(String),
+  });
+  const validUntilOf = (row: unknown) =>
+    (row as { validUntil: string | null }).validUntil;
+  expect(validUntilOf(offerRow)).not.toBe(validUntilOf(offerBefore));
+  expect(await order.repo.pdf(order.offer.id)).not.toEqual(offerPdf);
+  expect(await order.repo.invoiceAmendmentPdf(order.offer.id, 1)).toMatchObject(
+    { bytes: offerPdf.bytes },
+  );
+
+  const deposit = await finalizedDeposit(order, 100000);
+  const confirmation = (
+    await order.repo.list({ kind: 'order_confirmation' })
+  )[0]!;
+  const confirmationDraft = await order.repo.createSameNumberRevision(
+    order.actor,
+    confirmation.id,
+    confirmation.version,
+  );
+  const reviseOrder = (
+    draft: { id: string; version: number },
+    amount: number,
+  ) =>
+    order.repo.updateDraftContent(order.actor, draft.id, {
+      ...confirmationTexts,
+      version: draft.version,
+      lines: settlementDepositLine(amount),
+    });
+  const belowDeposit = await reviseOrder(confirmationDraft, 50000);
+  await expect(
+    order.repo.finalize(order.actor, belowDeposit.id, belowDeposit.version),
+  ).rejects.toMatchObject({ reason: 'deposits_exceed_order' });
+  const aboveDeposit = await reviseOrder(belowDeposit, 120000);
+  expect(
+    await order.repo.finalize(
+      order.actor,
+      aboveDeposit.id,
+      aboveDeposit.version,
+    ),
+  ).toMatchObject({ id: confirmation.id, number: confirmation.number });
+  expect(await order.repo.listInvoiceAmendments(confirmation.id)).toMatchObject(
+    [{ revision: 1, fullInvoice: true }],
+  );
+
+  const correction = await order.repo.createCorrection(
+    order.actor,
+    deposit.id,
+    deposit.version,
+    'credit',
+    settlementDepositLine(1000),
+  );
+  const finalCorrection = await order.repo.finalize(
+    order.actor,
+    correction.id,
+    correction.version,
+  );
+  await expect(
+    order.repo.createSameNumberRevision(
+      order.actor,
+      finalCorrection.id,
+      finalCorrection.version,
+    ),
+  ).rejects.toMatchObject({ reason: 'invalid_kind' });
+
+  const current = (await order.repo.list({ kind: 'offer' }))[0]!;
+  const withdrawn = await order.repo.changeOfferStatus(
+    order.actor,
+    current.id,
+    { status: 'withdrawn', version: current.version },
+  );
+  await expect(
+    order.repo.createSameNumberRevision(
+      order.actor,
+      withdrawn.id,
+      withdrawn.version,
+    ),
+  ).rejects.toMatchObject({ reason: 'invalid_state' });
+});
+
+// An offer revised before DOC-REV-02 already has a numbered successor; only
+// that newer offer can be revised.
+test('a legacy numbered offer revision blocks a second revision of its original', async () => {
+  const context = await confirmationContext(randomUUID());
+  const draft = await context.repo.createDraft(context.actor, {
+      templateId: context.templateId,
+      eventId: context.event,
+      contactId: context.contact,
+    }),
+    edited = await context.repo.updateDraftContent(context.actor, draft.id, {
+      version: draft.version,
+      ...confirmationTexts,
+      lines: settlementLines,
+    }),
+    offer = await context.repo.finalize(
+      context.actor,
+      edited.id,
+      edited.version,
+    ),
+    legacy = await legacyOfferRevision(
+      context.repo,
+      context.actor,
+      context.scope,
+      offer,
+      'AN-ALT-0001',
+    );
+  expect(legacy).toMatchObject({ state: 'final', number: 'AN-ALT-0001' });
+  await expect(
+    context.repo.createSameNumberRevision(
+      context.actor,
+      offer.id,
+      offer.version,
+    ),
+  ).rejects.toMatchObject({ reason: 'invalid_state' });
+});
+
 test('invoice revisions retain the already published advance deduction', async () => {
   const order = await settlementOrder(randomUUID());
   await settlementRanges(order);
   const deposit = await finalizedDeposit(order, 2000);
-  const depositRevision = await order.repo.createInvoiceRevision(
+  const depositRevision = await order.repo.createSameNumberRevision(
     order.actor,
     deposit.id,
     deposit.version,
@@ -10705,7 +10834,7 @@ test('invoice revisions retain the already published advance deduction', async (
     order.confirmation.version,
   );
   const final = await order.repo.finalize(order.actor, draft.id, draft.version);
-  const finalRevision = await order.repo.createInvoiceRevision(
+  const finalRevision = await order.repo.createSameNumberRevision(
     order.actor,
     final.id,
     final.version,
@@ -10714,7 +10843,7 @@ test('invoice revisions retain the already published advance deduction', async (
   await expect(
     order.repo.finalize(order.actor, belowDeduction.id, belowDeduction.version),
   ).rejects.toMatchObject({ reason: 'deposits_exceed_order' });
-  const settledRevision = await order.repo.createInvoiceRevision(
+  const settledRevision = await order.repo.createSameNumberRevision(
     order.actor,
     deposit.id,
     publishedDeposit.version,
@@ -12064,7 +12193,7 @@ test('every follow-up document copies the amount discount unchanged', async () =
       contactId: context.contact,
     }),
     offer = await context.repo.finalize(context.actor, draft.id, draft.version),
-    revision = await context.repo.createOfferRevision(
+    revision = await context.repo.createSameNumberRevision(
       context.actor,
       offer.id,
       offer.version,

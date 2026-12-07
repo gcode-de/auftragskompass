@@ -541,7 +541,7 @@ function setup(
           state.documents.find((entry) => (entry as { id: string }).id === id),
         );
       }
-      if (url.endsWith('/revision')) {
+      if (url.endsWith('/same-number-revision')) {
         calls.push({ url, method, body: JSON.parse(String(init!.body)) });
         return (
           options.revision?.() ?? Response.json(revisionDraft, { status: 201 })
@@ -816,7 +816,9 @@ async function openOfferCreate() {
   return summary;
 }
 
-test('only finalized, sent and accepted offers can open a revision', async () => {
+// DOC-REV-02: every finalized document except a correction is revised under
+// its number; a withdrawn offer and a draft stay without the action.
+test('finalized offers and confirmations can open a revision', async () => {
   const withUniqueId = (row: typeof finalized, id: string) => ({ ...row, id });
   setup({
     documents: [
@@ -842,89 +844,47 @@ test('only finalized, sent and accepted offers can open a revision', async () =>
   });
   expect(
     screen.getAllByRole('button', {
-      name: /Angebot AN-2030-000[123] bearbeiten$/,
+      name: /Angebot AN-2030-000[1234] bearbeiten$/,
     }),
   ).toHaveLength(3);
+  expect(
+    screen.getByRole('button', {
+      name: 'Auftragsbestätigung AB-2030-0001 bearbeiten',
+    }),
+  ).toBeTruthy();
 });
 
-test('the finalized offer asks for confirmation before creating a revision', async () => {
-  const { calls } = setup({ documents: [acceptedOffer] });
+const revisionCalls = (calls: { url: string }[]) =>
+  calls.filter((call) => call.url.endsWith('/same-number-revision'));
+
+test('the finalized offer asks for confirmation and keeps its number', async () => {
+  const { calls } = setup({ documents: [acceptedOffer, confirmationDraft] });
   render(<EventDocuments {...props} />);
   const edit = await screen.findByRole('button', {
     name: 'Angebot AN-2030-0001 bearbeiten',
   });
   fireEvent.click(edit);
   const warning = await screen.findByRole('dialog', {
-    name: 'Dokument bereits fertig',
+    name: 'Angebot bereits finalisiert',
   });
-  expect(calls.filter((call) => call.url.endsWith('/revision'))).toHaveLength(
-    0,
-  );
+  expect(within(warning).getByText(/Nummer gleich/)).toBeTruthy();
   fireEvent.click(within(warning).getByRole('button', { name: 'Abbrechen' }));
   expect(document.activeElement).toBe(edit);
-  expect(calls.filter((call) => call.url.endsWith('/revision'))).toHaveLength(
-    0,
-  );
+  expect(revisionCalls(calls)).toHaveLength(0);
 
-  fireEvent.click(edit);
-  fireEvent.click(
-    within(
-      await screen.findByRole('dialog', {
-        name: 'Dokument bereits fertig',
-      }),
-    ).getByRole('button', { name: 'Trotzdem bearbeiten' }),
-  );
-  await screen.findByRole('region', { name: 'Angebot bearbeiten' });
-  expect(calls.filter((call) => call.url.endsWith('/revision'))).toHaveLength(
-    1,
-  );
-});
-
-async function confirmOfferRevision(trigger: HTMLElement) {
-  fireEvent.click(trigger);
-  const warning = await screen.findByRole('dialog', {
-    name: 'Dokument bereits fertig',
-  });
-  fireEvent.click(
-    within(warning).getByRole('button', { name: 'Trotzdem bearbeiten' }),
-  );
-}
-
-test('an unclear revision refreshes and can retry with the same predecessor, preserving the accepted offer', async () => {
-  const revision = vi
-    .fn()
-    .mockImplementationOnce(() => {
-      throw new Error('Fiktive Antwort verloren');
-    })
-    .mockReturnValue(Response.json(revisionDraft, { status: 201 }));
-  const { calls } = setup({
-    documents: [acceptedOffer, confirmationDraft],
-    revision,
-  });
-  render(<EventDocuments {...props} />);
-  const action = await screen.findByRole('button', {
-    name: 'Angebot AN-2030-0001 bearbeiten',
-  });
-  await confirmOfferRevision(action);
-  await screen.findByText(/Status der Überarbeitung ist unklar/);
-  expect(
-    calls.filter((call) => call.url.startsWith('/api/v1/documents?eventId=')),
-  ).toHaveLength(2);
-  await confirmOfferRevision(action);
+  await confirmOfferRevision(edit);
   await screen.findByRole('region', { name: 'Angebot bearbeiten' });
   const link = await screen.findByRole('link', {
-    name: 'Vorgängerangebot AN-2030-0001 als PDF öffnen',
+    name: 'Bisherige Fassung AN-2030-0001 als PDF öffnen',
   });
   expect(link.getAttribute('href')).toBe('/api/v1/documents/doc-2/pdf');
   await screen.findByDisplayValue(offerWording.subject);
-  expect(calls.filter((call) => call.url.endsWith('/revision'))).toEqual([
+  expect(
+    screen.getByRole('button', { name: 'Überarbeitung finalisieren' }),
+  ).toBeTruthy();
+  expect(revisionCalls(calls)).toEqual([
     {
-      url: '/api/v1/documents/doc-2/revision',
-      method: 'POST',
-      body: { version: 4 },
-    },
-    {
-      url: '/api/v1/documents/doc-2/revision',
+      url: '/api/v1/documents/doc-2/same-number-revision',
       method: 'POST',
       body: { version: 4 },
     },
@@ -932,123 +892,81 @@ test('an unclear revision refreshes and can retry with the same predecessor, pre
   fireEvent.click(
     screen.getByRole('button', { name: 'Dateien – Bearbeitung schließen' }),
   );
-  expect(document.activeElement).toBe(
-    screen.getByRole('button', { name: 'Angebot AN-2030-0001 bearbeiten' }),
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Angebot AN-2030-0001 bearbeiten' }),
+    ),
   );
   expect(screen.getByText('Angenommen')).toBeTruthy();
-  expect(
-    screen.getByRole('link', {
-      name: 'Vorgängerangebot AN-2030-0001 als PDF öffnen',
-    }),
-  ).toBeTruthy();
   expect(screen.getByText('Auftragsbestätigungen')).toBeTruthy();
 });
 
-test('a legacy offer without stored details explains why a revision is unavailable', async () => {
-  setup({
-    documents: [finalized],
-    revision: () =>
-      Response.json({ error: 'missing_reference' }, { status: 422 }),
+async function confirmOfferRevision(trigger: HTMLElement) {
+  fireEvent.click(trigger);
+  const warning = await screen.findByRole('dialog', {
+    name: 'Angebot bereits finalisiert',
   });
-  render(<EventDocuments {...props} />);
-  await confirmOfferRevision(
-    await screen.findByRole('button', {
-      name: 'Angebot AN-2030-0001 bearbeiten',
-    }),
+  fireEvent.click(
+    within(warning).getByRole('button', { name: 'Trotzdem bearbeiten' }),
   );
-  await screen.findByText(
-    'Für dieses Angebot fehlen gespeicherte Angaben, die für eine Überarbeitung nötig sind.',
-  );
-  expect(
-    screen.queryByRole('region', { name: 'Angebot bearbeiten' }),
-  ).toBeNull();
-  expect(
-    screen.getByRole('button', { name: 'Angebot AN-2030-0001 bereitstellen' }),
-  ).toBeTruthy();
-});
+}
 
-test('a stale revision request refreshes the source without opening an editor', async () => {
-  const list = vi
-    .fn()
-    .mockReturnValueOnce(Response.json([sentOffer]))
-    .mockReturnValue(Response.json([acceptedOffer]));
-  const { calls } = setup({
-    documentsResponse: list,
-    revision: () => Response.json({ error: 'conflict' }, { status: 409 }),
-  });
-  render(<EventDocuments {...props} />);
-  await confirmOfferRevision(
-    await screen.findByRole('button', {
-      name: 'Angebot AN-2030-0001 bearbeiten',
-    }),
-  );
-  await screen.findByText(
-    'Das Angebot wurde inzwischen geändert. Bitte den aktuellen Stand prüfen.',
-  );
-  await screen.findByText('Angenommen');
-  expect(list).toHaveBeenCalledTimes(2);
-  expect(calls.filter((call) => call.url.endsWith('/revision'))).toEqual([
-    {
-      url: '/api/v1/documents/doc-2/revision',
-      method: 'POST',
-      body: { version: 3 },
-    },
-  ]);
-  expect(
-    screen.queryByRole('region', { name: 'Angebot bearbeiten' }),
-  ).toBeNull();
-});
-
-test('a mismatched revision response is ignored and the linked draft is recovered from the list', async () => {
-  const list = vi
-    .fn()
-    .mockReturnValueOnce(Response.json([acceptedOffer]))
-    .mockReturnValue(Response.json([acceptedOffer, revisionDraft]));
-  const { calls } = setup({
-    documentsResponse: list,
-    revision: () =>
-      Response.json(
-        { ...revisionDraft, predecessorDocumentId: 'unrelated' },
-        { status: 201 },
-      ),
-  });
-  render(<EventDocuments {...props} />);
-  await confirmOfferRevision(
-    await screen.findByRole('button', {
-      name: 'Angebot AN-2030-0001 bearbeiten',
-    }),
-  );
-  await screen.findByDisplayValue(offerWording.subject);
-  expect(list).toHaveBeenCalledTimes(2);
-  expect(calls.filter((call) => call.url.endsWith('/revision'))).toHaveLength(
-    1,
-  );
-  expect(
-    screen.getByRole('link', {
-      name: 'Vorgängerangebot AN-2030-0001 als PDF öffnen',
-    }),
-  ).toBeTruthy();
-});
-
-test('a finalized revision replay stays in the list with its current offer status', async () => {
-  const finalRevision = {
-    ...revisionDraft,
-    number: 'AN-2030-0005',
-    state: 'final',
-    finalizedAt: finalized.finalizedAt,
-    version: 3,
-  };
-  setup({
-    documentsResponse: vi
+test.each([
+  [
+    409,
+    'conflict',
+    'Angebot wurde zwischenzeitlich geändert. Bitte erneut auf „Bearbeiten“ klicken.',
+  ],
+  [
+    409,
+    'invalid_state',
+    'Dieses Dokument lässt sich nicht mehr überarbeiten. Gibt es bereits eine neuere Fassung?',
+  ],
+  [
+    400,
+    'missing_reference',
+    'Für dieses Dokument fehlen gespeicherte Angaben, die für eine Überarbeitung nötig sind.',
+  ],
+  [
+    400,
+    undefined,
+    'Dieses Dokument lässt sich nicht mehr überarbeiten. Gibt es bereits eine neuere Fassung?',
+  ],
+])(
+  'a refused revision (%s %s) refreshes the offer without opening an editor',
+  async (status, error, message) => {
+    const list = vi
       .fn()
-      .mockReturnValueOnce(Response.json([acceptedOffer]))
-      .mockReturnValue(
-        Response.json([
-          acceptedOffer,
-          { ...finalRevision, offerStatus: 'sent' },
-        ]),
-      ),
-    revision: () => Response.json(finalRevision, { status: 201 }),
+      .mockReturnValueOnce(Response.json([sentOffer]))
+      .mockReturnValue(Response.json([acceptedOffer]));
+    const { calls } = setup({
+      documentsResponse: list,
+      revision: () =>
+        error
+          ? Response.json({ error }, { status })
+          : new Response('nicht lesbar', { status }),
+    });
+    render(<EventDocuments {...props} />);
+    await confirmOfferRevision(
+      await screen.findByRole('button', {
+        name: 'Angebot AN-2030-0001 bearbeiten',
+      }),
+    );
+    await screen.findByText(message);
+    await screen.findByText('Angenommen');
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(revisionCalls(calls)).toHaveLength(1);
+    expect(
+      screen.queryByRole('region', { name: 'Angebot bearbeiten' }),
+    ).toBeNull();
+  },
+);
+
+test('a revision reply for another document opens no editor', async () => {
+  setup({
+    documents: [acceptedOffer],
+    revision: () =>
+      Response.json({ ...revisionDraft, kind: 'invoice' }, { status: 201 }),
   });
   render(<EventDocuments {...props} />);
   await confirmOfferRevision(
@@ -1056,16 +974,10 @@ test('a finalized revision replay stays in the list with its current offer statu
       name: 'Angebot AN-2030-0001 bearbeiten',
     }),
   );
-  await screen.findByText('Die Überarbeitung wurde bereits finalisiert.');
+  await screen.findByText(/Die Überarbeitung konnte nicht geöffnet werden/);
   expect(
     screen.queryByRole('region', { name: 'Angebot bearbeiten' }),
   ).toBeNull();
-  expect(
-    screen.getByRole('button', { name: 'Angebot AN-2030-0005 bereitstellen' }),
-  ).toBeTruthy();
-  expect(
-    screen.getByRole('button', { name: 'Angebot AN-2030-0005 annehmen' }),
-  ).toBeTruthy();
 });
 
 test.each(['ancestor', 'descendant'] as const)(
@@ -7779,7 +7691,7 @@ test('a final invoice opens the regular editor only after confirming', async () 
   };
   const baseFetch = globalThis.fetch;
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
-    if (url.endsWith('/invoice-revision')) {
+    if (url.endsWith('/same-number-revision')) {
       requests.push(JSON.parse(String(init?.body)));
       return Promise.resolve(Response.json(revision, { status: 201 }));
     }
@@ -7795,7 +7707,7 @@ test('a final invoice opens the regular editor only after confirming', async () 
   const dialog = screen.getByRole('dialog', {
     name: 'Rechnung bereits finalisiert',
   });
-  expect(within(dialog).getByText(/Rechnungsnummer gleich/)).toBeTruthy();
+  expect(within(dialog).getByText(/Nummer gleich/)).toBeTruthy();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
   expect(requests).toEqual([]);
   expect(document.activeElement).toBe(edit);
@@ -7850,7 +7762,7 @@ test('invoice history distinguishes archived invoices and legacy amendments', as
   );
   const history = screen.getByRole('dialog', { name: 'Frühere Fassungen' });
   const archived = await within(history).findByRole('link', {
-    name: 'Archivierte Rechnungsfassung 2 öffnen',
+    name: 'Archivierte Fassung 2 öffnen',
   });
   expect(archived.getAttribute('href')).toBe(
     '/api/v1/documents/doc-re-1/amendments/2/pdf',
@@ -7864,12 +7776,12 @@ test('invoice revision failures keep the invoice accessible and can be retried',
   setup({ documents: [invoiceFinal] });
   const baseFetch = globalThis.fetch;
   const replies = [
-    Response.json({}, { status: 409 }),
+    Response.json({ error: 'conflict' }, { status: 409 }),
     Response.json({}, { status: 503 }),
     Response.json({}, { status: 201 }),
   ];
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
-    if (url.endsWith('/invoice-revision'))
+    if (url.endsWith('/same-number-revision'))
       return Promise.resolve(replies.shift());
     return baseFetch(url, init);
   });

@@ -1837,7 +1837,7 @@ export function documentRepository(
     if (!row) throw new DocumentError('not_found');
   }
 
-  async function publishInvoiceRevision(
+  async function publishRevision(
     tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
     actorId: string,
     sourceId: string,
@@ -1862,7 +1862,15 @@ export function documentRepository(
     const { applied, sourceDocumentId } = await settlementOf(tx, sourceId);
     if ((applied ?? 0) > after)
       throw new DocumentError('deposits_exceed_order');
-    if (before !== after) {
+    // An offer or a confirmation is the order its advances are billed against:
+    // a lower revised order may not fall below what is already billed.
+    if (!isInvoiceKind(original.kind) && before !== after) {
+      const { applied: billed } = await depositSums(tx, sourceId),
+        { credited, debited } = await correctionSums(tx, sourceId);
+      if (billed > after + debited - credited)
+        throw new DocumentError('deposits_exceed_order');
+    }
+    if (isInvoiceKind(original.kind) && before !== after) {
       const { claimMinor, paidMinor } = await paymentBalance(
         tx,
         tenantId,
@@ -1922,6 +1930,7 @@ export function documentRepository(
           payment_term_days = r.payment_term_days, bank_account = r.bank_account,
           total_discount_kind = r.total_discount_kind, total_discount_value = r.total_discount_value,
           total_discount_note = r.total_discount_note, due_date = ${snapshot.dueDate}::date,
+          valid_until = ${snapshot.validUntil}::date,
           net_minor = ${snapshot.netMinor}, tax_minor = ${snapshot.taxMinor}, gross_minor = ${snapshot.grossMinor},
           snapshot_hash = ${snapshot.hash}, pdf_hash = ${pdf.hash}, finalized_at = ${at},
           mail_sent_at = CASE WHEN d.pdf_hash = ${pdf.hash} THEN d.mail_sent_at END, version = d.version + 1
@@ -2066,7 +2075,7 @@ export function documentRepository(
       };
       const where = and(
         scope,
-        sql`(documents.predecessor_document_id IS NULL OR documents.kind = 'offer')`,
+        sql`(documents.predecessor_document_id IS NULL OR documents.state <> 'draft')`,
         filters.eventId ? eq(documents.eventId, filters.eventId) : undefined,
         filters.kind ? eq(documents.kind, filters.kind) : undefined,
         filters.state ? eq(documents.state, filters.state) : undefined,
@@ -2827,79 +2836,10 @@ export function documentRepository(
       });
       return (await readOne(db, id))!;
     },
-    async createOfferRevision(
-      actorId: string,
-      offerId: string,
-      expectedVersion: number,
-    ) {
-      return db.transaction(async (tx) => {
-        await lockTenant(tx, tenantId);
-        await requireAdministrator(tx, tenantId, actorId);
-        const [offer] = await tx
-          .select()
-          .from(documents)
-          .where(and(scope, eq(documents.id, offerId)))
-          .for('update');
-        if (!offer) throw new DocumentError('not_found');
-        if (offer.kind !== 'offer') throw new DocumentError('invalid_kind');
-        const [existing] = await tx
-          .select({ id: documents.id })
-          .from(documents)
-          .where(and(scope, eq(predecessorDocumentId, offerId)));
-        // A retry opens the same revision even if the source status has moved.
-        let id = existing?.id;
-        if (!id) {
-          if (offer.state !== 'final') throw new DocumentError('invalid_state');
-          if (offer.version !== expectedVersion)
-            throw new DocumentError('conflict');
-          const { offerStatus } = await offerStateOf(tx, offerId);
-          if (offerStatus === 'withdrawn')
-            throw new DocumentError('invalid_state');
-          if (
-            !offer.contactId ||
-            offer.subject === null ||
-            offer.introText === null ||
-            offer.outroText === null ||
-            offer.validityDays === null
-          )
-            throw new DocumentError('missing_reference');
-          await assertReference(tx, 'event', offer.eventId);
-          const lines = await readLines(tx, offerId);
-          const services = lines.filter((line) => line.kind !== 'info');
-          if (!services.length) throw new DocumentError('empty_lines');
-          const totals = documentTotals(services);
-          id = randomUUID();
-          await tx.insert(documents).values({
-            tenantId,
-            id,
-            kind: 'offer',
-            templateId: offer.templateId,
-            eventId: offer.eventId,
-            contactId: offer.contactId,
-            predecessorDocumentId: offer.id,
-            issuedAt: now(),
-            subject: offer.subject,
-            introText: offer.introText,
-            outroText: offer.outroText,
-            validityDays: offer.validityDays,
-            totalDiscountKind: offer.totalDiscountKind,
-            totalDiscountValue: offer.totalDiscountValue,
-            totalDiscountNote: offer.totalDiscountNote,
-            netMinor: totals.netMinor,
-            taxMinor: totals.taxMinor,
-            grossMinor: totals.grossMinor,
-          });
-          await insertLines(tx, id, lines);
-          await appendAudit(tx, tenantId, 'document.created', actorId, id);
-        }
-        return {
-          ...(await readOne(tx, id))!,
-          predecessorDocumentId: offer.id,
-          predecessorNumber: offer.number,
-        };
-      });
-    },
-    async createInvoiceRevision(
+    // DOC-REV-02: every finalized document except a credit or debit note is
+    // revised like an invoice - one linked draft, published later under the
+    // same number. A correction keeps its own bounded path.
+    async createSameNumberRevision(
       actorId: string,
       sourceId: string,
       expectedVersion: number,
@@ -2913,17 +2853,32 @@ export function documentRepository(
           .where(and(scope, eq(documents.id, sourceId)))
           .for('update');
         if (!source) throw new DocumentError('not_found');
-        if (source.kind !== 'invoice' && source.kind !== 'deposit_invoice')
+        if (source.kind === 'correction')
           throw new DocumentError('invalid_kind');
         if (source.state !== 'final' || !source.number || !source.pdfHash)
           throw new DocumentError('invalid_state');
-        if (source.version !== expectedVersion)
-          throw new DocumentError('conflict');
         const [existing] = await tx
-          .select({ id: documents.id })
+          .select({ id: documents.id, state: documents.state })
           .from(documents)
           .where(and(scope, eq(predecessorDocumentId, sourceId)));
-        if (existing) return (await readOne(tx, existing.id))!;
+        // An offer revised before DOC-REV-02 already has a numbered successor;
+        // that newer offer is the one to revise.
+        if (existing?.state === 'final')
+          throw new DocumentError('invalid_state');
+        const origin = {
+          predecessorDocumentId: sourceId,
+          predecessorNumber: source.number,
+        };
+        // A retry opens the same draft even if the source has moved meanwhile.
+        if (existing)
+          return { ...(await readOne(tx, existing.id))!, ...origin };
+        if (source.version !== expectedVersion)
+          throw new DocumentError('conflict');
+        if (
+          source.kind === 'offer' &&
+          (await offerStateOf(tx, sourceId)).offerStatus === 'withdrawn'
+        )
+          throw new DocumentError('invalid_state');
 
         const id = randomUUID();
         await tx.execute(sql`
@@ -2940,7 +2895,7 @@ export function documentRepository(
           FROM documents WHERE tenant_id = ${tenantId} AND id = ${sourceId}`);
         await insertLines(tx, id, await readLines(tx, sourceId));
         await appendAudit(tx, tenantId, 'document.created', actorId, id);
-        return (await readOne(tx, id))!;
+        return { ...(await readOne(tx, id))!, ...origin };
       });
     },
     // BKP019.b: an accepted offer becomes a confirmation draft without a single
@@ -3735,9 +3690,7 @@ export function documentRepository(
             .select({ predecessor: predecessorDocumentId })
             .from(documents)
             .where(and(scope, eq(documents.id, id)));
-          const sourceId = isInvoiceKind(document.kind)
-            ? draft?.predecessor
-            : null;
+          const sourceId = draft?.predecessor;
           const snapshot = await snapshotFor(
             tx,
             sourceId ? { ...document, id: sourceId } : document,
@@ -3787,8 +3740,8 @@ export function documentRepository(
         if (!completeDocument) throw new DocumentError('not_found');
         if (!completeDocument.lines.some((line) => line.kind !== 'info'))
           throw new DocumentError('empty_lines');
-        if (isInvoiceKind(document.kind) && document.predecessorDocumentId)
-          return publishInvoiceRevision(
+        if (document.predecessorDocumentId)
+          return publishRevision(
             tx,
             actorId,
             document.predecessorDocumentId,
@@ -4964,42 +4917,49 @@ export function registerDocumentRoutes(
       }
     },
   );
-  app.post<{ Params: { id: string }; Body: { version: number } }>(
+  // DOC-REV-02: one revision path for every finalized document; the two older
+  // names answer the same way.
+  for (const path of [
+    '/api/v1/documents/:id/same-number-revision',
     '/api/v1/documents/:id/revision',
-    {
-      schema: {
-        params,
-        body: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['version'],
-          properties: { version: { type: 'integer', minimum: 1 } },
-        },
-        response: {
-          201: {
-            ...row,
-            required: [...row.required, ...Object.keys(predecessorFields)],
-            properties: { ...row.properties, ...predecessorFields },
+    '/api/v1/documents/:id/invoice-revision',
+  ])
+    app.post<{ Params: { id: string }; Body: { version: number } }>(
+      path,
+      {
+        schema: {
+          params,
+          body: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['version'],
+            properties: { version: { type: 'integer', minimum: 1 } },
+          },
+          response: {
+            201: {
+              ...row,
+              required: [...row.required, ...Object.keys(predecessorFields)],
+              properties: { ...row.properties, ...predecessorFields },
+            },
           },
         },
       },
-    },
-    async (request, reply) => {
-      try {
-        return reply
-          .code(201)
-          .send(
-            await repo.createOfferRevision(
-              request.authSession!.userId,
-              request.params.id,
-              request.body.version,
-            ),
-          );
-      } catch (error) {
-        return failure(error, reply);
-      }
-    },
-  );
+      async (request, reply) => {
+        try {
+          return reply
+            .code(201)
+            .send(
+              await repo.createSameNumberRevision(
+                request.authSession!.userId,
+                request.params.id,
+                request.body.version,
+              ),
+            );
+        } catch (error) {
+          return failure(error, reply);
+        }
+      },
+    );
   // BKP019.b: the confirmation is copied from an accepted offer. Same auth,
   // CSRF, tenant lock, version guard and audit path as every other document
   // write; only the source is a document instead of a template.
@@ -5189,33 +5149,6 @@ export function registerDocumentRoutes(
       fullInvoice: { type: 'boolean' },
     },
   };
-  app.post<{ Params: { id: string }; Body: { version: number } }>(
-    '/api/v1/documents/:id/invoice-revision',
-    {
-      schema: {
-        params,
-        body: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['version'],
-          properties: { version: { type: 'integer', minimum: 1 } },
-        },
-        response: { 201: row },
-      },
-    },
-    async (request, reply) => {
-      try {
-        const draft = await repo.createInvoiceRevision(
-          request.authSession!.userId,
-          request.params.id,
-          request.body.version,
-        );
-        return reply.code(201).send(draft);
-      } catch (error) {
-        return failure(error, reply);
-      }
-    },
-  );
   const amendmentsPath = '/api/v1/documents/:id/amendments';
   app.get<{ Params: { id: string } }>(
     amendmentsPath,

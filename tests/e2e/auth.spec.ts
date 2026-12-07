@@ -1834,7 +1834,7 @@ async function signInScenario(
       name: 'Frühere Fassungen',
     });
     const archived = invoiceHistory.getByRole('link', {
-      name: 'Archivierte Rechnungsfassung 1 öffnen',
+      name: 'Archivierte Fassung 1 öffnen',
     });
     await expect(archived).toBeVisible();
     const archivedPdf = await page.request.get(
