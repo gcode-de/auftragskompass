@@ -31,6 +31,10 @@ export {
   taskNotificationRepository,
 } from './task-notifications.js';
 export { registerWorkflowRoutes } from './workflows.js';
+export {
+  registerSalutationRoutes,
+  salutationRepository,
+} from './salutation.js';
 export { registerResourceRoutes } from './resources.js';
 export { registerProductRoutes } from './products.js';
 

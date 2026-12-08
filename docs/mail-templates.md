@@ -46,18 +46,21 @@ Die Vorschau löst Betreff und Inhalt mit **festen, offensichtlich fiktiven
 Beispielwerten** auf – analog zur Dokumentlayout-Vorschau, niemals abgeleitet
 aus echten Datensätzen (eine Vorlage gehört zu keinem Kunden):
 
-| Platzhalter            | Beispielwert                       |
-| ---------------------- | ---------------------------------- |
-| `{{contact}}`          | `Alex Beispiel`                    |
-| `{{contactFirstName}}` | `Alex`                             |
-| `{{contactLastName}}`  | `Beispiel`                         |
-| `{{event}}`            | `Fiktives Sommerfest`              |
-| `{{date}}`             | `26.10.2030`                       |
-| `{{location}}`         | `Beispielsaal`                     |
-| `{{eventType}}`        | `Feier`                            |
-| `{{package}}`          | `Paket Beispiel`                   |
-| `{{total}}`            | `119,00 €`                         |
-| `{{documentLink}}`     | `https://example.invalid/vorschau` |
+| Platzhalter             | Beispielwert                       |
+| ----------------------- | ---------------------------------- |
+| `{{contact}}`           | `Alex Beispiel`                    |
+| `{{contactFirstName}}`  | `Alex`                             |
+| `{{contactLastName}}`   | `Beispiel`                         |
+| `{{greeting}}`          | `Hallo Frau Beispiel`              |
+| `{{closing}}`           | `Mit freundlichen Grüßen`          |
+| `{{contactSalutation}}` | `Frau`                             |
+| `{{event}}`             | `Fiktives Sommerfest`              |
+| `{{date}}`              | `26.10.2030`                       |
+| `{{location}}`          | `Beispielsaal`                     |
+| `{{eventType}}`         | `Feier`                            |
+| `{{package}}`           | `Paket Beispiel`                   |
+| `{{total}}`             | `119,00 €`                         |
+| `{{documentLink}}`      | `https://example.invalid/vorschau` |
 
 Die Antwort (`subject`, `bodyHtml`, `bodyText`, `missing`) hat dieselbe Form
 wie die Dokument-Mail-Vorschau. Unbekannte Platzhalter werden abgelehnt – die

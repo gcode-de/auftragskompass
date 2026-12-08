@@ -1,6 +1,12 @@
 import sanitizeHtml from 'sanitize-html';
 import { templatePlaceholders } from './document-templates.js';
 import { formatDocumentDate, formatMinorUnits } from './document-totals.js';
+import {
+  closingOf,
+  greetingLine,
+  type SalutationContact,
+  type SalutationSettings,
+} from './salutation.js';
 
 // MAIL-EDITOR-01: the mail body contract. The editor produces the documented
 // allowlist, but nothing here trusts the client: the server sanitizes, the
@@ -12,6 +18,10 @@ export const mailPlaceholders = [
   ...templatePlaceholders,
   'contactFirstName',
   'contactLastName',
+  // SAL-01: the greeting line, the closing and Frau/Herr of the contact.
+  'greeting',
+  'closing',
+  'contactSalutation',
 ] as const;
 export type MailPlaceholder = (typeof mailPlaceholders)[number];
 
@@ -70,6 +80,12 @@ export function escapeMailHtmlText(value: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+/** A placeholder value inside mail HTML: escaped, its line breaks kept (a
+ *  closing may span lines, SAL-01). */
+export function mailHtmlValue(value: string): string {
+  return escapeMailHtmlText(value).replace(/\r?\n/g, '<br>');
 }
 
 // The mail allowlist, exactly as documented in docs/mail-editor.md: text
@@ -156,7 +172,13 @@ export type MailValueSources = {
   origin: string;
   // MAIL-EVENT-02: null for a free mail; total and link then have no value.
   document: { id: string; grossMinor: number } | null;
-  contact?: { name: string; firstName: string; personalName: string } | null;
+  contact?:
+    | ({ name: string; firstName: string; personalName: string } & Partial<
+        Pick<SalutationContact, 'salutation' | 'addressForm' | 'greeting'>
+      >)
+    | null;
+  /** SAL-01: the tenant's greeting words and closings. */
+  salutation?: Omit<SalutationSettings, 'version'>;
   event?: {
     name: string;
     eventDate: string | null;
@@ -190,6 +212,19 @@ export function mailPlaceholderValues(
       .replace(/\s+/g, ' ');
     if (firstName && personalName.startsWith(firstName + ' '))
       values.contactLastName = personalName.slice(firstName.length + 1);
+    const contact = {
+      salutation: sources.contact.salutation ?? '',
+      addressForm: sources.contact.addressForm ?? 'formal',
+      greeting: sources.contact.greeting ?? '',
+      firstName: sources.contact.firstName,
+      personalName: sources.contact.personalName,
+    } satisfies SalutationContact;
+    if (contact.salutation)
+      values.contactSalutation = contact.salutation === 'ms' ? 'Frau' : 'Herr';
+    if (sources.salutation) {
+      values.greeting = greetingLine(contact, sources.salutation);
+      values.closing = closingOf(contact.addressForm, sources.salutation);
+    }
   }
   const event = sources.event;
   if (event) {

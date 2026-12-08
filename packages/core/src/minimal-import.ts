@@ -157,7 +157,13 @@ const validators = Object.fromEntries(
             // MAIL-EDITOR-01a: the first name is optional exactly like in the
             // contact API, so old import files stay valid.
             required: Object.keys(fields[section]).filter(
-              (name) => name !== 'firstName',
+              (name) =>
+                ![
+                  'firstName',
+                  'salutation',
+                  'addressForm',
+                  'greeting',
+                ].includes(name),
             ),
             properties: fields[section],
           },

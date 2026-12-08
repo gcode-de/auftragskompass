@@ -45,6 +45,27 @@ export const mailPlaceholderOffers = [
       'Ersetzt durch den Nachnamen, wenn der gespeicherte Vorname zum vollständigen Namen passt, zum Beispiel von Beispiel.',
   },
   {
+    name: 'greeting',
+    label: 'Begrüßung',
+    meaning: 'Grußzeile passend zu Sie oder Du',
+    description:
+      'Ersetzt durch die Grußzeile des Kontakts, zum Beispiel Hallo Frau Beispiel oder bei Du Hallo Alex. Die Wörter stehen in den E-Mail-Einstellungen, eine eigene Grußzeile im Kontakt hat Vorrang.',
+  },
+  {
+    name: 'closing',
+    label: 'Schlussformel',
+    meaning: 'Grußformel passend zu Sie oder Du',
+    description:
+      'Ersetzt durch die Schlussformel aus den E-Mail-Einstellungen, für Sie oder Du, zum Beispiel Mit freundlichen Grüßen.',
+  },
+  {
+    name: 'contactSalutation',
+    label: 'Anrede',
+    meaning: 'Frau oder Herr',
+    description:
+      'Ersetzt durch Frau oder Herr aus dem Kontakt. Ohne hinterlegte Anrede bleibt die Stelle sichtbar.',
+  },
+  {
     name: 'event',
     label: 'Veranstaltung',
     meaning: 'Name der Veranstaltung',

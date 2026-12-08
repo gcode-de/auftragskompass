@@ -371,6 +371,9 @@ test('creates private and company contacts with the existing fields and country 
       phone: '',
       mobile: '',
       state: 'active',
+      salutation: '',
+      addressForm: 'formal',
+      greeting: '',
     },
   });
   dialog = await openCreate();
@@ -414,6 +417,43 @@ test('the dialog edits the separate contact first name as its own field', async 
   submitSave(dialog);
   await screen.findByText('Kontakt gespeichert.');
   expect(mutations[0]).toMatchObject({ firstName: 'Erika' });
+});
+// SAL-01: Anrede, Ansprache and an own greeting line travel with the contact.
+test('the dialog edits how the contact is addressed in mails', async () => {
+  const mutations: Record<string, unknown>[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, options?: RequestInit) => {
+      if (options) {
+        mutations.push(JSON.parse(String(options.body)));
+        return Response.json({ ...row, salutation: 'mr', version: 2 });
+      }
+      return Response.json([
+        { ...row, salutation: 'ms', addressForm: 'formal' },
+      ]);
+    }),
+  );
+  render(<ContactPanel csrfToken="csrf" />);
+  await screen.findByText('Synthetic Company');
+  const dialog = await openEdit('Synthetic Company');
+  const salutation = within(dialog).getByLabelText(
+    'Anrede',
+  ) as HTMLSelectElement;
+  expect(salutation.value).toBe('ms');
+  fireEvent.change(salutation, { target: { value: 'mr' } });
+  fireEvent.change(within(dialog).getByLabelText('Ansprache'), {
+    target: { value: 'informal' },
+  });
+  fireEvent.change(within(dialog).getByLabelText('Eigene Grußzeile'), {
+    target: { value: ' Moin Kai ' },
+  });
+  submitSave(dialog);
+  await screen.findByText('Kontakt gespeichert.');
+  expect(mutations[0]).toMatchObject({
+    salutation: 'mr',
+    addressForm: 'informal',
+    greeting: 'Moin Kai',
+  });
 });
 // CONTACT-EDIT-01: one person (Vorname + Nachname) moves between Hauptperson
 // and Haupt-Ansprechpartner; Firmenname exists only for a company.
