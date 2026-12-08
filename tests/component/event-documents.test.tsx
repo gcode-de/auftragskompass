@@ -2416,13 +2416,14 @@ test('drafts, withdrawn offers and offers with a confirmation hide the direct in
 
 async function openBlankInvoice() {
   const trigger = await openOfferCreate();
+  // RG-BLANK-01: without a source an invoice starts empty.
   fireEvent.change(screen.getByLabelText('Dokumentenart'), {
-    target: { value: 'blank_invoice' },
+    target: { value: 'invoice' },
   });
   return {
     trigger,
     dialog: screen.getByRole('dialog', {
-      name: 'Rechnung ohne Auftragsbestätigung anlegen',
+      name: 'Rechnung anlegen',
     }),
   };
 }
@@ -2500,7 +2501,7 @@ test('an unclear free invoice resumes the frozen request after close and remount
   });
   fireEvent.click(retry);
   const resumed = screen.getByRole('dialog', {
-    name: 'Rechnung ohne Auftragsbestätigung anlegen',
+    name: 'Rechnung anlegen',
   });
   fireEvent.click(
     within(resumed).getByRole('button', { name: 'Anlage erneut versuchen' }),
@@ -2535,7 +2536,7 @@ test('a damaged free invoice request requires a list check before it can be disc
   });
   fireEvent.click(button);
   const dialog = screen.getByRole('dialog', {
-    name: 'Rechnung ohne Auftragsbestätigung anlegen',
+    name: 'Rechnung anlegen',
   });
   await within(dialog).findByText(/gespeicherte Auftrag ist beschädigt/);
   expect(
@@ -2594,7 +2595,7 @@ test('a damaged contact id and incomplete list cannot clear a frozen request', a
     await screen.findByRole('button', { name: 'Anlage fortsetzen' }),
   );
   const dialog = screen.getByRole('dialog', {
-    name: 'Rechnung ohne Auftragsbestätigung anlegen',
+    name: 'Rechnung anlegen',
   });
   for (let attempt = 2; attempt <= 5; attempt++) {
     fireEvent.click(
@@ -2681,7 +2682,7 @@ test('changing the main contact while the free invoice is pending keeps the froz
   const kind = screen.getByLabelText('Dokumentenart');
   fireEvent.change(kind, { target: { value: 'offer' } });
   expect(within(dialog).getByLabelText('Vorlage')).toBeTruthy();
-  fireEvent.change(kind, { target: { value: 'blank_invoice' } });
+  fireEvent.change(kind, { target: { value: 'invoice' } });
   view.rerender(<EventDocuments {...blankInvoiceProps} />);
   fireEvent.click(
     within(dialog).getByRole('button', { name: 'Anlage erneut versuchen' }),
@@ -2824,9 +2825,23 @@ test('invoice picker excludes invoiced, withdrawn, draft and foreign-event confi
     target: { value: 'invoice' },
   });
   const source = screen.getByLabelText('Quellbeleg') as HTMLSelectElement;
-  expect(Array.from(source.options).map((option) => option.value)).toEqual([
-    'available',
+  // RG-BLANK-01: "Keiner" starts an empty invoice; the source leads.
+  expect(
+    Array.from(source.options).map((option) => [option.value, option.text]),
+  ).toEqual([
+    ['', 'Keiner – leere Rechnung'],
+    ['available', 'Auftragsbestätigung AB-2'],
   ]);
+  expect(source.value).toBe('available');
+  fireEvent.change(source, { target: { value: '' } });
+  expect(
+    screen.getByRole('button', { name: 'Rechnungsentwurf anlegen' }),
+  ).toBeTruthy();
+  expect(screen.getByText(/startet ohne Positionen/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Quellbeleg'), {
+    target: { value: 'available' },
+  });
+  expect(screen.getByRole('button', { name: 'Rechnung anlegen' })).toBeTruthy();
 });
 
 // DOC-CREATE-02-Rest: the final invoice picker uses the same exclusion rules as

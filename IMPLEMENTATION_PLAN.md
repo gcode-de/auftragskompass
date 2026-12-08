@@ -60,6 +60,16 @@ Ressourcenbereich ein zweites Mal ab.
       (abgeleiteter und nummerierter Code, PUT verlangt Code), Komponente
       (Felder, Speichern, Escape, Fehler, Anlegen), Chromium (Zeile als
       Ganzes, Journey). Commit `feat: edit resources directly in their record`.
+- [x] **RG-BLANK-01 — Rechnung ohne Quellbeleg im normalen Weg.** Nutzauftrag
+      08.12.2026: „Rechnung“ verlangte einen Quellbeleg; die leere Rechnung
+      stand versteckt als eigene Art „Rechnung ohne Auftragsbestätigung“.
+      Jetzt bietet „Quellbeleg“ unter „Rechnung“ zuerst „Keiner – leere
+      Rechnung“; ohne Quellbeleg ist das vorgewählt, mit Quellbeleg führt
+      dieser. Die eigene Art entfällt im Menü; Anlage, Wiederholung und
+      Schutz vor Doppelanlage bleiben die der freien Rechnung. Ohne
+      Server-Änderung. Abnahme: Komponente (Auswahl, Wechsel, freie Rechnung),
+      Chromium (verlorene Antwort, eine Rechnung). Commit
+      `feat: create an invoice without a source document`.
 
 ## Kleinunternehmerregelung wie Bookitup (Nutzauftrag 06.12.2026)
 
