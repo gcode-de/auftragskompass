@@ -415,13 +415,23 @@ describe('renderDocumentHtml', () => {
     expect(html).toContain(
       '<td>199,00 €</td><td>1 Stück</td><td>199,00 €</td>',
     );
-    expect(html).toContain('<td>Netto</td><td>199,00 €</td>');
+    // DOC-NET-BOLD-01: a net document prints its net sum bold.
+    expect(html).toContain(
+      '<tr class="totals-net"><td>Netto</td><td>199,00 €</td>',
+    );
     expect(html).toContain('<td>Umsatzsteuer 19 %</td><td>37,81 €</td>');
     expect(html).toContain('<td>Brutto</td><td>236,81 €</td>');
-    // A net position adds no CSS rule: the style block stays byte-identical.
+    // Only that one rule joins the style block; a gross document keeps it
+    // byte-identical.
     const styles = (markup: string) =>
       markup.slice(markup.indexOf('<style>'), markup.indexOf('</style>'));
-    expect(styles(html)).toBe(styles(renderDocumentHtml(base)));
+    expect(styles(html)).toBe(
+      styles(renderDocumentHtml(base)).replace(
+        '      .totals-main tr:not(:last-child)',
+        '      .totals-net { font-weight: bold; }\n      .totals-main tr:not(:last-child)',
+      ),
+    );
+    expect(renderDocumentHtml(base)).not.toContain('totals-net');
   });
   test('a mixed document prints every row in its own price basis', () => {
     const html = renderDocumentHtml({
@@ -450,7 +460,9 @@ describe('renderDocumentHtml', () => {
     expect(html).toContain(
       '<td>119,00 €</td><td>1 Stück</td><td>119,00 €</td>',
     );
-    expect(html).toContain('<td>Netto</td><td>400,00 €</td>');
+    // A mixed document is no net document: its net sum stays regular.
+    expect(html).toContain('<tr><td>Netto</td><td>400,00 €</td>');
+    expect(html).not.toContain('totals-net');
     expect(html).toContain('<td>Brutto</td><td>476,00 €</td>');
   });
   test('prints an amount discount in place of the percentage, without a new style', () => {

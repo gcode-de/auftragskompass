@@ -1015,6 +1015,10 @@ Der Platzhalter `{{total}}` nennt seitdem den Zahlbetrag nach Gesamtrabatt.
 Der Summenblock im Editor zeigt unter dem gespeicherten Gesamtbetrag den
 gespeicherten Rabatt und den „Zu zahlenden Betrag“.
 
+Sind alle Positionen netto bepreist (DOC-NET-BOLD-01, 08.12.2026), druckt
+das PDF die Zeile „Netto“ im Summenblock fett, wie den Gesamtbetrag. Brutto-
+und gemischte Dokumente bleiben byte-gleich.
+
 ## Zeilenbeträge in der Preisgrundlage der Position (25.11.2026)
 
 Jede Positionszeile im PDF liest sich in ihrer eigenen Preisgrundlage: Ist der
