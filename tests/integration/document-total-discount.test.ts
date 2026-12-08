@@ -744,6 +744,88 @@ test('the route answers 400 for an unpayable discount and keeps the draft', asyn
     });
     expect(loneHalf.statusCode).toBe(400);
     expect(loneHalf.json()).toEqual({ error: 'invalid_content' });
+    // DOC-LIVE-TOTALS-01: the editor's live sums come from the same
+    // arithmetic as the save, without touching the stored row.
+    const totals = (payload: Record<string, unknown>, auth = true) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/documents/totals',
+        ...(auth ? { cookies, headers } : {}),
+        payload,
+      });
+    const lines = [
+      {
+        description: 'Fiktive Fotobox',
+        quantity: 1,
+        unit: 'Stück',
+        unitPriceMinor: 24900,
+        taxBasisPoints: 1900,
+        discountBasisPoints: 0,
+        priceBasis: 'gross',
+      },
+      { kind: 'info', description: 'Fiktiver Hinweis' },
+      {
+        description: 'Fiktive Option',
+        optional: true,
+        quantity: 1,
+        unit: 'Stück',
+        unitPriceMinor: 5000,
+        taxBasisPoints: 1900,
+        discountBasisPoints: 0,
+        priceBasis: 'gross',
+      },
+    ];
+    const plain = await totals({ lines });
+    expect(plain.statusCode).toBe(200);
+    // Info and optional positions add nothing, like in the saved draft.
+    expect(plain.json()).toEqual({
+      netMinor: 20924,
+      taxMinor: 3976,
+      grossMinor: 24900,
+      discountMinor: null,
+      payableMinor: null,
+    });
+    expect(
+      (
+        await totals({
+          lines,
+          totalDiscountKind: 'percent',
+          totalDiscountValue: 1000,
+        })
+      ).json(),
+    ).toMatchObject({
+      grossMinor: 24900,
+      discountMinor: 2490,
+      payableMinor: 22410,
+    });
+    expect(
+      (
+        await totals({
+          lines,
+          totalDiscountKind: null,
+          totalDiscountValue: null,
+        })
+      ).json(),
+    ).toMatchObject({ discountMinor: null, payableMinor: null });
+    const tooMuch = await totals({
+      lines,
+      totalDiscountKind: 'amount',
+      totalDiscountValue: 24901,
+    });
+    expect(tooMuch.statusCode).toBe(400);
+    expect(tooMuch.json()).toEqual({ error: 'invalid_content' });
+    expect(
+      (
+        await totals({
+          lines: lines.slice(0, 1).map((entry) => ({
+            ...entry,
+            taxBasisPoints: 10001,
+          })),
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect((await totals({ lines: [] })).statusCode).toBe(400);
+    expect((await totals({ lines }, false)).statusCode).toBe(401);
     // Every refusal left the stored decision of the successful write alone.
     expect(await storedDiscount(alpha.id, draft.id)).toMatchObject({
       kind: 'percent',

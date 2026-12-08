@@ -175,6 +175,7 @@ function setup(
     finalize?: (body: unknown) => Response | Promise<Response>;
     eventDetail?: object;
     eventRemove?: () => Promise<Response>;
+    totals?: (body: Record<string, unknown>) => Response | Promise<Response>;
   } = {},
 ) {
   const calls: { url: string; method: string; body?: unknown }[] = [];
@@ -310,6 +311,12 @@ function setup(
       };
       return Response.json(current);
     }
+    if (
+      options.totals &&
+      url === '/api/v1/documents/totals' &&
+      method === 'POST'
+    )
+      return options.totals(body as Record<string, unknown>);
     if (url === '/api/v1/documents/doc-1/finalize' && method === 'POST') {
       if (options.finalize) return options.finalize(body);
       return Response.json(finalized);
@@ -2819,6 +2826,100 @@ test('the editor names its field groups with legends and keeps the sum apart', a
     'value',
     'Viele Grüße',
   );
+});
+
+// DOC-LIVE-TOTALS-01: a change shows its sums before saving; the server
+// computes them, the browser only shows them.
+test('changed prices and discounts show their sums before saving', async () => {
+  const requests: Record<string, unknown>[] = [];
+  let answer = () =>
+    Response.json({
+      netMinor: 41849,
+      taxMinor: 7951,
+      grossMinor: 49800,
+      discountMinor: null,
+      payableMinor: null,
+    });
+  const { calls } = setup({
+    totals: (body) => {
+      requests.push(body);
+      return answer();
+    },
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  const summary = await screen.findByRole('group', {
+    name: 'Summen und Hinweise',
+  });
+  expect(requests).toHaveLength(0);
+  const price = screen.getAllByLabelText(
+    'Einzelpreis (Brutto) in Euro',
+  )[0] as HTMLInputElement;
+  // Typing waits for a pause: three keystrokes ask once.
+  for (const value of ['4', '49', '498.00'])
+    fireEvent.change(price, { target: { value } });
+  expect(
+    await within(summary).findByText('Gesamtbetrag: 498,00 €'),
+  ).toBeTruthy();
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({
+    lines: [expect.objectContaining({ unitPriceMinor: 49800 })],
+    totalDiscountKind: null,
+    totalDiscountValue: null,
+  });
+  expect(within(summary).getByText('Netto: 418,49 €')).toBeTruthy();
+  const hint = () => summary.querySelector('.offer-draft-live-hint')!;
+  expect(hint().textContent).toMatch(/ungespeicherten Eingaben/);
+  // A document discount shows the payable amount as well.
+  answer = () =>
+    Response.json({
+      netMinor: 41849,
+      taxMinor: 7951,
+      grossMinor: 49800,
+      discountMinor: 4980,
+      payableMinor: 44820,
+    });
+  fireEvent.change(screen.getByLabelText('Art des Gesamtrabatts'), {
+    target: { value: 'percent' },
+  });
+  fireEvent.change(screen.getByLabelText('Gesamtrabatt in Prozent'), {
+    target: { value: '10' },
+  });
+  expect(
+    await within(summary).findByText('Zu zahlender Betrag: 448,20 €'),
+  ).toBeTruthy();
+  expect(within(summary).getByText('Gesamtrabatt: −49,80 €')).toBeTruthy();
+  expect(requests.at(-1)).toMatchObject({
+    totalDiscountKind: 'percent',
+    totalDiscountValue: 1000,
+  });
+  // An unreadable input asks nothing and falls back to the saved sums.
+  const before = requests.length;
+  fireEvent.change(price, { target: { value: 'abc' } });
+  expect(
+    await within(summary).findByText(/Gespeicherter Gesamtbetrag: 249,00/),
+  ).toBeTruthy();
+  expect(hint().textContent).toMatch(/sobald alle Eingaben gültig sind/);
+  // A refused or failed answer keeps the saved sums as well.
+  answer = () => Response.json({ error: 'invalid_line' }, { status: 400 });
+  fireEvent.change(price, { target: { value: '1.00' } });
+  await waitFor(() => expect(requests.length).toBe(before + 1));
+  expect(within(summary).getByText(/Gespeicherter Gesamtbetrag/)).toBeTruthy();
+  await waitFor(() =>
+    expect(hint().textContent).toMatch(/ließen sich nicht berechnen/),
+  );
+  // So does a lost connection.
+  answer = () => {
+    throw new TypeError('offline');
+  };
+  fireEvent.change(price, { target: { value: '2.00' } });
+  await waitFor(() => expect(requests.length).toBe(before + 2));
+  expect(
+    await within(summary).findByText(/ließen sich nicht berechnen/),
+  ).toBeTruthy();
+  expect(calls.some((call) => call.method === 'PUT')).toBe(false);
 });
 
 // DOC-PRODUCT-01.4 / EDITOR-LAYOUT-01: one discount per position. The mode

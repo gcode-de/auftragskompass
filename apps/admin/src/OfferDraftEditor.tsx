@@ -433,6 +433,14 @@ function totalDiscountDraft(
   };
 }
 
+type LiveTotals = {
+  netMinor: number;
+  taxMinor: number;
+  grossMinor: number;
+  discountMinor: number | null;
+  payableMinor: number | null;
+};
+
 // The stored discount resolved like `applyTotalDiscount` on the server: exact
 // integers, halves rounded up.
 function savedTotalDiscount(detail: {
@@ -896,6 +904,8 @@ export function OfferDraftEditor({
       }),
     isBlocked = conflict || uncertain;
   const savedDiscount = detail ? savedTotalDiscount(detail) : null;
+  const [liveTotals, setLiveTotals] = useState<LiveTotals | null>(null),
+    [liveFailed, setLiveFailed] = useState(false);
   const hasPricedLines = lineValues.some((line) => line.kind !== 'info'),
     hasOptionalLines = lineValues.some(
       (line) => line.kind !== 'info' && line.optional,
@@ -1100,6 +1110,95 @@ export function OfferDraftEditor({
     );
     return bases.size > 1 ? 'mixed' : bases.has('net') ? 'net' : 'gross';
   })();
+  // DOC-LIVE-TOTALS-01: an unsaved change shows its sums at once. The server
+  // computes them with the arithmetic of a save (nothing is stored), so the
+  // browser never keeps a second total. Typing waits for a short pause.
+  const liveBody = (() => {
+    if (!values || !dirty || quantityOnly || !validTotalDiscount) return null;
+    try {
+      const discount = totalDiscountDraft(values, documentBasis);
+      return JSON.stringify({
+        lines: lineValues.map(lineDraft),
+        totalDiscountKind: discount.totalDiscountKind,
+        totalDiscountValue: discount.totalDiscountValue,
+      });
+    } catch {
+      return null;
+    }
+  })();
+  useEffect(() => {
+    // The last live sum stays while the next one is computed; only a saved
+    // or invalid state falls back to the stored sums.
+    setLiveFailed(false);
+    if (!liveBody) return setLiveTotals(null);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const reply = await fetch('/api/v1/documents/totals', {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'x-csrf-token': csrfToken,
+            },
+            body: liveBody,
+            signal: controller.signal,
+          });
+          const result = reply.ok ? ((await reply.json()) as LiveTotals) : null;
+          if (
+            result &&
+            [result.netMinor, result.taxMinor, result.grossMinor].every(
+              (value) => Number.isSafeInteger(value) && value >= 0,
+            )
+          )
+            setLiveTotals(result);
+          else {
+            setLiveTotals(null);
+            setLiveFailed(true);
+          }
+        } catch {
+          // An aborted request belongs to an older input.
+          if (!controller.signal.aborted) {
+            setLiveTotals(null);
+            setLiveFailed(true);
+          }
+        }
+      })();
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [liveBody, csrfToken]);
+  const shownTotals = liveTotals ??
+      detail ?? { netMinor: 0, taxMinor: 0, grossMinor: 0 },
+    liveRequest =
+      liveTotals && liveBody
+        ? (JSON.parse(liveBody!) as {
+            totalDiscountKind: string | null;
+            totalDiscountValue: number | null;
+          })
+        : null,
+    shownDiscount = liveTotals
+      ? liveTotals.discountMinor !== null && liveTotals.payableMinor !== null
+        ? {
+            discountMinor: liveTotals.discountMinor,
+            payableMinor: liveTotals.payableMinor,
+            netValue:
+              liveRequest?.totalDiscountKind === 'net_amount'
+                ? (liveRequest.totalDiscountValue ?? 0)
+                : null,
+          }
+        : null
+      : savedDiscount
+        ? {
+            ...savedDiscount,
+            netValue:
+              detail?.totalDiscountKind === 'net_amount'
+                ? (detail.totalDiscountValue ?? 0)
+                : null,
+          }
+        : null;
   // Switching converts each entered price (and a euro discount) so the sums
   // stay the same up to cent rounding; an unreadable value is left for the
   // field's own validation.
@@ -2257,49 +2356,58 @@ export function OfferDraftEditor({
                 <div className="offer-draft-totals">
                   {/* KU-02: like Bookitup and the PDF, only the total under
                     § 19 UStG - as long as nothing stored carries a tax. */}
-                  {!(smallBusiness && detail.taxMinor === 0) && (
+                  {!(smallBusiness && shownTotals.taxMinor === 0) && (
                     <>
                       <p className="offer-draft-subtotal">
-                        Netto: {exactMinorUnits(detail.netMinor)} €
+                        Netto: {exactMinorUnits(shownTotals.netMinor)} €
                       </p>
                       <p className="offer-draft-subtotal">
-                        Umsatzsteuer: {exactMinorUnits(detail.taxMinor)} €
+                        Umsatzsteuer: {exactMinorUnits(shownTotals.taxMinor)} €
                       </p>
                     </>
                   )}
                   <p
                     className={
-                      savedDiscount
+                      shownDiscount
                         ? 'offer-draft-subtotal'
                         : 'offer-draft-total'
                     }
                   >
-                    Gespeicherter Gesamtbetrag:{' '}
-                    {exactMinorUnits(detail.grossMinor)} €
+                    {liveTotals ? 'Gesamtbetrag' : 'Gespeicherter Gesamtbetrag'}
+                    : {exactMinorUnits(shownTotals.grossMinor)} €
                   </p>
-                  {/* DOC-DISCOUNT-NET-01: the saved discount and what is left
-                    to pay, in the arithmetic of the PDF. */}
-                  {savedDiscount && (
+                  {/* DOC-DISCOUNT-NET-01: the discount and what is left to
+                    pay, in the arithmetic of the PDF. */}
+                  {shownDiscount && (
                     <>
                       <p className="offer-draft-subtotal">
-                        {detail.totalDiscountKind === 'net_amount'
+                        {shownDiscount.netValue !== null
                           ? 'Gesamtrabatt netto'
                           : 'Gesamtrabatt'}
                         : −
                         {exactMinorUnits(
-                          detail.totalDiscountKind === 'net_amount'
-                            ? (detail.totalDiscountValue ?? 0)
-                            : savedDiscount.discountMinor,
+                          shownDiscount.netValue ?? shownDiscount.discountMinor,
                         )}{' '}
                         €
                       </p>
                       <p className="offer-draft-total">
                         Zu zahlender Betrag:{' '}
-                        {exactMinorUnits(savedDiscount.payableMinor)} €
+                        {exactMinorUnits(shownDiscount.payableMinor)} €
                       </p>
                     </>
                   )}
                 </div>
+                {dirty && (
+                  <p className="document-hint offer-draft-live-hint">
+                    {liveTotals
+                      ? 'Summen der ungespeicherten Eingaben; „Speichern“ übernimmt sie.'
+                      : liveFailed
+                        ? 'Die Summen ließen sich nicht berechnen. „Speichern“ prüft die Eingaben.'
+                        : liveBody
+                          ? 'Summen werden berechnet …'
+                          : 'Die Summen folgen, sobald alle Eingaben gültig sind.'}
+                  </p>
+                )}
                 {hasOptionalLines && (
                   <p className="document-hint">
                     Der Gesamtbetrag wird ohne optionale Positionen berechnet.

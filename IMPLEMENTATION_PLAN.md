@@ -70,6 +70,18 @@ Ressourcenbereich ein zweites Mal ab.
       Server-Änderung. Abnahme: Komponente (Auswahl, Wechsel, freie Rechnung),
       Chromium (verlorene Antwort, eine Rechnung). Commit
       `feat: create an invoice without a source document`.
+- [x] **DOC-LIVE-TOTALS-01 — Summen ohne Speichern.** Nutzauftrag
+      08.12.2026: Netto, Umsatzsteuer, Gesamtbetrag, Gesamtrabatt und
+      Zahlbetrag folgen im Editor jeder Änderung an Preisen, Mengen,
+      Produkten und Rabatten nach einer kurzen Tipppause. Der Server rechnet
+      mit derselben Arithmetik wie beim Speichern
+      (`POST /api/v1/documents/totals`, liest und schreibt nichts); der
+      Browser hält keine zweite Summe. Ungültige Eingaben oder eine
+      abgelehnte Berechnung zeigen die gespeicherten Summen mit Hinweis.
+      Ohne Migration. Abnahme: Integration (Summen, Info und Optional,
+      Rabatt, 400, 401), Komponente (Tipppause, Rabatt, ungültig, Ablehnung,
+      Verbindung), Chromium. Commit
+      `feat: show document totals before saving`.
 
 ## Kleinunternehmerregelung wie Bookitup (Nutzauftrag 06.12.2026)
 
