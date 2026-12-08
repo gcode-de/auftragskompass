@@ -215,6 +215,11 @@ export function ContactInlineEditor({
         idPrefix={'contact-inline-' + contact.id}
         values={save.values}
         control={handlers}
+        firstName={save.values.firstName}
+        onPick={(salutation) => {
+          save.setField('salutation', salutation);
+          save.commitFields(['salutation']);
+        }}
       />
       {Object.values(invalid).some(Boolean) && (
         <p id="contact-inline-invalid" role="alert">

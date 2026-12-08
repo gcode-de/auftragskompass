@@ -17,6 +17,7 @@ import {
   registerTaskRoutes,
   registerTaskNotificationRoutes,
   registerSalutationRoutes,
+  genderizeLookup,
   registerWorkflowRoutes,
   registerResourceRoutes,
   registerProductRoutes,
@@ -154,7 +155,13 @@ try {
     registerReminderRoutes(app, pool, auth.tenantId);
     registerTaskRoutes(app, pool, auth.tenantId);
     registerTaskNotificationRoutes(app, pool, auth.tenantId);
-    registerSalutationRoutes(app, pool, auth.tenantId);
+    // SAL-02: the genderize.io key is optional (free tier without it).
+    registerSalutationRoutes(
+      app,
+      pool,
+      auth.tenantId,
+      genderizeLookup(process.env.AK_GENDERIZE_API_KEY?.trim() ?? ''),
+    );
     registerWorkflowRoutes(app, pool, auth.tenantId);
     registerResourceRoutes(app, pool, auth.tenantId);
     registerProductRoutes(app, pool, auth.tenantId);

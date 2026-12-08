@@ -96,6 +96,24 @@ sonst ist er das ganze Wort für Herr („Liebe/Lieber“). Ohne Frau/Herr bleib
 die Schrägstrichform sichtbar stehen. `{{closing}}` darf mehrzeilig sein; im
 HTML wird jeder Zeilenumbruch eines Werts zu `<br />`.
 
+### Anrede-Vorschlag (SAL-02, 08.12.2026)
+
+Solange im Kontakt keine Anrede gewählt ist, fragt die Oberfläche nach
+kurzer Tipppause `GET /api/v1/salutation-suggestion?firstName=…` (nur
+Administratoren). Der Server sendet ausschließlich das erste Wort des
+Vornamens, kleingeschrieben, mit `country_id=DE` an genderize.io (Zeitlimit
+3 s). Vorgeschlagen wird nur bei Wahrscheinlichkeit ≥ 0,9 und mindestens zehn
+Belegen; „Übernehmen“ setzt die Anrede, sonst ändert sich nichts. Antworten
+liegen ein Jahr in `first_name_genders` (Migration 0119; nur Vorname, ohne
+Mandant, da ohne Bezug zu einem Kontakt). Ein Fehler (offline, Tageslimit)
+liefert `unavailable: true`, wird nicht gespeichert und zeigt keinen
+Vorschlag. Der Schalter „Frau oder Herr aus dem Vornamen vorschlagen“ in den
+Anrede-Einstellungen (`suggestSalutation`, Standard an) schaltet die Abfrage
+ab; ein Schreibzugriff ohne das Feld behält den Wert. Der Schlüssel
+`AK_GENDERIZE_API_KEY` ist optional (ohne Schlüssel gilt das freie
+Tageskontingent) und gehört in die Umgebungsdatei der API außerhalb des
+Repositorys.
+
 **Umgang mit fehlenden und unbekannten Werten:** ein unbekannter Platzhalter
 macht den Inhalt ungültig (`400 invalid_content`) – wie bei den Dokumenten
 schlägt ein Tippfehler nicht still durch. Ein bekannter Platzhalter ohne Wert

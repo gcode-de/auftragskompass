@@ -5,6 +5,8 @@ type Settings = {
   greetingInformal: string;
   closingFormal: string;
   closingInformal: string;
+  /** SAL-02; an older answer may lack it. */
+  suggestSalutation?: boolean;
   version: number;
 };
 type Draft = Omit<Settings, 'version'>;
@@ -13,6 +15,7 @@ const draftOf = (value: Settings): Draft => ({
   greetingInformal: value.greetingInformal,
   closingFormal: value.closingFormal,
   closingInformal: value.closingInformal,
+  suggestSalutation: value.suggestSalutation ?? true,
 });
 
 // SAL-01: the words of {{greeting}} and {{closing}}, one pair for "Sie" and
@@ -47,7 +50,14 @@ export function SalutationSettingsPanel({ csrfToken }: { csrfToken: string }) {
     setDraft((current) => (current ? { ...current, ...patch } : current));
   async function save() {
     if (!saved || !draft) return;
-    if (Object.values(draft).some((value) => !value.trim())) {
+    if (
+      [
+        draft.greetingFormal,
+        draft.greetingInformal,
+        draft.closingFormal,
+        draft.closingInformal,
+      ].some((value) => !value.trim())
+    ) {
       setAlert(true);
       setMessage('Bitte alle vier Felder ausfüllen.');
       return;
@@ -138,6 +148,22 @@ export function SalutationSettingsPanel({ csrfToken }: { csrfToken: string }) {
             </small>
             {closing('closingFormal', 'Schlussformel bei Sie')}
             {closing('closingInformal', 'Schlussformel bei Du')}
+            <label className="workflow-repeat">
+              <input
+                type="checkbox"
+                checked={draft.suggestSalutation ?? true}
+                aria-describedby={id + 'suggest-hint'}
+                onChange={(event) =>
+                  change({ suggestSalutation: event.target.checked })
+                }
+              />
+              Frau oder Herr aus dem Vornamen vorschlagen
+            </label>
+            <small id={id + 'suggest-hint'}>
+              Im Kontakt erscheint ein Vorschlag zum Übernehmen. Dafür geht nur
+              der Vorname an genderize.io; ein Ergebnis wird ein Jahr lang
+              gespeichert.
+            </small>
             <button className="secondary-action">
               Anrede und Grußformel speichern
             </button>

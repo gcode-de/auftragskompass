@@ -103,9 +103,13 @@ nutzt nach Nutzerentscheidung genderize.io mit dem Vornamen.
       Schrägstrich, Schluss), Integration (Route, Versionen, Kontaktfelder,
       Mail mit Platzhaltern), Komponente (Kontaktdialog, Einstellungen).
       Commit `feat: address contacts by salutation and address form`.
-- [ ] **SAL-02 — Anrede-Vorschlag per genderize.io.** Aus dem Vornamen,
+- [x] **SAL-02 — Anrede-Vorschlag per genderize.io.** Aus dem Vornamen,
       nur ab hoher Wahrscheinlichkeit, mit Ein-Klick-Übernahme, abschaltbar,
-      Ergebnisse zwischengespeichert.
+      Ergebnisse zwischengespeichert. Migration 0119, optionaler Schlüssel
+      `AK_GENDERIZE_API_KEY`. Abnahme: Unit (Name, Abfrage, Fehler),
+      Integration (Schwelle, Cache, Ablauf, Ausfall, Schalter, 401),
+      Komponente (Vorschlag übernehmen, Schalter). Commit
+      `feat: suggest the salutation from the first name`.
 - [ ] **SAL-03 — Anrede im Anfrageformular.** Optionales Feld, übernimmt
       Frau/Herr in den Kontakt.
 - [ ] **SAL-04 — Du/Sie-Vorschläge aus gesendeten Mails.** Grußzeile und

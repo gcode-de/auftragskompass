@@ -455,6 +455,50 @@ test('the dialog edits how the contact is addressed in mails', async () => {
     greeting: 'Moin Kai',
   });
 });
+// SAL-02: a clear suggestion from the first name is taken over with a click;
+// an unclear or failed one shows nothing.
+test('the dialog suggests Frau or Herr from the first name', async () => {
+  const mutations: Record<string, unknown>[] = [];
+  const asked: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.startsWith('/api/v1/salutation-suggestion')) {
+        asked.push(url);
+        if (url.endsWith('Kim')) return new Response('{}', { status: 502 });
+        return Response.json({
+          salutation: url.endsWith('Erika') ? 'ms' : null,
+          probability: url.endsWith('Erika') ? 0.98 : null,
+          unavailable: false,
+          enabled: true,
+        });
+      }
+      if (options) {
+        mutations.push(JSON.parse(String(options.body)));
+        return Response.json({ ...row, salutation: 'ms', version: 2 });
+      }
+      return Response.json([row]);
+    }),
+  );
+  render(<ContactPanel csrfToken="csrf" />);
+  await screen.findByText('Synthetic Company');
+  const dialog = await openEdit('Synthetic Company');
+  const firstName = within(dialog).getByLabelText('Vorname');
+  fireEvent.change(firstName, { target: { value: 'Kim' } });
+  await waitFor(() => expect(asked).toHaveLength(1));
+  fireEvent.change(firstName, { target: { value: 'Erika' } });
+  await within(dialog).findByText(/genderize\.io, 98 %/);
+  expect(asked.at(-1)).toBe('/api/v1/salutation-suggestion?firstName=Erika');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Übernehmen' }));
+  expect(
+    (within(dialog).getByLabelText('Anrede') as HTMLSelectElement).value,
+  ).toBe('ms');
+  // A chosen Anrede needs no suggestion.
+  expect(within(dialog).queryByText(/Vorschlag/)).toBeNull();
+  submitSave(dialog);
+  await screen.findByText('Kontakt gespeichert.');
+  expect(mutations[0]).toMatchObject({ firstName: 'Erika', salutation: 'ms' });
+});
 // CONTACT-EDIT-01: one person (Vorname + Nachname) moves between Hauptperson
 // and Haupt-Ansprechpartner; Firmenname exists only for a company.
 function savingFetcher(rows: Record<string, unknown>[]) {

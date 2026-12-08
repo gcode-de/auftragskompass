@@ -1,10 +1,12 @@
 import { expect, test } from 'vitest';
 import {
   closingOf,
+  genderizeLookup,
   greetingLine,
   greetingWord,
   lastNameOf,
   salutationDefaults,
+  suggestionName,
   type SalutationContact,
 } from '../../packages/core/src/salutation.js';
 import { mailPlaceholderValues } from '../../packages/core/src/mail-content.js';
@@ -140,4 +142,43 @@ test('the mail values carry greeting, closing and Frau/Herr', () => {
     closing: 'Mit freundlichen Grüßen\nIhr Kai Fiktiv',
     contactSalutation: 'Herr',
   });
+});
+
+// SAL-02: only the first word of the first name, lower case, goes out.
+test('the suggestion reads the first word of a plausible first name', () => {
+  expect(suggestionName('  Anna-Lena  Marie ')).toBe('anna-lena');
+  expect(suggestionName('Zoë')).toBe('zoë');
+  expect(suggestionName('')).toBeNull();
+  expect(suggestionName('<b>x')).toBeNull();
+  expect(suggestionName('1234')).toBeNull();
+});
+
+test('the genderize lookup sends the name for Germany and reads the answer', async () => {
+  const urls: string[] = [];
+  const fetcher = async (url: URL | RequestInfo) => {
+    urls.push(String(url));
+    return Response.json({
+      name: 'kai',
+      gender: 'male',
+      probability: 0.97,
+      count: 1200,
+    });
+  };
+  await expect(
+    genderizeLookup('fictional-key', fetcher as typeof fetch)('kai'),
+  ).resolves.toEqual({ gender: 'male', probability: 0.97, count: 1200 });
+  expect(urls[0]).toBe(
+    'https://api.genderize.io/?name=kai&country_id=DE&apikey=fictional-key',
+  );
+  const answer = (body: unknown, status = 200) =>
+    genderizeLookup('', (async () =>
+      Response.json(body, { status })) as typeof fetch)('kim');
+  await expect(
+    answer({ gender: null, probability: 0, count: 0 }),
+  ).resolves.toEqual({ gender: null, probability: 0, count: 0 });
+  await expect(
+    answer({ gender: 'x', probability: 2, count: 3 }),
+  ).resolves.toEqual({ gender: null, probability: 1, count: 3 });
+  await expect(answer({ error: 'limit' }, 429)).rejects.toThrow('429');
+  await expect(answer({ gender: 'male' })).rejects.toThrow('answer');
 });

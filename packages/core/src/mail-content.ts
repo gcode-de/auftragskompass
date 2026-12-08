@@ -5,7 +5,7 @@ import {
   closingOf,
   greetingLine,
   type SalutationContact,
-  type SalutationSettings,
+  type SalutationWords,
 } from './salutation.js';
 
 // MAIL-EDITOR-01: the mail body contract. The editor produces the documented
@@ -178,7 +178,7 @@ export type MailValueSources = {
       >)
     | null;
   /** SAL-01: the tenant's greeting words and closings. */
-  salutation?: Omit<SalutationSettings, 'version'>;
+  salutation?: SalutationWords;
   event?: {
     name: string;
     eventDate: string | null;
