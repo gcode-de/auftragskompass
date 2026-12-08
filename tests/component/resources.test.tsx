@@ -17,6 +17,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  window.history.replaceState(null, '', '/');
 });
 const row = {
   id: 'synthetic',
@@ -63,13 +64,17 @@ async function openCreate() {
   fireEvent.click(screen.getByRole('button', { name: 'Ressource anlegen' }));
   return screen.findByRole('dialog', { name: 'Ressource anlegen' });
 }
-async function openEdit(name: string) {
-  const trigger = screen.getByRole('button', {
-    name: 'Ressource bearbeiten: ' + name,
+function openRecord(id: string) {
+  act(() => {
+    window.history.replaceState(null, '', '/#resource-' + id);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
   });
-  trigger.focus();
-  fireEvent.click(trigger);
-  return screen.findByRole('dialog', { name: 'Ressource bearbeiten' });
+  return screen.findByRole('region', { name: 'Ressourcen-Akte' });
+}
+function closeRecord() {
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Ressourcen – Akte schließen' }),
+  );
 }
 function submitSave(dialog: HTMLElement) {
   fireEvent.submit(
@@ -129,18 +134,16 @@ test('the resource page starts with the compact toolbar and the list, without an
   expect(create.getAttribute('title')).toBe('Ressource anlegen');
   expect(create.textContent).toBe('');
   expect(create.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-  const edit = screen.getByRole('button', {
-    name: 'Ressource bearbeiten: Synthetic box',
-  });
-  expect(edit.getAttribute('title')).toBe('Ressource bearbeiten');
-  expect(edit.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-  // The list states name, quantity, category, state and the block flag.
+  // RES-REC-01: the whole row opens the record; the name is its one link
+  // and there is no second edit path beside it.
   expect(screen.getByText('Synthetic box').tagName).toBe('STRONG');
+  const item = screen.getByText('Synthetic box').closest('li')!;
   expect(
-    screen
-      .getByRole('button', { name: 'Ressource bearbeiten: Synthetic box' })
-      .closest('li'),
-  ).toBe(screen.getByText('Synthetic box').closest('li'));
+    within(item)
+      .getAllByRole('link')
+      .map((link) => [link.textContent, link.getAttribute('href')]),
+  ).toEqual([['Synthetic box', '#resource-synthetic']]);
+  expect(within(item).queryAllByRole('button')).toEqual([]);
   expect(
     screen.getByText(
       summaryText('Synthetic spare – 2 Stück – Zubehör – Inaktiv'),
@@ -285,119 +288,83 @@ test('the plus action opens an accessible dialog with focus, focus trap, cancel 
   expect(create).toBe(document.activeElement);
 });
 
-test('keeps the complete field contract and edits with the row version', async () => {
-  const saved: {
-    url: string;
-    method: string | undefined;
-    body: Record<string, unknown>;
-  }[] = [];
+test('creating asks only name, type and category and opens the new record', async () => {
+  const saved: { url: string; body: Record<string, unknown> }[] = [];
+  let rows = [row];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, options?: RequestInit) => {
-      if (!options) return Response.json([row]);
-      saved.push({
-        url,
-        method: options.method,
-        body: JSON.parse(String(options.body)) as Record<string, unknown>,
-      });
-      return Response.json(row);
+      if (url === '/api/v1/resources' && options) {
+        const body = JSON.parse(String(options.body)) as Record<
+          string,
+          unknown
+        >;
+        saved.push({ url, body });
+        const created = {
+          ...row,
+          ...body,
+          id: 'synthetic-new',
+          code: 'SYNTHETIC-NEW-BOX',
+        };
+        rows = [...rows, created];
+        return Response.json(created, { status: 201 });
+      }
+      if (url === '/api/v1/resources') return Response.json(rows);
+      return Response.json([]);
     }),
   );
   render(<ResourcePanel csrfToken="csrf" />);
   await screen.findByText(
     summaryText('Synthetic box – 1 Stück – Fotobox – Aktiv'),
   );
-  let dialog = await openCreate();
-  const fields: [string, string, string][] = [
-    ['Bezeichnung', '', '120'],
-    ['Interner Code', '', '40'],
-    ['Kategorie', '', '120'],
-    ['Beschreibung', '', '2000'],
-    ['Bestand', '1', ''],
-    ['Puffer vorher (Tage)', '1', ''],
-    ['Puffer nachher (Tage)', '1', ''],
-    ['Sortierung', '0', ''],
-  ];
-  for (const [label, value, maxLength] of fields) {
-    const input = within(dialog).getByLabelText(label) as HTMLInputElement;
-    expect(input.value).toBe(value);
-    if (maxLength) expect(input.maxLength).toBe(Number(maxLength));
-  }
+  const dialog = await openCreate();
   expect(
-    (within(dialog).getByLabelText('Zustand') as HTMLSelectElement).value,
-  ).toBe('active');
-  fireEvent.change(within(dialog).getByLabelText('Bezeichnung'), {
-    target: { value: 'Synthetic new box' },
-  });
-  fireEvent.change(within(dialog).getByLabelText('Interner Code'), {
-    target: { value: 'SYN-9' },
-  });
+    Array.from(dialog.querySelectorAll('input, select, textarea')).map(
+      (control) => (control as HTMLInputElement).name,
+    ),
+  ).toEqual(['name', 'kind', 'category']);
+  const name = within(dialog).getByLabelText('Bezeichnung') as HTMLInputElement;
+  expect(name.maxLength).toBe(120);
+  expect(
+    (within(dialog).getByLabelText('Kategorie') as HTMLInputElement).maxLength,
+  ).toBe(120);
+  expect(
+    within(dialog).getByText(/Alles Weitere folgt in der Akte/),
+  ).toBeTruthy();
+  fireEvent.change(name, { target: { value: ' Synthetic new box ' } });
   fireEvent.change(within(dialog).getByLabelText('Kategorie'), {
     target: { value: 'Fotobox' },
   });
-  fireEvent.change(within(dialog).getByLabelText('Beschreibung'), {
-    target: { value: 'Fictional note' },
-  });
-  fireEvent.change(within(dialog).getByLabelText('Bestand'), {
-    target: { value: '4' },
-  });
   submitSave(dialog);
-  await screen.findByText('Ressource gespeichert.');
-  expect(saved[0]!.url).toBe('/api/v1/resources');
-  expect(saved[0]!.method).toBe('POST');
-  expect(saved[0]!.body).toMatchObject({
-    name: 'Synthetic new box',
-    code: 'SYN-9',
-    category: 'Fotobox',
-    description: 'Fictional note',
-    quantity: 4,
-    // RES-DAY-01: one day before and after is the default.
-    beforeDays: 1,
-    afterDays: 1,
-    position: 0,
-    state: 'active',
-    blocked: false,
+  const record = await screen.findByRole('region', {
+    name: 'Ressourcen-Akte',
   });
-  expect(saved[0]!.body.version).toBeUndefined();
-  dialog = await openEdit('Synthetic box');
+  expect(saved).toEqual([
+    {
+      url: '/api/v1/resources',
+      body: {
+        name: 'Synthetic new box',
+        category: 'Fotobox',
+        kind: 'item',
+        description: '',
+        quantity: 1,
+        // RES-DAY-01: one day before and after is the default.
+        beforeDays: 1,
+        afterDays: 1,
+        position: 0,
+        state: 'active',
+        blocked: false,
+      },
+    },
+  ]);
+  expect(window.location.hash).toBe('#resource-synthetic-new');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  // The server's derived code is there to change in the record.
   expect(
-    (within(dialog).getByLabelText('Interner Code') as HTMLInputElement).value,
-  ).toBe('SYN-1');
-  fireEvent.change(within(dialog).getByLabelText('Bezeichnung'), {
-    target: { value: 'Synthetic box renamed' },
-  });
-  submitSave(dialog);
-  await screen.findByText('Ressource gespeichert.');
-  expect(saved[1]!.url).toBe('/api/v1/resources/synthetic');
-  expect(saved[1]!.method).toBe('PUT');
-  expect(saved[1]!.body.version).toBe(1);
-});
-
-test('returns focus to the plus action when the edited row disappears after saving', async () => {
-  let saved = false;
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (_url: string, options?: RequestInit) => {
-      if (options) {
-        saved = true;
-        return Response.json(row);
-      }
-      return Response.json(saved ? [] : [row]);
-    }),
-  );
-  render(<ResourcePanel csrfToken="csrf" />);
-  await screen.findByText(
-    summaryText('Synthetic box – 1 Stück – Fotobox – Aktiv'),
-  );
-  const dialog = await openEdit('Synthetic box');
-  fireEvent.change(within(dialog).getByLabelText('Zustand'), {
-    target: { value: 'archived' },
-  });
-  submitSave(dialog);
-  await screen.findByText('Ressource gespeichert.');
-  expect(screen.getByText(/Noch keine Ressourcen/)).toBeTruthy();
-  const create = screen.getByRole('button', { name: 'Ressource anlegen' });
-  await waitFor(() => expect(create).toBe(document.activeElement));
+    (within(record).getByLabelText('Interner Code') as HTMLInputElement).value,
+  ).toBe('SYNTHETIC-NEW-BOX');
+  closeRecord();
+  expect(screen.getByText('Ressource angelegt.')).toBeTruthy();
 });
 
 test('an untouched dialog is not dirty and a changed draft needs an explicit discard confirmation', async () => {
@@ -408,7 +375,7 @@ test('an untouched dialog is not dirty and a changed draft needs an explicit dis
   await screen.findByText(
     summaryText('Synthetic box – 1 Stück – Fotobox – Aktiv'),
   );
-  let dialog = await openEdit('Synthetic box');
+  let dialog = await openCreate();
   expect(hasUnsavedChanges()).toBe(false);
   fireEvent.change(within(dialog).getByLabelText('Bezeichnung'), {
     target: { value: 'Fictional unsaved box' },
@@ -437,21 +404,25 @@ test('an untouched dialog is not dirty and a changed draft needs an explicit dis
 
 test('a double submit sends exactly one mutation and holds the dialog open while saving', async () => {
   let finish: (response: Response) => void = () => {};
+  let created: typeof row | null = null;
   const fetcher = vi.fn(async (_url: string, options?: RequestInit) =>
     options
       ? new Promise<Response>((resolve) => {
           finish = resolve;
         })
-      : Response.json([row]),
+      : Response.json(created ? [row, created] : [row]),
   );
   vi.stubGlobal('fetch', fetcher);
   render(<ResourcePanel csrfToken="csrf" />);
   await screen.findByText(
     summaryText('Synthetic box – 1 Stück – Fotobox – Aktiv'),
   );
-  const dialog = await openEdit('Synthetic box');
+  const dialog = await openCreate();
   fireEvent.change(within(dialog).getByLabelText('Bezeichnung'), {
     target: { value: 'Synthetic pending box' },
+  });
+  fireEvent.change(within(dialog).getByLabelText('Kategorie'), {
+    target: { value: 'Fotobox' },
   });
   const form = within(dialog)
     .getByRole('button', { name: 'Ressource speichern' })
@@ -466,39 +437,34 @@ test('a double submit sends exactly one mutation and holds the dialog open while
   fireEvent.keyDown(dialog, { key: 'Escape' });
   expect(screen.getByRole('dialog')).toBeTruthy();
   expect(fetcher.mock.calls.filter(([, options]) => options)).toHaveLength(1);
-  await act(async () =>
-    finish(Response.json({ ...row, name: 'Synthetic pending box' })),
-  );
-  await screen.findByText('Ressource gespeichert.');
+  created = { ...row, id: 'pending', name: 'Synthetic pending box' };
+  await act(async () => finish(Response.json(created)));
+  await screen.findByRole('region', { name: 'Ressourcen-Akte' });
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(fetcher.mock.calls.filter(([, options]) => options)).toHaveLength(1);
 });
 
-test('keeps entered values after conflict, duplicate code, in-use and connection errors', async () => {
-  const errors = ['conflict', 'code_exists', 'resource_in_use'];
+test('keeps entered values after refused and failed creation', async () => {
+  let refuse = true;
   const fetcher = vi.fn(async (_url: string, options?: RequestInit) => {
-    if (!options) return Response.json([retired]);
-    if (!errors.length) throw Error('offline');
-    return Response.json({ error: errors.shift() }, { status: 409 });
+    if (!options) return Response.json([row]);
+    if (!refuse) throw Error('offline');
+    refuse = false;
+    return Response.json({ error: 'invalid' }, { status: 400 });
   });
   vi.stubGlobal('fetch', fetcher);
   render(<ResourcePanel csrfToken="csrf" />);
-  fireEvent.click(await screen.findByLabelText('Archivierte anzeigen'));
   await screen.findByText(
-    summaryText(
-      'Synthetic retired – 3 Stück – Fotobox – Archiviert – Gesperrt',
-    ),
+    summaryText('Synthetic box – 1 Stück – Fotobox – Aktiv'),
   );
-  const dialog = await openEdit('Synthetic retired');
+  const dialog = await openCreate();
   fireEvent.change(within(dialog).getByLabelText('Bezeichnung'), {
     target: { value: 'Synthetic draft box' },
   });
-  for (const text of [
-    /Inzwischen geändert/,
-    /interne Code ist bereits vergeben/,
-    /künftig reserviert/,
-    /Verbindung fehlgeschlagen/,
-  ]) {
+  fireEvent.change(within(dialog).getByLabelText('Kategorie'), {
+    target: { value: 'Fotobox' },
+  });
+  for (const text of [/Anlegen fehlgeschlagen/, /Verbindung fehlgeschlagen/]) {
     submitSave(dialog);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toMatch(text);
@@ -508,13 +474,7 @@ test('keeps entered values after conflict, duplicate code, in-use and connection
     'Synthetic draft box',
   );
   expect(screen.getByRole('dialog')).toBeTruthy();
-  expect(mutations(fetcher)).toHaveLength(4);
-  const body = JSON.parse(String(mutations(fetcher)[0]![1]!.body)) as Record<
-    string,
-    unknown
-  >;
-  expect(body.version).toBe(4);
-  expect(body.name).toBe('Synthetic draft box');
+  expect(mutations(fetcher)).toHaveLength(2);
 });
 
 test('reports a saved resource honestly when the following list load fails and retries with GET only', async () => {
@@ -524,13 +484,19 @@ test('reports a saved resource honestly when the following list load fails and r
   const fetcher = vi.fn(async (_url: string, options?: RequestInit) => {
     if (options) {
       saved = true;
-      return Response.json({ ...row, name: 'Synthetic saved box' });
+      return Response.json({
+        ...row,
+        id: 'synthetic-saved',
+        name: 'Synthetic saved box',
+      });
     }
     listCalls += 1;
     if (failList && listCalls > 1) throw Error('offline');
-    return Response.json([
-      saved ? { ...row, name: 'Synthetic saved box' } : row,
-    ]);
+    return Response.json(
+      saved
+        ? [row, { ...row, id: 'synthetic-saved', name: 'Synthetic saved box' }]
+        : [row],
+    );
   });
   vi.stubGlobal('fetch', fetcher);
   render(<ResourcePanel csrfToken="csrf" />);
@@ -538,17 +504,22 @@ test('reports a saved resource honestly when the following list load fails and r
     summaryText('Synthetic box – 1 Stück – Fotobox – Aktiv'),
   );
   failList = true;
-  const dialog = await openEdit('Synthetic box');
+  const dialog = await openCreate();
   fireEvent.change(within(dialog).getByLabelText('Bezeichnung'), {
     target: { value: 'Synthetic saved box' },
   });
+  fireEvent.change(within(dialog).getByLabelText('Kategorie'), {
+    target: { value: 'Fotobox' },
+  });
   submitSave(dialog);
+  await screen.findByRole('region', { name: 'Ressourcen-Akte' });
+  closeRecord();
   await screen.findByText(
     'Ressource gespeichert, die Liste konnte nicht neu geladen werden.',
   );
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(mutations(fetcher)).toHaveLength(1);
-  expect(screen.getByText('Ressource gespeichert.')).toBeTruthy();
+  expect(screen.getByText('Ressource angelegt.')).toBeTruthy();
   // A failing retry keeps the warning and still sends no second mutation.
   await act(async () => {
     fireEvent.click(
@@ -588,7 +559,9 @@ test('filters by name, code, category and state and keeps the filter state while
       const body = JSON.parse(String(options.body)) as Partial<typeof row>;
       const id = url.split('/').pop();
       rows = rows.map((entry) =>
-        entry.id === id ? { ...entry, ...body, id: entry.id } : entry,
+        entry.id === id
+          ? { ...entry, ...body, id: entry.id, version: entry.version + 1 }
+          : entry,
       );
       return Response.json(rows.find((entry) => entry.id === id));
     }),
@@ -645,8 +618,8 @@ test('filters by name, code, category and state and keeps the filter state while
       ),
     ),
   ).toBeTruthy();
-  let dialog = await openEdit('Synthetic retired');
-  fireEvent.keyDown(dialog, { key: 'Escape' });
+  await openRecord('synthetic-retired');
+  closeRecord();
   expect(search.value).toBe('retired');
   expect(archived.checked).toBe(true);
   fireEvent.change(search, { target: { value: '' } });
@@ -670,12 +643,17 @@ test('filters by name, code, category and state and keeps the filter state while
   expect(screen.queryByText(/Synthetic retired/)).toBeNull();
   fireEvent.click(set);
   expect(set.getAttribute('aria-pressed')).toBe('false');
-  dialog = await openEdit('Synthetic retired');
-  fireEvent.change(within(dialog).getByLabelText('Bezeichnung'), {
-    target: { value: 'Synthetic retired renamed' },
-  });
-  submitSave(dialog);
-  await screen.findByText('Ressource gespeichert.');
+  // Renaming in the record keeps the list's filters.
+  const record = await openRecord('synthetic-retired');
+  const name = within(record).getByLabelText('Name');
+  fireEvent.change(name, { target: { value: 'Synthetic retired renamed' } });
+  fireEvent.blur(name);
+  await waitFor(() =>
+    expect(
+      screen.getByRole('navigation', { name: 'Ressourcen-Akte' }).textContent,
+    ).toContain('Synthetic retired renamed'),
+  );
+  closeRecord();
   expect(search.value).toBe('');
   expect(fotobox.getAttribute('aria-pressed')).toBe('true');
   expect(archived.checked).toBe(true);
@@ -771,79 +749,7 @@ test('reports loading until the list is there and keeps a retry on load failures
   ).toBeNull();
 });
 
-test('resource create, edit, archive, cancel and loading failures', async () => {
-  let rows = [row];
-  const fetcher = vi.fn(async (_url: string, options?: RequestInit) => {
-    if (options) rows = [{ ...row, ...JSON.parse(String(options.body)) }];
-    return Response.json(options ? rows[0] : rows);
-  });
-  vi.stubGlobal('fetch', fetcher);
-  render(<ResourcePanel csrfToken="csrf" />);
-  await screen.findByText(
-    summaryText('Synthetic box – 1 Stück – Fotobox – Aktiv'),
-  );
-  let dialog = await openEdit('Synthetic box');
-  fireEvent.click(
-    within(dialog).getByRole('button', { name: 'Ressource abbrechen' }),
-  );
-  expect(screen.queryByRole('dialog')).toBeNull();
-  dialog = await openCreate();
-  fireEvent.change(within(dialog).getByLabelText('Bezeichnung'), {
-    target: { value: 'New synthetic' },
-  });
-  fireEvent.change(within(dialog).getByLabelText('Interner Code'), {
-    target: { value: 'NEW' },
-  });
-  fireEvent.change(within(dialog).getByLabelText('Kategorie'), {
-    target: { value: 'Fotobox' },
-  });
-  submitSave(dialog);
-  await screen.findByText(
-    summaryText('New synthetic – 1 Stück – Fotobox – Aktiv'),
-  );
-  dialog = await openEdit('New synthetic');
-  fireEvent.click(within(dialog).getByLabelText('Gesperrt'));
-  fireEvent.change(within(dialog).getByLabelText('Zustand'), {
-    target: { value: 'archived' },
-  });
-  submitSave(dialog);
-  // Archived resources show on request only (RES-BKP-02).
-  fireEvent.click(screen.getByLabelText('Archivierte anzeigen'));
-  await screen.findByText(
-    summaryText('New synthetic – 1 Stück – Fotobox – Archiviert – Gesperrt'),
-  );
-  expect(fetcher).toHaveBeenCalledWith(
-    '/api/v1/resources/synthetic',
-    expect.objectContaining({ method: 'PUT' }),
-  );
-});
-
-test('resource failures preserve edits and permit reload', async () => {
-  const errors = ['conflict', 'invalid', 'resource_in_use'];
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (_url: string, options?: RequestInit) => {
-      if (!options) return Response.json([row]);
-      if (!errors.length) throw new Error('offline');
-      return Response.json({ error: errors.shift() }, { status: 409 });
-    }),
-  );
-  render(<ResourcePanel csrfToken="csrf" />);
-  await screen.findByText(
-    summaryText('Synthetic box – 1 Stück – Fotobox – Aktiv'),
-  );
-  const dialog = await openEdit('Synthetic box');
-  for (const text of [
-    /Inzwischen geändert/,
-    /Speichern fehlgeschlagen/,
-    /künftig reserviert/,
-    /Verbindung fehlgeschlagen/,
-  ]) {
-    submitSave(dialog);
-    await screen.findByText(text);
-  }
-  expect(screen.getByRole('dialog')).toBeTruthy();
-  cleanup();
+test('a list that cannot be loaded permits a reload', async () => {
   vi.stubGlobal(
     'fetch',
     vi.fn().mockResolvedValue(new Response(null, { status: 500 })),
@@ -858,19 +764,18 @@ test('resource failures preserve edits and permit reload', async () => {
 
 // RES-BKP-02: Bookitup's type and the managed categories in the dialog.
 test('the dialog chooses the type with its explanation and suggests the managed categories', async () => {
+  let created: typeof row | null = null;
   let categoriesAnswer: () => Promise<Response> = async () =>
     Response.json([
       { id: 'c1', name: 'Hintergründe', parentId: null, version: 1, usage: 0 },
     ]);
   const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
     if (url === '/api/v1/resource-categories') return categoriesAnswer();
-    if (options)
-      return Response.json({
-        ...row,
-        ...JSON.parse(String(options.body)),
-        id: 'created',
-      });
-    return Response.json([row]);
+    if (options) {
+      created = { ...row, ...JSON.parse(String(options.body)), id: 'created' };
+      return Response.json(created);
+    }
+    return Response.json(created ? [row, created] : [row]);
   });
   vi.stubGlobal('fetch', fetcher);
   render(<ResourcePanel csrfToken="csrf" />);
@@ -913,12 +818,9 @@ test('the dialog chooses the type with its explanation and suggests the managed 
   fireEvent.change(within(dialog).getByLabelText('Bezeichnung'), {
     target: { value: 'Synthetic mirror' },
   });
-  fireEvent.change(within(dialog).getByLabelText('Interner Code'), {
-    target: { value: 'MIRROR' },
-  });
   fireEvent.change(category, { target: { value: 'Spiegel' } });
   submitSave(dialog);
-  await screen.findByText('Ressource gespeichert.');
+  await screen.findByRole('region', { name: 'Ressourcen-Akte' });
   const body = JSON.parse(
     String(
       fetcher.mock.calls.find(([, options]) => options?.method === 'POST')![1]!
@@ -928,6 +830,8 @@ test('the dialog chooses the type with its explanation and suggests the managed 
   expect(body).toMatchObject({ kind: 'case', category: 'Spiegel' });
   // Without the category list (failure or none) the list's own ones remain.
   cleanup();
+  window.history.replaceState(null, '', '/');
+  created = null;
   categoriesAnswer = async () => new Response(null, { status: 500 });
   render(<ResourcePanel csrfToken="csrf" />);
   await screen.findByText(

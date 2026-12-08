@@ -19,6 +19,10 @@ ihre bearbeitbaren Werte und verlangt zusätzlich die zuletzt gelesene `version`
 Felder: `name`, `code`, `category`, `description`, `quantity`, `beforeDays`,
 `afterDays`, `blocked`, `position`, `state`. Erfolg: 201 bzw. 200; veraltete Version
 oder doppelter Code: 409; unbekannte oder fremde ID: 404; ungültige Eingabe: 400.
+Seit RES-REC-01 darf POST `code` weglassen: der Server leitet ihn aus dem Namen ab
+(Großbuchstaben, Ziffern und Bindestriche, ohne Akzente, höchstens 32 Zeichen,
+sonst `RESSOURCE`) und hängt `-2`, `-3` … an, solange er vergeben ist. PUT
+verlangt `code` weiterhin.
 Session, Origin und CSRF-Schutz gelten auch hier. Schreibberechtigung wird unter
 Mandantensperre innerhalb der Transaktion erneut geprüft. Änderungen und Audit
 (`resource.created`/`resource.updated`) sind atomar; Audit enthält nur interne IDs.
@@ -29,10 +33,12 @@ denselben Abschnitt ohne Neuladen; Ressourcenzuweisung in Event-Details und
 Kalender bleibt unverändert erreichbar. Die Oberfläche führt mit der
 Bestandsliste: eine kompakte Werkzeugleiste bietet Suche über Name, Code und
 Kategorie, eine Kategorie- und eine Zustandsauswahl (aktive, inaktive und
-archivierte Einträge); „Ressource anlegen“ und die Zeilenaktion „Bearbeiten“
-öffnen den Bearbeitungsdialog bewusst, das Formular ist sonst nicht im
-Tabpfad. Ohne Bestand und ohne Filtertreffer werden getrennte Leerhinweise
-gezeigt; der Filterzustand bleibt beim Editieren erhalten.
+archivierte Einträge). Seit RES-REC-01 öffnet die ganze Zeile die
+Ressourcenakte (der Name bleibt der eine Link); dort sind die Stammdaten und der
+Bestand Felder, die beim Verlassen speichern, Escape verwirft. „Ressource
+anlegen“ fragt wie Bookitup nur Bezeichnung, Typ und Kategorie ab und öffnet
+danach die neue Akte. Ohne Bestand und ohne Filtertreffer werden getrennte
+Leerhinweise gezeigt; der Filterzustand bleibt beim Bearbeiten erhalten.
 
 Archivierung erhält die Ressourcen-ID; ein Löschendpunkt existiert nicht. Historische
 Verweise können den zusammengesetzten Fremdschlüssel `(tenant_id, id)` verwenden.

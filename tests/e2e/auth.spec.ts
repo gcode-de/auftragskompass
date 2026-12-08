@@ -3786,12 +3786,19 @@ async function signInScenario(
     await expect(
       resources.getByRole('link', { name: 'FB1', exact: true }),
     ).toBeFocused();
-    await resources
-      .getByRole('button', { name: 'Ressource bearbeiten: FB1', exact: true })
-      .click();
-    await resources.getByLabel('Gesperrt', { exact: true }).check();
-    await resources
-      .getByRole('button', { name: 'Ressource speichern' })
+    // RES-REC-01: the row opens the record; its fields save on their own.
+    await resources.getByRole('link', { name: 'FB1', exact: true }).click();
+    await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === 'PUT' &&
+          /\/api\/v1\/resources\/[^/]+$/.test(response.url()) &&
+          response.ok(),
+      ),
+      resourceRecord.getByLabel('Gesperrt', { exact: true }).check(),
+    ]);
+    await resourceRecord
+      .getByRole('button', { name: 'Ressourcen – Akte schließen' })
       .click();
     await expect(
       // RES-BKP-02: each row leads with its type.
@@ -4172,13 +4179,13 @@ async function signInScenario(
       window.location.hash = 'resources';
     });
     await expect(page).toHaveURL(/#resources$/);
-    // BKP009: the resource editor is mounted on demand. Open the row's dialog
-    // so the draft below is typed into a real form field.
+    // BKP009: the resource dialog is mounted on demand. Open it so the draft
+    // below is typed into a real form field.
     await resources
-      .getByRole('button', { name: 'Ressource bearbeiten: FB1', exact: true })
+      .getByRole('button', { name: 'Ressource anlegen', exact: true })
       .click();
     await expect(
-      resources.getByRole('dialog', { name: 'Ressource bearbeiten' }),
+      resources.getByRole('dialog', { name: 'Ressource anlegen' }),
     ).toBeVisible();
     await resources
       .getByLabel('Bezeichnung', { exact: true })
@@ -4208,7 +4215,7 @@ async function signInScenario(
       .getByRole('button', { name: 'Ressource abbrechen', exact: true })
       .click();
     await expect(
-      resources.getByRole('dialog', { name: 'Ressource bearbeiten' }),
+      resources.getByRole('dialog', { name: 'Ressource anlegen' }),
     ).toBeHidden();
     await page.goBack();
     await expect(page).toHaveURL(/#settings-products$/);

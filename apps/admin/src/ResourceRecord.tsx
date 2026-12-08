@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { emptyEventFilters, updateUrlSearch } from './url-state.js';
 import { ResourceLinks, type Candidate } from './ResourceLinks.js';
+import { useRecordAutosave } from './useRecordAutosave.js';
 
 // RES-BKP-03: Bookitup's resource record (screens of 31.10.2026): the
 // context column names the resource and switches between Details, Bestand
-// and Planung; the content shows cards. Editing reuses the resource dialog;
+// and Planung; the content shows cards. RES-REC-01: like Bookitup the
+// master data are fields of the record itself, saved on leaving a field;
 // planning happens in the event and is only read here.
 
 export type RecordResource = {
@@ -18,9 +20,67 @@ export type RecordResource = {
   quantity: number;
   beforeDays: number;
   afterDays: number;
+  position: number;
   state: string;
   blocked: boolean;
 };
+// RES-BKP-02: Bookitup's resource types and its explanations of them.
+export const resourceKinds = [
+  [
+    'item',
+    'Item',
+    'Eine einzelne Ressource, wie eine Fotobox oder ein Lautsprecher.',
+  ],
+  [
+    'set',
+    'Set',
+    'Eine logische Sammlung von Ressourcen, wie ein Hochzeitspaket.',
+  ],
+  [
+    'case',
+    'Case',
+    'Ressourcen, die nur zusammen genutzt werden, wie eine Fotobox mit verbauter Kamera.',
+  ],
+] as const;
+type Fields = {
+  name: string;
+  kind: string;
+  category: string;
+  description: string;
+  code: string;
+  quantity: string;
+  beforeDays: string;
+  afterDays: string;
+  position: string;
+  state: string;
+  blocked: boolean;
+};
+type Field = keyof Fields;
+const numberKeys = ['quantity', 'beforeDays', 'afterDays', 'position'] as const;
+function toFields(row: RecordResource): Fields {
+  return {
+    name: row.name,
+    kind: row.kind ?? 'item',
+    category: row.category,
+    description: row.description,
+    code: row.code,
+    quantity: String(row.quantity),
+    beforeDays: String(row.beforeDays),
+    afterDays: String(row.afterDays),
+    position: String(row.position),
+    state: row.state,
+    blocked: Boolean(row.blocked),
+  };
+}
+const saveErrors: Record<string, string> = {
+  conflict: 'Inzwischen geändert. Bitte aktuellen Stand laden.',
+  code_exists:
+    'Der interne Code ist bereits vergeben. Bitte aktuellen Stand laden und einen anderen Code wählen.',
+  resource_in_use:
+    'Die Ressource ist künftig reserviert oder als Fotobox fest zugewiesen. Bestand, Kategorie und Archiv erst nach Prüfung ändern.',
+};
+const unconfirmed =
+  'Speichern nicht bestätigt. Bitte Serverstand prüfen, bevor du erneut speicherst.';
 export type RecordTab = 'details' | 'stock' | 'planning';
 export const recordTabs: readonly [RecordTab, string][] = [
   ['details', 'Details'],
@@ -44,11 +104,6 @@ type Planning = {
   plans: Plan[];
 };
 
-const kindNames: Record<string, string> = {
-  item: 'Item',
-  set: 'Set',
-  case: 'Case',
-};
 const stateNames: Record<string, string> = {
   active: 'Aktiv',
   inactive: 'Inaktiv',
@@ -71,18 +126,179 @@ export function ResourceRecord({
   resource,
   tab,
   candidates,
+  categories,
   csrfToken,
-  onEdit,
+  onSaved,
   onClose,
 }: {
   resource: RecordResource;
   tab: RecordTab;
   candidates: readonly Candidate[];
+  categories: readonly string[];
   csrfToken: string;
-  onEdit: (origin: HTMLElement) => void;
+  onSaved: (row: RecordResource) => void;
   onClose: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const suppressed = useRef<Field | null>(null);
+  const [invalid, setInvalid] = useState<Partial<Record<Field, boolean>>>({});
+  async function read(): Promise<RecordResource> {
+    const response = await fetch('/api/v1/resources');
+    if (!response.ok) throw Error('load');
+    const rows = (await response.json()) as RecordResource[];
+    const row = rows.find((entry) => entry.id === resource.id);
+    if (!row) throw Error('load');
+    return row;
+  }
+  async function write(
+    input: Fields,
+    version: number,
+  ): Promise<RecordResource> {
+    let response: Response;
+    try {
+      response = await fetch('/api/v1/resources/' + resource.id, {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          'x-csrf-token': csrfToken,
+        },
+        body: JSON.stringify({
+          ...input,
+          name: input.name.trim(),
+          code: input.code.trim(),
+          category: input.category.trim(),
+          ...Object.fromEntries(
+            numberKeys.map((key) => [key, Number(input[key])]),
+          ),
+          version,
+        }),
+      });
+    } catch {
+      throw Error(unconfirmed);
+    }
+    if (!response.ok) {
+      const result = (await response.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      throw Error(saveErrors[result?.error ?? ''] ?? unconfirmed);
+    }
+    const row = (await response
+      .json()
+      .catch(() => null)) as RecordResource | null;
+    if (row?.id !== resource.id || row.version !== version + 1)
+      throw Error(unconfirmed);
+    return row;
+  }
+  const save = useRecordAutosave<Fields, RecordResource>({
+    initial: resource,
+    toInput: toFields,
+    write,
+    read,
+    onConfirmed: onSaved,
+  });
+  type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+  function clearInvalid(key: Field) {
+    setInvalid((current) => ({ ...current, [key]: false }));
+  }
+  /** Text and numbers save on leaving the field; Escape discards the edit. */
+  function field(key: Exclude<Field, 'blocked'>) {
+    return {
+      name: key,
+      value: save.values[key],
+      'aria-invalid': Boolean(invalid[key]),
+      onChange: (event: React.ChangeEvent<Control>) => {
+        save.setField(key, event.currentTarget.value);
+        clearInvalid(key);
+        // A choice is complete at once.
+        if (event.currentTarget instanceof HTMLSelectElement)
+          save.commitFields([key]);
+      },
+      onBlur: (event: React.FocusEvent<Control>) => {
+        if (suppressed.current === key) {
+          suppressed.current = null;
+          return;
+        }
+        const control = event.currentTarget;
+        if (
+          !control.checkValidity() ||
+          (control.required && !control.value.trim())
+        ) {
+          setInvalid((current) => ({ ...current, [key]: true }));
+          return;
+        }
+        clearInvalid(key);
+        save.commitFields([key]);
+      },
+      onKeyDown: (event: React.KeyboardEvent<Control>) => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        suppressed.current = key;
+        clearInvalid(key);
+        save.cancelFields([key]);
+        event.currentTarget.blur();
+      },
+    };
+  }
+  const number = (key: (typeof numberKeys)[number], max: number) => ({
+    ...field(key),
+    type: 'number',
+    inputMode: 'numeric' as const,
+    min: 0,
+    max,
+    step: 1,
+    required: true,
+  });
+  const saveState = (
+    <>
+      <p className="record-save-status" role="status">
+        {save.status === 'saving'
+          ? 'Wird gespeichert …'
+          : save.status === 'checking'
+            ? 'Aktueller Stand wird geladen …'
+            : ''}
+      </p>
+      {Object.values(invalid).some(Boolean) && (
+        <p className="field-error" role="alert">
+          Bitte die markierten Felder prüfen.
+        </p>
+      )}
+      {save.status === 'paused' && (
+        <div className="reload-warning" role="alert">
+          <p>{save.error || unconfirmed}</p>
+          <button
+            type="button"
+            className="tertiary-action"
+            onClick={() => void save.reconcile()}
+          >
+            Aktuellen Stand laden
+          </button>
+        </div>
+      )}
+      {save.status === 'review' && save.remote && (
+        <div className="reload-warning" role="alert">
+          <p>Der aktuelle Stand unterscheidet sich von deiner Eingabe.</p>
+          <button
+            type="button"
+            className="tertiary-action"
+            onClick={() => {
+              setInvalid({});
+              save.useRemote();
+            }}
+          >
+            Serverstand übernehmen
+          </button>
+          <button
+            type="button"
+            className="tertiary-action"
+            onClick={save.reapply}
+          >
+            Meine Änderungen anwenden
+          </button>
+        </div>
+      )}
+    </>
+  );
   const [planning, setPlanning] = useState<Planning | null>(null),
     [failed, setFailed] = useState(false),
     [attempt, setAttempt] = useState(0);
@@ -129,28 +345,6 @@ export function ResourceRecord({
       </button>
     </div>
   );
-  const editButton = (label: string) => (
-    <button
-      type="button"
-      className="icon-action tier-quiet-icon"
-      aria-label={`${label}: ${resource.name}`}
-      title={label}
-      onClick={(event) => onEdit(event.currentTarget)}
-    >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-      </svg>
-    </button>
-  );
-
   return (
     <section
       className="resource-record"
@@ -176,45 +370,126 @@ export function ResourceRecord({
         <div className="record-main">
           {tab === 'details' && (
             <section className="record-card" aria-labelledby="resource-master">
-              <div className="card-head">
-                <h3 id="resource-master">Stammdaten</h3>
-                {editButton('Stammdaten bearbeiten')}
+              <h3 id="resource-master">Stammdaten</h3>
+              <p className="muted record-fields-hint">
+                Änderungen werden beim Verlassen eines Feldes gespeichert.
+                Escape verwirft die Eingabe.
+              </p>
+              <div className="record-fields">
+                <label>
+                  Name
+                  <input
+                    {...field('name')}
+                    required
+                    maxLength={120}
+                    autoComplete="off"
+                  />
+                </label>
+                <div className="record-field">
+                  <label>
+                    Typ
+                    <select
+                      {...field('kind')}
+                      aria-describedby="resource-kind-hint"
+                    >
+                      {resourceKinds.map(([value, text]) => (
+                        <option key={value} value={value}>
+                          {text}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p id="resource-kind-hint" className="field-hint">
+                    {
+                      resourceKinds.find(
+                        ([value]) => value === save.values.kind,
+                      )?.[2]
+                    }
+                  </p>
+                </div>
+                <label className="record-field-wide">
+                  Beschreibung
+                  <textarea
+                    {...field('description')}
+                    maxLength={2000}
+                    rows={2}
+                  />
+                </label>
+                <label>
+                  Kategorie
+                  <input
+                    {...field('category')}
+                    required
+                    maxLength={120}
+                    list="record-category-options"
+                    autoComplete="off"
+                  />
+                  <datalist id="record-category-options">
+                    {categories.map((entry) => (
+                      <option key={entry} value={entry} />
+                    ))}
+                  </datalist>
+                </label>
+                <label>
+                  Interner Code
+                  <input
+                    {...field('code')}
+                    required
+                    maxLength={40}
+                    autoComplete="off"
+                  />
+                </label>
+                <label>
+                  Puffer vorher (Tage)
+                  <input {...number('beforeDays', 365)} />
+                </label>
+                <label>
+                  Puffer nachher (Tage)
+                  <input {...number('afterDays', 365)} />
+                </label>
+                <label>
+                  Zustand
+                  <select {...field('state')}>
+                    <option value="active">Aktiv</option>
+                    <option value="inactive">Inaktiv</option>
+                    <option value="archived">Archiviert</option>
+                  </select>
+                </label>
+                <label>
+                  Sortierung
+                  <input {...number('position', 9999)} />
+                </label>
+                <label className="record-field-check">
+                  <input
+                    type="checkbox"
+                    name="blocked"
+                    checked={save.values.blocked}
+                    onChange={(event) => {
+                      save.setField('blocked', event.currentTarget.checked);
+                      save.commitFields(['blocked']);
+                    }}
+                  />
+                  Gesperrt
+                </label>
               </div>
-              <dl className="record-facts">
-                <dt>Name</dt>
-                <dd>{resource.name}</dd>
-                <dt>Typ</dt>
-                <dd>{kindNames[resource.kind] ?? resource.kind}</dd>
-                <dt>Kategorie</dt>
-                <dd>{resource.category}</dd>
-                <dt>Beschreibung</dt>
-                <dd>{resource.description || 'Keine Beschreibung.'}</dd>
-                <dt>Interner Code</dt>
-                <dd>{resource.code}</dd>
-                <dt>Puffer</dt>
-                <dd>
-                  {resource.beforeDays} Tage vorher, {resource.afterDays} Tage
-                  nachher
-                </dd>
-                <dt>Zustand</dt>
-                <dd>
-                  {stateNames[resource.state] ?? resource.state}
-                  {resource.blocked ? ', gesperrt' : ''}
-                </dd>
-              </dl>
+              {saveState}
             </section>
           )}
           {tab === 'stock' && (
             <section className="record-card" aria-labelledby="resource-stock">
-              <div className="card-head">
-                <h3 id="resource-stock">Bestand</h3>
-                {editButton('Bestand bearbeiten')}
+              <h3 id="resource-stock">Bestand</h3>
+              <div className="record-fields">
+                <label>
+                  Bestand (Stück)
+                  <input {...number('quantity', 10000)} />
+                </label>
               </div>
-              <p>
-                <strong>{resource.quantity} Stück</strong> im Bestand
-                {resource.state !== 'active' &&
-                  ` – ${stateNames[resource.state] ?? resource.state}, nicht planbar`}
-              </p>
+              {resource.state !== 'active' && (
+                <p className="muted">
+                  {stateNames[resource.state] ?? resource.state}, nicht planbar.
+                </p>
+              )}
+              {saveState}
               {failed && retry}
               {planning && planning.units.length > 0 && (
                 <ul className="record-units">

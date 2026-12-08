@@ -367,11 +367,12 @@ test('settings lists render one primary action and name every other tier', async
       }),
     ),
   ).toBe('tertiary-action');
-  const editResource = within(resources).getByRole('button', {
-    name: 'Ressource bearbeiten: Synthetic box',
-  });
-  expect(tier(editResource)).toBe('icon-action');
-  expect(editResource.className).toContain('tier-quiet-icon');
+  // RES-REC-01: a row opens its record by its name; no pen beside it.
+  expect(
+    within(resources).queryByRole('button', {
+      name: 'Ressource bearbeiten: Synthetic box',
+    }),
+  ).toBeNull();
   // BKP009.2: the maintenance management is a disclosure of its own. Closed,
   // it mounts no form and contributes no action to the page frame; opened, it
   // is a separate frame with exactly one primary and nothing unnamed.
@@ -1579,14 +1580,12 @@ test('resources resolves its create and save primaries through the hidden-page r
   expect(visibleFrames.length, 'one open editor frame').toBeGreaterThan(0);
   for (const frame of visibleFrames)
     expectAtMostOnePrimary(frame, 'Ressourcen (sichtbarer Rahmen)');
-  // Opening the editor adds the dialog frame with exactly one save primary.
+  // Opening the create dialog adds its frame with exactly one save primary.
   fireEvent.click(
-    within(resources).getByRole('button', {
-      name: 'Ressource bearbeiten: Synthetic box',
-    }),
+    within(resources).getByRole('button', { name: 'Ressource anlegen' }),
   );
   const dialog = await within(resources).findByRole('dialog', {
-    name: 'Ressource bearbeiten',
+    name: 'Ressource anlegen',
   });
   expectAtMostOnePrimary(dialog, 'Ressourcen (Editor)');
   expect(
