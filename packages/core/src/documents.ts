@@ -4620,6 +4620,88 @@ export function registerDocumentRoutes(
       }
     },
   );
+  // DOC-LIVE-TOTALS-01: the editor shows the sums of its unsaved draft. The
+  // server computes them with the very arithmetic of a save, so there is never
+  // a second total in the browser; nothing is read or written.
+  app.post<{
+    Body: {
+      lines: DocumentLineDraft[];
+      totalDiscountKind?: TotalDiscountKind | null;
+      totalDiscountValue?: number | null;
+    };
+  }>(
+    '/api/v1/documents/totals',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['lines'],
+          properties: {
+            lines: { type: 'array', minItems: 1, maxItems: 1000, items: line },
+            totalDiscountKind: {
+              anyOf: [
+                { type: 'null' },
+                { type: 'string', enum: [...totalDiscountKinds] },
+              ],
+            },
+            totalDiscountValue: {
+              anyOf: [{ type: 'null' }, { type: 'integer' }],
+            },
+          },
+        },
+        response: {
+          200: {
+            type: 'object',
+            additionalProperties: false,
+            required: [
+              'netMinor',
+              'taxMinor',
+              'grossMinor',
+              'discountMinor',
+              'payableMinor',
+            ],
+            properties: {
+              netMinor: { type: 'integer' },
+              taxMinor: { type: 'integer' },
+              grossMinor: { type: 'integer' },
+              discountMinor: { type: ['integer', 'null'] },
+              payableMinor: { type: ['integer', 'null'] },
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const { lines } = request.body;
+        lines.forEach(assertLine);
+        const totals = totalsOf(lines),
+          discount = totalDiscountOf({
+            totalDiscountKind: request.body.totalDiscountKind,
+            totalDiscountValue: request.body.totalDiscountValue,
+          } as DocumentDraftContent);
+        if (!discount)
+          return {
+            netMinor: totals.netMinor,
+            taxMinor: totals.taxMinor,
+            grossMinor: totals.grossMinor,
+            discountMinor: null,
+            payableMinor: null,
+          };
+        const payableMinor = payableMinorOf(totals, discount);
+        return {
+          netMinor: totals.netMinor,
+          taxMinor: totals.taxMinor,
+          grossMinor: totals.grossMinor,
+          discountMinor: totals.grossMinor - payableMinor,
+          payableMinor,
+        };
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
   app.get<{ Params: { id: string } }>(
     '/api/v1/documents/:id/preview',
     { schema: { params } },
