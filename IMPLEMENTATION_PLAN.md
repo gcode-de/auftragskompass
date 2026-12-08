@@ -82,6 +82,12 @@ Ressourcenbereich ein zweites Mal ab.
       Rabatt, 400, 401), Komponente (Tipppause, Rabatt, ungültig, Ablehnung,
       Verbindung), Chromium. Commit
       `feat: show document totals before saving`.
+- [x] **DOC-NET-BOLD-01 — Nettosumme fett bei Netto-Dokumenten.**
+      Nutzauftrag 08.12.2026: Sind alle Leistungspositionen netto bepreist,
+      druckt das PDF die Netto-Zeile der Summen fett. Brutto- und gemischte
+      Dokumente behalten ihr HTML unverändert. Ohne Migration. Abnahme:
+      Unit (Netto fett, gemischt und Brutto unverändert). Commit
+      `feat: print the net sum bold on net documents`.
 
 ## Kleinunternehmerregelung wie Bookitup (Nutzauftrag 06.12.2026)
 

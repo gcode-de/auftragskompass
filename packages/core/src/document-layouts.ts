@@ -387,6 +387,11 @@ export function renderDocumentHtml(input: DocumentRenderInput): string {
   const { layout } = input,
     serviceLines = input.lines.filter((line) => line.kind !== 'info'),
     hasOptional = serviceLines.some((line) => line.optional),
+    // DOC-NET-BOLD-01: a net document reads net first, so its net sum prints
+    // bold like the gross total. Gross documents keep their exact bytes.
+    netDocument =
+      serviceLines.length > 0 &&
+      serviceLines.every((line) => line.priceBasis === 'net'),
     totals = documentTotals(serviceLines),
     // BKP019.c2: a credit note prints the signed sum of the same magnitudes it
     // stores - the negation happens here, never in `document-totals` and never
@@ -492,7 +497,7 @@ export function renderDocumentHtml(input: DocumentRenderInput): string {
 ${hasOptional ? '      <caption class="totals-note">Optionale Positionen sind nicht in der Gesamtsumme berücksichtigt.</caption>\n' : ''}${
           smallBusinessNote
             ? `      <tr><td>Gesamtbetrag</td><td>${formatMinorUnits(printed(totals.grossMinor))} €</td></tr>`
-            : `      <tr><td>Netto</td><td>${formatMinorUnits(printed(totals.netMinor))} €</td></tr>
+            : `      <tr${netDocument ? ' class="totals-net"' : ''}><td>Netto</td><td>${formatMinorUnits(printed(totals.netMinor))} €</td></tr>
 ${taxRows}
       <tr><td>Brutto</td><td>${formatMinorUnits(printed(totals.grossMinor))} €</td></tr>`
         }
@@ -615,7 +620,7 @@ ${input.lines.length > serviceLines.length ? `      .positions .position-info td
       .totals { margin-top: 3mm; margin-left: auto; width: auto; min-width: 60mm; font-size: 9pt; }
       .totals tr:last-child { background: #eeeeee; font-weight: bold; }
       .totals-main { width: 100%; }
-${hasOptional ? '      .totals-note { caption-side: bottom; text-align: left; padding-top: 1.5mm; }\n' : ''}      .totals-main tr:not(:last-child) td:first-child { text-align: right; }
+${hasOptional ? '      .totals-note { caption-side: bottom; text-align: left; padding-top: 1.5mm; }\n' : ''}${netDocument ? '      .totals-net { font-weight: bold; }\n' : ''}      .totals-main tr:not(:last-child) td:first-child { text-align: right; }
       .totals-main td:last-child { width: 23%; }
 ${footerStyles}      @media print {
         body { margin: 0; }
