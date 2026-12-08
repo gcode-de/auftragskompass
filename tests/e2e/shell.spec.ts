@@ -222,12 +222,12 @@ test('product rows keep their details and actions usable in both themes', async 
   }
 });
 
-test('resource rows keep their details and edit action usable in both themes', async ({
+test('resource rows keep their details readable and open as a whole in both themes', async ({
   page,
 }) => {
   await page.goto('/');
   await page.evaluate(() => {
-    document.body.innerHTML = `<main class="workspace-page"><section><ul class="resource-list"><li class="resource-row"><span class="resource-summary"><strong>Fiktive Ressource mit einem besonders langen Namen</strong><span class="sr-only"> – </span><span class="resource-meta">2 Stück – Fiktive Kategorie – Aktiv</span></span><button class="icon-action tier-quiet-icon" aria-label="Ressource bearbeiten: Fiktive Ressource" title="Ressource bearbeiten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button></li></ul></section></main>`;
+    document.body.innerHTML = `<main class="workspace-page"><section><ul class="resource-list"><li class="resource-row"><span class="resource-summary"><a class="resource-name-link" href="#resource-fiktiv"><strong>Fiktive Ressource mit einem besonders langen Namen</strong></a><span class="sr-only"> – </span><span class="resource-meta">2 Stück – Fiktive Kategorie – Aktiv</span></span></li></ul></section></main>`;
   });
   for (const theme of ['light', 'dark']) {
     await page
@@ -239,14 +239,19 @@ test('resource rows keep their details and edit action usable in both themes', a
         const row = document.querySelector('.resource-row')!;
         const name = row.querySelector('strong')!;
         const meta = row.querySelector('.resource-meta')!;
-        const button = row.querySelector('button')!;
+        const link = row.querySelector('a')!;
+        const rowBox = row.getBoundingClientRect(),
+          cover = getComputedStyle(link, '::after');
         return {
           background: getComputedStyle(row).backgroundColor,
           name: getComputedStyle(name).color,
           meta: getComputedStyle(meta).color,
           nameWeight: getComputedStyle(name).fontWeight,
           metaWeight: getComputedStyle(meta).fontWeight,
-          buttonHeight: button.getBoundingClientRect().height,
+          rowHeight: rowBox.height,
+          // RES-REC-01: the name's overlay covers the whole row.
+          coverPosition: cover.position,
+          coverInset: [cover.top, cover.right, cover.bottom, cover.left],
           overflow:
             document.documentElement.scrollWidth -
             document.documentElement.clientWidth,
@@ -261,21 +266,30 @@ test('resource rows keep their details and edit action usable in both themes', a
       expect(Number(values.nameWeight)).toBeGreaterThan(
         Number(values.metaWeight),
       );
-      expect(values.buttonHeight).toBeGreaterThanOrEqual(44);
+      expect(values.rowHeight).toBeGreaterThanOrEqual(44);
+      expect(values.coverPosition).toBe('absolute');
+      expect(values.coverInset).toEqual(['0px', '0px', '0px', '0px']);
       expect(values.overflow).toBeLessThanOrEqual(0);
       await page.screenshot({
         path: `tests/test-results/resource-hierarchy-${theme}-${width}.png`,
       });
     }
   }
-  await page
-    .getByRole('button', { name: 'Ressource bearbeiten: Fiktive Ressource' })
-    .focus();
-  await expect(
-    page.getByRole('button', {
-      name: 'Ressource bearbeiten: Fiktive Ressource',
+  // The keyboard focus outlines the whole row.
+  await page.keyboard.press('Tab');
+  const link = page.getByRole('link', { name: /Fiktive Ressource/ });
+  await expect(link).toBeFocused();
+  expect(
+    await link.evaluate((element) => {
+      const cover = getComputedStyle(element, '::after');
+      return [cover.outlineStyle, cover.outlineWidth];
     }),
-  ).toHaveCSS('outline-style', 'solid');
+  ).toEqual(['solid', '2px']);
+  // A click on the details, not the name, opens the record as well.
+  // The overlay takes the pointer, so the click goes to the spot itself.
+  const meta = (await page.locator('.resource-meta').boundingBox())!;
+  await page.mouse.click(meta.x + meta.width / 2, meta.y + meta.height / 2);
+  await expect(page).toHaveURL(/#resource-fiktiv$/);
 });
 
 test('contact rows keep names and actions readable on narrow screens', async ({

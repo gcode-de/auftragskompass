@@ -1345,9 +1345,26 @@ time {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.resource-row > button {
-  align-self: center;
-  margin: 0 0 0 auto;
+/* RES-REC-01: the whole row opens the record. The name stays the one link
+   (one tab stop, one accessible name); its overlay covers the row. */
+.resource-row {
+  position: relative;
+}
+.resource-row:hover {
+  background: var(--hover-surface);
+}
+.resource-name-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.resource-name-link:focus-visible {
+  outline: none;
+}
+.resource-name-link:focus-visible::after {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 /* UI-BKP-14: the resource list as a table - Name, Bestand, Kategorie and
    Zustand - with alternating rows; one accessible line per row stays the
@@ -1355,7 +1372,7 @@ time {
 .resource-list {
   margin: 0;
 }
-.resource-list > li:nth-child(even) {
+.resource-list > li:nth-child(even):not(:hover) {
   background: var(--table-surface);
 }
 .resource-summary > :is(.resource-cell-quantity, .resource-cell-category) {
@@ -1456,7 +1473,7 @@ time {
     /* RES-BKP-02: Bookitup's list leads with the type. */
     grid-template-columns:
       minmax(0, 0.6fr) minmax(0, 1.6fr) minmax(0, 0.7fr) minmax(0, 1fr)
-      minmax(0, 1fr) 44px;
+      minmax(0, 1fr);
     align-items: center;
     column-gap: 1rem;
     padding: 0.35rem 0.75rem;
@@ -1491,9 +1508,6 @@ time {
   .resource-cell-quantity::after,
   .resource-cell-category::after {
     content: none;
-  }
-  .resource-row > button {
-    margin: 0;
   }
 }
 @media (min-width: 1024px) {
@@ -7411,18 +7425,38 @@ input[type='checkbox'].switch:disabled {
 .record-card > .card-head {
   margin-bottom: 0.75rem;
 }
-.record-facts {
+/* RES-REC-01: the master data as fields of the record, like Bookitup's
+   "Stammdaten"; two columns where there is room. */
+.record-fields-hint {
+  margin: -0.35rem 0 0.75rem;
+  font-size: 0.8125rem;
+}
+.record-fields {
   display: grid;
-  grid-template-columns: minmax(7rem, 0.35fr) minmax(0, 1fr);
-  gap: 0.6rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem 1rem;
+}
+.record-field {
+  display: grid;
+  gap: 0.25rem;
+  align-content: start;
+}
+.record-field > .field-hint {
   margin: 0;
 }
-.record-facts dt {
-  color: var(--muted);
+.record-field-wide {
+  grid-column: 1 / -1;
 }
-.record-facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
+.record-fields > .record-field-check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  align-self: end;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+.record-save-status:empty {
+  display: none;
 }
 .record-units {
   display: grid;

@@ -101,9 +101,14 @@ function server(
   answer = () => Response.json(planning),
   links: (url: string, init?: RequestInit) => Response = () =>
     Response.json(noLinks),
+  put: (body: Record<string, unknown>) => Response = (body) =>
+    Response.json({ ...body, id: box.id, version: Number(body.version) + 1 }),
+  list: () => unknown[] = () => [box, ...others],
 ) {
   const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
-    if (url === '/api/v1/resources') return Response.json([box, ...others]);
+    if (url === '/api/v1/resources') return Response.json(list());
+    if (url === `/api/v1/resources/${box.id}` && init?.method === 'PUT')
+      return put(JSON.parse(String(init.body)) as Record<string, unknown>);
     if (url === `/api/v1/resources/${box.id}/planning`) return answer();
     if (url.startsWith(`/api/v1/resources/${box.id}/links`))
       return links(url, init);
@@ -146,29 +151,123 @@ test('the name opens the record with Bookitup context column and its master data
   expect(
     within(record).getByRole('heading', { level: 2, name: 'Synthetic box' }),
   ).toBe(document.activeElement);
-  const facts = within(record).getByRole('heading', { name: 'Stammdaten' })
-    .parentElement!.parentElement!;
-  expect(facts.textContent).toContain('TypCase');
-  expect(facts.textContent).toContain('BeschreibungKeine Beschreibung.');
-  expect(facts.textContent).toContain('Puffer2 Tage vorher, 1 Tage nachher');
-  expect(facts.textContent).toContain('ZustandAktiv, gesperrt');
+  // RES-REC-01: the master data are the record's own fields.
+  const value = (name: string) =>
+    (within(record).getByLabelText(name) as HTMLInputElement).value;
+  expect(value('Name')).toBe('Synthetic box');
+  expect(value('Typ')).toBe('case');
+  expect(within(record).getByText(/verbauter Kamera/)).toBeTruthy();
+  expect(value('Beschreibung')).toBe('');
+  expect(value('Kategorie')).toBe('Fotobox');
+  expect(value('Interner Code')).toBe('SYN-1');
+  expect(value('Puffer vorher (Tage)')).toBe('2');
+  expect(value('Puffer nachher (Tage)')).toBe('1');
+  expect(value('Zustand')).toBe('active');
+  expect(value('Sortierung')).toBe('0');
+  expect(
+    (within(record).getByLabelText('Gesperrt') as HTMLInputElement).checked,
+  ).toBe(true);
+  expect(
+    within(record).queryByRole('button', { name: /bearbeiten/ }),
+  ).toBeNull();
 });
 
-test('the pen edits the resource in its dialog and the breadcrumb returns to the name', async () => {
-  server();
+test('fields save on leaving them, Escape discards and the breadcrumb returns to the name', async () => {
+  const bodies: Record<string, unknown>[] = [];
+  let answer: Response | null = null;
+  const fetcher = server(undefined, undefined, (body) => {
+    bodies.push(body);
+    return (
+      answer ??
+      Response.json({ ...body, id: box.id, version: Number(body.version) + 1 })
+    );
+  });
   window.history.replaceState(null, '', '/#resource-synthetic-box');
   render(<ResourcePanel csrfToken="csrf" />);
-  const pen = await screen.findByRole('button', {
-    name: 'Stammdaten bearbeiten: Synthetic box',
+  const record = await screen.findByRole('region', {
+    name: 'Ressourcen-Akte',
   });
-  fireEvent.click(pen);
-  const dialog = await screen.findByRole('dialog', {
-    name: 'Ressource bearbeiten',
+  const name = within(record).getByLabelText('Name') as HTMLInputElement;
+  fireEvent.focus(name);
+  fireEvent.change(name, { target: { value: '  Renamed box ' } });
+  fireEvent.blur(name);
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  expect(bodies[0]).toEqual({
+    name: 'Renamed box',
+    kind: 'case',
+    category: 'Fotobox',
+    description: '',
+    code: 'SYN-1',
+    quantity: 2,
+    beforeDays: 2,
+    afterDays: 1,
+    position: 0,
+    state: 'active',
+    blocked: true,
+    version: 3,
   });
+  // The confirmed row names the context column at once.
+  await waitFor(() =>
+    expect(
+      screen.getByRole('navigation', { name: 'Ressourcen-Akte' }).textContent,
+    ).toContain('Renamed box'),
+  );
+  // Escape discards the current edit without a request.
+  const code = within(record).getByLabelText(
+    'Interner Code',
+  ) as HTMLInputElement;
+  fireEvent.change(code, { target: { value: 'DISCARDED' } });
+  fireEvent.keyDown(code, { key: 'Escape' });
+  fireEvent.blur(code);
+  expect(code.value).toBe('SYN-1');
+  // An empty required field or a number out of range is marked, not sent.
+  fireEvent.change(name, { target: { value: '   ' } });
+  fireEvent.blur(name);
+  expect(name.getAttribute('aria-invalid')).toBe('true');
+  expect(within(record).getByRole('alert').textContent).toBe(
+    'Bitte die markierten Felder prüfen.',
+  );
+  fireEvent.keyDown(name, { key: 'Escape' });
+  expect(name.getAttribute('aria-invalid')).toBe('false');
+  const before = within(record).getByLabelText(
+    'Puffer vorher (Tage)',
+  ) as HTMLInputElement;
+  fireEvent.change(before, { target: { value: '400' } });
+  fireEvent.blur(before);
+  expect(before.getAttribute('aria-invalid')).toBe('true');
+  fireEvent.change(before, { target: { value: '1' } });
+  fireEvent.blur(before);
+  await waitFor(() => expect(bodies).toHaveLength(2));
+  expect(bodies[1]).toMatchObject({ beforeDays: 1, version: 4 });
+  // A choice and the lock save at once.
+  fireEvent.change(within(record).getByLabelText('Zustand'), {
+    target: { value: 'inactive' },
+  });
+  await waitFor(() => expect(bodies).toHaveLength(3));
+  expect(bodies[2]).toMatchObject({ state: 'inactive', version: 5 });
+  fireEvent.click(within(record).getByLabelText('Gesperrt'));
+  await waitFor(() => expect(bodies).toHaveLength(4));
+  expect(bodies[3]).toMatchObject({ blocked: false, version: 6 });
+  // A refused write keeps the input and offers the current state.
+  answer = Response.json({ error: 'code_exists' }, { status: 409 });
+  fireEvent.change(code, { target: { value: 'TAKEN' } });
+  fireEvent.blur(code);
+  expect((await within(record).findByRole('alert')).textContent).toMatch(
+    /Code ist bereits vergeben/,
+  );
+  expect(code.value).toBe('TAKEN');
+  fireEvent.click(
+    within(record).getByRole('button', { name: 'Aktuellen Stand laden' }),
+  );
+  fireEvent.click(
+    await within(record).findByRole('button', {
+      name: 'Serverstand übernehmen',
+    }),
+  );
+  expect(code.value).toBe('SYN-1');
   expect(
-    (within(dialog).getByLabelText('Bezeichnung') as HTMLInputElement).value,
-  ).toBe('Synthetic box');
-  fireEvent.keyDown(dialog, { key: 'Escape' });
+    fetcher.mock.calls.filter(([, init]) => init?.method === 'PUT'),
+  ).toHaveLength(5);
   fireEvent.click(
     screen.getByRole('button', { name: 'Ressourcen – Akte schließen' }),
   );
@@ -176,6 +275,65 @@ test('the pen edits the resource in its dialog and the breadcrumb returns to the
   expect(screen.queryByRole('region', { name: 'Ressourcen-Akte' })).toBeNull();
   expect(document.activeElement).toBe(
     screen.getByRole('link', { name: 'Synthetic box' }),
+  );
+});
+
+test('an unconfirmed save pauses, and in-use or broken answers say why', async () => {
+  let answer = (): Response => {
+    throw new TypeError('offline');
+  };
+  server(undefined, undefined, () => answer());
+  window.history.replaceState(null, '', '/#resource-synthetic-box');
+  render(<ResourcePanel csrfToken="csrf" />);
+  const context = await screen.findByRole('navigation', {
+    name: 'Ressourcen-Akte',
+  });
+  fireEvent.click(within(context).getByRole('link', { name: 'Bestand' }));
+  const record = screen.getByRole('region', { name: 'Ressourcen-Akte' });
+  const quantity = within(record).getByLabelText(
+    'Bestand (Stück)',
+  ) as HTMLInputElement;
+  expect(quantity.value).toBe('2');
+  fireEvent.change(quantity, { target: { value: '0' } });
+  fireEvent.blur(quantity);
+  expect((await within(record).findByRole('alert')).textContent).toMatch(
+    /Speichern nicht bestätigt/,
+  );
+  // The current state of the list is read; a missing row cannot be read.
+  cleanup();
+  answer = () => Response.json({ error: 'resource_in_use' }, { status: 409 });
+  server(undefined, undefined, () => answer());
+  render(<ResourcePanel csrfToken="csrf" />);
+  const again = await screen.findByRole('region', { name: 'Ressourcen-Akte' });
+  const description = within(again).getByLabelText('Beschreibung');
+  fireEvent.change(description, { target: { value: 'Fictional note' } });
+  fireEvent.blur(description);
+  expect((await within(again).findByRole('alert')).textContent).toMatch(
+    /künftig reserviert/,
+  );
+  cleanup();
+  answer = () => Response.json({ id: box.id, version: 3 });
+  let rows: unknown[] = [box, ...others];
+  server(
+    undefined,
+    undefined,
+    () => answer(),
+    () => rows,
+  );
+  render(<ResourcePanel csrfToken="csrf" />);
+  const third = await screen.findByRole('region', { name: 'Ressourcen-Akte' });
+  const category = within(third).getByLabelText('Kategorie');
+  fireEvent.change(category, { target: { value: 'Licht' } });
+  fireEvent.blur(category);
+  expect((await within(third).findByRole('alert')).textContent).toMatch(
+    /Speichern nicht bestätigt/,
+  );
+  rows = others;
+  fireEvent.click(
+    within(third).getByRole('button', { name: 'Aktuellen Stand laden' }),
+  );
+  expect((await within(third).findByRole('alert')).textContent).toMatch(
+    /Serverstand konnte nicht geladen werden/,
   );
 });
 
@@ -188,7 +346,10 @@ test('Bestand lists the units and Planung the plans per event with their state',
   });
   fireEvent.click(within(context).getByRole('link', { name: 'Bestand' }));
   const record = screen.getByRole('region', { name: 'Ressourcen-Akte' });
-  expect(within(record).getByText('2 Stück')).toBeTruthy();
+  expect(
+    (within(record).getByLabelText('Bestand (Stück)') as HTMLInputElement)
+      .value,
+  ).toBe('2');
   await waitFor(() =>
     expect(
       within(record)

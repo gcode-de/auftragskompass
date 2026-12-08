@@ -48,6 +48,18 @@ Ressourcenbereich ein zweites Mal ab.
       Bestätigung, ohne Datum; Route, Teil-Speichern, 400), Komponente
       (Einstellungen, Fehler), Chromium. Commit
       `feat: reserve resources from confirmed positions`.
+- [x] **RES-REC-01 — Ressourcenakte bearbeitet direkt.** Nutzauftrag
+      08.12.2026: Name und Stift führten fast zum selben Ziel. Wie Bookitup
+      öffnet die ganze Listenzeile die Akte (Stift entfällt), die Stammdaten
+      (Name, Typ, Beschreibung, Kategorie, Code, Puffer, Zustand, Sortierung,
+      Gesperrt) und der Bestand sind Felder der Akte, die beim Verlassen
+      speichern; Escape verwirft, Fehler halten die Eingabe und bieten den
+      aktuellen Stand. „Ressource anlegen“ fragt nur Bezeichnung, Typ und
+      Kategorie und öffnet die neue Akte; der Server leitet den Code aus dem
+      Namen ab (POST ohne `code`). Ohne Migration. Abnahme: Integration
+      (abgeleiteter und nummerierter Code, PUT verlangt Code), Komponente
+      (Felder, Speichern, Escape, Fehler, Anlegen), Chromium (Zeile als
+      Ganzes, Journey). Commit `feat: edit resources directly in their record`.
 
 ## Kleinunternehmerregelung wie Bookitup (Nutzauftrag 06.12.2026)
 

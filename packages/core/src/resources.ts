@@ -6,13 +6,19 @@ import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, like } from 'drizzle-orm';
 import { resources } from './schema.js';
-import { AccessError, lockTenant, requireAdministrator } from './access.js';
+import {
+  AccessError,
+  lockTenant,
+  requireAdministrator,
+  type Transaction,
+} from './access.js';
 import { appendAudit } from './audit.js';
 export type ResourceInput = {
   name: string;
-  code: string;
+  /** RES-REC-01: a new resource may leave it out; the name then derives one. */
+  code?: string;
   category: string;
   /** RES-BKP-02: item, set or case; an older client keeps the stored one. */
   kind?: 'item' | 'set' | 'case';
@@ -25,6 +31,36 @@ export type ResourceInput = {
   position: number;
 };
 class ResourceError extends Error {}
+// RES-REC-01: like Bookitup a resource is created from name, type and
+// category. Its internal code derives from the name ("Fotobox 3" →
+// "FOTOBOX-3") and gets a number when taken; the record can change it.
+async function freeCode(tx: Transaction, tenantId: string, name: string) {
+  const base =
+    name
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32)
+      .replace(/-+$/, '') || 'RESSOURCE';
+  const taken = new Set(
+    (
+      await tx
+        .select({ code: resources.code })
+        .from(resources)
+        .where(
+          and(
+            eq(resources.tenantId, tenantId),
+            like(resources.code, base + '%'),
+          ),
+        )
+    ).map((row) => row.code),
+  );
+  let code = base;
+  for (let number = 2; taken.has(code); number += 1) code = base + '-' + number;
+  return code;
+}
 export function resourceRepository(pool: Pool, tenantId: string) {
   const db = drizzle(pool),
     scope = eq(resources.tenantId, tenantId);
@@ -61,7 +97,8 @@ export function resourceRepository(pool: Pool, tenantId: string) {
           ...input,
           kind: input.kind ?? kept,
           name: input.name.trim(),
-          code: input.code.trim(),
+          code:
+            input.code?.trim() || (await freeCode(tx, tenantId, input.name)),
           category: input.category.trim(),
           version: previous + 1,
         };
@@ -156,7 +193,8 @@ export function registerResourceRoutes(
         body: {
           type: 'object',
           additionalProperties: false,
-          required: required,
+          // RES-REC-01: a new resource may leave its code to the name.
+          required: required.filter((key) => key !== 'code'),
           properties: fields,
         },
         response: { 201: row },

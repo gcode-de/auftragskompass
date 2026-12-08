@@ -197,6 +197,29 @@ test('resource API validates writes, protects authorization and rolls back faile
     expect((await put(created.json().id, 1)).statusCode).toBe(200);
     expect((await put(created.json().id, 1)).statusCode).toBe(409);
     expect((await put(randomUUID(), 1)).statusCode).toBe(404);
+    // RES-REC-01: a new resource may leave its code to the name; numbered
+    // when taken. Updates still send the code.
+    const nameOnly: Partial<typeof input> = { ...input };
+    delete nameOnly.code;
+    const derived = async (name: string, extra = {}) =>
+      (await create({ ...nameOnly, name, ...extra })).json().code;
+    expect(await derived('  Glüh-Box Ärger 3 ')).toBe('GLUH-BOX-ARGER-3');
+    expect(await derived('Glüh Box Ärger 3')).toBe('GLUH-BOX-ARGER-3-2');
+    expect(await derived('Glüh Box Ärger 3')).toBe('GLUH-BOX-ARGER-3-3');
+    expect(await derived('★★')).toBe('RESSOURCE');
+    expect(await derived('x'.repeat(40))).toBe('X'.repeat(32));
+    expect((await create({ ...input, code: ' ' })).statusCode).toBe(400);
+    expect(
+      (
+        await app.inject({
+          method: 'PUT',
+          url: '/api/v1/resources/' + created.json().id,
+          cookies,
+          headers,
+          payload: { ...nameOnly, version: 2 },
+        })
+      ).statusCode,
+    ).toBe(400);
     await pool.query(
       'ALTER TABLE audit_events RENAME TO temporarily_missing_audit',
     );
