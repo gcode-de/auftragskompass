@@ -1121,6 +1121,29 @@ export function EventDocuments({
         entry.kind === 'order_confirmation' ||
         entry.kind === 'deposit_invoice'),
   );
+  // RG-BLANK-01: an invoice takes its positions from a source, or starts
+  // empty ("Keiner") - the only choice when the event has no source yet.
+  const invoiceSourceField = (
+    <label>
+      Quellbeleg
+      <select
+        value={createKind === 'blank_invoice' ? '' : depositSourceId}
+        onChange={(event) => {
+          const id = event.target.value;
+          if (!id) return setCreateKind('blank_invoice');
+          setDepositSourceId(id);
+          setCreateKind('invoice');
+        }}
+      >
+        <option value="">Keiner – leere Rechnung</option>
+        {standardInvoiceSources.map((entry) => (
+          <option key={entry.id} value={entry.id}>
+            {kindName(entry) + ' ' + (entry.number ?? 'Entwurf')}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
   const currentSources =
     createKind === 'invoice'
       ? standardInvoiceSources
@@ -4943,7 +4966,7 @@ export function EventDocuments({
                           : createKind === 'correction'
                             ? 'Rechnungskorrektur anlegen'
                             : createKind === 'blank_invoice'
-                              ? 'Rechnung ohne Auftragsbestätigung anlegen'
+                              ? 'Rechnung anlegen'
                               : isTemplateKind(createKind)
                                 ? kindSingular[createKind] + ' anlegen'
                                 : 'Anzahlungsrechnung anlegen'}
@@ -5011,11 +5034,22 @@ export function EventDocuments({
                   >
                     <label>
                       Dokumentenart
+                      {/* RG-BLANK-01: an empty invoice is an invoice without
+                          source, not a kind of its own. */}
                       <select
-                        value={createKind}
+                        value={
+                          createKind === 'blank_invoice'
+                            ? 'invoice'
+                            : createKind
+                        }
                         onChange={(event) => {
                           const kind = event.target.value as CreateKind;
-                          setCreateKind(kind);
+                          // Without a source an invoice starts empty.
+                          setCreateKind(
+                            kind === 'invoice' && !standardInvoiceSources.length
+                              ? 'blank_invoice'
+                              : kind,
+                          );
                           if (kind === 'offer' || isTemplateKind(kind))
                             setTemplateId(
                               templates.find((entry) => entry.kind === kind)
@@ -5055,9 +5089,6 @@ export function EventDocuments({
                         <option value="invoice">Rechnung</option>
                         <option value="final_invoice">Schlussrechnung</option>
                         <option value="correction">Rechnungskorrektur</option>
-                        <option value="blank_invoice">
-                          Rechnung ohne Auftragsbestätigung
-                        </option>
                         <option value="reminder">Mahnung</option>
                         <option value="delivery_note">Lieferschein</option>
                         <option value="packing_list">Packliste</option>
@@ -5136,6 +5167,11 @@ export function EventDocuments({
                       </>
                     ) : createKind === 'blank_invoice' ? (
                       <>
+                        {invoiceSourceField}
+                        <p className="document-hint">
+                          Der Entwurf startet ohne Positionen; Produkte und
+                          Leistungen fügst du dort hinzu.
+                        </p>
                         {!contactId && (
                           <p className="document-hint">
                             Für eine Rechnung zuerst einen Hauptkontakt
@@ -5348,34 +5384,34 @@ export function EventDocuments({
                       </>
                     ) : (
                       <>
-                        <label>
-                          {createKind === 'invoice'
-                            ? 'Quellbeleg'
-                            : 'Auftragsbestätigung'}
-                          <select
-                            value={depositSourceId}
-                            required
-                            onChange={(event) =>
-                              setDepositSourceId(event.target.value)
-                            }
-                          >
-                            {currentSources.length ? (
-                              currentSources.map((entry) => (
-                                <option key={entry.id} value={entry.id}>
-                                  {kindName(entry) +
-                                    ' ' +
-                                    (entry.number ?? 'Entwurf')}
+                        {createKind === 'invoice' ? (
+                          invoiceSourceField
+                        ) : (
+                          <label>
+                            Auftragsbestätigung
+                            <select
+                              value={depositSourceId}
+                              required
+                              onChange={(event) =>
+                                setDepositSourceId(event.target.value)
+                              }
+                            >
+                              {currentSources.length ? (
+                                currentSources.map((entry) => (
+                                  <option key={entry.id} value={entry.id}>
+                                    {kindName(entry) +
+                                      ' ' +
+                                      (entry.number ?? 'Entwurf')}
+                                  </option>
+                                ))
+                              ) : (
+                                <option value="">
+                                  Keine geeignete Auftragsbestätigung vorhanden
                                 </option>
-                              ))
-                            ) : (
-                              <option value="">
-                                {createKind === 'invoice'
-                                  ? 'Kein geeigneter Quellbeleg vorhanden'
-                                  : 'Keine geeignete Auftragsbestätigung vorhanden'}
-                              </option>
-                            )}
-                          </select>
-                        </label>
+                              )}
+                            </select>
+                          </label>
+                        )}
                         {createKind === 'invoice' && (
                           <p className="document-hint">
                             Die Positionen werden in einen bearbeitbaren

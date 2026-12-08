@@ -2050,14 +2050,19 @@ async function offerDraftScenario(browser: Browser) {
       name: 'Dokument anlegen',
     });
     const invoiceDialog = page.getByRole('dialog', {
-      name: 'Rechnung ohne Auftragsbestätigung anlegen',
+      name: 'Rechnung anlegen',
     });
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 850 });
       await openDocuments.click();
       const kind = page.getByLabel('Dokumentenart');
       await expect(kind).toBeFocused();
-      await kind.selectOption({ label: 'Rechnung ohne Auftragsbestätigung' });
+      // RG-BLANK-01: without a source the invoice starts empty.
+      await kind.selectOption({ label: 'Rechnung' });
+      // RG-BLANK-01: "Keiner" starts the invoice empty.
+      await invoiceDialog
+        .getByLabel('Quellbeleg')
+        .selectOption({ label: 'Keiner – leere Rechnung' });
       await expect(invoiceDialog.getByText(/Eventkontakt/)).toBeVisible();
       expect(
         await invoiceDialog.evaluate((dialog) => dialog.scrollWidth),
@@ -2072,7 +2077,8 @@ async function offerDraftScenario(browser: Browser) {
     expect(invoiceRequests).toHaveLength(0);
 
     await openDocuments.click();
-    await page.getByLabel('Dokumentenart').selectOption('blank_invoice');
+    await page.getByLabel('Dokumentenart').selectOption('invoice');
+    await invoiceDialog.getByLabel('Quellbeleg').selectOption('');
     await invoiceDialog
       .getByRole('button', { name: 'Rechnungsentwurf anlegen' })
       .click();
