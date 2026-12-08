@@ -112,12 +112,15 @@ test('the text alternative follows the documented conversion rules', () => {
   ).toBe('Restsatz\n- a\n\n- ohne Liste');
 });
 
-test('the placeholder set is the document set plus the contact’s first and last names', () => {
+test('the placeholder set is the document set plus the contact’s names, greeting and closing', () => {
   expect([...mailPlaceholders].sort()).toEqual(
     [
       'contact',
       'contactFirstName',
       'contactLastName',
+      'contactSalutation',
+      'greeting',
+      'closing',
       'date',
       'documentLink',
       'event',

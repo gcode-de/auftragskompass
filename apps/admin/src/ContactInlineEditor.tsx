@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRecordAutosave } from './useRecordAutosave.js';
 import type { Contact } from './ContactDialog.js';
+import { ContactSalutationFields } from './ContactSalutationFields.js';
 
-type Input = Omit<Contact, 'id' | 'version' | 'addressAttribution'>;
+type Input = Required<Omit<Contact, 'id' | 'version' | 'addressAttribution'>>;
 const fields = [
   ['name', 'Name / Firma', 200],
   ['firstName', 'Vorname', 200],
@@ -15,9 +16,26 @@ const fields = [
   ['phone', 'Festnetz', 60],
   ['mobile', 'Mobilnummer', 60],
 ] as const;
-const keys: (keyof Input)[] = ['kind', ...fields.map(([key]) => key), 'state'];
+const salutationKeys = ['salutation', 'addressForm', 'greeting'] as const;
+const keys: (keyof Input)[] = [
+  'kind',
+  ...fields.map(([key]) => key),
+  ...salutationKeys,
+  'state',
+];
+const salutationLabels = {
+  salutation: 'Anrede',
+  addressForm: 'Ansprache',
+  greeting: 'Eigene Grußzeile',
+};
 function toInput(row: Contact): Input {
-  return Object.fromEntries(keys.map((key) => [key, row[key]])) as Input;
+  return {
+    ...(Object.fromEntries(keys.map((key) => [key, row[key]])) as Input),
+    // SAL-01: an answer from before the salutation fields reads as defaults.
+    salutation: row.salutation ?? '',
+    addressForm: row.addressForm ?? 'formal',
+    greeting: row.greeting ?? '',
+  };
 }
 function validContact(value: unknown, id: string): value is Contact {
   if (!value || typeof value !== 'object') return false;
@@ -193,6 +211,11 @@ export function ContactInlineEditor({
           </select>
         </label>
       </div>
+      <ContactSalutationFields
+        idPrefix={'contact-inline-' + contact.id}
+        values={save.values}
+        control={handlers}
+      />
       {Object.values(invalid).some(Boolean) && (
         <p id="contact-inline-invalid" role="alert">
           Bitte die markierten Felder prüfen.
@@ -237,7 +260,11 @@ export function ContactInlineEditor({
                 <div key={key}>
                   <dt>
                     {fields.find(([field]) => field === key)?.[1] ??
-                      (key === 'kind' ? 'Kontaktart' : 'Kontaktzustand')}
+                      (key in salutationLabels
+                        ? salutationLabels[key as keyof typeof salutationLabels]
+                        : key === 'kind'
+                          ? 'Kontaktart'
+                          : 'Kontaktzustand')}
                   </dt>
                   <dd>
                     Deine Eingabe: {save.values[key] || 'Leer'}; Serverstand:{' '}

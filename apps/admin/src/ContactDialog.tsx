@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type React from 'react';
 import { AddressNameField } from './AddressNameField.js';
 import { ModalDialog } from './ModalDialog.js';
+import { ContactSalutationFields } from './ContactSalutationFields.js';
 import type { ContactRecord } from './ContactDetails.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
 
@@ -56,6 +57,9 @@ function blankContact(email = ''): ContactForm {
     phone: '',
     mobile: '',
     state: 'active',
+    salutation: '',
+    addressForm: 'formal',
+    greeting: '',
   };
 }
 
@@ -95,6 +99,9 @@ function contactForm(row: Contact): ContactForm {
     phone: text(row.phone),
     mobile: text(row.mobile),
     state: row.state,
+    salutation: text(row.salutation ?? ''),
+    addressForm: text(row.addressForm ?? '') || 'formal',
+    greeting: text(row.greeting ?? ''),
   };
 }
 
@@ -210,7 +217,7 @@ export function ContactDialog({
     setDuplicates([]);
     const input = Object.fromEntries(
       Object.entries(contactInput(values, baseline, contact)).map(
-        ([key, value]) => [key, value.trim()],
+        ([key, value]) => [key, (value ?? '').trim()],
       ),
     ) as ContactInput;
     try {
@@ -429,6 +436,17 @@ export function ContactDialog({
             </>
           )}
           {inputs(reachFields)}
+          <ContactSalutationFields
+            idPrefix={idPrefix}
+            values={{
+              salutation: values.salutation ?? '',
+              addressForm: values.addressForm ?? 'formal',
+              greeting: values.greeting ?? '',
+            }}
+            control={(key) => ({
+              onChange: (event) => update(key, event.target.value),
+            })}
+          />
           <label>
             Kontaktzustand
             <select

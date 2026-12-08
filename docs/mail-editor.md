@@ -48,18 +48,21 @@ Verbindlich ist die vorhandene Projektsyntax der
 [Dokumente und Vorlagen](documents.md): `{{name}}`, Buchstaben innen. Der Mail-Editor
 unterstützt dieselben acht Namen und ergänzt Vor- und Nachname des Kontakts:
 
-| Platzhalter            | Bedeutung                             | Auflösung                                                             |
-| ---------------------- | ------------------------------------- | --------------------------------------------------------------------- |
-| `{{contact}}`          | Kontaktname                           | `contacts.name`                                                       |
-| `{{contactFirstName}}` | **Kontakt-Vorname** (Kontakt_Vorname) | ausschließlich das eigene Feld `contacts.first_name` (Migration 0073) |
-| `{{contactLastName}}`  | **Kontakt-Nachname**                  | Namensrest nach dem passenden gespeicherten Vornamen                  |
-| `{{event}}`            | Eventname                             | `events.name`                                                         |
-| `{{date}}`             | Eventdatum                            | `events.event_date`, formatiert in der Mandantenzeitzone              |
-| `{{location}}`         | wirksamer Ort                         | Freitext bei `venue_override`, sonst der Bestandsname                 |
-| `{{eventType}}`        | Eventart                              | Stammdaten                                                            |
-| `{{package}}`          | Paket                                 | Stammdaten                                                            |
-| `{{total}}`            | Bruttosumme des Dokuments             | exakte Positionsensumme, `formatMinorUnits`                           |
-| `{{documentLink}}`     | Dokumentlink                          | Admin-Origin + `/#document-<id>`                                      |
+| Platzhalter             | Bedeutung                             | Auflösung                                                                    |
+| ----------------------- | ------------------------------------- | ---------------------------------------------------------------------------- |
+| `{{contact}}`           | Kontaktname                           | `contacts.name`                                                              |
+| `{{contactFirstName}}`  | **Kontakt-Vorname** (Kontakt_Vorname) | ausschließlich das eigene Feld `contacts.first_name` (Migration 0073)        |
+| `{{contactLastName}}`   | **Kontakt-Nachname**                  | Namensrest nach dem passenden gespeicherten Vornamen                         |
+| `{{greeting}}`          | **Begrüßung** (SAL-01)                | eigene Grußzeile des Kontakts, sonst aus Anrede, Ansprache und Einstellungen |
+| `{{closing}}`           | **Schlussformel** (SAL-01)            | `mail_salutation_settings` je Ansprache (Sie/Du), mehrzeilig erlaubt         |
+| `{{contactSalutation}}` | **Anrede** (SAL-01)                   | `contacts.salutation`: Frau oder Herr, sonst bleibt die Stelle offen         |
+| `{{event}}`             | Eventname                             | `events.name`                                                                |
+| `{{date}}`              | Eventdatum                            | `events.event_date`, formatiert in der Mandantenzeitzone                     |
+| `{{location}}`          | wirksamer Ort                         | Freitext bei `venue_override`, sonst der Bestandsname                        |
+| `{{eventType}}`         | Eventart                              | Stammdaten                                                                   |
+| `{{package}}`           | Paket                                 | Stammdaten                                                                   |
+| `{{total}}`             | Bruttosumme des Dokuments             | exakte Positionsensumme, `formatMinorUnits`                                  |
+| `{{documentLink}}`      | Dokumentlink                          | Admin-Origin + `/#document-<id>`                                             |
 
 `{{contactFirstName}}` löst **nie** aus dem vollständigen Namen auf: fehlt das
 eigene Feld, bleibt der Platzhalter stehen. Das Feld ist in Kontakt anlegen/
@@ -67,6 +70,31 @@ bearbeiten als „Vorname“ eingebbar (optional, ≤200 Zeichen). Für `{{conta
 muss der persönliche Name mit diesem Vornamen beginnen. Bei einem Firmenkontakt
 ist dafür der Ansprechpartner maßgeblich. Mehrteilige Nachnamen wie
 „von Beispiel“ bleiben vollständig erhalten.
+
+### Anrede, Begrüßung und Schlussformel (SAL-01, 08.12.2026)
+
+Ein Kontakt trägt `salutation` (`''`, `ms` = Frau, `mr` = Herr),
+`address_form` (`formal` = Sie, `informal` = Du, Standard Sie) und optional
+eine eigene Grußzeile `greeting` (≤200 Zeichen; Migration 0118). Die Wörter
+stehen unter Einstellungen → E-Mail → „Anrede und Grußformel“
+(`GET/PUT /api/v1/settings/salutation`, Version 0 = nie gespeichert,
+409 bei veralteter Version, 400 bei leerem Text; Standard „Hallo“/„Hallo“,
+„Mit freundlichen Grüßen“/„Viele Grüße“).
+
+`{{greeting}}` ergibt:
+
+- die eigene Grußzeile, wenn gesetzt;
+- bei Du: Wort + Vorname („Hallo Alex“), ohne Vorname der volle Name;
+- bei Sie mit Frau/Herr: Wort + Frau/Herr + Nachname („Hallo Frau Beispiel“);
+  passt kein Vorname zum vollen Namen, steht der volle Name dahinter;
+- bei Sie ohne Frau/Herr: Wort + voller Name;
+- ohne jeden Personennamen nur das Wort.
+
+Ein Wort mit Schrägstrich richtet sich nach Frau/Herr: Ist der zweite Teil ein
+kurzes Kleinbuchstaben-Suffix, wird er angehängt („Liebe/r“ → Liebe, Lieber),
+sonst ist er das ganze Wort für Herr („Liebe/Lieber“). Ohne Frau/Herr bleibt
+die Schrägstrichform sichtbar stehen. `{{closing}}` darf mehrzeilig sein; im
+HTML wird jeder Zeilenumbruch eines Werts zu `<br />`.
 
 **Umgang mit fehlenden und unbekannten Werten:** ein unbekannter Platzhalter
 macht den Inhalt ungültig (`400 invalid_content`) – wie bei den Dokumenten

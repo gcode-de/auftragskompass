@@ -7,7 +7,7 @@ import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
 import {
   assertMailPlaceholders,
-  escapeMailHtmlText,
+  mailHtmlValue,
   mailBodyTextFromHtml,
   MailContentError,
   resolveMailPlaceholders,
@@ -88,6 +88,9 @@ export const mailTemplateExampleValues: Partial<
   contact: 'Alex Beispiel',
   contactFirstName: 'Alex',
   contactLastName: 'Beispiel',
+  greeting: 'Hallo Frau Beispiel',
+  closing: 'Mit freundlichen Grüßen',
+  contactSalutation: 'Frau',
   event: 'Fiktives Sommerfest',
   date: '26.10.2030',
   location: 'Beispielsaal',
@@ -164,7 +167,7 @@ export function previewMailTemplate(input: {
   const escaped = Object.fromEntries(
     Object.entries(mailTemplateExampleValues).map(([name, value]) => [
       name,
-      escapeMailHtmlText(value),
+      mailHtmlValue(value),
     ]),
   ) as Partial<Record<MailPlaceholder, string>>;
   const body = resolveMailPlaceholders(content.bodyHtml, escaped),

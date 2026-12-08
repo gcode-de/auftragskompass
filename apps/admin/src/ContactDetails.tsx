@@ -10,6 +10,10 @@ export type ContactRecord = {
   kind: string;
   name: string;
   firstName: string;
+  /** SAL-01; an older answer may lack them. */
+  salutation?: string;
+  addressForm?: string;
+  greeting?: string;
   contactPerson: string;
   street: string;
   postalCode: string;

@@ -7,6 +7,12 @@ import { contacts } from './schema.js';
 import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
 import { phonePattern } from './inquiry-form-definition.js';
+import {
+  addressForms,
+  contactSalutations,
+  type AddressForm,
+  type ContactSalutation,
+} from './salutation.js';
 export type ContactInput = {
   kind: 'private' | 'company';
   name: string;
@@ -14,6 +20,11 @@ export type ContactInput = {
    *  one on updates and means "none" on inserts; it is never guessed from
    *  `name`. */
   firstName?: string;
+  /** SAL-01: Frau/Herr or nothing, Sie or Du, and an optional free greeting
+   *  line. Absent keeps the stored value on updates. */
+  salutation?: ContactSalutation;
+  addressForm?: AddressForm;
+  greeting?: string;
   contactPerson: string;
   street: string;
   postalCode: string;
@@ -150,6 +161,10 @@ export function contactRepository(pool: Connection, tenantId: string) {
           name: input.name.trim(),
           firstName:
             input.firstName === undefined ? undefined : input.firstName.trim(),
+          greeting:
+            input.greeting === undefined
+              ? undefined
+              : input.greeting.trim().replace(/\s+/g, ' '),
           email: input.email.trim().toLowerCase(),
           phoneKey: phoneKey(input.phone, input.country),
           mobileKey: phoneKey(input.mobile, input.country),
@@ -203,6 +218,9 @@ export const contactFields = {
   kind: { type: 'string', enum: ['private', 'company'] },
   name: { type: 'string', minLength: 1, maxLength: 200, pattern: '\\S' },
   firstName: { type: 'string', maxLength: 200 },
+  salutation: { type: 'string', enum: [...contactSalutations] },
+  addressForm: { type: 'string', enum: [...addressForms] },
+  greeting: { type: 'string', maxLength: 200 },
   contactPerson: { type: 'string', maxLength: 200 },
   street: { type: 'string', maxLength: 200 },
   postalCode: { type: 'string', maxLength: 20 },
@@ -226,8 +244,10 @@ export function registerContactRoutes(
   const fields = contactFields;
   // MAIL-EDITOR-01a: writes may omit the optional first name (legacy calls
   // stay valid); answers always carry it.
+  // SAL-01: the same holds for salutation, address form and greeting.
+  const optional = ['firstName', 'salutation', 'addressForm', 'greeting'];
   const writeRequired = Object.keys(fields).filter(
-    (key) => key !== 'firstName',
+    (key) => !optional.includes(key),
   );
   const attribution = { type: 'string', minLength: 1, maxLength: 240 };
   const version = { type: 'integer', minimum: 1 },

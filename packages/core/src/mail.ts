@@ -20,6 +20,7 @@ import {
 import {
   assertMailPlaceholders,
   escapeMailHtmlText,
+  mailHtmlValue,
   mailBodyTextFromHtml,
   mailPlaceholderValues,
   resolveMailPlaceholders,
@@ -29,6 +30,11 @@ import {
   type MailValueSources,
 } from './mail-content.js';
 import type { StorageAdapter } from './storage.js';
+import {
+  salutationSettingsOf,
+  type AddressForm,
+  type ContactSalutation,
+} from './salutation.js';
 import type {
   MailSendAttachment,
   MailSendContent,
@@ -956,11 +962,18 @@ export function mailRepository(
     let contact: MailValueSources['contact'] = null;
     if (document.contactId) {
       const result = (await reviewed(connection).execute(sql`
-        SELECT name, first_name,
+        SELECT name, first_name, salutation, address_form, greeting,
                CASE WHEN kind = 'company' THEN contact_person ELSE name END AS personal_name
           FROM contacts
          WHERE tenant_id=${tenantId} AND id=${document.contactId}::uuid`)) as {
-        rows: { name: string; first_name: string; personal_name: string }[];
+        rows: {
+          name: string;
+          first_name: string;
+          personal_name: string;
+          salutation: ContactSalutation;
+          address_form: AddressForm;
+          greeting: string;
+        }[];
       };
       const row = result.rows[0];
       if (row)
@@ -968,6 +981,9 @@ export function mailRepository(
           name: row.name,
           firstName: row.first_name,
           personalName: row.personal_name,
+          salutation: row.salutation,
+          addressForm: row.address_form,
+          greeting: row.greeting,
         };
     }
     let event: MailValueSources['event'] = null;
@@ -1052,6 +1068,7 @@ export function mailRepository(
       contact,
       event,
       timezone: tenant.rows[0]?.timezone ?? 'UTC',
+      salutation: await salutationSettingsOf(reviewed(connection), tenantId),
     };
   }
 
@@ -1328,7 +1345,7 @@ export function mailRepository(
       const escaped = Object.fromEntries(
         Object.entries(values).map(([name, value]) => [
           name,
-          escapeMailHtmlText(value),
+          mailHtmlValue(value),
         ]),
       ) as Partial<Record<MailPlaceholder, string>>;
       const resolved = resolveMailPlaceholders(input.bodyHtml, escaped),
@@ -2173,7 +2190,7 @@ export function mailRepository(
             Object.fromEntries(
               Object.entries(values).map(([name, value]) => [
                 name,
-                escapeMailHtmlText(value),
+                mailHtmlValue(value),
               ]),
             ),
           );

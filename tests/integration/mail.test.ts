@@ -1932,6 +1932,85 @@ test('document mail rejects unknown placeholders and mixed bodies and escapes va
   expect(detail.bodyText).toBe('Muster & <b>Co</b> / Erika');
 });
 
+// SAL-01: greeting and closing follow the contact and the tenant's words; a
+// closing over two lines keeps its break in the HTML and the text.
+test('greeting and closing resolve from the contact and the tenant settings', async () => {
+  await pool.query('DELETE FROM mail_outbox');
+  await pool.query(
+    `UPDATE contacts SET kind='private', name='Erika Beispiel', first_name='Erika',
+            salutation='ms', address_form='formal', greeting=''
+      WHERE tenant_id=$1 AND id=$2`,
+    [tenantId, contactId],
+  );
+  const repo = mailRepository(pool, tenantId, encryptionKey, {
+    store: mailStore,
+    origin: 'https://admin.example.invalid',
+  });
+  const body =
+    '<p>{{greeting}},</p><p>Text.</p><p>{{closing}}</p><p>{{contactSalutation}}</p>';
+  // Without saved settings the defaults apply.
+  let sent = await repo.scheduleDocumentSend(actorId, {
+    documentId: finalDocumentId,
+    requestId: 'fictional-salutation-1',
+    to: 'synthetic.contact@example.invalid',
+    subject: '{{greeting}}',
+    bodyHtml: body,
+  });
+  let detail = await repo.get(sent.messageId);
+  expect(detail.subject).toBe('Hallo Frau Beispiel');
+  expect(detail.bodyHtml).toBe(
+    '<p>Hallo Frau Beispiel,</p><p>Text.</p><p>Mit freundlichen Grüßen</p><p>Frau</p>',
+  );
+  await pool.query(
+    `INSERT INTO mail_salutation_settings
+       (tenant_id, greeting_formal, greeting_informal, closing_formal, closing_informal)
+     VALUES ($1, 'Liebe/r', 'Hey', 'Herzliche Grüße', E'Viele Grüße\nDein Kai')`,
+    [tenantId],
+  );
+  await pool.query(
+    "UPDATE contacts SET address_form='informal' WHERE tenant_id=$1 AND id=$2",
+    [tenantId, contactId],
+  );
+  sent = await repo.scheduleDocumentSend(actorId, {
+    documentId: finalDocumentId,
+    requestId: 'fictional-salutation-2',
+    to: 'synthetic.contact@example.invalid',
+    bodyHtml: body,
+  });
+  detail = await repo.get(sent.messageId);
+  expect(detail.bodyHtml).toBe(
+    '<p>Hey Erika,</p><p>Text.</p><p>Viele Grüße<br />Dein Kai</p><p>Frau</p>',
+  );
+  expect(detail.bodyText).toContain('Viele Grüße\nDein Kai');
+  // An own greeting line wins; without Frau/Herr the placeholder stays open.
+  await pool.query(
+    "UPDATE contacts SET greeting='Moin Erika', salutation='' WHERE tenant_id=$1 AND id=$2",
+    [tenantId, contactId],
+  );
+  sent = await repo.scheduleDocumentSend(actorId, {
+    documentId: finalDocumentId,
+    requestId: 'fictional-salutation-3',
+    to: 'synthetic.contact@example.invalid',
+    bodyHtml: '<p>{{greeting}}</p>',
+  });
+  detail = await repo.get(sent.messageId);
+  expect(detail.bodyHtml).toBe('<p>Moin Erika</p>');
+  await pool.query(
+    `UPDATE contacts SET greeting='', salutation='', address_form='formal'
+      WHERE tenant_id=$1 AND id=$2`,
+    [tenantId, contactId],
+  );
+  await pool.query('DELETE FROM mail_salutation_settings WHERE tenant_id=$1', [
+    tenantId,
+  ]);
+  // The database refuses unknown values.
+  await expect(
+    pool.query("UPDATE contacts SET salutation='x' WHERE tenant_id=$1", [
+      tenantId,
+    ]),
+  ).rejects.toThrow(/check/);
+});
+
 test('the document mail subject is plain text with resolved placeholders', async () => {
   await pool.query('DELETE FROM mail_outbox');
   await pool.query(

@@ -89,6 +89,28 @@ Ressourcenbereich ein zweites Mal ab.
       Unit (Netto fett, gemischt und Brutto unverändert). Commit
       `feat: print the net sum bold on net documents`.
 
+## Anrede und Grußformel (Nutzauftrag 08.12.2026)
+
+Platzhalter für die Anrede in E-Mail-Vorlagen, passend zu Sie oder Du, ohne
+KI. Reihenfolge laut Einschätzung vom 08.12.2026; die Geschlechtsschätzung
+nutzt nach Nutzerentscheidung genderize.io mit dem Vornamen.
+
+- [x] **SAL-01 — Anrede, Ansprache und Grußformel.** Kontakt: Anrede
+      (Frau/Herr/keine), Ansprache (Sie/Du), eigene Grußzeile. Einstellungen
+      → E-Mail: Begrüßung und Schlussformel je Sie/Du (Schrägstrichform
+      „Liebe/r“). Platzhalter `{{greeting}}`, `{{closing}}`,
+      `{{contactSalutation}}`. Migration 0118. Abnahme: Unit (Grußzeilen,
+      Schrägstrich, Schluss), Integration (Route, Versionen, Kontaktfelder,
+      Mail mit Platzhaltern), Komponente (Kontaktdialog, Einstellungen).
+      Commit `feat: address contacts by salutation and address form`.
+- [ ] **SAL-02 — Anrede-Vorschlag per genderize.io.** Aus dem Vornamen,
+      nur ab hoher Wahrscheinlichkeit, mit Ein-Klick-Übernahme, abschaltbar,
+      Ergebnisse zwischengespeichert.
+- [ ] **SAL-03 — Anrede im Anfrageformular.** Optionales Feld, übernimmt
+      Frau/Herr in den Kontakt.
+- [ ] **SAL-04 — Du/Sie-Vorschläge aus gesendeten Mails.** Grußzeile und
+      Anredepronomen bisheriger Mails, als prüfbare Vorschlagsliste.
+
 ## Kleinunternehmerregelung wie Bookitup (Nutzauftrag 06.12.2026)
 
 RG-06 aus der Bookitup-Inventur. Laufzeitbefund aus der stillgelegten
