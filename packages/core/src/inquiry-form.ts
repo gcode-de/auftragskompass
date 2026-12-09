@@ -53,10 +53,11 @@ export const inquirySubmissionSchema = {
           enum: [
             '',
             ...inquiryFormV1.fields
-              .filter((f) => f.type === 'select')
+              .filter((f) => f.name === 'package')
               .flatMap((f) => f.options.map((o) => o.value)),
           ],
         },
+        salutation: { type: 'string', enum: ['', 'ms', 'mr'] },
         comment: { type: 'string', maxLength: 5000 },
       },
     },

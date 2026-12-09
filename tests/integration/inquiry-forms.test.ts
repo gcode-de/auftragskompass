@@ -123,7 +123,7 @@ test('the existing website form becomes the first managed form, once per tenant'
   });
   expect(
     (form.json() as { fields: { name: string; required: boolean }[] }).fields,
-  ).toHaveLength(8);
+  ).toHaveLength(9); // eight observed fields plus the optional Anrede (SAL-03)
   // Another tenant's form shares the public id but is never visible here.
   const { rows: foreign } = await pool.query(
     `INSERT INTO inquiry_forms (tenant_id, public_id, name, domain, settings)
@@ -459,7 +459,7 @@ test('FORM-05a: forms are created, duplicated, archived and restored without los
     settings: defaultInquiryFormSettings,
   });
   expect(form.publicId).toMatch(/^hochzeit-gaeste-ue-[a-z0-9]{1,6}$/);
-  expect(form.fields).toHaveLength(8);
+  expect(form.fields).toHaveLength(9); // eight observed fields plus the optional Anrede (SAL-03)
   for (const name of ['   ', '']) {
     const bad = await post('/api/v1/inquiry-forms', { name });
     expect(bad.statusCode).toBe(400);

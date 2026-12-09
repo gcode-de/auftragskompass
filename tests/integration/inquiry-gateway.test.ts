@@ -130,7 +130,7 @@ test('public definition keeps all fields without exposing tenant, keys or intern
     headers: { origin },
   });
   expect(r.statusCode).toBe(200);
-  expect(r.json().fields).toHaveLength(8);
+  expect(r.json().fields).toHaveLength(9); // eight observed fields plus the optional Anrede (SAL-03)
   for (const text of [
     tenantId,
     'fictional-storage',

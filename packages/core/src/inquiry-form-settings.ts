@@ -320,9 +320,11 @@ export type InquiryFormSettings = {
   layout?: InquiryFormItem[];
 };
 
-/** The published widget's order, labels and widths before FORM-03. */
-export const defaultInquiryFormLayout: InquiryFormItem[] =
-  inquiryFormV1.fields.map((field) => ({
+/** The published widget's order, labels and widths before FORM-03. The
+ *  later optional Anrede (SAL-03) joins only a layout that places it. */
+export const defaultInquiryFormLayout: InquiryFormItem[] = inquiryFormV1.fields
+  .filter((field) => field.name !== 'salutation')
+  .map((field) => ({
     kind: 'field',
     name: field.name,
     label: field.name === 'comment' ? 'Details zur Veranstaltung' : field.label,

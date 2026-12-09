@@ -19,6 +19,8 @@ test('the first form preserves all eight observed fields and required labels', (
   expect(
     inquiryFormV1.fields.map(({ name, required }) => [name, required]),
   ).toEqual([
+    // SAL-03: the later optional Anrede; layouts place it explicitly.
+    ['salutation', false],
     ['firstName', true],
     ['lastName', true],
     ['email', true],
@@ -51,6 +53,9 @@ test('valid input stays unchanged, including optional text and Unicode', () => {
       comment: 'Fictional first line\nZweite Zeile – Grüße',
     },
     { phone: '', location: '', package: '', comment: '' },
+    { salutation: 'ms' },
+    { salutation: 'mr' },
+    { salutation: '' },
   ]) {
     const input = {
       ...submission(),
@@ -230,5 +235,20 @@ test('FORM-04: own-field answers are keyed, typed and bounded', () => {
     expect(
       isInquirySubmission(withCustom(custom)),
       JSON.stringify(custom),
+    ).toBe(false);
+});
+
+// SAL-03: the Anrede and the package each accept only their own options.
+test('the Anrede and the package keep their own choices', () => {
+  for (const fields of [
+    { salutation: 'divers' },
+    { salutation: 'easy-print' },
+    { package: 'ms' },
+  ])
+    expect(
+      isInquirySubmission({
+        ...submission(),
+        fields: { ...submission().fields, ...fields },
+      }),
     ).toBe(false);
 });

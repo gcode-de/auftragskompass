@@ -122,7 +122,7 @@ afterAll(async () => {
 
 test('without a publication the public definition stays the built-in form', async () => {
   const value = await definition();
-  expect(value.fields).toHaveLength(8);
+  expect(value.fields).toHaveLength(9); // eight observed fields plus the optional Anrede (SAL-03)
   expect(value.revision).toBeUndefined();
   expect(value.settings).toBeUndefined();
 });

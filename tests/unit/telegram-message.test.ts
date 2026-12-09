@@ -24,6 +24,20 @@ const inquiry = {
 };
 
 describe('website inquiry Telegram message', () => {
+  // SAL-03: the optional Anrede is a line only when given.
+  test('shows the Anrede only when the form carried one', () => {
+    expect(renderWebsiteInquiryTelegramMessage(inquiry)).not.toContain(
+      'Anrede',
+    );
+    const message = renderWebsiteInquiryTelegramMessage({
+      ...inquiry,
+      submission: {
+        ...inquiry.submission,
+        fields: { ...inquiry.submission.fields, salutation: 'ms' },
+      },
+    });
+    expect(message).toContain('Anrede: Frau');
+  });
   test('renders every stored form field as plain text', () => {
     const message = renderWebsiteInquiryTelegramMessage(inquiry);
     for (const value of [

@@ -70,8 +70,13 @@ export function renderWebsiteInquiryTelegramMessage(
           : raw;
     return `${field.label}: ${(value || '—').replace(/\r\n|\r|\n/g, '\n  ')}`;
   };
+  // SAL-03: the optional Anrede shows only when given.
   const bounded = inquiryFormV1.fields
-    .filter((field) => field.name !== 'comment')
+    .filter(
+      (field) =>
+        field.name !== 'comment' &&
+        (field.name !== 'salutation' || fields.salutation),
+    )
     .map(lineOf);
   const notice = renderInquiryNoticeLines(
     extras,

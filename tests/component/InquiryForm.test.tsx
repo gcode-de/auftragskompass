@@ -7,6 +7,10 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { InquiryForm } from '../../apps/widget/src/InquiryForm.js';
+import {
+  defaultInquiryFormLayout,
+  defaultInquiryFormSettings,
+} from '../../packages/core/src/inquiry-form-settings.js';
 const origin = 'https://fictional-gateway.example.invalid';
 afterEach(() => {
   cleanup();
@@ -267,3 +271,51 @@ test.each([
     delete window.dataLayer;
   },
 );
+
+// SAL-03: the Anrede appears only where a layout places it; empty it is not
+// sent at all, chosen it travels as its value.
+test('the optional Anrede shows only when placed and is sent only when chosen', async () => {
+  const bodies: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: unknown, options?: RequestInit) => {
+      bodies.push(options!.body as string);
+      return Response.json({ status: 'received' }, { status: 202 });
+    }),
+  );
+  const { unmount } = render(<InquiryForm gatewayOrigin={origin} />);
+  expect(screen.queryByLabelText(/Anrede/)).toBeNull();
+  fill();
+  submit();
+  await screen.findByText(/Ihre Anfrage ist eingegangen/);
+  expect(JSON.parse(bodies[0]!).submission.fields).not.toHaveProperty(
+    'salutation',
+  );
+  unmount();
+  const settings = {
+    ...defaultInquiryFormSettings,
+    layout: [
+      {
+        kind: 'field' as const,
+        name: 'salutation' as const,
+        label: 'Anrede',
+        placeholder: '',
+        required: false,
+        width: 'half' as const,
+      },
+      ...defaultInquiryFormLayout,
+    ],
+  };
+  render(<InquiryForm gatewayOrigin={origin} settings={settings} />);
+  const salutation = screen.getByLabelText(
+    'Anrede (optional)',
+  ) as HTMLSelectElement;
+  expect(
+    Array.from(salutation.options).map((option) => option.textContent),
+  ).toEqual(['Keine Angabe', 'Frau', 'Herr']);
+  fill();
+  fireEvent.change(salutation, { target: { value: 'ms' } });
+  submit();
+  await waitFor(() => expect(bodies).toHaveLength(2));
+  expect(JSON.parse(bodies[1]!).submission.fields.salutation).toBe('ms');
+});

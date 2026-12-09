@@ -21,23 +21,23 @@ Das öffentliche Formular wurde im echten Browser gelesen, ohne Daten auszufüll
 oder eine Anfrage abzusenden. Maßgeblich sind die sichtbaren Pflichtangaben;
 die bisherigen HTML-Inputs tragen selbst kein natives `required`.
 
-| Feld | Pflicht | Neuer stabiler Feldname |
-|---|---|---|
-| Vorname | ja | `firstName` |
-| Nachname | ja | `lastName` |
-| E-Mail | ja | `email` |
-| Veranstaltungsdatum | ja | `eventDate` |
-| Telefonnummer | nein | `phone` |
-| Veranstaltungsort | nein | `location` |
-| Gewünschtes Fotobox-Paket | nein | `package` |
-| Kommentar | nein | `comment` |
+| Feld                      | Pflicht | Neuer stabiler Feldname |
+| ------------------------- | ------- | ----------------------- |
+| Vorname                   | ja      | `firstName`             |
+| Nachname                  | ja      | `lastName`              |
+| E-Mail                    | ja      | `email`                 |
+| Veranstaltungsdatum       | ja      | `eventDate`             |
+| Telefonnummer             | nein    | `phone`                 |
+| Veranstaltungsort         | nein    | `location`              |
+| Gewünschtes Fotobox-Paket | nein    | `package`               |
+| Kommentar                 | nein    | `comment`               |
 
 Die sichtbaren Paketoptionen und ihre alten Übertragungswerte unterscheiden sich:
 
-| Sichtbare Option | Alter Website-/Bookitup-Wert | Neuer Formwert |
-|---|---|---|
-| easy digital (Bilder zum Download) | fun-Paket (ohne Ausdruck) | `easy-digital` |
-| easy print (zusätzlich 200 Ausdrucke) | comfort-Paket (mit Fotodruck) | `easy-print` |
+| Sichtbare Option                         | Alter Website-/Bookitup-Wert                                            | Neuer Formwert    |
+| ---------------------------------------- | ----------------------------------------------------------------------- | ----------------- |
+| easy digital (Bilder zum Download)       | fun-Paket (ohne Ausdruck)                                               | `easy-digital`    |
+| easy print (zusätzlich 200 Ausdrucke)    | comfort-Paket (mit Fotodruck)                                           | `easy-print`      |
 | easy print+ (400 Ausdrucke, Drucklayout) | full-service (für größere/öffentliche Veranstaltungen und Firmenevents) | `easy-print-plus` |
 
 Diese neuen Werte sind **keine internen Paket-UUIDs**. Ein späterer Adapter
@@ -73,6 +73,16 @@ gilt die vorhandene Kontaktprüfung. Optionale Felder dürfen fehlen oder leer s
 aber keine anderen Typen besitzen. Die Prüfung entfernt, ergänzt oder konvertiert
 keine Werte. Texte bleiben untrusted; die spätere Darstellung muss sie als Text
 behandeln und vor Übernahme in Rich Text gesondert sicher abbilden.
+
+**Anrede (SAL-03, 09.12.2026):** Version 1 kennt zusätzlich das optionale
+Feld `salutation` mit `""`, `"ms"` (Frau) oder `"mr"` (Herr). Es ist additiv:
+ältere Einsendungen ohne das Feld bleiben gültig, und das Widget sendet es nur,
+wenn eine Anrede gewählt wurde. Ein Formular zeigt es nur, wenn sein Layout es
+platziert (im Formular-Editor unter „Element hinzufügen → Felder → Anrede“);
+das Standardlayout bleibt unverändert. Legt die Anfrage einen neuen Kontakt
+an, übernimmt er die Anrede; ein vorhandener Kontakt behält seine eigene.
+Telegram-Hinweis und Originalansicht zeigen die Zeile „Anrede“ nur, wenn eine
+angegeben wurde.
 
 Ein gültiger Vertrag ist keine Versand-, Buchungs- oder Importfreigabe. Es gibt
 hier noch keine Zukunfts-/Verfügbarkeitsprüfung, Spamkontrolle, Empfangsquittierung

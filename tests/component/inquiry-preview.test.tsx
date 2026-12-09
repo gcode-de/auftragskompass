@@ -20,7 +20,8 @@ test('previews every existing field and checks locally without sending or storin
     );
     expect((input as HTMLInputElement).required).toBe(field.required);
   }
-  expect(screen.getAllByRole('option')).toHaveLength(4);
+  // Package: empty + three; SAL-03 Anrede: empty + Frau + Herr.
+  expect(screen.getAllByRole('option')).toHaveLength(7);
   expect(
     screen
       .getByRole('link', { name: 'Datenschutzerklärung' })
