@@ -10,6 +10,18 @@ export const inquiryFormV1 = {
     'Wir speichern und verarbeiten Ihre Angaben und Daten entsprechend unserer Datenschutzerklärung um Ihre Anfrage zu bearbeiten.',
   privacyUrl: 'https://fotobox-bw.de/impressum-datenschutz/',
   fields: [
+    // SAL-03: optional and additive; a form shows it only when its layout
+    // places it, and it becomes the new contact's Anrede.
+    {
+      name: 'salutation',
+      label: 'Anrede',
+      type: 'select',
+      required: false,
+      options: [
+        { value: 'ms', label: 'Frau' },
+        { value: 'mr', label: 'Herr' },
+      ],
+    },
     { name: 'firstName', label: 'Vorname', type: 'text', required: true },
     { name: 'lastName', label: 'Nachname', type: 'text', required: true },
     { name: 'email', label: 'E-Mail', type: 'email', required: true },
@@ -50,6 +62,7 @@ export type InquirySubmission = {
   formId: string;
   formVersion: typeof inquiryFormV1.version;
   fields: {
+    salutation?: '' | 'ms' | 'mr';
     firstName: string;
     lastName: string;
     email: string;

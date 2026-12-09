@@ -144,6 +144,8 @@ test('atomically creates a dated inquiry and contact, preserving every source fi
     email: 'fictional@example.invalid',
     phone: '+49 555 01000',
     country: 'DE',
+    // SAL-03: without an Anrede in the form the contact has none.
+    salutation: '',
   });
   const [event] = await eventRepository(pool, tenantId).list();
   // A direct internal call keeps the legacy status; the drain and the manual
@@ -185,6 +187,35 @@ test('atomically creates a dated inquiry and contact, preserving every source fi
     'Website-Anfrage empfangen: fotobox-bw-main (v1).',
   );
   expect((await counts()).reservations).toBe(0);
+});
+// SAL-03: the optional Anrede of the form becomes the new contact's Anrede;
+// the package wish still reads its own options.
+test('a form Anrede becomes the Anrede of the new contact', async () => {
+  const input = entry();
+  input.submission.fields = {
+    ...input.submission.fields,
+    salutation: 'mr',
+    firstName: 'Kai',
+    lastName: 'Fiktiv',
+    email: 'kai.fiktiv.salutation@example.invalid',
+    phone: '',
+  } as typeof input.submission.fields;
+  const result = await receive(input);
+  expect(result.status).toBe('created');
+  const contact = (await contactRepository(pool, tenantId).list()).find(
+    (row) => row.email === 'kai.fiktiv.salutation@example.invalid',
+  );
+  expect(contact).toMatchObject({
+    name: 'Kai Fiktiv',
+    firstName: 'Kai',
+    salutation: 'mr',
+  });
+  const event = (await eventRepository(pool, tenantId).list()).find(
+    (row) => row.id === result.eventId,
+  );
+  expect(event!.description).toContain(
+    'Paketwunsch: easy print+ (400 Ausdrucke, Drucklayout)',
+  );
 });
 test('retains maximum-length hostile comments without overflowing or interpreting event text', async () => {
   const input = entry();

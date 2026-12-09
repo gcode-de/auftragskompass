@@ -110,8 +110,12 @@ nutzt nach Nutzerentscheidung genderize.io mit dem Vornamen.
       Integration (Schwelle, Cache, Ablauf, Ausfall, Schalter, 401),
       Komponente (Vorschlag übernehmen, Schalter). Commit
       `feat: suggest the salutation from the first name`.
-- [ ] **SAL-03 — Anrede im Anfrageformular.** Optionales Feld, übernimmt
-      Frau/Herr in den Kontakt.
+- [x] **SAL-03 — Anrede im Anfrageformular.** Optionales Feld, übernimmt
+      Frau/Herr in den Kontakt. Additiv im Vertrag v1, nur in Layouts, die es
+      platzieren; leer wird es nicht gesendet. Ohne Migration. Abnahme: Unit
+      (Vertrag, Telegram), Integration (Anfrage → Kontakt), Komponente
+      (Widget, Formular-Editor, Vorschau). Commit
+      `feat: take the salutation from the inquiry form`.
 - [ ] **SAL-04 — Du/Sie-Vorschläge aus gesendeten Mails.** Grußzeile und
       Anredepronomen bisheriger Mails, als prüfbare Vorschlagsliste.
 

@@ -355,10 +355,14 @@ export function InquiryForm({
             if (!attempt.current) {
               const data = new FormData(form),
                 fields = Object.fromEntries(
-                  inquiryFormV1.fields.map((field) => [
-                    field.name,
-                    String(data.get(field.name) ?? ''),
-                  ]),
+                  inquiryFormV1.fields
+                    .map((field) => [
+                      field.name,
+                      String(data.get(field.name) ?? ''),
+                    ])
+                    // SAL-03: an empty optional Anrede is not sent, so
+                    // submissions without it keep their former shape.
+                    .filter(([name, value]) => name !== 'salutation' || value),
                 ) as InquirySubmission['fields'];
               attempt.current = createInquirySubmission(
                 gatewayOrigin,
@@ -514,7 +518,10 @@ export function InquiryForm({
                           disabled={state === 'uncertain'}
                         >
                           <option value="">
-                            {item.placeholder || 'Noch nicht entschieden'}
+                            {item.placeholder ||
+                              (field.name === 'salutation'
+                                ? 'Keine Angabe'
+                                : 'Noch nicht entschieden')}
                           </option>
                           {field.options.map((option) => (
                             <option key={option.value} value={option.value}>

@@ -193,6 +193,9 @@ export async function receiveWebsiteInquiry(
           // MAIL-EDITOR-01a: the form's own structured first name, never
           // split back out of `name`.
           firstName: fields.firstName.trim(),
+          // SAL-03: the optional Anrede of the form; an existing contact
+          // keeps its own.
+          salutation: fields.salutation || '',
           contactPerson: '',
           street: '',
           postalCode: '',
@@ -208,7 +211,7 @@ export async function receiveWebsiteInquiry(
         value.submission.formId + ' (v' + value.submission.formVersion + ')';
       const packageLabel =
         inquiryFormV1.fields
-          .find((field) => field.type === 'select')!
+          .find((field) => field.name === 'package')!
           .options.find((option) => option.value === fields.package)?.label ??
         'Nicht angegeben';
       // FORM-04: answers to own fields follow the package wish.

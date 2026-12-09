@@ -335,12 +335,17 @@ test('FORM-03: a ready-made layout replaces the elements in one step', async () 
     ).toHaveLength(count);
   }
   expect(screen.getByText('Layout „Ausführlich“ übernommen.')).toBeTruthy();
-  // Every field is in the form again, so only text elements can be added.
+  // Every observed field is in the form again; only the optional Anrede
+  // (SAL-03) is left to add besides text elements.
+  const left = within(screen.getByLabelText('Element hinzufügen')).getByRole(
+    'group',
+    { name: 'Felder' },
+  );
   expect(
-    within(screen.getByLabelText('Element hinzufügen')).queryByRole('group', {
-      name: 'Felder',
-    }),
-  ).toBeNull();
+    within(left)
+      .getAllByRole('option')
+      .map((option) => option.textContent),
+  ).toEqual(['Anrede']);
 });
 
 test('FORM-02: publishing freezes the saved state and the bar shows each stage', async () => {

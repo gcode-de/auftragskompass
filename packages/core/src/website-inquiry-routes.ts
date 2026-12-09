@@ -56,7 +56,12 @@ export function websiteInquiryView(
     receivedAt: original.receivedAt,
     privacyNotice: original.privacyNotice,
     privacyUrl: original.privacyUrl,
+    // SAL-03: the optional Anrede shows only when given.
     fields: inquiryFormV1.fields
+      .filter(
+        (field) =>
+          field.name !== 'salutation' || original.submission.fields.salutation,
+      )
       .map((field): { label: string; value: string } => {
         const raw = original.submission.fields[field.name] ?? '';
         return {
