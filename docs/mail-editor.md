@@ -114,6 +114,30 @@ ab; ein Schreibzugriff ohne das Feld behält den Wert. Der Schlüssel
 Tageskontingent) und gehört in die Umgebungsdatei der API außerhalb des
 Repositorys.
 
+### Du oder Sie aus gesendeten Mails (SAL-04, 09.12.2026)
+
+Einstellungen → E-Mail → „Du oder Sie aus gesendeten Mails“ sucht erst auf
+Knopfdruck (`GET /api/v1/address-form-suggestions`, nur Administratoren). Es
+liest je aktivem Kontakt bis zu 20 gesendete Mails (`direction='out'`,
+`send_state='sent'`), neueste zuerst; Entwürfe und archivierte Kontakte
+zählen nicht. Je Mail zählt nur der eigene Text: zitierte `>`-Zeilen und alles
+ab „Am … schrieb …:“ bleiben außen vor.
+
+- Grußzeile: „Herr/Frau + Name“ ist Sie; der Vorname ohne den Nachnamen ist
+  Du; „Vorname Nachname“ entscheidet nicht.
+- Sonst Anredewörter: mindestens zwei Du-Formen (du, dich, dir, dein…, euch,
+  euer…) ohne Sie-Form ist Du; mindestens zwei Sie-Formen (Sie, Ihnen, Ihr…)
+  innerhalb eines Satzes auf derselben Zeile ohne Du-Form ist Sie. Satzanfänge
+  und die Schlusszeile („Ihr Kai“) zählen deshalb nicht.
+- Über alle Mails entscheidet die Mehrheit der eindeutigen Mails, bei
+  Gleichstand die neueste.
+
+Gelistet werden nur Kontakte, deren Ansprache davon abweicht, mit Anzahl der
+stützenden Mails. „Übernehmen“ setzt nur die Ansprache
+(`POST /api/v1/contacts/:id/address-form` mit `addressForm` und `version`;
+409 bei veralteter Version, 404 ohne Kontakt; Audit `contact.updated`). Ohne
+Klick ändert sich nichts. Keine KI, keine externe Abfrage, ohne Migration.
+
 **Umgang mit fehlenden und unbekannten Werten:** ein unbekannter Platzhalter
 macht den Inhalt ungültig (`400 invalid_content`) – wie bei den Dokumenten
 schlägt ein Tippfehler nicht still durch. Ein bekannter Platzhalter ohne Wert

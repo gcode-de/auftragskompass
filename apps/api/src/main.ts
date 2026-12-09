@@ -17,6 +17,7 @@ import {
   registerTaskRoutes,
   registerTaskNotificationRoutes,
   registerSalutationRoutes,
+  registerAddressFormRoutes,
   genderizeLookup,
   registerWorkflowRoutes,
   registerResourceRoutes,
@@ -155,6 +156,7 @@ try {
     registerReminderRoutes(app, pool, auth.tenantId);
     registerTaskRoutes(app, pool, auth.tenantId);
     registerTaskNotificationRoutes(app, pool, auth.tenantId);
+    registerAddressFormRoutes(app, pool, auth.tenantId);
     // SAL-02: the genderize.io key is optional (free tier without it).
     registerSalutationRoutes(
       app,

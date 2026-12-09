@@ -31,6 +31,7 @@ export {
   taskNotificationRepository,
 } from './task-notifications.js';
 export { registerWorkflowRoutes } from './workflows.js';
+export { registerAddressFormRoutes } from './address-form.js';
 export {
   genderizeLookup,
   registerSalutationRoutes,

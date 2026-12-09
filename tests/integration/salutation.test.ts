@@ -11,6 +11,8 @@ import { bootstrapAccess } from '../../packages/core/src/access.js';
 import { bootstrapPassword } from '../../packages/core/src/password-access.js';
 import { registerAuth } from '../../packages/core/src/auth.js';
 import { registerContactRoutes } from '../../packages/core/src/contacts.js';
+import { registerAddressFormRoutes } from '../../packages/core/src/address-form.js';
+import { mailRepository } from '../../packages/core/src/mail.js';
 import {
   registerSalutationRoutes,
   salutationRepository,
@@ -74,6 +76,7 @@ beforeAll(async () => {
     return answer;
   });
   registerContactRoutes(app, pool, tenantId);
+  registerAddressFormRoutes(app, pool, tenantId);
 }, 120000);
 
 afterAll(async () => {
@@ -339,4 +342,131 @@ test('the first name suggests Frau or Herr only when clear, cached and switchabl
     enabled: false,
   });
   expect(lookups).toEqual([]);
+});
+
+// SAL-04: Du or Sie from sent mails, as suggestions to take over.
+test('sent mails suggest the other address form and one click takes it over', async () => {
+  const { headers, csrf } = await signedIn();
+  const accountId = (
+    await mailRepository(pool, tenantId, Buffer.alloc(32, 7)).saveAccount(
+      actorId,
+      {
+        name: 'Fictional outbox',
+        fromAddress: 'info@example.invalid',
+        smtpHost: 'smtp.example.invalid',
+        smtpPort: 587,
+        imapHost: 'imap.example.invalid',
+        imapPort: 993,
+        username: 'info@example.invalid',
+        secret: 'synthetic-secret',
+      },
+    )
+  ).id;
+  const contact = async (name: string, firstName: string, form = 'formal') => {
+    const id = randomUUID();
+    await pool.query(
+      `INSERT INTO contacts (tenant_id,id,kind,name,first_name,contact_person,
+         street,postal_code,city,country,email,phone,mobile,phone_key,
+         mobile_key,state,address_form)
+       VALUES ($1,$2,'private',$3,$4,'','','','','DE','','','','','','active',$5)`,
+      [tenantId, id, name, firstName, form],
+    );
+    return id;
+  };
+  const mail = (contactId: string, text: string, state = 'sent', minutes = 0) =>
+    pool.query(
+      `INSERT INTO mail_messages (tenant_id,id,account_id,direction,folder,
+         send_state,sent_at,contact_id,body_text)
+       VALUES ($1,$2,$3,'out',$4,$5,
+               CASE WHEN $5='sent' THEN now() - make_interval(mins => $7) END,
+               $6,$8)`,
+      [
+        tenantId,
+        randomUUID(),
+        accountId,
+        state === 'sent' ? 'sent' : 'drafts',
+        state,
+        contactId,
+        minutes,
+        text,
+      ],
+    );
+  const du = await contact('Alex Beispiel', 'Alex');
+  await mail(du, 'Hallo Alex,\nanbei das Angebot.', 'sent', 1);
+  await mail(du, 'Hallo Alex,\nkurze Frage.', 'sent', 2);
+  await mail(du, 'Hallo Herr Beispiel,\nalt.', 'sent', 3);
+  const same = await contact('Kim Fiktiv', 'Kim');
+  await mail(same, 'Hallo Herr Fiktiv,\nText.');
+  const back = await contact('Eva Muster', 'Eva', 'informal');
+  await mail(back, 'Sehr geehrte Frau Muster,\nText.');
+  // Drafts and unclear mails never count; archived contacts are skipped.
+  const draft = await contact('Uli Probe', 'Uli');
+  await mail(draft, 'Hallo Uli,\nEntwurf.', 'none');
+  const unclear = await contact('Pat Test', 'Pat');
+  await mail(unclear, 'Guten Tag,\nDanke.');
+  const archived = await contact('Ria Alt', 'Ria');
+  await mail(archived, 'Hallo Ria,\nText.');
+  await pool.query("UPDATE contacts SET state='archived' WHERE id=$1", [
+    archived,
+  ]);
+  expect(
+    (await app.inject({ url: '/api/v1/address-form-suggestions' })).statusCode,
+  ).toBe(401);
+  const found = await app.inject({
+    url: '/api/v1/address-form-suggestions',
+    headers,
+  });
+  expect(found.statusCode).toBe(200);
+  expect(found.json()).toEqual({
+    checked: 4,
+    suggestions: [
+      {
+        contactId: du,
+        name: 'Alex Beispiel',
+        version: 1,
+        current: 'formal',
+        suggested: 'informal',
+        mails: 2,
+      },
+      {
+        contactId: back,
+        name: 'Eva Muster',
+        version: 1,
+        current: 'informal',
+        suggested: 'formal',
+        mails: 1,
+      },
+    ],
+  });
+  const take = (id: string, payload: Record<string, unknown>) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts/' + id + '/address-form',
+      headers: { ...headers, ...csrf },
+      payload,
+    });
+  const taken = await take(du, { addressForm: 'informal', version: 1 });
+  expect(taken.json()).toEqual({ id: du, addressForm: 'informal', version: 2 });
+  expect(
+    (await take(du, { addressForm: 'formal', version: 1 })).statusCode,
+  ).toBe(409);
+  expect(
+    (await take(randomUUID(), { addressForm: 'formal', version: 1 }))
+      .statusCode,
+  ).toBe(404);
+  expect(
+    (await take(du, { addressForm: 'casual', version: 2 })).statusCode,
+  ).toBe(400);
+  const audit = await pool.query(
+    "SELECT count(*)::int AS n FROM audit_events WHERE tenant_id=$1 AND action='contact.updated' AND record_id=$2",
+    [tenantId, du],
+  );
+  expect(audit.rows[0].n).toBe(1);
+  const again = await app.inject({
+    url: '/api/v1/address-form-suggestions',
+    headers,
+  });
+  expect(
+    again.json().suggestions.map((row: { contactId: string }) => row.contactId),
+  ).toEqual([back]);
 });
