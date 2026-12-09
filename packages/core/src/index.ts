@@ -32,6 +32,7 @@ export {
 } from './task-notifications.js';
 export { registerWorkflowRoutes } from './workflows.js';
 export {
+  genderizeLookup,
   registerSalutationRoutes,
   salutationRepository,
 } from './salutation.js';

@@ -25,6 +25,17 @@ const config = {
   origin: 'https://admin.example.invalid',
   tenantId,
 };
+// SAL-02: a fake genderize.io; nothing leaves the test.
+const lookups: string[] = [];
+const answers: Record<
+  string,
+  { gender: 'female' | 'male' | null; probability: number; count: number }
+> = {
+  erika: { gender: 'female', probability: 0.99, count: 5000 },
+  kai: { gender: 'male', probability: 0.95, count: 800 },
+  kim: { gender: 'female', probability: 0.6, count: 900 },
+  rarus: { gender: 'male', probability: 1, count: 3 },
+};
 let container: StartedPostgreSqlContainer,
   pool: Pool,
   app: FastifyInstance,
@@ -56,7 +67,12 @@ beforeAll(async () => {
   ).rows[0]!.user_id;
   app = Fastify();
   await registerAuth(app, pool, config);
-  registerSalutationRoutes(app, pool, tenantId);
+  registerSalutationRoutes(app, pool, tenantId, async (name) => {
+    lookups.push(name);
+    const answer = answers[name];
+    if (!answer) throw new Error('offline');
+    return answer;
+  });
   registerContactRoutes(app, pool, tenantId);
 }, 120000);
 
@@ -99,6 +115,7 @@ test('the settings start with defaults, save with versions and refuse empty text
     greetingInformal: 'Hallo',
     closingFormal: 'Mit freundlichen Grüßen',
     closingInformal: 'Viele Grüße',
+    suggestSalutation: true,
     version: 0,
   });
   const put = (payload: Record<string, unknown>) =>
@@ -121,6 +138,7 @@ test('the settings start with defaults, save with versions and refuse empty text
     greetingInformal: 'Liebe/r',
     closingFormal: 'Mit freundlichen Grüßen\nIhr Kai Fiktiv',
     closingInformal: 'Viele Grüße\n\nDein Kai',
+    suggestSalutation: true,
     version: 1,
   });
   // A second "first save" and a stale version are conflicts.
@@ -222,4 +240,103 @@ test('contacts store Anrede, Ansprache and an own greeting line', async () => {
     payload: { ...base, salutation: 'divers', version: 3 },
   });
   expect(invalid.statusCode).toBe(400);
+});
+
+test('the first name suggests Frau or Herr only when clear, cached and switchable', async () => {
+  const { headers, csrf } = await signedIn();
+  const ask = async (firstName: string) =>
+    (
+      await app.inject({
+        url:
+          '/api/v1/salutation-suggestion?firstName=' +
+          encodeURIComponent(firstName),
+        headers,
+      })
+    ).json();
+  expect(
+    (
+      await app.inject({
+        url: '/api/v1/salutation-suggestion?firstName=Erika',
+      })
+    ).statusCode,
+  ).toBe(401);
+  lookups.length = 0;
+  expect(await ask('Erika Maria')).toEqual({
+    salutation: 'ms',
+    probability: 0.99,
+    unavailable: false,
+    enabled: true,
+  });
+  expect(await ask('kai')).toMatchObject({
+    salutation: 'mr',
+    probability: 0.95,
+  });
+  // Unclear or rare names suggest nothing; nameless input asks nobody.
+  expect(await ask('Kim')).toMatchObject({
+    salutation: null,
+    probability: null,
+  });
+  expect(await ask('Rarus')).toMatchObject({ salutation: null });
+  expect(await ask('  ')).toMatchObject({
+    salutation: null,
+    unavailable: false,
+  });
+  // A failed lookup is "unavailable" and asked again next time.
+  expect(await ask('Offline')).toMatchObject({
+    salutation: null,
+    unavailable: true,
+  });
+  expect(await ask('ERIKA')).toMatchObject({ salutation: 'ms' });
+  expect(await ask('Offline')).toMatchObject({ unavailable: true });
+  expect(lookups).toEqual([
+    'erika',
+    'kai',
+    'kim',
+    'rarus',
+    'offline',
+    'offline',
+  ]);
+  const cached = await pool.query(
+    'SELECT name, gender FROM first_name_genders ORDER BY name',
+  );
+  expect(cached.rows).toEqual([
+    { name: 'erika', gender: 'female' },
+    { name: 'kai', gender: 'male' },
+    { name: 'kim', gender: 'female' },
+    { name: 'rarus', gender: 'male' },
+  ]);
+  // An expired entry is asked again.
+  await pool.query(
+    "UPDATE first_name_genders SET fetched_at = now() - interval '400 days' WHERE name='kai'",
+  );
+  await ask('Kai');
+  expect(lookups.at(-1)).toBe('kai');
+  // Switched off: nothing is asked; a write without the switch keeps it.
+  const current = (
+    await app.inject({ url: '/api/v1/settings/salutation', headers })
+  ).json();
+  const off = await app.inject({
+    method: 'PUT',
+    url: '/api/v1/settings/salutation',
+    headers: { ...headers, ...csrf },
+    payload: { ...current, suggestSalutation: false },
+  });
+  expect(off.json()).toMatchObject({ suggestSalutation: false });
+  const withoutSwitch = off.json();
+  delete withoutSwitch.suggestSalutation;
+  const kept = await app.inject({
+    method: 'PUT',
+    url: '/api/v1/settings/salutation',
+    headers: { ...headers, ...csrf },
+    payload: withoutSwitch,
+  });
+  expect(kept.json()).toMatchObject({ suggestSalutation: false });
+  lookups.length = 0;
+  expect(await ask('Neu')).toEqual({
+    salutation: null,
+    probability: null,
+    unavailable: false,
+    enabled: false,
+  });
+  expect(lookups).toEqual([]);
 });

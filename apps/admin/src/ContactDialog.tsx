@@ -446,6 +446,8 @@ export function ContactDialog({
             control={(key) => ({
               onChange: (event) => update(key, event.target.value),
             })}
+            firstName={values.firstName}
+            onPick={(salutation) => update('salutation', salutation)}
           />
           <label>
             Kontaktzustand

@@ -12,6 +12,7 @@ const defaults = {
   greetingInformal: 'Hallo',
   closingFormal: 'Mit freundlichen Grüßen',
   closingInformal: 'Viele Grüße',
+  suggestSalutation: true,
   version: 0,
 };
 
@@ -92,4 +93,34 @@ test('a failed load says so', async () => {
     'Anrede-Einstellungen konnten nicht geladen werden.',
   );
   expect(failed.getAttribute('role')).toBe('alert');
+});
+
+test('the suggestion switch is saved with the words', async () => {
+  const fetcher = stub([
+    () => Response.json({ ...defaults, suggestSalutation: false, version: 1 }),
+  ]);
+  render(<SalutationSettingsPanel csrfToken="csrf" />);
+  const toggle = (await screen.findByLabelText(
+    'Frau oder Herr aus dem Vornamen vorschlagen',
+  )) as HTMLInputElement;
+  expect(toggle.checked).toBe(true);
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByText('Anrede und Grußformel speichern'));
+  await screen.findByText('Gespeichert.');
+  const put = fetcher.mock.calls.find(([, options]) => options?.method)!;
+  expect(JSON.parse(String(put[1]!.body))).toMatchObject({
+    suggestSalutation: false,
+  });
+  expect(toggle.checked).toBe(false);
+});
+
+test('an answer from before the switch reads as switched on', async () => {
+  const older: Partial<typeof defaults> = { ...defaults };
+  delete older.suggestSalutation;
+  stub([], () => Response.json(older));
+  render(<SalutationSettingsPanel csrfToken="csrf" />);
+  const toggle = (await screen.findByLabelText(
+    'Frau oder Herr aus dem Vornamen vorschlagen',
+  )) as HTMLInputElement;
+  expect(toggle.checked).toBe(true);
 });
