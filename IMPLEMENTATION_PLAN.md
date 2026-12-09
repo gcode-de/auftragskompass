@@ -116,8 +116,13 @@ nutzt nach Nutzerentscheidung genderize.io mit dem Vornamen.
       (Vertrag, Telegram), Integration (Anfrage → Kontakt), Komponente
       (Widget, Formular-Editor, Vorschau). Commit
       `feat: take the salutation from the inquiry form`.
-- [ ] **SAL-04 — Du/Sie-Vorschläge aus gesendeten Mails.** Grußzeile und
-      Anredepronomen bisheriger Mails, als prüfbare Vorschlagsliste.
+- [x] **SAL-04 — Du/Sie-Vorschläge aus gesendeten Mails.** Grußzeile und
+      Anredepronomen bisheriger Mails, als prüfbare Vorschlagsliste unter
+      Einstellungen → E-Mail; Übernehmen je Kontakt mit Version. Ohne
+      Migration. Abnahme: Unit (Grußzeile, Pronomen, Zitate, Mehrheit),
+      Integration (Liste, Entwürfe/Archiv, Übernehmen, 401/404/409),
+      Komponente (Suche, Übernehmen, Konflikt, Fehler). Commit
+      `feat: suggest du or sie from sent mails`.
 
 ## Kleinunternehmerregelung wie Bookitup (Nutzauftrag 06.12.2026)
 

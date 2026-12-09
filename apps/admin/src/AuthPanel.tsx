@@ -36,6 +36,7 @@ import { WorkflowSettings } from './Workflows.js';
 import { TaskNotificationSettings } from './TaskNotifications.js';
 import { MailSignaturesPanel } from './MailSignaturesPanel.js';
 import { SalutationSettingsPanel } from './SalutationSettingsPanel.js';
+import { AddressFormSuggestions } from './AddressFormSuggestions.js';
 import { MasterDataSettings } from './MasterDataPanel.js';
 import { PasswordPanel } from './PasswordPanel.js';
 import { AccessPanel } from './AccessPanel.js';
@@ -265,6 +266,7 @@ export function AuthPanel() {
               <MailAccountSettingsPanel csrfToken={user.csrfToken} />
               <MailSignaturesPanel csrfToken={user.csrfToken} />
               <SalutationSettingsPanel csrfToken={user.csrfToken} />
+              <AddressFormSuggestions csrfToken={user.csrfToken} />
               <MailTemplatesPanel csrfToken={user.csrfToken} />
             </div>
             <div hidden={route !== 'import'}>
