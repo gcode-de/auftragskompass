@@ -89,6 +89,26 @@ Ressourcenbereich ein zweites Mal ab.
       Unit (Netto fett, gemischt und Brutto unverändert). Commit
       `feat: print the net sum bold on net documents`.
 
+## Mail-Workflow (Nutzauftrag 10.12.2026)
+
+Im Mailprogramm archivierte Mails standen weiter unerledigt im Posteingang.
+Abgleich mit dem laufenden Bookitup (zwei Bereiche: Kundenablage mit
+„Unerledigt“ = ungelesen, daneben Live-Ansicht aller IMAP-Ordner; auch dort
+kein Archiv-Abgleich). Der Betreiber wählte alle drei Pakete.
+
+- [x] **MAIL-SYNC-01 — Im Mailprogramm archiviert = erledigt.** Jeder Abruf
+      liest die UIDs, die noch im IMAP-Posteingang liegen; eine bekannte
+      Mail, die dort fehlt, wird einmal erledigt (Audit ohne Akteur) und
+      zeigt den Grund. Wiedereröffnen bleibt bestehen. Eine gesendete
+      Antwort erledigt die beantwortete Mail. Gelesen im Mailprogramm
+      erledigt nichts. Migration 0120. Abnahme: Vertrag (GreenMail),
+      Integration (Abruf, Wiedereröffnen, UIDVALIDITY, Antwort, Entwurf),
+      Komponente (Hinweis). Commit
+      `feat: finish mails archived in the mail program`.
+- [ ] **MAIL-SORT-01 — Kundenpost und „Sonstige“.** Posteingang und Glocke
+      nur mit Kundenpost; andere Mails im Ordner „Sonstige“.
+- [ ] **MAIL-UI-03 — Ordnerzähler, Anfragen-Ordner, Layout, Tastatur.**
+
 ## Anrede und Grußformel (Nutzauftrag 08.12.2026)
 
 Platzhalter für die Anrede in E-Mail-Vorlagen, passend zu Sie oder Du, ohne

@@ -284,6 +284,8 @@ export type MailMessageSummary = {
   eventName: string | null;
   eventDate: string | null;
   hasAttachments: boolean;
+  /** MAIL-SYNC-01: no longer in the IMAP INBOX (archived in the mail program). */
+  removedFromInbox: boolean;
 };
 type MailDraftEdit = {
   to: string;
@@ -647,6 +649,25 @@ function libraryFileName(displayName: string, mediaType: string): string {
   return named.slice(0, 121);
 }
 
+// MAIL-SYNC-01: sending a reply finishes the customer mail it answers.
+async function finishAnswered(
+  tx: Connection,
+  tenantId: string,
+  actorId: string,
+  inReplyTo: string | null,
+) {
+  if (!inReplyTo) return;
+  const finished = (await reviewed(tx).execute(sql`
+    UPDATE mail_messages SET edit_state='done', updated_at=now()
+     WHERE tenant_id=${tenantId} AND direction='in'
+       AND message_id=${inReplyTo} AND edit_state='open'
+    RETURNING id::text AS id`)) as { rows: { id: string }[] };
+  for (const row of finished.rows)
+    await reviewed(tx).execute(sql`
+      INSERT INTO audit_events (tenant_id,actor_id,action,record_id)
+      VALUES (${tenantId},${actorId}::uuid,'mail.message_done',${row.id}::uuid)`);
+}
+
 const messageColumns = sql`m.id::text AS id, m.account_id::text AS account_id,
   m.direction, m.folder, m.edit_state, m.send_state, m.subject,
   m.body_text, m.body_html, m.from_address, m.to_addresses,
@@ -669,7 +690,8 @@ const messageColumns = sql`m.id::text AS id, m.account_id::text AS account_id,
    OR EXISTS (SELECT 1 FROM mail_file_attachments a
             WHERE a.tenant_id=m.tenant_id AND a.message_id=m.id)) AS has_attachments,
   to_char(m.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
-  to_char(m.sent_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS sent_at`;
+  to_char(m.sent_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS sent_at,
+  m.imap_removed_at IS NOT NULL AS removed_from_inbox`;
 const outboxColumns = sql`o.id::text AS id, o.message_id::text AS message_id,
   o.idempotency_key, o.state, o.attempts,
   to_char(o.next_attempt_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS next_attempt_at,
@@ -746,6 +768,7 @@ type MessageQueryRow = {
   event_name?: string | null;
   event_date?: string | null;
   has_attachments?: boolean;
+  removed_from_inbox?: boolean;
   created_at: string;
   sent_at: string | null;
   send_error_code?: string | null;
@@ -788,6 +811,7 @@ function toSummary(row: MessageQueryRow): MailMessageSummary {
     eventName: row.event_name ?? null,
     eventDate: row.event_date ?? null,
     hasAttachments: row.has_attachments === true,
+    removedFromInbox: row.removed_from_inbox === true,
   };
 }
 function toDetail(
@@ -1694,9 +1718,10 @@ export function mailRepository(
           to_addresses: string;
           subject: string;
           body_text: string;
+          in_reply_to: string | null;
           revision: string;
         }>(
-          sql`SELECT direction, folder, send_state, to_addresses, subject, body_text, extract(epoch from updated_at)::text AS revision
+          sql`SELECT direction, folder, send_state, to_addresses, subject, body_text, in_reply_to, extract(epoch from updated_at)::text AS revision
                FROM mail_messages
                WHERE tenant_id=${tenantId} AND id=${messageId}::uuid FOR UPDATE`,
         );
@@ -1753,6 +1778,7 @@ export function mailRepository(
                WHERE tenant_id=${tenantId} AND id=${messageId}::uuid`,
         );
         await appendAudit(tx, tenantId, 'mail.send_scheduled', actorId, row.id);
+        await finishAnswered(tx, tenantId, actorId, found.in_reply_to);
         return { job: toOutbox(row), created: true };
       });
     },
@@ -2262,6 +2288,7 @@ export function mailRepository(
           actorId,
           job.rows[0].id,
         );
+        await finishAnswered(tx, tenantId, actorId, reply?.inReplyTo ?? null);
         return { job: toOutbox(job.rows[0]), created: true };
       }) as Promise<
         Draft extends true
@@ -3125,6 +3152,7 @@ const summarySchema = {
     'eventName',
     'eventDate',
     'hasAttachments',
+    'removedFromInbox',
   ],
   properties: {
     id: { type: 'string', format: 'uuid' },
@@ -3149,6 +3177,7 @@ const summarySchema = {
     eventName: nullableText,
     eventDate: nullableText,
     hasAttachments: { type: 'boolean' },
+    removedFromInbox: { type: 'boolean' },
   },
 } as const;
 // QW5: an ISO instant or null; the repository checks it is a future time.

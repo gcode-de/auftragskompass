@@ -3727,3 +3727,57 @@ test('a reply carries In-Reply-To and References and keeps the mail links', asyn
       }),
     ).rejects.toMatchObject({ reason: 'invalid_link' });
 });
+
+// MAIL-SYNC-01: sending a reply finishes the customer mail it answers - at
+// once from the composer, or when a saved reply draft is sent later.
+test('sending a reply marks the answered mail erledigt, a draft only when sent', async () => {
+  const repo = mailRepository(pool, tenantId, encryptionKey);
+  const inbound = async (messageId: string) => {
+    const id = randomUUID();
+    await pool.query(
+      `INSERT INTO mail_messages (tenant_id,id,account_id,direction,folder,
+         subject,from_address,message_id)
+       VALUES ($1,$2,$3,'in','inbox','Fiktive Frage','kunde@example.invalid',$4)`,
+      [tenantId, id, accountId, messageId],
+    );
+    return id;
+  };
+  const stateOf = async (id: string) =>
+    (
+      await pool.query(
+        'SELECT edit_state FROM mail_messages WHERE tenant_id=$1 AND id=$2',
+        [tenantId, id],
+      )
+    ).rows[0].edit_state;
+  const direct = await inbound('<direkt@example.invalid>');
+  await repo.scheduleCompose(actorId, {
+    requestId: 'fictional-finish-1',
+    to: 'kunde@example.invalid',
+    subject: 'AW: Fiktive Frage',
+    bodyHtml: '<p>Antwort</p>',
+    replyToMessageId: direct,
+  });
+  expect(await stateOf(direct)).toBe('done');
+  const later = await inbound('<spaeter@example.invalid>');
+  const saved = await repo.scheduleCompose(
+    actorId,
+    {
+      requestId: randomUUID(),
+      to: 'kunde@example.invalid',
+      subject: 'AW: Fiktive Frage',
+      bodyHtml: '<p>Entwurf</p>',
+      replyToMessageId: later,
+    },
+    true,
+  );
+  expect(await stateOf(later)).toBe('open');
+  await repo.scheduleSend(actorId, saved.messageId, 'fictional-finish-send');
+  expect(await stateOf(later)).toBe('done');
+  const audit = await pool.query(
+    `SELECT count(*)::int AS n FROM audit_events
+      WHERE tenant_id=$1 AND action='mail.message_done' AND record_id = ANY($2::uuid[])
+        AND actor_id=$3`,
+    [tenantId, [direct, later], actorId],
+  );
+  expect(audit.rows[0].n).toBe(2);
+});

@@ -409,3 +409,94 @@ test('a fetch-now signal runs a pass at once and the route needs a session', asy
   await new Promise((resolve) => setTimeout(resolve, 300));
   expect(reads).toBe(stoppedAt);
 });
+
+// MAIL-SYNC-01: a mail archived, moved or deleted in the mail program is
+// missing from INBOX; the next pass marks it "erledigt" once.
+test('a mail that left INBOX becomes erledigt once and may be reopened', async () => {
+  let present: number[] | undefined = [1, 2, 3];
+  let validity = 11n;
+  const reader = () => ({
+    async read(cursor: MailboxCursor) {
+      const fresh = cursor.uidValidity !== validity;
+      return {
+        uidValidity: validity,
+        messages: fresh
+          ? [
+              message(1, '<gone1@example.invalid>', 'Bleibt'),
+              message(2, '<gone2@example.invalid>', 'Archiviert'),
+              message(3, '<gone3@example.invalid>', 'Schon erledigt'),
+            ]
+          : [],
+        ...(present ? { present } : {}),
+      };
+    },
+  });
+  const state = async (subject: string) =>
+    (
+      await pool.query<{
+        id: string;
+        edit_state: string;
+        imap_seen: boolean;
+        removed: boolean;
+      }>(
+        `SELECT id::text, edit_state, imap_seen, imap_removed_at IS NOT NULL AS removed
+           FROM mail_messages WHERE tenant_id=$1 AND subject=$2`,
+        [tenantId, subject],
+      )
+    ).rows[0]!;
+  // The first pass under a new UIDVALIDITY imports and removes nothing.
+  expect((await pass(reader)).imported).toBe(3);
+  const repository = mailRepository(pool, tenantId, key);
+  await repository.setDone(actorId, (await state('Schon erledigt')).id, true);
+  // Without a list of present UIDs nothing is concluded.
+  present = undefined;
+  await pass(reader);
+  expect((await state('Archiviert')).edit_state).toBe('open');
+  // Two left INBOX: the open one becomes erledigt, the done one only marked.
+  present = [1, 7];
+  const audits = async () =>
+    (
+      await pool.query(
+        `SELECT count(*)::int AS n FROM audit_events
+          WHERE tenant_id=$1 AND action='mail.message_done' AND actor_id IS NULL`,
+        [tenantId],
+      )
+    ).rows[0].n;
+  const before = await audits();
+  await pass(reader);
+  expect(await state('Bleibt')).toMatchObject({
+    edit_state: 'open',
+    removed: false,
+  });
+  expect(await state('Archiviert')).toMatchObject({
+    edit_state: 'done',
+    imap_seen: true,
+    removed: true,
+  });
+  expect(await state('Schon erledigt')).toMatchObject({
+    edit_state: 'done',
+    removed: true,
+  });
+  expect(await audits()).toBe(before + 1);
+  // Reopened in the app, it stays open and no flag is written for it.
+  const archived = (await state('Archiviert')).id;
+  await repository.setDone(actorId, archived, false);
+  const seen: unknown[] = [];
+  await runMailboxSyncPass(pool, () => undefined, {
+    createReader: () => ({
+      async read(_cursor, _since, _limit, changes) {
+        seen.push(changes);
+        return { uidValidity: validity, messages: [], present: [1] };
+      },
+    }),
+    key,
+    now: () => now,
+  });
+  expect((await state('Archiviert')).edit_state).toBe('open');
+  expect(seen).toEqual([undefined]);
+  // A reset mailbox (new UIDVALIDITY) concludes nothing about old UIDs.
+  validity = 12n;
+  present = [];
+  await pass(reader);
+  expect((await state('Bleibt')).edit_state).toBe('open');
+});

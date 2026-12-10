@@ -41,6 +41,8 @@ export type MailboxReader = {
     messages: MailboxMessage[];
     /** True only when the changes were written under the same UIDVALIDITY. */
     seenWritten?: boolean;
+    /** MAIL-SYNC-01: every UID still in INBOX; absent means unknown. */
+    present?: number[];
   }>;
 };
 export type MailboxReaderOptions = {
@@ -156,7 +158,12 @@ export function imapMailboxReader(
                 receivedAt: new Date(message.internalDate ?? Date.now()),
               });
         messages.sort((a, b) => a.uid - b.uid);
-        return { uidValidity, messages, seenWritten };
+        // MAIL-SYNC-01: what is still in INBOX. A mail the operator archived,
+        // moved or deleted in the mail program is missing here.
+        const present = ((await client.search({ all: true }, { uid: true })) ||
+          []) as number[];
+        present.sort((a, b) => a - b);
+        return { uidValidity, messages, seenWritten, present };
       } catch (error) {
         throw new MailboxReadError(classifyMailboxFailure(error));
       } finally {
@@ -601,6 +608,7 @@ export async function runMailboxSyncPass(
                 WHERE tenant_id=$1 AND account_id=$2 AND direction='in'
                   AND imap_uid IS NOT NULL AND imap_uid_validity=$3
                   AND (edit_state='done') <> imap_seen
+                  AND imap_removed_at IS NULL
                 ORDER BY imap_uid LIMIT 200`,
               [account.tenant_id, account.id, cursor.uidValidity.toString()],
             )
@@ -674,6 +682,39 @@ export async function runMailboxSyncPass(
               done,
             ],
           );
+      // MAIL-SYNC-01: a known mail no longer in INBOX was archived, moved or
+      // deleted in the mail program - it is "erledigt" once. Only under the
+      // same UIDVALIDITY and only for UIDs the cursor already covered; the
+      // mail itself stays in the app with its event and logbook.
+      if (result.present && sameValidity) {
+        const removed = await client.query<{ id: string; was_open: boolean }>(
+          `UPDATE mail_messages m SET imap_removed_at=$5, imap_seen=true,
+                  edit_state='done'
+             FROM (SELECT id, edit_state='open' AS was_open FROM mail_messages
+                    WHERE tenant_id=$1 AND account_id=$2 AND direction='in'
+                      AND imap_uid_validity=$3 AND imap_uid IS NOT NULL
+                      AND imap_uid <= $4 AND imap_removed_at IS NULL
+                      AND NOT (imap_uid = ANY($6::bigint[]))
+                    FOR UPDATE) found
+            WHERE m.tenant_id=$1 AND m.id=found.id
+           RETURNING m.id::text AS id, found.was_open`,
+          [
+            account.tenant_id,
+            account.id,
+            result.uidValidity.toString(),
+            cursor.lastUid,
+            now,
+            result.present,
+          ],
+        );
+        for (const row of removed.rows)
+          if (row.was_open)
+            await client.query(
+              `INSERT INTO audit_events (tenant_id,action,record_id)
+               VALUES ($1,'mail.message_done',$2)`,
+              [account.tenant_id, row.id],
+            );
+      }
       // The cursor only grows within one UIDVALIDITY; a reset starts over.
       await client.query(
         `INSERT INTO mail_mailbox_sync
