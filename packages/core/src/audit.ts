@@ -90,7 +90,8 @@ export type AuditAction =
   | 'portal.created'
   | 'portal.revoked'
   | 'portal.document_released'
-  | 'portal.document_withdrawn';
+  | 'portal.document_withdrawn'
+  | 'portal.upload_received';
 export async function appendAudit(
   db: Pick<NodePgDatabase, 'insert'>,
   tenantId: string,

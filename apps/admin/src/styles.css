@@ -8170,6 +8170,39 @@ input[type='checkbox'].switch:disabled {
 .event-aside-portal .portal-documents small {
   font-variant-numeric: tabular-nums;
 }
+/* PORTAL-02: customer files as a quiet download list; notes keep their
+   line breaks. */
+.event-aside-portal .portal-uploads {
+  margin-block-end: 0.75rem;
+}
+.event-aside-portal .portal-uploads h5 {
+  margin: 0 0 0.25rem;
+  font-size: inherit;
+  font-weight: 600;
+}
+.event-aside-portal .portal-uploads ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.event-aside-portal .portal-uploads li {
+  display: grid;
+  min-width: 0;
+}
+.event-aside-portal .portal-uploads a {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.event-aside-portal .portal-uploads small {
+  font-variant-numeric: tabular-nums;
+}
+.event-aside-portal .portal-note {
+  margin: 0.25rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .event-aside-portal .portal-manage summary {
   cursor: pointer;
   color: var(--muted);

@@ -401,6 +401,10 @@ export {
 } from './portal.js';
 export { deliverPortals } from './portal-delivery.js';
 export {
+  collectPortalUploads,
+  registerPortalUploadRoutes,
+} from './portal-uploads.js';
+export {
   registerPrintLayoutRoutes,
   printLayoutState,
   type PrintLayoutState,

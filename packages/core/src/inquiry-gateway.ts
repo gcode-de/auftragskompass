@@ -310,6 +310,18 @@ export async function createInquiryGateway(options: Options) {
       .header('referrer-policy', 'no-referrer')
       .header('vary', 'Origin');
     const origin = request.headers.origin;
+    // PORTAL-02: the portal's own upload form posts multipart from this
+    // host; a foreign origin is refused, a missing one is a plain form.
+    if (request.routeOptions.url === '/kundenportal/:token/uploads') {
+      let sameHost = origin === undefined;
+      try {
+        sameHost ||= new URL(String(origin)).host === request.headers.host;
+      } catch {
+        sameHost = false;
+      }
+      if (!sameHost) return reply.code(403).send({ error: 'forbidden' });
+      return;
+    }
     if (request.routeOptions.url?.startsWith('/sync/v1/')) {
       if (origin !== undefined)
         return reply.code(403).send({ error: 'forbidden' });

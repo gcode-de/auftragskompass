@@ -217,13 +217,27 @@ nutzt nach Nutzerentscheidung genderize.io mit dem Vornamen.
       entscheidet, Entwurf/optionale Position zählen nicht, Ja/Nein, fremder
       Mandant), Komponente (Begründung, Schalter, Fehler, Produktdialog).
       Commit `feat: tell whether an event includes a print layout`.
-- [ ] **PORTAL-02 — Uploads im Kundenportal.** Bereiche „Material für das
+- [x] **PORTAL-02 — Uploads im Kundenportal.** Bereiche „Material für das
       Drucklayout“ (nur mit Drucklayout, mit Wunschtext) und „Weitere
       Dateien“. Jeder Dateityp, 50 MB je Datei, 1 GB je Event. Bewusst ohne
       Virenscan (Entscheidung des Nutzers 10.12.2026, Prüfung lokal am Mac;
-      Abweichung von AGENTS.md „scan uploads“): nur Download, nie inline,
-      Vorschau nur für geprüfte PNG/JPEG/WebP, nie SVG. Abholung durch den
-      Server wie Website-Anfragen, danach Löschung am Gateway.
+      Abweichung von AGENTS.md „scan uploads“): nur Download als
+      `application/octet-stream` mit `nosniff`, nie inline, keine Vorschau.
+      Das Gateway nimmt ein schlichtes HTML-Formular (multipart, ohne Script)
+      nur von der eigenen Domain an, versiegelt Name, Notiz und Bytes in
+      4-MiB-Stücken mit dem Link-Token und schreibt eine Sendung in einer
+      Transaktion. Der Worker holt Uploads vor dem Veröffentlichen ab
+      (`portal.uploads.pull`/`portal.upload.chunk`/`portal.uploads.ack`),
+      prüft SHA-256 und Größe, speichert die Stücke als
+      `portal-upload-<id>-<n>` und bestätigt erst dann die Löschung am
+      Gateway. Hinter Cloudflare gilt je Sendung höchstens 100 MB; die Seite
+      bittet um mehrere Sendungen. Migrationen 0128 und gateway-0006. API
+      `GET /api/v1/events/:id/portal` (mit `uploads`),
+      `GET /api/v1/events/:id/portal/uploads/:uploadId/file`. Abnahme:
+      Integration (Upload, Versiegelung, Abholung, Download, Drucklayout mit
+      Notiz, leer/zu groß/voll, Manipulation, gesperrter Link), Komponente
+      (Liste in der Eventkarte). Commit
+      `feat: let customers send files through the portal`.
 - [ ] **PORTAL-03 — Online-Buchungsbestätigung.** Bestätigt wird ein frei
       gewähltes festgeschriebenes Dokument (Angebot, AB oder Rechnung). Häkchen
       AGB und ausdrückliches Verlangen des vorzeitigen Leistungsbeginns

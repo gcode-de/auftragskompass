@@ -256,6 +256,7 @@ test('a link is created, lists finalized documents and is renewed or revoked', a
         released: false,
       },
     ],
+    uploads: [],
   });
   const created = (await portal('POST')).json() as PortalView;
   expect(created.link).toMatchObject({ published: false });

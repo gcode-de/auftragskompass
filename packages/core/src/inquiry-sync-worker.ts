@@ -4,6 +4,7 @@ import { pullWebsiteInquiries } from './website-inquiry-pull.js';
 import { acknowledgeWebsiteInquiries } from './website-inquiry-ack-send.js';
 import { deliverInquiryForms } from './inquiry-form-delivery.js';
 import { deliverPortals } from './portal-delivery.js';
+import { collectPortalUploads } from './portal-uploads.js';
 import type { StorageAdapter } from './storage.js';
 
 // One durable cycle: fetch signed batches, then commit prepared receipts.
@@ -41,6 +42,19 @@ export function startWebsiteInquirySync(
       })
       // FORM-02: published contact form settings follow the same cycle.
       .then(() => deliverInquiryForms(pool, config.tenantId, options))
+      // PORTAL-02: customer uploads are fetched before the links are
+      // published again, so the published quota includes them.
+      .then(() =>
+        store
+          ? collectPortalUploads(
+              pool,
+              config.tenantId,
+              config.actorId,
+              options,
+              store,
+            )
+          : 0,
+      )
       // PORTAL-01: customer links ride the same signed transport.
       .then(() =>
         store ? deliverPortals(pool, config.tenantId, options, store) : 0,

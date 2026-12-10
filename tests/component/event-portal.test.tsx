@@ -182,3 +182,52 @@ test('an unreadable answer leaves only a short notice', async () => {
     ),
   );
 });
+
+test('customer files are listed as downloads; a note keeps its text', async () => {
+  server({
+    link: link(true),
+    documents: [],
+    uploads: [
+      {
+        id: '00000000-0000-4000-8000-000000000501',
+        area: 'layout',
+        fileName: 'logo <fictional>.png',
+        note: 'Fictional gold lettering\nnames in script',
+        sizeBytes: 5 * 1024 * 1024,
+        receivedAt: '2031-05-03T08:30:00.000Z',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000502',
+        area: 'layout',
+        fileName: null,
+        note: 'Fictional wish only',
+        sizeBytes: 0,
+        receivedAt: '2031-05-02T08:30:00.000Z',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000503',
+        area: 'other',
+        fileName: 'ablauf.txt',
+        note: null,
+        sizeBytes: 300,
+        receivedAt: '2031-05-01T08:30:00.000Z',
+      },
+    ],
+  });
+  show();
+  const list = await screen.findByRole('region', {
+    name: 'Vom Kunden gesendet',
+  });
+  const file = screen.getByRole('link', { name: 'logo <fictional>.png' });
+  expect(file.getAttribute('href')).toBe(
+    '/api/v1/events/event-1/portal/uploads/00000000-0000-4000-8000-000000000501/file',
+  );
+  expect(file.hasAttribute('download')).toBe(true);
+  expect(list.textContent).toContain('Drucklayout · 5 MB · 03.05.2031, 10:30');
+  expect(list.textContent).toContain(
+    'Fictional gold lettering\nnames in script',
+  );
+  expect(list.textContent).toContain('Nachricht zum Drucklayout');
+  expect(list.textContent).toContain('1 KB · 01.05.2031, 10:30');
+  expect(screen.getAllByRole('link', { name: /ablauf|logo/ })).toHaveLength(2);
+});
