@@ -44,6 +44,7 @@ import { registerMasterDataRoutes } from '../../packages/core/src/master-data.js
 import { registerEventStateRoutes } from '../../packages/core/src/event-states.js';
 import { registerEventFieldRoutes } from '../../packages/core/src/event-fields.js';
 import { registerPortalRoutes } from '../../packages/core/src/portal.js';
+import { registerPrintLayoutRoutes } from '../../packages/core/src/print-layout.js';
 import { registerCancellationReportRoutes } from '../../packages/core/src/cancellation-report.js';
 import { registerReminderRoutes } from '../../packages/core/src/reminders.js';
 import { registerTaskRoutes } from '../../packages/core/src/tasks.js';
@@ -236,6 +237,7 @@ async function signInScenario(
     registerMasterDataRoutes(app, pool, config.tenantId);
     registerEventStateRoutes(app, pool, config.tenantId);
     registerEventFieldRoutes(app, pool, config.tenantId);
+    registerPrintLayoutRoutes(app, pool, config.tenantId);
     registerPortalRoutes(app, pool, config.tenantId, {
       gatewayOrigin: 'https://fictional-gateway.example.invalid',
     });

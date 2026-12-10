@@ -16,6 +16,8 @@ export type ProductInput = {
   taxBasisPoints: number;
   state: 'active' | 'inactive' | 'archived';
   position: number;
+  /** PRINT-01: optional in requests; a create without it means no. */
+  printLayout?: boolean;
 };
 class ProductError extends Error {}
 export function productRepository(pool: Pool, tenantId: string) {
@@ -117,13 +119,16 @@ export function registerProductRoutes(
     state: { type: 'string', enum: ['active', 'inactive', 'archived'] },
     position: { type: 'integer', minimum: 0, maximum: 9999 },
   };
+  // PRINT-01: optional so older callers keep working; every row has it.
+  const printLayout = { type: 'boolean' };
   const version = { type: 'integer', minimum: 1 },
     row = {
       type: 'object',
       additionalProperties: false,
-      required: [...Object.keys(fields), 'id', 'version'],
+      required: [...Object.keys(fields), 'id', 'version', 'printLayout'],
       properties: {
         ...fields,
+        printLayout,
         id: { type: 'string', format: 'uuid' },
         version,
       },
@@ -175,7 +180,7 @@ export function registerProductRoutes(
           type: 'object',
           additionalProperties: false,
           required: Object.keys(fields),
-          properties: fields,
+          properties: { ...fields, printLayout },
         },
         response: { 201: row },
       },
@@ -206,7 +211,7 @@ export function registerProductRoutes(
           type: 'object',
           additionalProperties: false,
           required: [...Object.keys(fields), 'version'],
-          properties: { ...fields, version },
+          properties: { ...fields, printLayout, version },
         },
         response: { 200: row },
       },

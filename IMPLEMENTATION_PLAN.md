@@ -206,10 +206,17 @@ nutzt nach Nutzerentscheidung genderize.io mit dem Vornamen.
       Unit (Größenlimit je Nachrichtenart), Komponente (Erstellen, Kopieren,
       Status, Freigabe, Sperren, Fehler). Commit
       `feat: share event documents through a customer link`.
-- [ ] **PRINT-01 — Drucklayout erkennen.** Produktmerkmal „enthält
-      individuelles Drucklayout“ (laut Nutzer nur „Fotobox Easy Print Plus“
-      und „Individuelles Drucklayout“, nicht Easy Print oder Pakete) plus
-      Schalter am Event Automatisch/Ja/Nein; Anzeige mit Herkunft.
+- [x] **PRINT-01 — Drucklayout erkennen.** Nutzauftrag 10.12.2026: Produkt-
+      merkmal `print_layout` (laut Nutzer nur „Fotobox Easy Print Plus“ und
+      „Individuelles Drucklayout“) und Schalter am Event Automatisch/Ja/Nein
+      (Migration 0127). Automatisch entscheidet das neueste festgeschriebene
+      Angebot, die AB oder die Rechnung; optionale Positionen zählen nicht.
+      Die Eventseite nennt Antwort und Herkunft. API
+      `GET/PUT /api/v1/events/:id/print-layout`; Produkte führen `printLayout`
+      (in Anfragen optional). Abnahme: Integration (Merkmal, neuestes Dokument
+      entscheidet, Entwurf/optionale Position zählen nicht, Ja/Nein, fremder
+      Mandant), Komponente (Begründung, Schalter, Fehler, Produktdialog).
+      Commit `feat: tell whether an event includes a print layout`.
 - [ ] **PORTAL-02 — Uploads im Kundenportal.** Bereiche „Material für das
       Drucklayout“ (nur mit Drucklayout, mit Wunschtext) und „Weitere
       Dateien“. Jeder Dateityp, 50 MB je Datei, 1 GB je Event. Bewusst ohne

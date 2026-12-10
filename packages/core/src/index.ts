@@ -400,3 +400,8 @@ export {
   type PortalContent,
 } from './portal.js';
 export { deliverPortals } from './portal-delivery.js';
+export {
+  registerPrintLayoutRoutes,
+  printLayoutState,
+  type PrintLayoutState,
+} from './print-layout.js';

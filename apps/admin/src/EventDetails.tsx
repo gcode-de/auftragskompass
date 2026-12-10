@@ -39,6 +39,7 @@ import type { EventRow } from './EventPanel.js';
 import { stateLabel, type EventState } from './EventStatesPanel.js';
 import { EventCustomFields } from './EventFields.js';
 import { EventPortal } from './EventPortal.js';
+import { EventPrintLayout } from './EventPrintLayout.js';
 type Detail = {
   event: EventRow;
   websiteInquiryAvailable?: boolean;
@@ -1513,6 +1514,12 @@ export function EventDetails({
                         <p>Ort offen.</p>
                       )}
                     </section>
+                    <EventPrintLayout
+                      key={'print:' + data.event.id}
+                      eventId={data.event.id}
+                      csrfToken={csrfToken}
+                      revision={dispatchRevision}
+                    />
                     <EventPortal
                       key={'portal:' + data.event.id}
                       eventId={data.event.id}
