@@ -42,6 +42,7 @@ import { registerProductRoutes } from '../../packages/core/src/products.js';
 import { registerResourceRoutes } from '../../packages/core/src/resources.js';
 import { registerMasterDataRoutes } from '../../packages/core/src/master-data.js';
 import { registerEventStateRoutes } from '../../packages/core/src/event-states.js';
+import { registerEventFieldRoutes } from '../../packages/core/src/event-fields.js';
 import { registerCancellationReportRoutes } from '../../packages/core/src/cancellation-report.js';
 import { registerReminderRoutes } from '../../packages/core/src/reminders.js';
 import { registerTaskRoutes } from '../../packages/core/src/tasks.js';
@@ -233,6 +234,7 @@ async function signInScenario(
     registerAccessRoutes(app, pool, config.tenantId, mode);
     registerMasterDataRoutes(app, pool, config.tenantId);
     registerEventStateRoutes(app, pool, config.tenantId);
+    registerEventFieldRoutes(app, pool, config.tenantId);
     registerCancellationReportRoutes(app, pool, config.tenantId);
     registerReminderRoutes(app, pool, config.tenantId);
     registerTaskRoutes(app, pool, config.tenantId);

@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom';
+import { useBuiltinFields } from './EventFields.js';
 import {
   forwardRef,
   useEffect,
@@ -179,6 +180,7 @@ export const EventInlineEditor = forwardRef<
   },
   ref,
 ) {
+  const builtinFields = useBuiltinFields();
   const suppressed = useRef(false),
     dirtyCallback = useRef(onDirtyChange);
   dirtyCallback.current = onDirtyChange;
@@ -935,8 +937,8 @@ export const EventInlineEditor = forwardRef<
             {choices(types, save.values.eventTypeId)}
           </select>
         </label>
-        <label>
-          Fotobox-Paket
+        <label hidden={builtinFields.package.hidden}>
+          {builtinFields.package.label}
           <select
             value={save.values.packageId ?? ''}
             {...field(['packageId'], 'packageId')}
@@ -945,8 +947,8 @@ export const EventInlineEditor = forwardRef<
             {choices(packages, save.values.packageId)}
           </select>
         </label>
-        <label>
-          Anfragequelle
+        <label hidden={builtinFields.source.hidden}>
+          {builtinFields.source.label}
           <input
             value={save.values.source}
             maxLength={200}

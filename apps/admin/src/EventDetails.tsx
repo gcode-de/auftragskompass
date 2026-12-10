@@ -37,6 +37,7 @@ import { plainDateText } from './calendar-range.js';
 import { useEffect, useRef, useState } from 'react';
 import type { EventRow } from './EventPanel.js';
 import { stateLabel, type EventState } from './EventStatesPanel.js';
+import { EventCustomFields } from './EventFields.js';
 type Detail = {
   event: EventRow;
   websiteInquiryAvailable?: boolean;
@@ -1275,6 +1276,10 @@ export function EventDetails({
                       }
                       onDirtyChange={metadataChanged}
                       onConfirmed={applyConfirmed}
+                    />
+                    <EventCustomFields
+                      eventId={data.event.id}
+                      csrfToken={csrfToken}
                     />
                   </div>
                   <div className="event-detail-stack">

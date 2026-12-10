@@ -109,7 +109,12 @@ test('Escape discards one field and blurred changes send a full versioned whitel
         version: 2,
       }),
   );
-  vi.stubGlobal('fetch', fetcher);
+  // FIELDS-02: the built-in field labels load on their own.
+  vi.stubGlobal('fetch', (url: RequestInfo | URL, options?: RequestInit) =>
+    String(url).endsWith('/event-builtin-fields')
+      ? Promise.resolve(Response.json([]))
+      : fetcher(url, options),
+  );
   render(
     <EventInlineEditor
       event={event}

@@ -1,4 +1,5 @@
 import { EventViewNavigation } from './EventViewNavigation.js';
+import { useBuiltinFields } from './EventFields.js';
 import { Snackbar } from './Snackbar.js';
 import {
   menuPanelProps,
@@ -212,6 +213,7 @@ export function EventPanel({
   showHeading?: boolean;
   showViewNavigation?: boolean;
 }) {
+  const builtinFields = useBuiltinFields();
   const [now, setNow] = useState(() => new Date().toISOString());
   const wide = useWideFilterLayout();
   const urlSearch = useUrlSearch(),
@@ -1614,8 +1616,8 @@ export function EventPanel({
                           {options(types, draft?.eventTypeId ?? null)}
                         </select>
                       </label>
-                      <label>
-                        Fotobox-Paket
+                      <label hidden={builtinFields.package.hidden}>
+                        {builtinFields.package.label}
                         <select
                           name="packageId"
                           defaultValue={draft?.packageId ?? ''}
@@ -1642,8 +1644,8 @@ export function EventPanel({
                         Bestandsort bleibt erhalten, solange das Feld
                         unverändert bleibt.
                       </p>
-                      <label>
-                        Anfragequelle
+                      <label hidden={builtinFields.source.hidden}>
+                        {builtinFields.source.label}
                         <input
                           name="source"
                           maxLength={200}

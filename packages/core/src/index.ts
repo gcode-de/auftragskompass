@@ -21,6 +21,10 @@ export { registerAccessRoutes } from './access-routes.js';
 export { registerAuditRoutes } from './audit.js';
 export { registerMasterDataRoutes } from './master-data.js';
 export {
+  registerEventFieldRoutes,
+  eventFieldRepository,
+} from './event-fields.js';
+export {
   registerEventStateRoutes,
   eventStateRepository,
 } from './event-states.js';

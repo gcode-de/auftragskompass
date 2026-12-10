@@ -3,6 +3,7 @@ import { registerUnsavedChanges } from './unsaved-changes.js';
 import { CancellationReport } from './CancellationReport.js';
 import { ReminderSettings } from './Reminders.js';
 import { EventStatesPanel } from './EventStatesPanel.js';
+import { EventFieldsPanel } from './EventFields.js';
 type Entry = {
   id: string;
   name: string;
@@ -249,6 +250,7 @@ export function MasterDataSettings({ csrfToken }: { csrfToken: string }) {
       <CancellationReport />
       <ReminderSettings csrfToken={csrfToken} />
       <EventStatesPanel csrfToken={csrfToken} />
+      <EventFieldsPanel csrfToken={csrfToken} />
     </>
   );
 }
