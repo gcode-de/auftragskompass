@@ -233,5 +233,5 @@ test('settings list editable statuses and loading errors allow retry', async () 
   cleanup();
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
   render(<MasterDataSettings csrfToken="csrf" />);
-  await screen.findByRole('alert');
+  expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0);
 });

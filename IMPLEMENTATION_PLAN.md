@@ -104,7 +104,19 @@ Ressourcenbereich ein zweites Mal ab.
       `feat: let tenants name their own event statuses`.
 - [ ] **STATUS-02 — Statusnamen überall.** Kalender, Abo, Logbuch, Abläufe,
       Ressourcen und Kontakte nennen noch die fünf festen Namen.
-- [ ] **FIELDS-01 — Eigene Eventfelder.**
+- [x] **FIELDS-01 — Eigene Eventfelder.** Nutzauftrag 10.12.2026: Tabelle
+      `event_fields` (Migration 0123) mit Feldname, Art (Text, mehrzeilig,
+      Zahl, Datum, Auswahl, Ja/Nein), Optionen und Sortierung; Werte in
+      `events.custom_fields` (jsonb, Schlüssel = Feld-ID). Ein Wert wird
+      einzeln beim Verlassen gespeichert (`PATCH /api/v1/events/:id/fields`),
+      unabhängig von der Eventversion; die Art prüft den Wert serverseitig,
+      ohne Typumwandlung. Die Art ist nach dem Anlegen fest. Löschen verwirft
+      die Werte oder übernimmt sie in ein Feld derselben Art, ohne dort
+      vorhandene Werte zu überschreiben. Eine entfernte Auswahloption bleibt
+      am Event lesbar. Abnahme: Integration (Werteprüfung je Art, Anlegen,
+      Umbenennen, Konflikt, Löschen mit und ohne Übernahme, Mandanten,
+      Rechte, Audit, HTTP), Komponente (Einstellungen, Eventakte). Commit
+      `feat: let tenants add their own event fields`.
 - [ ] **FIELDS-02 — Fotobox-Paket und Anfragequelle als bearbeitbare Felder.**
 - [x] **DOC-DATE-01 — Dokumentdatum im Editor wählbar.** Nutzauftrag
       10.12.2026: optionales Feld „Dokumentdatum“ für jede Dokumentart; leer

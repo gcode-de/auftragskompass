@@ -1694,6 +1694,29 @@ time {
   display: grid;
   gap: 0.25rem;
 }
+/* FIELDS-01: own fields under the master data, two columns where they fit. */
+.event-custom-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem 1rem;
+  align-items: end;
+}
+.event-custom-fields-grid > label {
+  display: grid;
+  gap: 0.25rem;
+}
+.event-custom-fields-grid > .event-field-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+.event-custom-fields-grid > label:has(textarea) {
+  grid-column: 1 / -1;
+}
+.event-custom-fields-grid textarea {
+  min-height: 4.5rem;
+}
 .master-data-editor > summary {
   min-height: 44px;
   padding-block: 0.6rem;
