@@ -225,7 +225,7 @@ export function EventFieldsPanel({ csrfToken }: { csrfToken: string }) {
         Zusätzliche Angaben für jedes Event, etwa Gästezahl, Motto oder
         Hintergrund. Sie stehen im Event unter den Stammdaten. Die eingebauten
         Felder lassen sich umbenennen oder ausblenden; ihre Werte bleiben
-        gespeichert.
+        erhalten.
       </p>
       {loadFailed && <p role="alert">Felder konnten nicht geladen werden.</p>}
       <p role="status">{message}</p>
