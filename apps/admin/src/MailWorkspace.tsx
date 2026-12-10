@@ -15,12 +15,15 @@ import { mailDeliveryFailureText } from './EventMails.js';
 import { useAutoRefresh } from './auto-refresh.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
 
+// MAIL-SORT-01: the inbox folders hold customer mail like Bookitup's own
+// box; newsletters, system mail and unknown senders wait in "Sonstige".
 const folders = [
-  ['Posteingang', 'folder=inbox'],
+  ['Posteingang', 'folder=inbox&customer=true'],
   // IMAP-04: Bookitup's "Unerledigt".
-  ['Unerledigt', 'folder=inbox&open=true'],
+  ['Unerledigt', 'folder=inbox&open=true&customer=true'],
   // IMAP-03a: Bookitup's "ohne Eventbezug".
-  ['Ohne Eventbezug', 'folder=inbox&unassigned=true'],
+  ['Ohne Eventbezug', 'folder=inbox&unassigned=true&customer=true'],
+  ['Sonstige', 'folder=inbox&other=true'],
   ['Gesendet', 'folder=sent'],
   ['Entwürfe', 'folder=drafts&stateGroup=draft'],
   ['Geplant', 'folder=drafts&stateGroup=planned'],

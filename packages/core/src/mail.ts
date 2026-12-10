@@ -649,6 +649,16 @@ function libraryFileName(displayName: string, mediaType: string): string {
   return named.slice(0, 121);
 }
 
+// MAIL-SORT-01: customer mail - from a known contact, at an event, with an
+// event suggestion, or answering one of our own mails. Everything else
+// (newsletters, system mail, unknown senders) is "Sonstige".
+const customerMail = sql`(m.contact_id IS NOT NULL OR m.event_id IS NOT NULL
+  OR m.suggested_event_id IS NOT NULL
+  OR (m.in_reply_to IS NOT NULL AND EXISTS (
+    SELECT 1 FROM mail_messages own
+     WHERE own.tenant_id=m.tenant_id AND own.direction='out'
+       AND own.message_id=m.in_reply_to)))`;
+
 // MAIL-SYNC-01: sending a reply finishes the customer mail it answers.
 async function finishAnswered(
   tx: Connection,
@@ -1654,6 +1664,8 @@ export function mailRepository(
         stateGroup?: string;
         unassigned?: boolean;
         open?: boolean;
+        customer?: boolean;
+        other?: boolean;
         offset?: number;
       } = {},
     ): Promise<MailMessageSummary[]> {
@@ -1681,6 +1693,11 @@ export function mailRepository(
       // IMAP-04: Bookitup's "Unerledigt" - incoming mail nobody finished.
       if (filter.open)
         conditions.push(sql`m.direction='in' AND m.edit_state='open'`);
+      // MAIL-SORT-01: the inbox folders show customer mail, "Sonstige" the rest.
+      if (filter.customer)
+        conditions.push(sql`m.direction='in' AND ${customerMail}`);
+      if (filter.other)
+        conditions.push(sql`m.direction='in' AND NOT ${customerMail}`);
       const result = (await reviewed(db).execute(sql`
         SELECT ${messageColumns},
                (SELECT o.last_error_code FROM mail_outbox o
@@ -2043,17 +2060,20 @@ export function mailRepository(
         eventId: string | null;
       }[];
     }> {
+      // MAIL-SORT-01: only customer mail rings the bell.
       const count = (await reviewed(db).execute(sql`
-        SELECT count(*)::int AS n FROM mail_messages
-         WHERE tenant_id=${tenantId} AND direction='in' AND folder='inbox'
-           AND edit_state='open'`)) as { rows: { n: number }[] };
+        SELECT count(*)::int AS n FROM mail_messages m
+         WHERE m.tenant_id=${tenantId} AND m.direction='in' AND m.folder='inbox'
+           AND m.edit_state='open' AND ${customerMail}`)) as {
+        rows: { n: number }[];
+      };
       const items = (await reviewed(db).execute(sql`
-        SELECT id::text, subject, from_address, event_id::text,
-               to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at
-          FROM mail_messages
-         WHERE tenant_id=${tenantId} AND direction='in' AND folder='inbox'
-           AND edit_state='open'
-         ORDER BY created_at DESC, id DESC LIMIT 8`)) as {
+        SELECT m.id::text, m.subject, m.from_address, m.event_id::text,
+               to_char(m.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at
+          FROM mail_messages m
+         WHERE m.tenant_id=${tenantId} AND m.direction='in' AND m.folder='inbox'
+           AND m.edit_state='open' AND ${customerMail}
+         ORDER BY m.created_at DESC, m.id DESC LIMIT 8`)) as {
         rows: {
           id: string;
           subject: string;
@@ -3537,6 +3557,8 @@ export function registerMailRoutes(
       stateGroup?: string;
       unassigned?: boolean;
       open?: boolean;
+      customer?: boolean;
+      other?: boolean;
       offset?: number;
     };
   }>(
@@ -3558,6 +3580,8 @@ export function registerMailRoutes(
             accountId: nullableUuidParam,
             unassigned: { type: 'boolean' },
             open: { type: 'boolean' },
+            customer: { type: 'boolean' },
+            other: { type: 'boolean' },
           },
         },
         response: { 200: { type: 'array', items: summarySchema } },

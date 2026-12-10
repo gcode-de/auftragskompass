@@ -527,9 +527,20 @@ test('"erledigt" feeds "Unerledigt", the bell and the \\Seen write-back', async 
   expect(
     (await app.inject({ url: '/api/v1/mail/open-inbound' })).statusCode,
   ).toBe(401);
+  // MAIL-SORT-01: mail nobody can place (no contact, event, suggestion or
+  // answer to our own mail) waits in "Sonstige" and stays out of the bell.
+  const other = (
+    await send('GET', '/api/v1/mail/messages?folder=inbox&other=true')
+  ).json() as { subject: string }[];
+  const customer = (
+    await send('GET', '/api/v1/mail/messages?folder=inbox&customer=true')
+  ).json() as { subject: string }[];
+  expect(other.map((row) => row.subject)).toEqual(['Fiktiv 5']);
+  expect(customer.map((row) => row.subject)).not.toContain('Fiktiv 5');
   const before = await bell();
-  expect(before.count).toBe(7);
-  expect(before.items).toHaveLength(7);
+  expect(before.count).toBe(6);
+  expect(before.items).toHaveLength(6);
+  expect(before.items.map((item) => item.subject)).not.toContain('Fiktiv 5');
   expect(
     before.items.find((item) => item.subject === 'Fiktiv 2'),
   ).toMatchObject({
@@ -552,7 +563,7 @@ test('"erledigt" feeds "Unerledigt", the bell and the \\Seen write-back', async 
       (await send('POST', `/api/v1/mail/messages/${mail}/done`, { done: true }))
         .statusCode,
     ).toBe(204);
-  expect((await bell()).count).toBe(5);
+  expect((await bell()).count).toBe(4);
   const open = (
     await send('GET', '/api/v1/mail/messages?folder=inbox&open=true')
   ).json() as {
@@ -593,4 +604,30 @@ test('"erledigt" feeds "Unerledigt", the bell and the \\Seen write-back', async 
     [tenantId],
   );
   expect(audit.rows[0].n).toBe(3);
+});
+
+// MAIL-SORT-01: an answer to one of our own mails is customer mail even when
+// neither the sender nor an event is known.
+test('an answer to our own mail counts as customer mail', async () => {
+  await pool.query(
+    `INSERT INTO mail_messages (tenant_id,id,account_id,direction,folder,
+       subject,from_address,in_reply_to)
+     VALUES ($1,$2,$3,'in','inbox','Fiktive Rückfrage','neu@example.invalid',
+             '<sent-1@example.invalid>'),
+            ($1,$4,$3,'in','inbox','Fiktiver Newsletter','news@example.invalid',
+             '<fremd@example.invalid>')`,
+    [tenantId, randomUUID(), accountId, randomUUID()],
+  );
+  const listed = async (query: string) =>
+    (
+      (
+        await app.inject({
+          url: '/api/v1/mail/messages?folder=inbox&' + query,
+          headers: { cookie, origin: 'https://admin.example.invalid' },
+        })
+      ).json() as { subject: string }[]
+    ).map((row) => row.subject);
+  expect(await listed('customer=true')).toContain('Fiktive Rückfrage');
+  expect(await listed('other=true')).not.toContain('Fiktive Rückfrage');
+  expect(await listed('other=true')).toContain('Fiktiver Newsletter');
 });
