@@ -20,6 +20,10 @@ export { bootstrapAccess } from './access.js';
 export { registerAccessRoutes } from './access-routes.js';
 export { registerAuditRoutes } from './audit.js';
 export { registerMasterDataRoutes } from './master-data.js';
+export {
+  registerEventStateRoutes,
+  eventStateRepository,
+} from './event-states.js';
 export { registerCancellationReportRoutes } from './cancellation-report.js';
 export { registerReminderRoutes } from './reminders.js';
 export { registerTaskRoutes } from './tasks.js';

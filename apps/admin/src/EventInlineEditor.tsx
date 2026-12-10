@@ -85,6 +85,7 @@ export function canonicalEventRow(row: EventRow): EventRow {
     version: row.version,
     timeZone: row.timeZone,
     cancellationReasonId: row.cancellationReasonId ?? null,
+    stateId: row.stateId ?? null,
   };
 }
 export function validEventRow(

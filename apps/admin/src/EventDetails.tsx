@@ -36,6 +36,7 @@ import { registerUnsavedChanges } from './unsaved-changes.js';
 import { plainDateText } from './calendar-range.js';
 import { useEffect, useRef, useState } from 'react';
 import type { EventRow } from './EventPanel.js';
+import { stateLabel, type EventState } from './EventStatesPanel.js';
 type Detail = {
   event: EventRow;
   websiteInquiryAvailable?: boolean;
@@ -151,6 +152,7 @@ export function EventDetails({
   revision = 0,
   csrfToken,
   statuses,
+  states = [],
   onChanged,
   onEdit,
   onDuplicate,
@@ -168,6 +170,7 @@ export function EventDetails({
   revision?: number;
   csrfToken: string;
   statuses: { code: string; label: string }[];
+  states?: EventState[];
   onChanged: (message?: string) => Promise<void>;
   onEdit: (event: EventRow) => void;
   onDuplicate?: (event: EventRow) => void;
@@ -659,7 +662,9 @@ export function EventDetails({
     setMessage('');
     try {
       const values = new FormData(form),
-        status = String(values.get('status')),
+        // STATUS-01: a chosen tenant status names its base status too.
+        chosen = states.find((state) => state.id === values.get('stateId')),
+        status = chosen?.baseStatus ?? String(values.get('status')),
         reason = String(values.get('cancellationReasonId') ?? '');
       const response = await fetch('/api/v1/events/' + id, {
         method: 'PUT',
@@ -671,6 +676,7 @@ export function EventDetails({
           ...eventInput(data!.event),
           version: data!.event.version,
           status,
+          ...(chosen ? { stateId: chosen.id } : {}),
           ...(status === 'cancelled'
             ? { cancellationReasonId: reason || null }
             : {}),
@@ -994,8 +1000,10 @@ export function EventDetails({
               <p className="event-record-facts">
                 <span className="event-status">
                   <span className="event-status-mark" aria-hidden="true" />
-                  {statuses.find((status) => status.code === data.event.status)
-                    ?.label ?? data.event.status}
+                  {stateLabel(states, data.event.status, data.event.stateId) ??
+                    statuses.find((status) => status.code === data.event.status)
+                      ?.label ??
+                    data.event.status}
                 </span>
                 <span className="event-record-type">
                   {data.eventType?.name ?? 'Art offen'}
@@ -1136,22 +1144,57 @@ export function EventDetails({
                               className="event-status-dot"
                               aria-hidden="true"
                             />
-                            <select
-                              name="status"
-                              defaultValue={data.event.status}
-                              onChange={(event) => {
-                                setStatusResourceCorrection(false);
-                                setStatusChoice(event.currentTarget.value);
-                                dirty.current = true;
-                                legacyChanged();
-                              }}
-                            >
-                              {statuses.map((status) => (
-                                <option key={status.code} value={status.code}>
-                                  {status.label}
-                                </option>
-                              ))}
-                            </select>
+                            {states.length ? (
+                              <select
+                                name="stateId"
+                                defaultValue={
+                                  (
+                                    states.find(
+                                      (state) =>
+                                        state.id === data.event.stateId,
+                                    ) ??
+                                    states.find(
+                                      (state) =>
+                                        state.baseStatus === data.event.status,
+                                    )
+                                  )?.id
+                                }
+                                onChange={(event) => {
+                                  const value = event.currentTarget.value;
+                                  setStatusResourceCorrection(false);
+                                  setStatusChoice(
+                                    states.find((state) => state.id === value)
+                                      ?.baseStatus ?? null,
+                                  );
+                                  dirty.current = true;
+                                  legacyChanged();
+                                }}
+                              >
+                                {states.map((state) => (
+                                  <option key={state.id} value={state.id}>
+                                    {state.emoji ? state.emoji + ' ' : ''}
+                                    {state.name}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <select
+                                name="status"
+                                defaultValue={data.event.status}
+                                onChange={(event) => {
+                                  setStatusResourceCorrection(false);
+                                  setStatusChoice(event.currentTarget.value);
+                                  dirty.current = true;
+                                  legacyChanged();
+                                }}
+                              >
+                                {statuses.map((status) => (
+                                  <option key={status.code} value={status.code}>
+                                    {status.label}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
                           </span>
                         </label>
                         {(statusChoice ?? data.event.status) ===

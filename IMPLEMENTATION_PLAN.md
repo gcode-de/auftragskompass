@@ -89,6 +89,23 @@ Ressourcenbereich ein zweites Mal ab.
       Unit (Netto fett, gemischt und Brutto unverändert). Commit
       `feat: print the net sum bold on net documents`.
 
+- [x] **STATUS-01 — Eigene Event-Status.** Nutzauftrag 10.12.2026
+      (Bookitup-Abgleich): Tabelle `event_states` (Migration 0122) mit den
+      fünf bisherigen Status als bearbeitbaren Zeilen; jeder eigene Status
+      ruht auf einem Grundstatus, der weiter Reservierungen, Fristen und
+      Filter steuert. Umbenennen mit Emoji für alle; Löschen verschiebt die
+      Events auf einen gewählten Status desselben Grundstatus, der letzte
+      eines Grundstatus bleibt. `events.state_id` (NULL = erster Status des
+      Grundstatus), per Fremdschlüssel an den eigenen Grundstatus gebunden.
+      `/api/v1/statuses` nennt je Grundstatus den Namen des ersten Status.
+      Abnahme: Integration (Anlage, Namen, Basisbindung, Fallback, Löschen
+      mit Ersatz, letzter bleibt, Mandanten, HTTP), Komponente (Liste,
+      Umbenennen, Anlegen, Löschen, Eventakte). Commit
+      `feat: let tenants name their own event statuses`.
+- [ ] **STATUS-02 — Statusnamen überall.** Kalender, Abo, Logbuch, Abläufe,
+      Ressourcen und Kontakte nennen noch die fünf festen Namen.
+- [ ] **FIELDS-01 — Eigene Eventfelder.**
+- [ ] **FIELDS-02 — Fotobox-Paket und Anfragequelle als bearbeitbare Felder.**
 - [x] **DOC-DATE-01 — Dokumentdatum im Editor wählbar.** Nutzauftrag
       10.12.2026: optionales Feld „Dokumentdatum“ für jede Dokumentart; leer
       gilt der Tag des Finalisierens. Der Tag datiert PDF, Vorschau, „Gültig

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { registerUnsavedChanges } from './unsaved-changes.js';
 import { CancellationReport } from './CancellationReport.js';
 import { ReminderSettings } from './Reminders.js';
+import { EventStatesPanel } from './EventStatesPanel.js';
 type Entry = {
   id: string;
   name: string;
@@ -226,20 +227,6 @@ export function MasterDataPanel({
   );
 }
 export function MasterDataSettings({ csrfToken }: { csrfToken: string }) {
-  const [statuses, setStatuses] = useState<{ code: string; label: string }[]>(
-    [],
-  );
-  const [error, setError] = useState(false);
-  useEffect(() => {
-    void fetch('/api/v1/statuses')
-      .then(async (response) => {
-        if (!response.ok) throw new Error('load');
-        setStatuses(
-          (await response.json()) as { code: string; label: string }[],
-        );
-      })
-      .catch(() => setError(true));
-  }, []);
   return (
     <>
       <MasterDataPanel
@@ -261,19 +248,7 @@ export function MasterDataSettings({ csrfToken }: { csrfToken: string }) {
       />
       <CancellationReport />
       <ReminderSettings csrfToken={csrfToken} />
-      <section aria-label="Auftragsstatus">
-        <h2>Auftragsstatus</h2>
-        {error ? (
-          <p role="alert">Status konnten nicht geladen werden.</p>
-        ) : (
-          <ul>
-            {statuses.map((status) => (
-              <li key={status.code}>{status.label}</li>
-            ))}
-          </ul>
-        )}
-        <p>Die fünf Auftragsstatus sind fest vorgegeben.</p>
-      </section>
+      <EventStatesPanel csrfToken={csrfToken} />
     </>
   );
 }

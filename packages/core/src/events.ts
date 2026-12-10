@@ -41,6 +41,7 @@ import {
   contacts,
   locations,
   masterData,
+  eventStates,
   websiteInquiries,
   reservations,
   resourceUnits,
@@ -74,6 +75,8 @@ export type EventInput = {
   notesHtml: string;
   // QW2: optional so writers that do not know it keep the stored reason.
   cancellationReasonId?: string | null;
+  // STATUS-01: the tenant status on top of `status`; optional like the reason.
+  stateId?: string | null;
 };
 export type EventFilters = {
   q?: string;
@@ -908,6 +911,26 @@ export function eventRepository(pool: Connection, tenantId: string) {
             )
               throw new EventError('invalid_reference');
           }
+          const stateId =
+            input.stateId === undefined
+              ? old?.status === input.status
+                ? (old?.stateId ?? null)
+                : null
+              : input.stateId;
+          if (stateId) {
+            const [row] = await tx
+              .select({ baseStatus: eventStates.baseStatus })
+              .from(eventStates)
+              .where(
+                and(
+                  eq(eventStates.tenantId, tenantId),
+                  eq(eventStates.id, stateId),
+                ),
+              );
+            // The chosen status must rest on the event's own base status.
+            if (row?.baseStatus !== input.status)
+              throw new EventError('invalid_reference');
+          }
           if (input.locationId) {
             const [row] = await tx
               .select()
@@ -964,6 +987,7 @@ export function eventRepository(pool: Connection, tenantId: string) {
               venue: venueState.venue,
               venueOverride: venueState.venueOverride,
               cancellationReasonId,
+              stateId,
               name: input.name.trim(),
               timeZone,
               // QW3: the single field only carries a new note in; the dated
@@ -1121,6 +1145,9 @@ export const eventVenueFields = {
 // leave it out.
 export const eventCancellationFields = {
   cancellationReasonId: nullableId,
+  // STATUS-01: omitted keeps the stored status while the base stays; a base
+  // change without it falls back to the first status of the new base.
+  stateId: nullableId,
 };
 export const resourceAssignmentSchema = {
   type: 'object',

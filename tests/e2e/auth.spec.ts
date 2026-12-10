@@ -3551,8 +3551,8 @@ async function signInScenario(
     ).toBeVisible();
     await expect(
       page
-        .getByRole('region', { name: 'Auftragsstatus' })
-        .getByText('Gebucht', { exact: true }),
+        .getByRole('region', { name: 'Event-Status' })
+        .getByRole('button', { name: 'Bearbeiten: Gebucht', exact: true }),
     ).toBeVisible();
     const reasons = page.getByRole('region', { name: 'Absagegründe' });
     await reasons

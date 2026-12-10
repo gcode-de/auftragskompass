@@ -228,6 +228,18 @@ export function registerMasterDataRoutes(
         },
       },
     },
-    async () => eventStatuses,
+    // STATUS-01: each base is named by its first tenant status by position.
+    async () => {
+      const { rows } = await pool.query<{ code: string; label: string }>(
+        `SELECT DISTINCT ON (base_status) base_status AS code, name AS label
+           FROM event_states WHERE tenant_id = $1
+          ORDER BY base_status, position, name`,
+        [tenantId],
+      );
+      return eventStatuses.map(({ code, label }) => ({
+        code,
+        label: rows.find((row) => row.code === code)?.label ?? label,
+      }));
+    },
   );
 }

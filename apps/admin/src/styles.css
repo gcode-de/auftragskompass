@@ -1668,6 +1668,32 @@ time {
   align-self: center;
   margin: 0 0 0 auto;
 }
+/* STATUS-01: statuses grouped by base; the delete choice opens in its row. */
+.event-states-group h3 {
+  margin-block: 1.25rem 0.25rem;
+  font-size: 1rem;
+}
+.event-states-group h3 small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.master-data-list > li > span small {
+  color: var(--muted);
+}
+.master-data-list > li > button + button {
+  margin-inline-start: 0;
+}
+.event-states-remove {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 1rem;
+}
+.event-states-remove label {
+  display: grid;
+  gap: 0.25rem;
+}
 .master-data-editor > summary {
   min-height: 44px;
   padding-block: 0.6rem;

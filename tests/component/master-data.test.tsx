@@ -200,17 +200,29 @@ test('retains drafts on conflict, duplicate, denied and network errors', async (
     'Keep draft',
   );
 });
-test('settings show fixed statuses and loading errors allow retry', async () => {
+test('settings list editable statuses and loading errors allow retry', async () => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) =>
-      url.endsWith('statuses')
-        ? Response.json([{ code: 'inquiry', label: 'Anfrage' }])
+      url.endsWith('event-states')
+        ? Response.json([
+            {
+              id: '00000000-0000-4000-8000-000000000001',
+              baseStatus: 'inquiry',
+              name: 'Anfrage',
+              emoji: '',
+              position: 0,
+              version: 1,
+              eventCount: 0,
+            },
+          ])
         : new Response(null, { status: 500 }),
     ),
   );
   render(<MasterDataSettings csrfToken="csrf" />);
-  expect(await screen.findByText('Anfrage')).toBeTruthy();
+  expect(
+    await screen.findByRole('button', { name: 'Bearbeiten: Anfrage' }),
+  ).toBeTruthy();
   expect(screen.getByRole('region', { name: 'Absagegründe' })).toBeTruthy();
   const packages = within(screen.getByRole('region', { name: 'Paketwerte' }));
   await packages.findByText(/Liste konnte/);
