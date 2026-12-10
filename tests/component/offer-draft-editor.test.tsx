@@ -2152,6 +2152,37 @@ test('saving sends all values with the loaded version, survives reload, and fina
   );
 });
 
+test('the document date is sent only when changed and can be cleared again', async () => {
+  const { calls } = setup();
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Angebot Entwurf bearbeiten',
+    }),
+  );
+  const field = await screen.findByLabelText('Dokumentdatum (optional)');
+  expect(field.getAttribute('type')).toBe('date');
+  expect((field as HTMLInputElement).value).toBe('');
+  fireEvent.change(field, { target: { value: '2030-10-01' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Änderungen speichern' }));
+  await waitFor(() =>
+    expect(
+      calls.filter((call) => call.method === 'PUT').at(-1)?.body,
+    ).toMatchObject({ documentDate: '2030-10-01' }),
+  );
+  expect(await screen.findByText('Änderungen gespeichert.')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Dokumentdatum (optional)'), {
+    target: { value: '' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Änderungen speichern' }));
+  await waitFor(() =>
+    expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(2),
+  );
+  expect(
+    calls.filter((call) => call.method === 'PUT').at(-1)?.body,
+  ).toMatchObject({ documentDate: null });
+});
+
 test('position fields stay disabled while a save is pending and re-enable after success', async () => {
   let finish!: (response: Response) => void;
   const pending = new Promise<Response>((resolve) => {

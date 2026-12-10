@@ -35,6 +35,8 @@ type DraftValues = {
   introText: string;
   outroText: string;
   validityDays: string;
+  // DOC-DATE-01: the chosen document day; empty = day of finalization.
+  documentDate: string;
   // RG-07: only an invoice family draft shows these two fields. They stay in the
   // form values for every kind, so one dirty comparison covers the whole editor.
   serviceDate: string;
@@ -110,6 +112,8 @@ type DraftDetail = {
   introText: string | null;
   outroText: string | null;
   validityDays: number | null;
+  // DOC-DATE-01: absent in older payloads.
+  documentDate?: string | null;
   // RG-07: the invoice dates. Absent for every other kind and in older payloads.
   serviceDate?: string | null;
   paymentTermDays?: number | null;
@@ -168,6 +172,7 @@ type DraftContentValues = {
   introText: string;
   outroText: string;
   validityDays: number;
+  documentDate?: string | null;
   serviceDate?: string | null;
   paymentTermDays?: number | null;
   totalDiscountKind?: 'percent' | 'amount' | 'net_amount' | null;
@@ -192,6 +197,7 @@ function valuesOf(
     introText: values.introText,
     outroText: values.outroText,
     validityDays: String(values.validityDays),
+    documentDate: values.documentDate ?? '',
     // An empty field is "not entered", never the string "null".
     serviceDate: values.serviceDate ?? '',
     paymentTermDays:
@@ -870,6 +876,8 @@ export function OfferDraftEditor({
   const quantityOnly = kind === 'delivery_note' || kind === 'packing_list';
   const showsDates = showsInvoiceDates(kind),
     serviceDay = values?.serviceDate.trim() ?? '',
+    documentDay = values?.documentDate.trim() ?? '',
+    validDocumentDay = !documentDay || /^\d{4}-\d{2}-\d{2}$/.test(documentDay),
     paymentTerm = values?.paymentTermDays.trim() ?? '',
     validServiceDay =
       !showsDates || !serviceDay || /^\d{4}-\d{2}-\d{2}$/.test(serviceDay),
@@ -931,6 +939,7 @@ export function OfferDraftEditor({
               introText: loaded.introText,
               outroText: loaded.outroText,
               validityDays: loaded.validityDays,
+              documentDate: loaded.documentDate ?? null,
               serviceDate: loaded.serviceDate ?? null,
               paymentTermDays: loaded.paymentTermDays ?? null,
               // DOC-PRODUCT-01.5: the stored discount travels with the same
@@ -1480,6 +1489,7 @@ export function OfferDraftEditor({
       !detail ||
       !needsSave ||
       !validDays ||
+      !validDocumentDay ||
       !validServiceDay ||
       !validPaymentTerm ||
       !validTotalDiscount ||
@@ -1503,6 +1513,11 @@ export function OfferDraftEditor({
         introText: values.introText,
         outroText: values.outroText,
         validityDays: days,
+        // DOC-DATE-01: sent only when changed, so every other save keeps the
+        // body it always sent and a revision never names it.
+        ...(documentDay !== (baseline?.documentDate.trim() ?? '')
+          ? { documentDate: documentDay || null }
+          : {}),
         // DOC-PRODUCT-01.5: kind and value travel together, and "Kein
         // Gesamtrabatt" names both halves as null. The editor never computes a
         // second total - the server owns every sum.
@@ -1715,6 +1730,26 @@ export function OfferDraftEditor({
                     }
                   />
                 </label>
+                <label>
+                  Dokumentdatum (optional)
+                  <input
+                    type="date"
+                    aria-describedby={'document-date-hint-' + documentId}
+                    value={values?.documentDate ?? ''}
+                    disabled={!values || loading || busy}
+                    aria-invalid={!validDocumentDay}
+                    onChange={(event) =>
+                      change('documentDate', event.target.value)
+                    }
+                  />
+                </label>
+                <small
+                  id={'document-date-hint-' + documentId}
+                  className="document-hint"
+                >
+                  Leer = Tag des Finalisierens. Gültigkeit und Fälligkeit
+                  rechnen ab diesem Datum.
+                </small>
                 <label>
                   Gültigkeit in Tagen
                   <input
@@ -2433,6 +2468,7 @@ export function OfferDraftEditor({
                   !values ||
                   !needsSave ||
                   !validDays ||
+                  !validDocumentDay ||
                   !validServiceDay ||
                   !validPaymentTerm ||
                   !validTotalDiscount ||

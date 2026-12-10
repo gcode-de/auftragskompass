@@ -595,15 +595,30 @@ angehängtes unterschriebenes PDF.
 
 Rechnungs-, Anzahlungs- und Korrekturbelege tragen optional ein
 **Leistungsdatum** und ein **Zahlungsziel** in Tagen (0 = sofort fällig).
-Das **Rechnungsdatum ist das Ausstellungsdatum** – es wird geführt und
-gedruckt, aber nicht rückdatiert (eine zweite Datumsspalte wäre eine zweite
-Wahrheit). Das **Fälligkeitsdatum wird beim Finalisieren eingefroren**:
+Das **Rechnungsdatum ist das Ausstellungsdatum**. Seit DOC-DATE-01 ist es im
+Entwurf jeder Dokumentart als „Dokumentdatum“ wählbar (siehe unten); leer gilt
+der Tag des Finalisierens. Das **Fälligkeitsdatum wird beim Finalisieren eingefroren**:
 Rechnungsdatum (Mandantentag) plus Zahlungsziel in Tagen, gerechnet in der
 Mandantenzeitzone. Damit ist ein Zahlungsziel vor dem Rechnungsdatum
 strukturell unmöglich. Beide Felder sind im Entwurf änderbar und danach
 unveränderlich; gedruckt werden sie nur, wenn sie gesetzt sind (ohne Werte
 verändert sich am Beleg kein Byte). Leistungsdaten in der Zukunft sind nicht
 erlaubt – ein Leistungsdatum beschreibt eine Tatsache der Vergangenheit.
+
+### Dokumentdatum (DOC-DATE-01)
+
+Nutzauftrag 10.12.2026: Im Editor steht bei jeder Dokumentart das optionale
+Feld **„Dokumentdatum“** (`documentDate`, `YYYY-MM-DD`, Mandantentag; Spalte
+`documents.document_date`, Migration 0121). Leer bleibt alles wie bisher: Das
+Dokument trägt den Tag des Finalisierens. Ein gewählter Tag – auch rückwirkend
+oder in der Zukunft – wird beim Finalisieren als `issuedAt` (12:00 Uhr
+Mandantenzeit, damit keine Zeitzone den Tag verschiebt) eingefroren und
+gedruckt; Vorschau, „Gültig bis“ und Fälligkeit rechnen ab diesem Tag. Die
+**Nummer** folgt weiter dem echten Zeitpunkt des Finalisierens (Nummernkreis und
+Jahr). `PUT /api/v1/documents/:id/draft` nimmt `documentDate` optional an
+(`null` = zurück zum Finalisierungstag, fehlend = unverändert); der Editor
+sendet es nur, wenn es geändert wurde. Eine Berichtigung mit gleicher Nummer
+behält das Datum der berichtigten Rechnung und lehnt das Feld ab.
 
 Die Bankverbindung wird im Dokumentlayout gepflegt. Ein in einem älteren
 Rechnungsentwurf gespeicherter Einzelwert bleibt als Rückfall verfügbar, bis
