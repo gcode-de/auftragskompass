@@ -536,15 +536,21 @@ test('reports a saved resource honestly when the following list load fails and r
   fireEvent.click(
     screen.getByRole('button', { name: 'Ressourcen erneut laden' }),
   );
-  await screen.findByText(
-    summaryText('Synthetic saved box – 1 Stück – Fotobox – Aktiv'),
+  // CI-FLAKE-02: the confirmed save already shows the new row, so wait for
+  // the reload itself - the warning going away - not for the row.
+  await waitFor(() =>
+    expect(
+      screen.queryByText(
+        'Ressource gespeichert, die Liste konnte nicht neu geladen werden.',
+      ),
+    ).toBeNull(),
   );
-  expect(mutations(fetcher)).toHaveLength(1);
   expect(
-    screen.queryByText(
-      'Ressource gespeichert, die Liste konnte nicht neu geladen werden.',
+    screen.getByText(
+      summaryText('Synthetic saved box – 1 Stück – Fotobox – Aktiv'),
     ),
-  ).toBeNull();
+  ).toBeTruthy();
+  expect(mutations(fetcher)).toHaveLength(1);
   expect(
     screen.queryByRole('button', { name: 'Ressourcen erneut laden' }),
   ).toBeNull();
