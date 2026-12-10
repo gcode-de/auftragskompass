@@ -86,7 +86,11 @@ export type AuditAction =
   | 'event_field.created'
   | 'event_field.updated'
   | 'event_field.deleted'
-  | 'event.fields_updated';
+  | 'event.fields_updated'
+  | 'portal.created'
+  | 'portal.revoked'
+  | 'portal.document_released'
+  | 'portal.document_withdrawn';
 export async function appendAudit(
   db: Pick<NodePgDatabase, 'insert'>,
   tenantId: string,

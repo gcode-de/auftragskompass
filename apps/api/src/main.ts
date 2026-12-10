@@ -14,6 +14,7 @@ import {
   registerMasterDataRoutes,
   registerEventStateRoutes,
   registerEventFieldRoutes,
+  registerPortalRoutes,
   registerCancellationReportRoutes,
   registerReminderRoutes,
   registerTaskRoutes,
@@ -156,6 +157,10 @@ try {
     registerMasterDataRoutes(app, pool, auth.tenantId);
     registerEventStateRoutes(app, pool, auth.tenantId);
     registerEventFieldRoutes(app, pool, auth.tenantId);
+    // PORTAL-01: customer links live on the public gateway's origin.
+    registerPortalRoutes(app, pool, auth.tenantId, {
+      gatewayOrigin: inquiryEmbedFromEnv(process.env).gatewayOrigin ?? '',
+    });
     registerCancellationReportRoutes(app, pool, auth.tenantId);
     registerReminderRoutes(app, pool, auth.tenantId);
     registerTaskRoutes(app, pool, auth.tenantId);

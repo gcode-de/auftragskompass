@@ -8,7 +8,10 @@ export type GatewayKind =
   | 'inquiries.ack'
   | 'inquiries.receipt'
   | 'forms.publish'
-  | 'forms.receipt';
+  | 'forms.receipt'
+  | 'portal.publish'
+  | 'portal.file'
+  | 'portal.receipt';
 export type GatewayKey = {
   id: string;
   tenantId: string;
@@ -35,6 +38,11 @@ type Context = {
   now: number;
 };
 export const gatewayMessageLimit = 65_536;
+// PORTAL-01: a released document travels as one message (base64 of a sealed
+// PDF); every other kind keeps the small limit.
+export const gatewayFileMessageLimit = 8 * 1024 * 1024;
+const limitFor = (kind: GatewayKind) =>
+  kind === 'portal.file' ? gatewayFileMessageLimit : gatewayMessageLimit;
 const keyIdPattern = '^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$';
 const uuidPattern =
   '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
@@ -56,7 +64,7 @@ const validPacket = compile({
     required: ['keyId', 'body', 'signature'],
     properties: {
       keyId: { type: 'string', pattern: keyIdPattern },
-      body: { type: 'string', maxLength: gatewayMessageLimit },
+      body: { type: 'string', maxLength: gatewayFileMessageLimit },
       signature: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' },
     },
   },
@@ -93,6 +101,9 @@ const validMessage = compile({
           'inquiries.receipt',
           'forms.publish',
           'forms.receipt',
+          'portal.publish',
+          'portal.file',
+          'portal.receipt',
         ],
       },
       payload: { type: 'object' },
@@ -118,8 +129,19 @@ function keyActive(key: GatewayKey, time: number) {
 }
 function permitted(direction: GatewayDirection, kind: GatewayKind) {
   return direction === 'gateway-to-core'
-    ? ['inquiries.batch', 'inquiries.receipt', 'forms.receipt'].includes(kind)
-    : ['inquiries.pull', 'inquiries.ack', 'forms.publish'].includes(kind);
+    ? [
+        'inquiries.batch',
+        'inquiries.receipt',
+        'forms.receipt',
+        'portal.receipt',
+      ].includes(kind)
+    : [
+        'inquiries.pull',
+        'inquiries.ack',
+        'forms.publish',
+        'portal.publish',
+        'portal.file',
+      ].includes(kind);
 }
 function mac(body: string, key: GatewayKey) {
   return createHmac('sha256', key.secret)
@@ -145,7 +167,7 @@ export function signGatewayMessage(
     throw new Error('Invalid gateway message');
   }
   if (
-    Buffer.byteLength(body, 'utf8') > gatewayMessageLimit ||
+    Buffer.byteLength(body, 'utf8') > limitFor(message.kind) ||
     !validMessage(JSON.parse(body))
   )
     throw new Error('Invalid gateway message');
@@ -163,7 +185,8 @@ export function verifyGatewayMessage(
 ): GatewayMessage | null {
   if (!validPacket(input)) return null;
   const packet = input as Packet;
-  if (Buffer.byteLength(packet.body, 'utf8') > gatewayMessageLimit) return null;
+  if (Buffer.byteLength(packet.body, 'utf8') > limitFor(context.kind))
+    return null;
   const keys = context.keys.filter(
     (key) =>
       key.id === packet.keyId &&

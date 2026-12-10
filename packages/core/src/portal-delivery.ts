@@ -1,0 +1,163 @@
+import { randomUUID } from 'node:crypto';
+import type { Pool } from 'pg';
+import { sql } from 'drizzle-orm';
+import { database } from './database.js';
+import {
+  signGatewayMessage,
+  verifyGatewayMessage,
+  type GatewayMessage,
+} from './gateway-message.js';
+import { GatewayOperationError } from './gateway-operations.js';
+import {
+  inquirySyncOptions,
+  postInquiryGatewayPacket,
+  type InquirySyncOptions,
+} from './website-inquiry-http.js';
+import {
+  portalContent,
+  portalContentHash,
+  portalLinkColumns,
+  type PortalLinkRow,
+} from './portal.js';
+import { portalTokenHash, sealPortalData } from './portal-crypto.js';
+import { readDocumentPdf } from './document-artifacts.js';
+import type { StorageAdapter } from './storage.js';
+
+type Row = {
+  id: string;
+  event_id: string;
+  token: string;
+  created_at: Date;
+  expires_at: Date;
+  revoked_at: Date | null;
+  delivered_hash: string | null;
+};
+type ReviewedSql = {
+  execute: (query: ReturnType<typeof sql>) => Promise<{ rows: unknown[] }>;
+};
+
+// PORTAL-01: bring the gateway in line with the core, one link at a time. A
+// link whose content changed is published again; the gateway answers which
+// released documents it lacks and the core sends exactly those. A revoked or
+// expired link is deleted there. Only a verified receipt for the complete
+// state records it as delivered, so a failed cycle simply repeats.
+export async function deliverPortals(
+  pool: Pool,
+  tenantId: string,
+  options: InquirySyncOptions,
+  store: StorageAdapter,
+  limit = 20,
+) {
+  const config = inquirySyncOptions(options),
+    db = database(pool) as unknown as ReviewedSql;
+  const at = config.now();
+  const { rows } = (await db.execute(sql`
+    SELECT ${portalLinkColumns} FROM portal_links
+     WHERE tenant_id = ${tenantId}
+       AND (delivered_hash IS NOT NULL OR (revoked_at IS NULL AND expires_at > ${at}))
+     ORDER BY created_at
+     LIMIT 200`)) as { rows: Row[] };
+  let delivered = 0;
+  for (const row of rows) {
+    if (delivered >= limit) break;
+    const link: PortalLinkRow = {
+      id: row.id,
+      eventId: row.event_id,
+      token: row.token,
+      createdAt: new Date(row.created_at),
+      expiresAt: new Date(row.expires_at),
+      revokedAt: row.revoked_at ? new Date(row.revoked_at) : null,
+      deliveredHash: row.delivered_hash,
+    };
+    const active = !link.revokedAt && link.expiresAt > at;
+    const content = active
+      ? await portalContent(pool, tenantId, link.eventId)
+      : null;
+    const hash =
+      content === null
+        ? null
+        : portalContentHash(link.token, link.expiresAt, content);
+    if (hash === link.deliveredHash) continue;
+    const send = async (
+      kind: 'portal.publish' | 'portal.file',
+      payload: Record<string, unknown>,
+    ) => {
+      const messageId = randomUUID();
+      const packet = signGatewayMessage(
+        {
+          version: 1,
+          tenantId,
+          messageId,
+          operationId: randomUUID(),
+          issuedAt: Math.floor(config.now().getTime() / 1000),
+          kind,
+          payload,
+        },
+        config.requestKey,
+      );
+      const receipt: GatewayMessage | null = verifyGatewayMessage(
+        await postInquiryGatewayPacket(
+          config.origin,
+          kind === 'portal.publish' ? 'portal-publish' : 'portal-file',
+          packet,
+        ),
+        {
+          tenantId,
+          direction: 'gateway-to-core',
+          kind: 'portal.receipt',
+          keys: config.keys,
+          now: Math.floor(config.now().getTime() / 1000),
+        },
+      );
+      if (
+        !receipt ||
+        receipt.payload.requestId !== messageId ||
+        receipt.payload.linkId !== link.id
+      )
+        throw new GatewayOperationError('unauthorized');
+      return receipt.payload;
+    };
+    const tokenHash = portalTokenHash(link.token);
+    if (content === null || hash === null) {
+      await send('portal.publish', {
+        linkId: link.id,
+        tokenHash,
+        content: null,
+      });
+    } else {
+      const receipt = await send('portal.publish', {
+        linkId: link.id,
+        tokenHash,
+        contentHash: hash,
+        expiresAt: link.expiresAt.toISOString(),
+        content: sealPortalData(
+          link.token,
+          link.id,
+          Buffer.from(JSON.stringify(content), 'utf8'),
+        ),
+        files: content.documents.map((document) => ({
+          id: document.id,
+          hash: document.pdfHash,
+        })),
+      });
+      const missing = Array.isArray(receipt.missing)
+        ? (receipt.missing as unknown[])
+        : [];
+      for (const document of content.documents) {
+        if (!missing.includes(document.id)) continue;
+        const bytes = await readDocumentPdf(store, document.pdfHash);
+        await send('portal.file', {
+          linkId: link.id,
+          fileId: document.id,
+          hash: document.pdfHash,
+          file: sealPortalData(link.token, link.id, bytes),
+        });
+      }
+    }
+    await db.execute(sql`
+      UPDATE portal_links SET delivered_hash = ${hash}, delivered_at = ${config.now()}
+       WHERE tenant_id = ${tenantId} AND id = ${link.id}`);
+    delivered += 1;
+  }
+  return delivered;
+}
