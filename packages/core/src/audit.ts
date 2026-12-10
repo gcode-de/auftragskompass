@@ -79,7 +79,10 @@ export type AuditAction =
   | 'inquiry_form.published'
   | 'inquiry_form.archived'
   | 'inquiry_form.restored'
-  | 'mail.salutation_saved';
+  | 'mail.salutation_saved'
+  | 'event_state.created'
+  | 'event_state.updated'
+  | 'event_state.deleted';
 export async function appendAudit(
   db: Pick<NodePgDatabase, 'insert'>,
   tenantId: string,

@@ -7,6 +7,7 @@ import {
   rowMenuState,
 } from './popover-menu.js';
 import { EventDetails } from './EventDetails.js';
+import { stateLabel, type EventState } from './EventStatesPanel.js';
 import {
   useUrlSearch,
   updateUrlSearch,
@@ -83,6 +84,8 @@ export type EventRow = {
   notesHtml: string;
   // QW2: the reason of a cancelled event; absent on an older cached answer.
   cancellationReasonId?: string | null;
+  // STATUS-01: the tenant status on top of `status`; NULL = first of the base.
+  stateId?: string | null;
   // BKP014.2: additive projection of the units the event holds. Absent on a
   // cached answer from before the field existed, which reads as no assignment.
   resources?: EventResources;
@@ -258,6 +261,8 @@ export function EventPanel({
     [venueEdited, setVenueEdited] = useState(false),
     [contacts, setContacts] = useState<Choice[]>([]),
     [statuses, setStatuses] = useState<Status[]>([]),
+    // STATUS-01: optional; without it every label falls back to the base.
+    [states, setStates] = useState<EventState[]>([]),
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(true),
@@ -374,6 +379,12 @@ export function EventPanel({
       setCounts(events.filterCounts ?? emptyFilterCounts);
       setTimeZone(events.timeZone);
       setStatuses(statuses);
+      void fetch('/api/v1/event-states')
+        .then(async (response) => {
+          const loaded: unknown = response.ok ? await response.json() : null;
+          if (Array.isArray(loaded)) setStates(loaded as EventState[]);
+        })
+        .catch(() => undefined);
       setTypes(types);
       setPackages(packages);
       setLocations(locations);
@@ -911,7 +922,9 @@ export function EventPanel({
   // BKP014.1: the card fields, each from the data the server sent.
   function cardStatus(row: EventRow) {
     return (
-      statuses.find((status) => status.code === row.status)?.label ?? row.status
+      stateLabel(states, row.status, row.stateId) ??
+      statuses.find((status) => status.code === row.status)?.label ??
+      row.status
     );
   }
   function cardType(row: EventRow) {
@@ -2079,6 +2092,7 @@ export function EventPanel({
                             id={row.id}
                             csrfToken={csrfToken}
                             statuses={statuses}
+                            states={states}
                             types={types}
                             packages={packages}
                             locations={locations}

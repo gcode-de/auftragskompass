@@ -12,6 +12,7 @@ import {
   registerAccessRoutes,
   registerAuditRoutes,
   registerMasterDataRoutes,
+  registerEventStateRoutes,
   registerCancellationReportRoutes,
   registerReminderRoutes,
   registerTaskRoutes,
@@ -152,6 +153,7 @@ try {
     registerAccessRoutes(app, pool, auth.tenantId, auth.mode ?? 'google');
     registerAuditRoutes(app, pool, auth.tenantId);
     registerMasterDataRoutes(app, pool, auth.tenantId);
+    registerEventStateRoutes(app, pool, auth.tenantId);
     registerCancellationReportRoutes(app, pool, auth.tenantId);
     registerReminderRoutes(app, pool, auth.tenantId);
     registerTaskRoutes(app, pool, auth.tenantId);

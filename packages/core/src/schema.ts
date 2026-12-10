@@ -200,9 +200,20 @@ export const events = pgTable('events', {
   description: text('description').notNull(),
   notesHtml: text('notes_html').notNull(),
   cancellationReasonId: uuid('cancellation_reason_id'),
+  stateId: uuid('state_id'),
   version: integer('version').notNull().default(1),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
   deletedBy: uuid('deleted_by'),
+});
+// STATUS-01: tenant event statuses on top of the five base statuses.
+export const eventStates = pgTable('event_states', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull(),
+  baseStatus: text('base_status').notNull(),
+  name: text('name').notNull(),
+  emoji: text('emoji').notNull(),
+  position: integer('position').notNull(),
+  version: integer('version').notNull().default(1),
 });
 export const eventNotes = pgTable('event_notes', {
   tenantId: uuid('tenant_id').notNull(),

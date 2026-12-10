@@ -2455,3 +2455,90 @@ test('the logbook shows the newest entry first with its date below', async () =>
   fireEvent.change(select, { target: { value: 'booked' } });
   await waitFor(() => expect(field.dataset.status).toBe('booked'));
 });
+
+// STATUS-01: a tenant status names its base and shows in the head.
+test('an own status is chosen by name, sends its base and shows with its emoji', async () => {
+  const fresh = structuredClone(detail);
+  const states = [
+    {
+      id: 'state-inquiry',
+      baseStatus: 'inquiry',
+      name: 'Neue Anfrage',
+      emoji: '',
+      position: 0,
+      version: 1,
+    },
+    {
+      id: 'state-option',
+      baseStatus: 'option',
+      name: 'Option',
+      emoji: '',
+      position: 1,
+      version: 1,
+    },
+    {
+      id: 'state-contract',
+      baseStatus: 'option',
+      name: 'Warte auf Vertrag',
+      emoji: '📝',
+      position: 2,
+      version: 1,
+    },
+  ];
+  const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+    if (options) {
+      Object.assign(fresh.event, JSON.parse(String(options.body)));
+      fresh.event.version += 1;
+      return Response.json(fresh.event);
+    }
+    if (url.startsWith('/api/v1/master-data')) return Response.json([]);
+    return Response.json(fresh);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <EventDetails
+      statuses={statuses}
+      states={states}
+      id="synthetic-event"
+      csrfToken="csrf"
+      onChanged={vi.fn().mockResolvedValue(undefined)}
+      onEdit={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  expect(
+    screen.getByText('Neue Anfrage', { selector: '.event-status' }),
+  ).toBeTruthy();
+  const picker = screen.getByLabelText(
+    'Status des Events',
+  ) as HTMLSelectElement;
+  expect(picker.value).toBe('state-inquiry');
+  expect(Array.from(picker.options).map((option) => option.text)).toEqual([
+    'Neue Anfrage',
+    'Option',
+    '📝 Warte auf Vertrag',
+  ]);
+  await waitFor(() => {
+    fireEvent.change(screen.getByLabelText('Status des Events'), {
+      target: { value: 'state-contract' },
+    });
+    expect(
+      (screen.getByLabelText('Status des Events') as HTMLSelectElement).value,
+    ).toBe('state-contract');
+  });
+  fireEvent.submit(
+    screen.getByRole('button', { name: 'Status speichern' }).closest('form')!,
+  );
+  await screen.findByText('Status gespeichert.');
+  expect(
+    JSON.parse(
+      String(fetcher.mock.calls.find(([, options]) => options)?.[1]?.body),
+    ),
+  ).toMatchObject({ status: 'option', stateId: 'state-contract' });
+  await waitFor(() =>
+    expect(document.querySelector('.event-status')?.textContent).toBe(
+      '📝 Warte auf Vertrag',
+    ),
+  );
+});
