@@ -178,6 +178,17 @@ Platzhalter für die Anrede in E-Mail-Vorlagen, passend zu Sie oder Du, ohne
 KI. Reihenfolge laut Einschätzung vom 08.12.2026; die Geschlechtsschätzung
 nutzt nach Nutzerentscheidung genderize.io mit dem Vornamen.
 
+- [x] **MAIL-THREAD-01 — Verläufe im Postfach zusammenfassen.** Nutzauftrag
+      10.12.2026: Jede Mail trägt `thread_key` (Migration 0125, Trigger beim
+      Einfügen, Nachtrag für vorhandene Mails): eine Antwort auf eine bekannte
+      Mail (In-Reply-To, dann References von der neuesten) übernimmt deren
+      Schlüssel, sonst gilt die eigene Message-ID bzw. die Zeilen-ID. Die
+      Liste fasst Mails desselben Events, sonst desselben Verlaufs zu einer
+      aufklappbaren Gruppe mit der neuesten Mail vorn zusammen. Abnahme:
+      Integration (Antwortkette, References, Entwurf ohne ID, fremder Mandant,
+      Nachtragsfunktion), Komponente (Gruppenbildung, Kopf mit offenem
+      Stand, Aufklappen, J/K). Commit
+      `feat: group mails of one event or conversation in the mailbox`.
 - [x] **SAL-01 — Anrede, Ansprache und Grußformel.** Kontakt: Anrede
       (Frau/Herr/keine), Ansprache (Sie/Du), eigene Grußzeile. Einstellungen
       → E-Mail: Begrüßung und Schlussformel je Sie/Du (Schrägstrichform
