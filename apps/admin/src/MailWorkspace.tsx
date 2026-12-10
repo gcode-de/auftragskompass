@@ -17,19 +17,27 @@ import { registerUnsavedChanges } from './unsaved-changes.js';
 
 // MAIL-SORT-01: the inbox folders hold customer mail like Bookitup's own
 // box; newsletters, system mail and unknown senders wait in "Sonstige".
+// MAIL-UI-04: the third entry names the number shown beside the folder;
+// "Anfragen" lists the website inquiries instead of mails.
 const folders = [
-  ['Posteingang', 'folder=inbox&customer=true'],
+  ['Posteingang', 'folder=inbox&customer=true', null],
   // IMAP-04: Bookitup's "Unerledigt".
-  ['Unerledigt', 'folder=inbox&open=true&customer=true'],
+  ['Unerledigt', 'folder=inbox&open=true&customer=true', 'open'],
   // IMAP-03a: Bookitup's "ohne Eventbezug".
-  ['Ohne Eventbezug', 'folder=inbox&unassigned=true&customer=true'],
-  ['Sonstige', 'folder=inbox&other=true'],
-  ['Gesendet', 'folder=sent'],
-  ['Entwürfe', 'folder=drafts&stateGroup=draft'],
-  ['Geplant', 'folder=drafts&stateGroup=planned'],
-  ['Fehlgeschlagen', 'folder=drafts&stateGroup=failed'],
-  ['Papierkorb', 'folder=trash'],
+  [
+    'Ohne Eventbezug',
+    'folder=inbox&unassigned=true&customer=true',
+    'unassigned',
+  ],
+  ['Anfragen', null, null],
+  ['Sonstige', 'folder=inbox&other=true', 'other'],
+  ['Gesendet', 'folder=sent', null],
+  ['Entwürfe', 'folder=drafts&stateGroup=draft', null],
+  ['Geplant', 'folder=drafts&stateGroup=planned', 'planned'],
+  ['Fehlgeschlagen', 'folder=drafts&stateGroup=failed', 'failed'],
+  ['Papierkorb', 'folder=trash', null],
 ] as const;
+type FolderCount = NonNullable<(typeof folders)[number][2]>;
 type Folder = (typeof folders)[number][0];
 type Mail = {
   id: string;
@@ -275,11 +283,34 @@ export function MailWorkspace({
     }
   }, [selected?.id, Boolean(draft)]);
 
+  // MAIL-UI-04: the folder numbers; a broken answer shows none.
+  const [counts, setCounts] = useState<Partial<Record<FolderCount, number>>>(
+    {},
+  );
+  async function loadCounts() {
+    try {
+      const response = await fetch('/api/v1/mail/folder-counts');
+      const value: unknown = response.ok ? await response.json() : null;
+      setCounts(
+        value && typeof value === 'object' && !Array.isArray(value)
+          ? (value as Partial<Record<FolderCount, number>>)
+          : {},
+      );
+    } catch {
+      setCounts({});
+    }
+  }
   async function load(target = folder) {
+    void loadCounts();
+    const query = folders.find(([value]) => value === target)![1];
+    if (query === null) {
+      setRows([]);
+      setLoading(false);
+      return;
+    }
     const current = ++loadSequence.current;
     setLoading(true);
     try {
-      const query = folders.find(([value]) => value === target)![1];
       const response = await fetch(
         '/api/v1/mail/messages?' + query + (offset ? '&offset=' + offset : ''),
       );
@@ -471,6 +502,65 @@ export function MailWorkspace({
     }
   }
 
+  function toggleDone(mail: Mail) {
+    void action(async () => {
+      const done = mail.editState !== 'done';
+      await request('/messages/' + mail.id + '/done', 'POST', { done });
+      await finish(
+        done ? 'Als erledigt markiert.' : 'Wieder als unerledigt markiert.',
+      );
+    });
+  }
+
+  // MAIL-UI-04: J and K open the next and previous mail, E marks the open
+  // incoming mail erledigt - only while no field, dialog or draft has focus.
+  const keys = useRef<(event: KeyboardEvent) => void>(() => undefined);
+  keys.current = (event) => {
+    if (
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    )
+      return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (
+      target?.closest(
+        'input, textarea, select, [contenteditable="true"], dialog, [popover]',
+      ) ||
+      draft ||
+      busy ||
+      assigning ||
+      creatingContact
+    )
+      return;
+    const key = event.key.toLowerCase();
+    if (key === 'j' || key === 'k') {
+      const at = rows.findIndex((row) => row.id === selected?.id);
+      const next = rows[at === -1 ? 0 : at + (key === 'j' ? 1 : -1)] ?? null;
+      const button = next
+        ? document.querySelector<HTMLButtonElement>(
+            `[data-mail-id="${CSS.escape(next.id)}"]`,
+          )
+        : null;
+      if (!next || !button) return;
+      event.preventDefault();
+      void open(next, button);
+    } else if (
+      key === 'e' &&
+      selected?.direction === 'in' &&
+      folder !== 'Papierkorb'
+    ) {
+      event.preventDefault();
+      toggleDone(selected);
+    }
+  };
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => keys.current(event);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
+
   // MAIL-UI-02: Bookitup's "alle gelesen" - every open incoming mail of the
   // shown page is marked done, one by one, so a failure stops honestly.
   function allDone() {
@@ -591,18 +681,27 @@ export function MailWorkspace({
         >
           Neue Mail
         </button>
-        {folders.map(([value]) => (
-          <button
-            key={value}
-            type="button"
-            className="nav-action"
-            aria-current={value === folder ? 'page' : undefined}
-            disabled={busy}
-            onClick={() => switchFolder(value)}
-          >
-            {value}
-          </button>
-        ))}
+        {folders.map(([value, , countKey]) => {
+          const count = countKey ? counts[countKey] : undefined;
+          return (
+            <button
+              key={value}
+              type="button"
+              className="nav-action"
+              aria-current={value === folder ? 'page' : undefined}
+              disabled={busy}
+              onClick={() => switchFolder(value)}
+            >
+              {value}
+              {typeof count === 'number' && count > 0 && (
+                <>
+                  {' '}
+                  <span className="mail-folder-count">{count}</span>
+                </>
+              )}
+            </button>
+          );
+        })}
         {failedMailboxes.length > 0 && (
           <div className="mailbox-accounts" role="alert">
             {failedMailboxes.map((account) => (
@@ -669,7 +768,7 @@ export function MailWorkspace({
                 : ''}
           </p>
         )}
-        {folder === 'Posteingang' && (
+        {folder === 'Anfragen' && (
           <WebsiteInbox
             mailbox
             revision={fetchRevision}
@@ -678,7 +777,7 @@ export function MailWorkspace({
           />
         )}
         {loading && !rows.length && <p role="status">Mails werden geladen …</p>}
-        {!loading && !rows.length && !error && (
+        {!loading && !rows.length && !error && folder !== 'Anfragen' && (
           <p>Keine Mails in diesem Ordner.</p>
         )}
         {error && !selected && !draft && <p role="alert">{error}</p>}
@@ -688,6 +787,7 @@ export function MailWorkspace({
               <button
                 type="button"
                 className="event-mail-open mail-row"
+                data-mail-id={row.id}
                 aria-pressed={selected?.id === row.id}
                 disabled={busy}
                 onClick={(event) => void open(row, event.currentTarget)}
@@ -722,6 +822,16 @@ export function MailWorkspace({
           </div>
         )}
       </div>
+      {/* MAIL-UI-04: the empty reader says what to do and how by keyboard. */}
+      {!selected && !draft && folder !== 'Anfragen' && rows.length > 0 && (
+        <div className="mail-workspace-reader mail-reader-empty">
+          <p>Wähle links eine Mail aus.</p>
+          <p className="field-hint">
+            Tastatur: <kbd>J</kbd> nächste, <kbd>K</kbd> vorige Mail,{' '}
+            <kbd>E</kbd> erledigt.
+          </p>
+        </div>
+      )}
       {(selected || draft) && (
         <article
           className="event-mail-reader mail-workspace-reader"
@@ -877,21 +987,8 @@ export function MailWorkspace({
                       type="button"
                       className="primary-action"
                       disabled={busy}
-                      onClick={() =>
-                        void action(async () => {
-                          const done = selected.editState !== 'done';
-                          await request(
-                            '/messages/' + selected.id + '/done',
-                            'POST',
-                            { done },
-                          );
-                          await finish(
-                            done
-                              ? 'Als erledigt markiert.'
-                              : 'Wieder als unerledigt markiert.',
-                          );
-                        })
-                      }
+                      aria-keyshortcuts="E"
+                      onClick={() => toggleDone(selected)}
                     >
                       {selected.editState === 'done'
                         ? 'Als unerledigt markieren'

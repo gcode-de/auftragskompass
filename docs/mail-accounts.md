@@ -198,6 +198,14 @@ Posteingang, Unerledigt und Ohne Eventbezug fragen mit `customer=true`, der
 Ordner „Sonstige“ mit `other=true`. `GET /api/v1/mail/open-inbound` (Glocke)
 zählt nur offene Kundenpost.
 
+### Ordnerzahlen (MAIL-UI-04)
+
+`GET /api/v1/mail/folder-counts` (Mitglied) antwortet
+`{ open, unassigned, other, planned, failed }`: offene Kundenpost, davon ohne
+Event, offene sonstige Mails, geplante und fehlgeschlagene Sendungen. Die
+Ordner „Unerledigt“, „Ohne Eventbezug“, „Sonstige“, „Geplant“ und
+„Fehlgeschlagen“ zeigen die Zahl, wenn sie größer als null ist.
+
 ## Anhänge eingehender Mails (IMAP-05)
 
 Der Abruf übernimmt höchstens 50 echte Anhänge je Mail (keine Inline-Teile).
