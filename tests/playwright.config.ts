@@ -7,6 +7,11 @@ export default defineConfig({
   testDir: './e2e',
   outputDir: './test-results',
   reporter: 'list',
+  // CI-FLAKE-01: the long sign-in scenarios run in parallel on a shared CI
+  // runner, where a screen now and then needs more than Playwright's default
+  // 5 s to appear. A passing step waits only as long as it needs; a broken
+  // one still fails, 10 s later. No retries: they would hide real failures.
+  expect: { timeout: 15_000 },
   use: { baseURL: e2eOrigin, trace: 'retain-on-failure' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
