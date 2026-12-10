@@ -8009,6 +8009,39 @@ input[type='checkbox'].switch:disabled {
   height: 0.9rem;
   color: var(--muted);
 }
+/* MAIL-THREAD-01: a group shows its newest mail; the count opens the rest,
+   indented under it. */
+.mail-thread-toggle {
+  min-height: 32px;
+  margin-inline-start: 0.85rem;
+  padding: 0.15rem 0.5rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.mail-thread-toggle::before {
+  content: '▸ ';
+}
+.mail-thread-toggle[aria-expanded='true']::before {
+  content: '▾ ';
+}
+.mail-thread-toggle:hover {
+  background: var(--selected-surface);
+}
+.mail-thread-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.mail-thread {
+  margin: 0.15rem 0 0 0.85rem;
+  padding: 0 0 0 0.5rem;
+  border-inline-start: 2px solid var(--border);
+  list-style: none;
+}
 .mail-row-event {
   overflow: hidden;
   color: var(--muted);

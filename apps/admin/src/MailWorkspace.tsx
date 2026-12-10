@@ -51,6 +51,7 @@ type Mail = {
   scheduledFor: string | null;
   sendErrorCode: string | null;
   eventId: string | null;
+  threadKey?: string | null;
   editState?: 'open' | 'done';
   contactId?: string | null;
   suggestedEventId?: string | null;
@@ -106,6 +107,22 @@ export function replySubject(subject: string) {
     ? subject.trim()
     : 'AW: ' + subject.trim();
 }
+
+// MAIL-THREAD-01: mails of one event, else of one conversation, form one
+// group; the newest leads it. Older loaded pages are not merged in.
+type Group = { key: string; rows: Mail[] };
+export function mailGroups(rows: Mail[]): Group[] {
+  const groups = new Map<string, Mail[]>();
+  for (const row of rows) {
+    const key = row.eventId
+      ? 'event:' + row.eventId
+      : 'thread:' + (row.threadKey ?? row.id);
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  return [...groups].map(([key, members]) => ({ key, rows: members }));
+}
+const openMail = (row: Mail) =>
+  row.direction === 'in' && row.editState === 'open';
 
 function dateText(value: string) {
   return new Date(value).toLocaleString('de-DE', {
@@ -164,6 +181,7 @@ export function MailWorkspace({
   const [folder, setFolder] = useState<Folder>('Posteingang');
   const [offset, setOffset] = useState(0);
   const [rows, setRows] = useState<Mail[]>([]);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Mail | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -514,6 +532,10 @@ export function MailWorkspace({
 
   // MAIL-UI-04: J and K open the next and previous mail, E marks the open
   // incoming mail erledigt - only while no field, dialog or draft has focus.
+  const groups = mailGroups(rows);
+  const visible = groups.flatMap(({ key, rows: members }) =>
+    expanded.has(key) ? members : members.slice(0, 1),
+  );
   const keys = useRef<(event: KeyboardEvent) => void>(() => undefined);
   keys.current = (event) => {
     if (
@@ -536,8 +558,8 @@ export function MailWorkspace({
       return;
     const key = event.key.toLowerCase();
     if (key === 'j' || key === 'k') {
-      const at = rows.findIndex((row) => row.id === selected?.id);
-      const next = rows[at === -1 ? 0 : at + (key === 'j' ? 1 : -1)] ?? null;
+      const at = visible.findIndex((row) => row.id === selected?.id);
+      const next = visible[at === -1 ? 0 : at + (key === 'j' ? 1 : -1)] ?? null;
       const button = next
         ? document.querySelector<HTMLButtonElement>(
             `[data-mail-id="${CSS.escape(next.id)}"]`,
@@ -782,8 +804,11 @@ export function MailWorkspace({
         )}
         {error && !selected && !draft && <p role="alert">{error}</p>}
         <ul className="document-list event-mail-list">
-          {rows.map((row) => (
-            <li className="event-mail" key={row.id}>
+          {groups.map(({ key, rows: members }) => {
+            const [head, ...older] = members as [Mail, ...Mail[]];
+            const isOpen = expanded.has(key),
+              unread = members.filter(openMail).length;
+            const item = (row: Mail, groupOpen?: boolean) => (
               <button
                 type="button"
                 className="event-mail-open mail-row"
@@ -792,10 +817,40 @@ export function MailWorkspace({
                 disabled={busy}
                 onClick={(event) => void open(row, event.currentTarget)}
               >
-                <MailRow row={row} />
+                <MailRow row={row} groupOpen={groupOpen} />
               </button>
-            </li>
-          ))}
+            );
+            return (
+              <li className="event-mail" key={key}>
+                {item(head, unread > 0)}
+                {older.length > 0 && (
+                  <button
+                    type="button"
+                    className="mail-thread-toggle"
+                    aria-expanded={isOpen}
+                    aria-controls={'mail-thread-' + head.id}
+                    onClick={() =>
+                      setExpanded((current) => {
+                        const next = new Set(current);
+                        if (!next.delete(key)) next.add(key);
+                        return next;
+                      })
+                    }
+                  >
+                    {members.length} Mails
+                    {unread > 0 && ' · ' + unread + ' unerledigt'}
+                  </button>
+                )}
+                {older.length > 0 && isOpen && (
+                  <ul className="mail-thread" id={'mail-thread-' + head.id}>
+                    {older.map((row) => (
+                      <li key={row.id}>{item(row)}</li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
         </ul>
         {(offset > 0 || rows.length === 100) && (
           <div className="form-actions">
@@ -1248,8 +1303,15 @@ export function MailWorkspace({
 // MAIL-UI-01: one list row like Bookitup's - who, short date, subject with a
 // paperclip, and the event the mail belongs to. A dot marks an incoming mail
 // that is still open; screen readers hear it as words.
-function MailRow({ row }: { row: Mail }) {
-  const open = row.direction === 'in' && row.editState === 'open';
+function MailRow({
+  row,
+  groupOpen,
+}: {
+  row: Mail;
+  groupOpen?: boolean | undefined;
+}) {
+  // A group head shows the dot while any of its mails is open.
+  const open = groupOpen ?? openMail(row);
   const address = row.direction === 'in' ? row.from : row.to;
   const who = row.contactName || address || '(ohne Adresse)';
   const when = row.sentAt ?? row.createdAt;

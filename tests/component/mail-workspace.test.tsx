@@ -1,5 +1,6 @@
 import { mailboxStatusText } from '../../apps/admin/src/MailboxSetupDialog.js';
 import {
+  mailGroups,
   mailListDate,
   replySubject,
 } from '../../apps/admin/src/MailWorkspace.js';
@@ -1295,4 +1296,107 @@ test('folders show their open numbers and the keyboard walks and finishes mails'
   // With a modifier the browser keeps its own shortcut.
   fireEvent.keyDown(window, { key: 'j', metaKey: true });
   expect(screen.queryByRole('heading', { name: 'Zweite Frage' })).toBeNull();
+});
+
+// MAIL-THREAD-01: one event or one conversation is one group.
+test('mails group by event first, then by conversation, newest leading', () => {
+  const mail = (id: string, eventId: string | null, threadKey: string | null) =>
+    ({
+      id,
+      subject: id,
+      direction: 'in',
+      sendState: 'none',
+      from: '',
+      to: '',
+      sentAt: null,
+      createdAt: '2030-06-15T10:00:00Z',
+      scheduledFor: null,
+      sendErrorCode: null,
+      eventId,
+      threadKey,
+    }) as const;
+  expect(
+    mailGroups([
+      mail('a', 'e1', 't1'),
+      mail('b', null, 't2'),
+      mail('c', 'e1', 't9'),
+      mail('d', null, 't2'),
+      mail('e', null, null),
+      mail('f', null, null),
+    ]).map((group) => [group.key, group.rows.map((row) => row.id)]),
+  ).toEqual([
+    ['event:e1', ['a', 'c']],
+    ['thread:t2', ['b', 'd']],
+    ['thread:e', ['e']],
+    ['thread:f', ['f']],
+  ]);
+});
+
+test('a group shows its newest mail, opens on demand and the keyboard walks what shows', async () => {
+  const mail = (
+    id: string,
+    subject: string,
+    extra: Record<string, unknown> = {},
+  ) => ({
+    id,
+    subject,
+    direction: 'in',
+    sendState: 'none',
+    editState: 'done',
+    from: 'kunde@example.invalid',
+    to: 'info@example.invalid',
+    createdAt: '2030-06-15T10:00:00Z',
+    sentAt: null,
+    eventId: null,
+    threadKey: id,
+    contactId: 'fictional-contact',
+    ...extra,
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url === '/api/v1/mail/folder-counts')
+        return Response.json({
+          open: 1,
+          unassigned: 0,
+          other: 0,
+          planned: 0,
+          failed: 0,
+        });
+      if (url.startsWith('/api/v1/mail/messages/'))
+        return Response.json({ bodyText: 'Fiktiv', cc: '' });
+      if (url.includes('folder=inbox&customer=true'))
+        return Response.json([
+          mail('m1', 'AW: Hochzeit', { eventId: 'e1', eventName: 'Hochzeit' }),
+          mail('m2', 'Andere Frage'),
+          mail('m3', 'Hochzeit', {
+            eventId: 'e1',
+            eventName: 'Hochzeit',
+            editState: 'open',
+          }),
+        ]);
+      return Response.json([]);
+    }),
+  );
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  const toggle = await screen.findByRole('button', {
+    name: '2 Mails · 1 unerledigt',
+  });
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  // The head is marked open while an older mail of its group is.
+  const head = document.querySelector('[data-mail-id="m1"]')!;
+  expect(within(head as HTMLElement).getByText('Unerledigt:')).toBeTruthy();
+  expect(document.querySelector('[data-mail-id="m3"]')).toBeNull();
+  fireEvent.keyDown(window, { key: 'j' });
+  await screen.findByRole('heading', { name: 'AW: Hochzeit' });
+  fireEvent.keyDown(window, { key: 'j' });
+  await screen.findByRole('heading', { name: 'Andere Frage' });
+
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(document.querySelector('[data-mail-id="m3"]')).toBeTruthy();
+  fireEvent.keyDown(window, { key: 'k' });
+  await screen.findByRole('heading', { name: 'Hochzeit' });
+  fireEvent.click(toggle);
+  expect(document.querySelector('[data-mail-id="m3"]')).toBeNull();
 });
