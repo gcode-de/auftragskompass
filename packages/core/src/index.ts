@@ -391,3 +391,12 @@ export {
   type MailSignature,
   type MailSignatureInput,
 } from './mail-signatures.js';
+export {
+  registerPortalRoutes,
+  portalRepository,
+  portalContent,
+  portalUrl,
+  type PortalView,
+  type PortalContent,
+} from './portal.js';
+export { deliverPortals } from './portal-delivery.js';

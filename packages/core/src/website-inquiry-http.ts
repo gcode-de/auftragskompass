@@ -40,20 +40,24 @@ export function inquirySyncOptions(options: InquirySyncOptions) {
 }
 export async function postInquiryGatewayPacket(
   origin: string,
-  kind: 'pull' | 'ack' | 'publish',
+  kind: 'pull' | 'ack' | 'publish' | 'portal-publish' | 'portal-file',
   packet: ReturnType<typeof signGatewayMessage>,
 ) {
   const path =
     kind === 'publish'
       ? '/sync/v1/forms/publish'
-      : '/sync/v1/inquiries/' + kind;
+      : kind === 'portal-publish'
+        ? '/sync/v1/portal/publish'
+        : kind === 'portal-file'
+          ? '/sync/v1/portal/file'
+          : '/sync/v1/inquiries/' + kind;
   const response = await fetch(origin + path, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(packet),
     credentials: 'omit',
     redirect: 'error',
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(kind === 'portal-file' ? 60_000 : 10_000),
   });
   if (
     response.status !== 200 ||

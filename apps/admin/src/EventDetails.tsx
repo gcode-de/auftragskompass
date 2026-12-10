@@ -38,6 +38,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { EventRow } from './EventPanel.js';
 import { stateLabel, type EventState } from './EventStatesPanel.js';
 import { EventCustomFields } from './EventFields.js';
+import { EventPortal } from './EventPortal.js';
 type Detail = {
   event: EventRow;
   websiteInquiryAvailable?: boolean;
@@ -1512,6 +1513,12 @@ export function EventDetails({
                         <p>Ort offen.</p>
                       )}
                     </section>
+                    <EventPortal
+                      key={'portal:' + data.event.id}
+                      eventId={data.event.id}
+                      csrfToken={csrfToken}
+                      timeZone={data.event.timeZone}
+                    />
                   </details>
                   {editedContact && (
                     <ContactDialog

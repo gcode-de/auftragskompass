@@ -1,0 +1,532 @@
+// PORTAL-01: one customer link per event, without a login. The link shows
+// the event's date and place and the finalized documents the administration
+// releases for it. The core stays authoritative: the worker publishes each
+// link's content to the public gateway (see portal-delivery.ts), sealed with
+// the link's own token, and removes it there once it is revoked or expired.
+import { createHash, randomUUID } from 'node:crypto';
+import type { Pool } from 'pg';
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import { sql } from 'drizzle-orm';
+import { database, type Connection } from './database.js';
+import { AccessError, lockTenant, requireAdministrator } from './access.js';
+import { appendAudit } from './audit.js';
+import { newPortalToken } from './portal-crypto.js';
+
+export class PortalError extends Error {}
+
+/** A link stays valid this long after the event, or after creation if undated. */
+const afterEventDays = 90,
+  undatedDays = 365,
+  minimumDays = 30;
+
+export type PortalDocumentKind =
+  'offer' | 'order_confirmation' | 'deposit_invoice' | 'invoice' | 'correction';
+
+/** What the customer sees; serialized, sealed and published as one value. */
+export type PortalContent = {
+  version: 1;
+  business: string;
+  event: {
+    date: string | null;
+    startsAt: string | null;
+    endsAt: string | null;
+    timeZone: string;
+    place: string | null;
+  };
+  documents: {
+    id: string;
+    kind: PortalDocumentKind;
+    number: string;
+    issuedAt: string;
+    grossMinor: number;
+    pdfHash: string;
+  }[];
+};
+
+export type PortalLinkRow = {
+  id: string;
+  eventId: string;
+  token: string;
+  createdAt: Date;
+  expiresAt: Date;
+  revokedAt: Date | null;
+  deliveredHash: string | null;
+};
+
+type ReviewedSql = {
+  execute: (query: ReturnType<typeof sql>) => Promise<unknown>;
+};
+async function query<T>(
+  connection: Connection,
+  statement: ReturnType<typeof sql>,
+) {
+  const result = (await (
+    database(connection) as unknown as ReviewedSql
+  ).execute(statement)) as { rows: T[] };
+  return result.rows;
+}
+
+const iso = (value: Date | string | null) =>
+  value === null ? null : new Date(value).toISOString();
+
+/** The content hash also covers the token and expiry: a new link or a new
+ * expiry is a new publication, and the hash alone reveals nothing. */
+export function portalContentHash(
+  token: string,
+  expiresAt: Date,
+  content: PortalContent,
+): string {
+  return createHash('sha256')
+    .update(token + '\n' + expiresAt.toISOString() + '\n')
+    .update(JSON.stringify(content))
+    .digest('hex');
+}
+
+export async function portalContent(
+  connection: Connection,
+  tenantId: string,
+  eventId: string,
+): Promise<PortalContent | null> {
+  const [event] = await query<{
+    event_date: string | null;
+    starts_at: Date | null;
+    ends_at: Date | null;
+    time_zone: string;
+    place: string | null;
+    business: string | null;
+  }>(
+    connection,
+    sql`
+    SELECT e.event_date::text AS event_date, e.starts_at, e.ends_at, e.time_zone,
+           CASE WHEN e.venue_override THEN nullif(btrim(e.venue), '')
+                ELSE nullif(concat_ws(', ', nullif(l.name, ''),
+                       nullif(l.street, ''),
+                       nullif(btrim(concat_ws(' ', l.postal_code, l.city)), '')), '')
+           END AS place,
+           (SELECT sender_name FROM document_layouts WHERE tenant_id = e.tenant_id) AS business
+      FROM events e
+      LEFT JOIN locations l ON l.tenant_id = e.tenant_id AND l.id = e.location_id
+     WHERE e.tenant_id = ${tenantId} AND e.id = ${eventId} AND e.deleted_at IS NULL`,
+  );
+  if (!event) return null;
+  const documents = await query<{
+    id: string;
+    kind: PortalDocumentKind;
+    number: string;
+    issued_at: Date;
+    gross_minor: string | number;
+    pdf_hash: string;
+  }>(
+    connection,
+    sql`
+    SELECT d.id, d.kind, d.number, d.issued_at, d.gross_minor, d.pdf_hash
+      FROM portal_documents p
+      JOIN documents d ON d.tenant_id = p.tenant_id AND d.id = p.document_id
+     WHERE p.tenant_id = ${tenantId} AND p.event_id = ${eventId}
+       AND d.event_id = ${eventId} AND d.state = 'final'
+       AND d.pdf_hash IS NOT NULL AND d.number IS NOT NULL
+     ORDER BY d.issued_at, d.number`,
+  );
+  return {
+    version: 1,
+    business: event.business?.trim() ?? '',
+    event: {
+      date: event.event_date,
+      startsAt: iso(event.starts_at),
+      endsAt: iso(event.ends_at),
+      timeZone: event.time_zone,
+      place: event.place,
+    },
+    documents: documents.map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      number: row.number,
+      issuedAt: new Date(row.issued_at).toISOString(),
+      grossMinor: Number(row.gross_minor),
+      pdfHash: row.pdf_hash,
+    })),
+  };
+}
+
+export function portalExpiry(
+  now: Date,
+  event: { eventDate: string | null; endsAt: Date | null },
+): Date {
+  const day = 86_400_000,
+    end = event.endsAt
+      ? event.endsAt.getTime()
+      : event.eventDate
+        ? Date.parse(event.eventDate + 'T23:59:59Z')
+        : null;
+  const expiry =
+    end === null
+      ? now.getTime() + undatedDays * day
+      : end + afterEventDays * day;
+  return new Date(Math.max(expiry, now.getTime() + minimumDays * day));
+}
+
+function linkRow(row: {
+  id: string;
+  event_id: string;
+  token: string;
+  created_at: Date;
+  expires_at: Date;
+  revoked_at: Date | null;
+  delivered_hash: string | null;
+}): PortalLinkRow {
+  return {
+    id: row.id,
+    eventId: row.event_id,
+    token: row.token,
+    createdAt: new Date(row.created_at),
+    expiresAt: new Date(row.expires_at),
+    revokedAt: row.revoked_at ? new Date(row.revoked_at) : null,
+    deliveredHash: row.delivered_hash,
+  };
+}
+
+export const portalLinkColumns = sql`id, event_id, token, created_at, expires_at, revoked_at, delivered_hash`;
+
+export type PortalView = {
+  link: {
+    url: string;
+    createdAt: string;
+    expiresAt: string;
+    published: boolean;
+  } | null;
+  documents: {
+    id: string;
+    kind: PortalDocumentKind;
+    number: string;
+    issuedAt: string;
+    grossMinor: number;
+    released: boolean;
+  }[];
+};
+
+export function portalRepository(
+  pool: Pool,
+  tenantId: string,
+  options: { gatewayOrigin: string; now?: () => Date },
+) {
+  const db = database(pool),
+    now = options.now ?? (() => new Date());
+  async function requireEvent(connection: Connection, eventId: string) {
+    const [event] = await query<{
+      event_date: string | null;
+      ends_at: Date | null;
+    }>(
+      connection,
+      sql`SELECT event_date::text AS event_date, ends_at FROM events
+           WHERE tenant_id = ${tenantId} AND id = ${eventId} AND deleted_at IS NULL`,
+    );
+    if (!event) throw new PortalError('not_found');
+    return {
+      eventDate: event.event_date,
+      endsAt: event.ends_at ? new Date(event.ends_at) : null,
+    };
+  }
+  async function view(
+    connection: Connection,
+    eventId: string,
+  ): Promise<PortalView> {
+    await requireEvent(connection, eventId);
+    const [row] = await query<Parameters<typeof linkRow>[0]>(
+      connection,
+      sql`SELECT ${portalLinkColumns} FROM portal_links
+           WHERE tenant_id = ${tenantId} AND event_id = ${eventId}
+             AND revoked_at IS NULL AND expires_at > ${now()}`,
+    );
+    const documents = await query<{
+      id: string;
+      kind: PortalDocumentKind;
+      number: string;
+      issued_at: Date;
+      gross_minor: string | number;
+      released: boolean;
+    }>(
+      connection,
+      sql`
+      SELECT d.id, d.kind, d.number, d.issued_at, d.gross_minor,
+             EXISTS (SELECT 1 FROM portal_documents p
+                      WHERE p.tenant_id = d.tenant_id AND p.event_id = ${eventId}
+                        AND p.document_id = d.id) AS released
+        FROM documents d
+       WHERE d.tenant_id = ${tenantId} AND d.event_id = ${eventId}
+         AND d.state = 'final' AND d.pdf_hash IS NOT NULL AND d.number IS NOT NULL
+       ORDER BY d.issued_at, d.number`,
+    );
+    let link: PortalView['link'] = null;
+    if (row) {
+      const current = linkRow(row),
+        content = await portalContent(connection, tenantId, eventId);
+      link = {
+        url: portalUrl(options.gatewayOrigin, current.token),
+        createdAt: current.createdAt.toISOString(),
+        expiresAt: current.expiresAt.toISOString(),
+        published:
+          content !== null &&
+          current.deliveredHash ===
+            portalContentHash(current.token, current.expiresAt, content),
+      };
+    }
+    return {
+      link,
+      documents: documents.map((entry) => ({
+        id: entry.id,
+        kind: entry.kind,
+        number: entry.number,
+        issuedAt: new Date(entry.issued_at).toISOString(),
+        grossMinor: Number(entry.gross_minor),
+        released: entry.released,
+      })),
+    };
+  }
+  async function revokeActive(connection: Connection, eventId: string) {
+    return query<{ id: string }>(
+      connection,
+      sql`UPDATE portal_links SET revoked_at = ${now()}
+           WHERE tenant_id = ${tenantId} AND event_id = ${eventId}
+             AND revoked_at IS NULL
+       RETURNING id`,
+    );
+  }
+  return {
+    view: (eventId: string) => view(pool, eventId),
+    /** Creates the event's link; an existing one is revoked first. */
+    async create(actorId: string, eventId: string) {
+      if (!options.gatewayOrigin) throw new PortalError('unavailable');
+      return db.transaction(async (tx) => {
+        await lockTenant(tx, tenantId);
+        await requireAdministrator(tx, tenantId, actorId);
+        const event = await requireEvent(tx, eventId);
+        for (const old of await revokeActive(tx, eventId))
+          await appendAudit(tx, tenantId, 'portal.revoked', actorId, old.id);
+        const id = randomUUID(),
+          at = now();
+        await query(
+          tx,
+          sql`INSERT INTO portal_links
+                (tenant_id, id, event_id, token, created_at, created_by, expires_at)
+              VALUES (${tenantId}, ${id}, ${eventId}, ${newPortalToken()}, ${at},
+                      ${actorId}, ${portalExpiry(at, event)})`,
+        );
+        await appendAudit(tx, tenantId, 'portal.created', actorId, id);
+        return view(tx, eventId);
+      });
+    },
+    async revoke(actorId: string, eventId: string) {
+      return db.transaction(async (tx) => {
+        await lockTenant(tx, tenantId);
+        await requireAdministrator(tx, tenantId, actorId);
+        await requireEvent(tx, eventId);
+        for (const old of await revokeActive(tx, eventId))
+          await appendAudit(tx, tenantId, 'portal.revoked', actorId, old.id);
+        return view(tx, eventId);
+      });
+    },
+    async release(
+      actorId: string,
+      eventId: string,
+      documentId: string,
+      released: boolean,
+    ) {
+      return db.transaction(async (tx) => {
+        await lockTenant(tx, tenantId);
+        await requireAdministrator(tx, tenantId, actorId);
+        await requireEvent(tx, eventId);
+        const [document] = await query<{ id: string }>(
+          tx,
+          sql`SELECT id FROM documents
+               WHERE tenant_id = ${tenantId} AND id = ${documentId}
+                 AND event_id = ${eventId} AND state = 'final'
+                 AND pdf_hash IS NOT NULL AND number IS NOT NULL`,
+        );
+        if (!document) throw new PortalError('not_found');
+        const changed = released
+          ? await query(
+              tx,
+              sql`INSERT INTO portal_documents (tenant_id, event_id, document_id, released_at)
+                  VALUES (${tenantId}, ${eventId}, ${documentId}, ${now()})
+                  ON CONFLICT DO NOTHING RETURNING document_id`,
+            )
+          : await query(
+              tx,
+              sql`DELETE FROM portal_documents
+                   WHERE tenant_id = ${tenantId} AND event_id = ${eventId}
+                     AND document_id = ${documentId} RETURNING document_id`,
+            );
+        if (changed.length)
+          await appendAudit(
+            tx,
+            tenantId,
+            released ? 'portal.document_released' : 'portal.document_withdrawn',
+            actorId,
+            documentId,
+          );
+        return view(tx, eventId);
+      });
+    },
+  };
+}
+
+export function portalUrl(gatewayOrigin: string, token: string): string {
+  return gatewayOrigin.replace(/\/$/, '') + '/kundenportal/' + token;
+}
+
+export function registerPortalRoutes(
+  app: FastifyInstance,
+  pool: Pool,
+  tenantId: string,
+  options: { gatewayOrigin: string; now?: () => Date },
+) {
+  const repo = portalRepository(pool, tenantId, options);
+  const uuid = { type: 'string', format: 'uuid' };
+  const kind = {
+    type: 'string',
+    enum: [
+      'offer',
+      'order_confirmation',
+      'deposit_invoice',
+      'invoice',
+      'correction',
+    ],
+  };
+  const viewSchema = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['link', 'documents'],
+    properties: {
+      link: {
+        anyOf: [
+          { type: 'null' },
+          {
+            type: 'object',
+            additionalProperties: false,
+            required: ['url', 'createdAt', 'expiresAt', 'published'],
+            properties: {
+              url: { type: 'string' },
+              createdAt: { type: 'string' },
+              expiresAt: { type: 'string' },
+              published: { type: 'boolean' },
+            },
+          },
+        ],
+      },
+      documents: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: [
+            'id',
+            'kind',
+            'number',
+            'issuedAt',
+            'grossMinor',
+            'released',
+          ],
+          properties: {
+            id: uuid,
+            kind,
+            number: { type: 'string' },
+            issuedAt: { type: 'string' },
+            grossMinor: { type: 'integer' },
+            released: { type: 'boolean' },
+          },
+        },
+      },
+    },
+  };
+  const params = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['id'],
+    properties: { id: uuid },
+  };
+  function failure(error: unknown, reply: FastifyReply) {
+    if (error instanceof AccessError)
+      return reply.code(403).send({ error: 'forbidden' });
+    if (error instanceof PortalError)
+      return reply.code(error.message === 'not_found' ? 404 : 503).send({
+        error:
+          error.message === 'not_found' ? 'not_found' : 'portal_unavailable',
+      });
+    throw error;
+  }
+  const path = '/api/v1/events/:id/portal';
+  app.get<{ Params: { id: string } }>(
+    path,
+    { schema: { params, response: { 200: viewSchema } } },
+    async (request, reply) => {
+      try {
+        return await repo.view(request.params.id);
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  app.post<{ Params: { id: string } }>(
+    path,
+    { schema: { params, response: { 200: viewSchema } } },
+    async (request, reply) => {
+      try {
+        return await repo.create(
+          request.authSession!.userId,
+          request.params.id,
+        );
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  app.delete<{ Params: { id: string } }>(
+    path,
+    { schema: { params, response: { 200: viewSchema } } },
+    async (request, reply) => {
+      try {
+        return await repo.revoke(
+          request.authSession!.userId,
+          request.params.id,
+        );
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  app.put<{
+    Params: { id: string; documentId: string };
+    Body: { released: boolean };
+  }>(
+    path + '/documents/:documentId',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['id', 'documentId'],
+          properties: { id: uuid, documentId: uuid },
+        },
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['released'],
+          properties: { released: { type: 'boolean' } },
+        },
+        response: { 200: viewSchema },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await repo.release(
+          request.authSession!.userId,
+          request.params.id,
+          request.params.documentId,
+          request.body.released,
+        );
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+}

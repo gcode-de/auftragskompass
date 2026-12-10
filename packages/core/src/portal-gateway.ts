@@ -1,0 +1,520 @@
+// PORTAL-01: the public half of the customer link. The core publishes each
+// link's sealed content and released PDFs; this gateway serves them to
+// whoever holds the link and to nobody else. It stores no plaintext: the
+// token in the URL is hashed to find the row and derives the key to open it.
+import { createHash } from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
+import type { Pool } from 'pg';
+import { sql } from 'drizzle-orm';
+import AjvCompiler from '@fastify/ajv-compiler';
+import {
+  signGatewayMessage,
+  verifyGatewayMessage,
+  type GatewayKey,
+  type GatewayMessage,
+} from './gateway-message.js';
+import {
+  processGatewayOperation,
+  GatewayOperationError,
+} from './gateway-operations.js';
+import {
+  openPortalData,
+  portalTokenHash,
+  portalTokenPattern,
+} from './portal-crypto.js';
+import type { PortalContent, PortalDocumentKind } from './portal.js';
+import { database, type Connection } from './database.js';
+
+type ReviewedSql = {
+  execute: (
+    query: ReturnType<typeof sql>,
+  ) => Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>;
+};
+const run = (connection: Connection, statement: ReturnType<typeof sql>) =>
+  (database(connection) as unknown as ReviewedSql).execute(statement);
+
+type Options = {
+  pool: Pool;
+  tenantId: string;
+  keys: readonly GatewayKey[];
+  responseKey: GatewayKey;
+  now: () => Date;
+  checkKeys: (at: Date) => void;
+  probe: (kind: GatewayMessage['kind'], issuedAt: number) => GatewayMessage;
+};
+
+const compile = AjvCompiler()(
+  {},
+  {
+    customOptions: {
+      coerceTypes: false,
+      removeAdditional: false,
+      useDefaults: false,
+    },
+  },
+);
+const uuidPattern =
+  '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+const uuid = { type: 'string', pattern: uuidPattern };
+const hash = { type: 'string', pattern: '^[0-9a-f]{64}$' };
+const sealed = (maxLength: number) => ({
+  type: 'object',
+  additionalProperties: false,
+  required: ['iv', 'tag', 'data'],
+  properties: {
+    iv: { type: 'string', pattern: '^[A-Za-z0-9+/]{16}$' },
+    tag: { type: 'string', pattern: '^[A-Za-z0-9+/]{22}==$' },
+    data: { type: 'string', maxLength, pattern: '^[A-Za-z0-9+/]*={0,2}$' },
+  },
+});
+const publishPayload = compile({
+  schema: {
+    oneOf: [
+      {
+        type: 'object',
+        additionalProperties: false,
+        required: ['linkId', 'tokenHash', 'content'],
+        properties: {
+          linkId: uuid,
+          tokenHash: hash,
+          content: { type: 'null' },
+        },
+      },
+      {
+        type: 'object',
+        additionalProperties: false,
+        required: [
+          'linkId',
+          'tokenHash',
+          'contentHash',
+          'expiresAt',
+          'content',
+          'files',
+        ],
+        properties: {
+          linkId: uuid,
+          tokenHash: hash,
+          contentHash: hash,
+          expiresAt: { type: 'string', format: 'date-time', maxLength: 40 },
+          content: sealed(60_000),
+          files: {
+            type: 'array',
+            maxItems: 50,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['id', 'hash'],
+              properties: { id: uuid, hash },
+            },
+          },
+        },
+      },
+    ],
+  },
+});
+const filePayload = compile({
+  schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['linkId', 'fileId', 'hash', 'file'],
+    properties: {
+      linkId: uuid,
+      fileId: uuid,
+      hash,
+      file: sealed(8_000_000),
+    },
+  },
+});
+
+const kindLabels: Record<PortalDocumentKind, string> = {
+  offer: 'Angebot',
+  order_confirmation: 'Auftragsbestätigung',
+  deposit_invoice: 'Anzahlungsrechnung',
+  invoice: 'Rechnung',
+  correction: 'Rechnungskorrektur',
+};
+
+function escapeHtml(value: string): string {
+  return value.replace(
+    /[&<>"']/g,
+    (character) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+        character
+      ]!,
+  );
+}
+
+// One stylesheet, allowed by its hash: the page runs no script at all.
+const style = `
+:root{color-scheme:light dark;--ink:light-dark(#282828,#d5d7e0);--muted:light-dark(#5f5f5f,#9a9db0);--canvas:light-dark(#f6f6f4,#0e0f12);--surface:light-dark(#fff,#1b1d21);--border:light-dark(#e2e2e2,#363944);--accent:light-dark(#1d5191,#6ea8ec);--accent-ink:light-dark(#fff,#0e0f12);font-family:system-ui,-apple-system,'Segoe UI',sans-serif;line-height:1.5;color:var(--ink);background:var(--canvas)}
+*{box-sizing:border-box}body{margin:0}
+main{max-width:36rem;margin:0 auto;padding:2rem 1rem 3rem}
+header p{margin:0;color:var(--muted);font-size:.9rem}
+h1{font-size:1.6rem;line-height:1.25;margin:.25rem 0 1.5rem;text-wrap:balance}
+h2{font-size:1rem;margin:0 0 .75rem}
+section{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:1rem 1.1rem;margin-bottom:1rem}
+dl{display:grid;grid-template-columns:auto 1fr;gap:.35rem 1rem;margin:0}dt{color:var(--muted)}dd{margin:0}
+ul{list-style:none;margin:0;padding:0}li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem;padding:.75rem 0;border-top:1px solid var(--border)}li:first-child{border-top:0;padding-top:0}li:last-child{padding-bottom:0}
+.meta{display:block;color:var(--muted);font-size:.9rem;font-variant-numeric:tabular-nums}
+a.download{display:inline-flex;align-items:center;min-height:44px;padding:0 1rem;border-radius:8px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
+a.download:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.empty,footer{color:var(--muted);font-size:.9rem}footer{margin-top:1.5rem;text-wrap:pretty}
+`;
+const styleHash =
+  'sha256-' + createHash('sha256').update(style).digest('base64');
+const securityPolicy = `default-src 'none'; style-src '${styleHash}'; img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+
+function page(title: string, body: string): string {
+  return `<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow"><title>${escapeHtml(title)}</title><style>${style}</style></head>
+<body><main>${body}</main></body></html>`;
+}
+
+function unavailablePage(): string {
+  return page(
+    'Link nicht verfügbar',
+    `<h1>Dieser Link ist nicht (mehr) gültig</h1><p class="empty">Bitte wenden Sie sich an Ihren Ansprechpartner, wenn Sie einen neuen Link benötigen.</p>`,
+  );
+}
+
+const money = (minor: number) =>
+  new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(
+    minor / 100,
+  );
+
+export function renderPortalPage(
+  token: string,
+  content: PortalContent,
+  expiresAt: Date,
+): string {
+  const { event } = content;
+  const day = event.date
+    ? new Intl.DateTimeFormat('de-DE', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date(event.date + 'T12:00:00Z'))
+    : null;
+  const time = (value: string) =>
+    new Intl.DateTimeFormat('de-DE', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: event.timeZone,
+    }).format(new Date(value));
+  const hours = event.startsAt
+    ? time(event.startsAt) +
+      (event.endsAt ? '–' + time(event.endsAt) : '') +
+      ' Uhr'
+    : null;
+  const rows = [
+    ['Datum', day],
+    ['Uhrzeit', hours],
+    ['Ort', event.place],
+  ].filter((row): row is [string, string] => Boolean(row[1]));
+  const documents = content.documents
+    .map(
+      (
+        document,
+      ) => `<li><span><strong>${escapeHtml(kindLabels[document.kind])} ${escapeHtml(document.number)}</strong>
+<span class="meta">vom ${new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeZone: event.timeZone }).format(new Date(document.issuedAt))} · ${escapeHtml(money(document.grossMinor))}</span></span>
+<a class="download" href="/kundenportal/${token}/files/${document.id}" download>PDF herunterladen</a></li>`,
+    )
+    .join('');
+  const title = day ? `Veranstaltung am ${day}` : 'Ihre Veranstaltung';
+  return page(
+    title,
+    `<header>${content.business ? `<p>${escapeHtml(content.business)}</p>` : ''}<h1>Ihre Veranstaltung</h1></header>
+<section aria-labelledby="event-heading"><h2 id="event-heading">Veranstaltung</h2>${
+      rows.length
+        ? `<dl>${rows.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join('')}</dl>`
+        : '<p class="empty">Die Details werden noch abgestimmt.</p>'
+    }</section>
+<section aria-labelledby="documents-heading"><h2 id="documents-heading">Dokumente</h2>${
+      documents
+        ? `<ul>${documents}</ul>`
+        : '<p class="empty">Noch keine Dokumente freigegeben.</p>'
+    }</section>
+<footer>Dieser Link ist persönlich und gültig bis ${new Intl.DateTimeFormat('de-DE', { dateStyle: 'long', timeZone: event.timeZone }).format(expiresAt)}.</footer>`,
+  );
+}
+
+function fileName(kind: PortalDocumentKind, number: string): string {
+  const safe = (kindLabels[kind] + ' ' + number)
+    .normalize('NFKD')
+    .replace(/[^A-Za-z0-9 ._-]/g, '')
+    .trim()
+    .replace(/\s+/g, '-');
+  return (safe || 'Dokument') + '.pdf';
+}
+
+export function registerPortalGateway(app: FastifyInstance, options: Options) {
+  const { pool, tenantId, keys, responseKey, now, checkKeys, probe } = options;
+  const packet = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['keyId', 'body', 'signature'],
+    properties: {
+      keyId: { type: 'string' },
+      body: { type: 'string' },
+      signature: { type: 'string' },
+    },
+  };
+  const receipt = (
+    message: GatewayMessage,
+    at: number,
+    payload: Record<string, unknown>,
+  ) =>
+    signGatewayMessage(
+      {
+        ...probe('portal.receipt', at),
+        payload: { requestId: message.messageId, ...payload },
+      },
+      responseKey,
+    );
+  for (const kind of ['portal.publish', 'portal.file'] as const) {
+    app.post(
+      kind === 'portal.publish'
+        ? '/sync/v1/portal/publish'
+        : '/sync/v1/portal/file',
+      {
+        bodyLimit: kind === 'portal.file' ? 8_500_000 : 132_096,
+        config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
+        schema: {
+          response: {
+            200: packet,
+            '4xx': {
+              type: 'object',
+              additionalProperties: false,
+              required: ['error'],
+              properties: { error: { type: 'string' } },
+            },
+          },
+        },
+      },
+      async (request, reply) => {
+        const at = now();
+        checkKeys(at);
+        const context = {
+          tenantId,
+          direction: 'core-to-gateway' as const,
+          kind,
+          keys,
+          now: Math.floor(at.getTime() / 1000),
+        };
+        const message = verifyGatewayMessage(request.body, context);
+        if (!message) throw new GatewayOperationError('unauthorized');
+        const payload = message.payload;
+        if (
+          kind === 'portal.publish'
+            ? !publishPayload(payload)
+            : !filePayload(payload)
+        )
+          return reply.code(400).send({ error: 'invalid_request' });
+        let missing: string[] = [];
+        await processGatewayOperation(
+          pool,
+          request.body,
+          context,
+          async (tx) => {
+            const linkId = payload.linkId as string;
+            // Expired links are dropped on every write; reads ignore them anyway.
+            await run(
+              tx,
+              sql`DELETE FROM ak_gateway_portals WHERE tenant_id = ${tenantId} AND expires_at <= ${at}`,
+            );
+            const bytes = (value: string) => Buffer.from(value, 'base64');
+            if (kind === 'portal.file') {
+              const file = payload.file as {
+                iv: string;
+                tag: string;
+                data: string;
+              };
+              const stored = await run(
+                tx,
+                sql`INSERT INTO ak_gateway_portal_files
+                    (tenant_id, link_id, file_id, content_hash, iv, tag, data)
+                  SELECT ${tenantId}, ${linkId}, ${payload.fileId as string},
+                         ${payload.hash as string}, ${bytes(file.iv)},
+                         ${bytes(file.tag)}, ${bytes(file.data)}
+                   WHERE EXISTS (SELECT 1 FROM ak_gateway_portals
+                                  WHERE tenant_id = ${tenantId} AND link_id = ${linkId})
+                  ON CONFLICT (tenant_id, link_id, file_id) DO UPDATE
+                    SET content_hash = EXCLUDED.content_hash, iv = EXCLUDED.iv,
+                        tag = EXCLUDED.tag, data = EXCLUDED.data`,
+              );
+              return stored.rowCount ?? 0;
+            }
+            if (payload.content === null) {
+              const removed = await run(
+                tx,
+                sql`DELETE FROM ak_gateway_portals WHERE tenant_id = ${tenantId} AND link_id = ${linkId}`,
+              );
+              return removed.rowCount ?? 0;
+            }
+            const content = payload.content as {
+              iv: string;
+              tag: string;
+              data: string;
+            };
+            const files = payload.files as { id: string; hash: string }[];
+            await run(
+              tx,
+              sql`INSERT INTO ak_gateway_portals
+                  (tenant_id, link_id, token_hash, content_hash, expires_at, iv, tag, data, updated_at)
+                VALUES (${tenantId}, ${linkId}, ${payload.tokenHash as string},
+                        ${payload.contentHash as string}, ${new Date(payload.expiresAt as string)},
+                        ${bytes(content.iv)}, ${bytes(content.tag)}, ${bytes(content.data)}, ${at})
+                ON CONFLICT (tenant_id, link_id) DO UPDATE
+                  SET token_hash = EXCLUDED.token_hash, content_hash = EXCLUDED.content_hash,
+                      expires_at = EXCLUDED.expires_at, iv = EXCLUDED.iv,
+                      tag = EXCLUDED.tag, data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+            );
+            const listed = JSON.stringify(files.map((file) => file.id));
+            await run(
+              tx,
+              sql`DELETE FROM ak_gateway_portal_files
+                 WHERE tenant_id = ${tenantId} AND link_id = ${linkId}
+                   AND file_id::text NOT IN (SELECT jsonb_array_elements_text(${listed}::jsonb))`,
+            );
+            const present = await run(
+              tx,
+              sql`SELECT file_id, content_hash FROM ak_gateway_portal_files
+                 WHERE tenant_id = ${tenantId} AND link_id = ${linkId}`,
+            );
+            missing = files
+              .filter(
+                (file) =>
+                  !present.rows.some(
+                    (row) =>
+                      row.file_id === file.id && row.content_hash === file.hash,
+                  ),
+              )
+              .map((file) => file.id);
+            return 1;
+          },
+        );
+        return receipt(message, context.now, {
+          linkId: payload.linkId,
+          ...(kind === 'portal.publish'
+            ? { missing }
+            : { fileId: payload.fileId }),
+        });
+      },
+    );
+  }
+
+  async function open(token: string) {
+    if (!portalTokenPattern.test(token)) return null;
+    const { rows } = await pool.query<{
+      link_id: string;
+      expires_at: Date;
+      iv: Buffer;
+      tag: Buffer;
+      data: Buffer;
+    }>(
+      `SELECT link_id, expires_at, iv, tag, data FROM ak_gateway_portals
+        WHERE tenant_id = $1 AND token_hash = $2 AND expires_at > $3`,
+      [tenantId, portalTokenHash(token), now()],
+    );
+    const row = rows[0];
+    if (!row) return null;
+    const plain = openPortalData(token, row.link_id, row);
+    if (!plain) return null;
+    try {
+      return {
+        linkId: row.link_id,
+        expiresAt: new Date(row.expires_at),
+        content: JSON.parse(plain.toString('utf8')) as PortalContent,
+      };
+    } catch {
+      return null;
+    }
+  }
+  const html = (
+    reply: import('fastify').FastifyReply,
+    status: number,
+    body: string,
+  ) =>
+    reply
+      .code(status)
+      .header('content-security-policy', securityPolicy)
+      .header('x-robots-tag', 'noindex, nofollow')
+      .header('x-frame-options', 'DENY')
+      .type('text/html; charset=utf-8')
+      .send(body);
+  const tokenParams = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['token'],
+    properties: { token: { type: 'string', maxLength: 64 } },
+  };
+  app.get<{ Params: { token: string } }>(
+    '/kundenportal/:token',
+    {
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      schema: { params: tokenParams },
+    },
+    async (request, reply) => {
+      const portal = await open(request.params.token);
+      if (!portal) return html(reply, 404, unavailablePage());
+      return html(
+        reply,
+        200,
+        renderPortalPage(
+          request.params.token,
+          portal.content,
+          portal.expiresAt,
+        ),
+      );
+    },
+  );
+  app.get<{ Params: { token: string; fileId: string } }>(
+    '/kundenportal/:token/files/:fileId',
+    {
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      schema: {
+        params: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['token', 'fileId'],
+          properties: {
+            token: { type: 'string', maxLength: 64 },
+            fileId: { type: 'string', maxLength: 36 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const portal = await open(request.params.token);
+      const document = portal?.content.documents.find(
+        (entry) => entry.id === request.params.fileId,
+      );
+      if (!portal || !document) return html(reply, 404, unavailablePage());
+      const { rows } = await pool.query<{
+        iv: Buffer;
+        tag: Buffer;
+        data: Buffer;
+      }>(
+        `SELECT iv, tag, data FROM ak_gateway_portal_files
+          WHERE tenant_id = $1 AND link_id = $2 AND file_id = $3 AND content_hash = $4`,
+        [tenantId, portal.linkId, document.id, document.pdfHash],
+      );
+      const bytes = rows[0]
+        ? openPortalData(request.params.token, portal.linkId, rows[0])
+        : null;
+      if (!bytes) return html(reply, 404, unavailablePage());
+      return reply
+        .code(200)
+        .type('application/pdf')
+        .header('content-security-policy', "default-src 'none'; sandbox")
+        .header(
+          'content-disposition',
+          `attachment; filename="${fileName(document.kind, document.number)}"`,
+        )
+        .send(bytes);
+    },
+  );
+}

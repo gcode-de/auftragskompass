@@ -189,6 +189,42 @@ nutzt nach Nutzerentscheidung genderize.io mit dem Vornamen.
       Nachtragsfunktion), Komponente (Gruppenbildung, Kopf mit offenem
       Stand, Aufklappen, J/K). Commit
       `feat: group mails of one event or conversation in the mailbox`.
+- [x] **PORTAL-01 — Kundenlink pro Event.** Nutzauftrag 10.12.2026 (Konzept
+      mit Entscheidungen des Nutzers): ein persönlicher Link ohne Login pro
+      Event (Migration 0126, Gateway-Migration 0005). Die Verwaltung erstellt,
+      erneuert und sperrt ihn und gibt festgeschriebene Dokumente einzeln frei.
+      Der Worker veröffentlicht den Inhalt über den signierten Gateway-Kanal
+      (`portal.publish`, `portal.file`, `portal.receipt`); das Gateway hält nur
+      den Hash des Tokens und mit einem aus dem Token abgeleiteten Schlüssel
+      versiegelte Daten (AES-256-GCM), dient unter `/kundenportal/<token>`
+      (Gateway-Adresse, künftig app.fotobox-bw.de) eine Seite ohne Skript
+      (CSP per Hash) und die PDFs als Download. Gültig
+      bis 90 Tage nach dem Event, mindestens 30 Tage. Abnahme: Integration
+      (Anlegen/Erneuern/Sperren, Freigabe nur finaler Dokumente des Events,
+      fremder Mandant, Veröffentlichung, Seite und PDF, falsche Tokens,
+      Rücknahme, Sperre löscht am Gateway, keine Klartexte am Gateway),
+      Unit (Größenlimit je Nachrichtenart), Komponente (Erstellen, Kopieren,
+      Status, Freigabe, Sperren, Fehler). Commit
+      `feat: share event documents through a customer link`.
+- [ ] **PRINT-01 — Drucklayout erkennen.** Produktmerkmal „enthält
+      individuelles Drucklayout“ (laut Nutzer nur „Fotobox Easy Print Plus“
+      und „Individuelles Drucklayout“, nicht Easy Print oder Pakete) plus
+      Schalter am Event Automatisch/Ja/Nein; Anzeige mit Herkunft.
+- [ ] **PORTAL-02 — Uploads im Kundenportal.** Bereiche „Material für das
+      Drucklayout“ (nur mit Drucklayout, mit Wunschtext) und „Weitere
+      Dateien“. Jeder Dateityp, 50 MB je Datei, 1 GB je Event. Bewusst ohne
+      Virenscan (Entscheidung des Nutzers 10.12.2026, Prüfung lokal am Mac;
+      Abweichung von AGENTS.md „scan uploads“): nur Download, nie inline,
+      Vorschau nur für geprüfte PNG/JPEG/WebP, nie SVG. Abholung durch den
+      Server wie Website-Anfragen, danach Löschung am Gateway.
+- [ ] **PORTAL-03 — Online-Buchungsbestätigung.** Bestätigt wird ein frei
+      gewähltes festgeschriebenes Dokument (Angebot, AB oder Rechnung). Häkchen
+      AGB und ausdrückliches Verlangen des vorzeitigen Leistungsbeginns
+      (verbindliche Terminreservierung) mit Kenntnis von Wertersatz und
+      Erlöschen des Widerrufsrechts; Widerrufsbelehrung verlinkt; Texte als
+      Entwürfe „rechtlich prüfen lassen“. Getippter Name, optional
+      Unterschrift; unveränderlicher Buchungsnachweis mit Hash per Mail;
+      Status und Reservierung atomar.
 - [x] **SAL-01 — Anrede, Ansprache und Grußformel.** Kontakt: Anrede
       (Frau/Herr/keine), Ansprache (Sie/Du), eigene Grußzeile. Einstellungen
       → E-Mail: Begrüßung und Schlussformel je Sie/Du (Schrägstrichform

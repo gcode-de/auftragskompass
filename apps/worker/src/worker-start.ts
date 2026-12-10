@@ -85,6 +85,7 @@ export type WorkerRuntimeDependencies = {
     config: InquirySyncConfig,
     report: () => void,
     onPull?: () => void,
+    store?: StorageAdapter,
   ): Loop & { stop(): Promise<void> };
 };
 
@@ -118,8 +119,8 @@ export const workerRuntimeDependencies: WorkerRuntimeDependencies = {
   startDrain: (pool, dependencies, config, entry, error) =>
     startWebsiteOptionDrain(pool, dependencies, config, entry, error),
   loadSyncConfig: (env, readSecret) => loadInquirySyncConfig(env, readSecret),
-  startSync: (pool, config, report, onPull) =>
-    startWebsiteInquirySync(pool, config, report, onPull),
+  startSync: (pool, config, report, onPull, store) =>
+    startWebsiteInquirySync(pool, config, report, onPull, store),
 };
 
 // Startup order is the shutdown order reversed: the option drain stops first so
@@ -284,6 +285,7 @@ export async function startWorkerRuntime(
         dependencies.loadSyncConfig(env, readSecret),
         () => app.log.error('inquiry_sync_failed'),
         () => drain?.wake?.(),
+        localStorageAdapter({ root: config.documentStorage }),
       );
     } catch {
       app.log.error('inquiry_sync_config_invalid');

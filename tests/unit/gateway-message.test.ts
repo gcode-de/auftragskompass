@@ -291,3 +291,32 @@ test('acknowledgment receipts are separately authenticated in the return directi
     'Invalid gateway message',
   );
 });
+
+test('only a portal file may exceed the small message limit, up to its own', () => {
+  const large = 'A'.repeat(200_000);
+  const file = {
+    ...message(),
+    kind: 'portal.file' as const,
+    payload: { data: large },
+  };
+  const packet = signGatewayMessage(file, key);
+  expect(
+    verifyGatewayMessage(packet, { ...context(), kind: 'portal.file' }),
+  ).toEqual(file);
+  // The same bytes under a small kind fail before the body is parsed.
+  expect(
+    verifyGatewayMessage(packet, { ...context(), kind: 'portal.publish' }),
+  ).toBeNull();
+  expect(() =>
+    signGatewayMessage(
+      { ...file, kind: 'portal.publish', payload: { data: large } },
+      key,
+    ),
+  ).toThrow('Invalid gateway message');
+  expect(() =>
+    signGatewayMessage(
+      { ...file, payload: { data: 'A'.repeat(8 * 1024 * 1024) } },
+      key,
+    ),
+  ).toThrow('Invalid gateway message');
+});

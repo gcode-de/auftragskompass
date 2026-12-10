@@ -29,6 +29,7 @@ import {
 } from './gateway-message.js';
 import AjvCompiler from '@fastify/ajv-compiler';
 import { database } from './database.js';
+import { registerPortalGateway } from './portal-gateway.js';
 import { gatewayForms } from './gateway-schema.js';
 import {
   inquiryFormSettingsSchema,
@@ -530,6 +531,16 @@ export async function createInquiryGateway(options: Options) {
       );
     },
   );
+  // PORTAL-01: customer links published by the core.
+  registerPortalGateway(app, {
+    pool,
+    tenantId,
+    keys,
+    responseKey,
+    now,
+    checkKeys,
+    probe,
+  });
   for (const kind of ['inquiries.pull', 'inquiries.ack'] as const) {
     const url =
       kind === 'inquiries.pull'
