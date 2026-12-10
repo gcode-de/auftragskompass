@@ -49,7 +49,23 @@ test('the mailbox opens in the inbox and switches to server-filtered folders', a
   );
   const folders = screen.getByRole('navigation', { name: 'Mailordner' });
   expect(folders.textContent).toContain(
-    'PosteingangUnerledigtOhne EventbezugGesendetEntwürfeGeplantFehlgeschlagenPapierkorb',
+    'PosteingangUnerledigtOhne EventbezugSonstigeGesendetEntwürfeGeplantFehlgeschlagenPapierkorb',
+  );
+  // MAIL-SORT-01: the inbox asks for customer mail, "Sonstige" for the rest.
+  await waitFor(() =>
+    expect(
+      fetcher.mock.calls.some(([url]) =>
+        url.includes('folder=inbox&customer=true'),
+      ),
+    ).toBe(true),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Sonstige' }));
+  await waitFor(() =>
+    expect(
+      fetcher.mock.calls.some(([url]) =>
+        url.includes('folder=inbox&other=true'),
+      ),
+    ).toBe(true),
   );
   // MAIL-UI-03: without website inquiries the block stays out of sight.
   await screen.findByText('Keine Mails in diesem Ordner.');

@@ -105,9 +105,16 @@ kein Archiv-Abgleich). Der Betreiber wählte alle drei Pakete.
       Integration (Abruf, Wiedereröffnen, UIDVALIDITY, Antwort, Entwurf),
       Komponente (Hinweis). Commit
       `feat: finish mails archived in the mail program`.
-- [ ] **MAIL-SORT-01 — Kundenpost und „Sonstige“.** Posteingang und Glocke
-      nur mit Kundenpost; andere Mails im Ordner „Sonstige“.
-- [ ] **MAIL-UI-03 — Ordnerzähler, Anfragen-Ordner, Layout, Tastatur.**
+- [x] **MAIL-SORT-01 — Kundenpost und „Sonstige“.** Posteingang,
+      Unerledigt, Ohne Eventbezug und Glocke zeigen nur Kundenpost (bekannter
+      Kontakt, Event, Eventvorschlag oder Antwort auf eine eigene Mail); alle
+      anderen eingehenden Mails liegen im neuen Ordner „Sonstige“ und zählen
+      nicht in der Glocke. „Kontakt anlegen“ oder „Event daraus erstellen“
+      holt eine Mail von dort in den Posteingang. Ohne Migration. Abnahme:
+      Integration (Filter, Glocke, Antwort auf eigene Mail), Komponente
+      (Ordner und Abfragen). Commit
+      `feat: keep customer mail apart from other mail`.
+- [ ] **MAIL-UI-04 — Ordnerzähler, Anfragen-Ordner, Layout, Tastatur.**
 
 ## Anrede und Grußformel (Nutzauftrag 08.12.2026)
 

@@ -188,6 +188,16 @@ Antwort versendet (direkt oder ein gespeicherter Antwortentwurf), erledigt
 der Kern die eingehende Mail mit der Message-ID aus `In-Reply-To`
 (Audit mit Akteur). Gelesen im Mailprogramm ändert nichts.
 
+### Kundenpost und „Sonstige“ (MAIL-SORT-01)
+
+`GET /api/v1/mail/messages` kennt zusätzlich `customer=true` und
+`other=true`. Kundenpost ist eine eingehende Mail mit Kontakt, Event oder
+Eventvorschlag oder eine, deren `In-Reply-To` eine eigene ausgehende Mail
+nennt; `other=true` liefert alle übrigen eingehenden Mails. Die Ordner
+Posteingang, Unerledigt und Ohne Eventbezug fragen mit `customer=true`, der
+Ordner „Sonstige“ mit `other=true`. `GET /api/v1/mail/open-inbound` (Glocke)
+zählt nur offene Kundenpost.
+
 ## Anhänge eingehender Mails (IMAP-05)
 
 Der Abruf übernimmt höchstens 50 echte Anhänge je Mail (keine Inline-Teile).

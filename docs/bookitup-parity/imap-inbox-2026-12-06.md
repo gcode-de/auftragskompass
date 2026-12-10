@@ -147,5 +147,11 @@ Umsetzung:
     unter derselben UIDVALIDITY. Eine aus der App gesendete Antwort erledigt
     die beantwortete Mail. „Gelesen“ im Mailprogramm erledigt nichts. Bookitup
     hat keinen solchen Abgleich.
-21. **Keine Live-Ansicht aller IMAP-Ordner.** Auf Wunsch des Betreibers nicht
+21. **MAIL-SORT-01: Kundenpost und „Sonstige“.** Wie Bookitups eigene
+    Ablage zeigen Posteingang, Unerledigt, Ohne Eventbezug und die Glocke nur
+    Kundenpost: bekannter Kontakt, Event, Eventvorschlag oder Antwort auf eine
+    eigene Mail. Anders als Bookitup verschwindet der Rest nicht, sondern
+    liegt im zusätzlichen Ordner „Sonstige“ (ohne Glocke), damit eine neue
+    Anfrage per Mail von einem unbekannten Absender nicht untergeht.
+22. **Keine Live-Ansicht aller IMAP-Ordner.** Auf Wunsch des Betreibers nicht
     nachgebaut; dafür bleibt das Mailprogramm.
