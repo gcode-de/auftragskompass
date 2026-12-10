@@ -33,6 +33,18 @@ export type EventField = EventFieldInput & {
   valueCount: number;
 };
 export type EventFieldValue = string | number | boolean;
+// FIELDS-02: the two built-in fields a tenant may rename or hide.
+export const builtinFieldDefaults = {
+  package: 'Fotobox-Paket',
+  source: 'Anfragequelle',
+} as const;
+export type BuiltinFieldKey = keyof typeof builtinFieldDefaults;
+export type BuiltinField = {
+  key: BuiltinFieldKey;
+  label: string;
+  hidden: boolean;
+  version: number;
+};
 export class EventFieldError extends Error {}
 
 const textLimits: Partial<Record<EventFieldKind, number>> = {
@@ -156,8 +168,48 @@ export function eventFieldRepository(pool: Connection, tenantId: string) {
     if (!row) throw new EventFieldError('not_found');
     return row.custom_fields;
   }
+  async function builtins(connection: Connection = pool) {
+    const result = (await reviewed(connection).execute(sql`
+      SELECT key, label, hidden, version FROM event_builtin_fields
+       WHERE tenant_id = ${tenantId}`)) as unknown as { rows: BuiltinField[] };
+    // Version 0 = never changed; the first save creates the row.
+    return (Object.keys(builtinFieldDefaults) as BuiltinFieldKey[]).map(
+      (key) =>
+        result.rows.find((row) => row.key === key) ?? {
+          key,
+          label: builtinFieldDefaults[key],
+          hidden: false,
+          version: 0,
+        },
+    );
+  }
   return {
     list: () => rows(),
+    builtins: () => builtins(),
+    async updateBuiltin(
+      actorId: string,
+      key: BuiltinFieldKey,
+      input: { label: string; hidden: boolean; version: number },
+    ) {
+      const label = input.label.trim();
+      if (!label || label.length > 80)
+        throw new EventFieldError('invalid_fields');
+      return db.transaction(async (tx) => {
+        await lockTenant(tx, tenantId);
+        await requireAdministrator(tx, tenantId, actorId);
+        const current = (await builtins(tx)).find((row) => row.key === key)!;
+        if (current.version !== input.version)
+          throw new EventFieldError('conflict');
+        await reviewed(tx).execute(sql`
+          INSERT INTO event_builtin_fields (tenant_id, key, label, hidden)
+          VALUES (${tenantId}, ${key}, ${label}, ${input.hidden})
+          ON CONFLICT (tenant_id, key) DO UPDATE
+             SET label = EXCLUDED.label, hidden = EXCLUDED.hidden,
+                 version = event_builtin_fields.version + 1`);
+        await appendAudit(tx, tenantId, 'event_field.updated', actorId);
+        return (await builtins(tx)).find((row) => row.key === key)!;
+      });
+    },
     async create(
       actorId: string,
       input: EventFieldInput & { kind: EventFieldKind },
@@ -343,6 +395,61 @@ export function registerEventFieldRoutes(
         .send({ error: error.message });
     throw error;
   }
+  const builtin = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['key', 'label', 'hidden', 'version'],
+    properties: {
+      key: { type: 'string', enum: Object.keys(builtinFieldDefaults) },
+      label: editable.label,
+      hidden: { type: 'boolean' },
+      version: { type: 'integer', minimum: 0 },
+    },
+  };
+  app.get(
+    '/api/v1/event-builtin-fields',
+    { schema: { response: { 200: { type: 'array', items: builtin } } } },
+    () => repo.builtins(),
+  );
+  app.put<{
+    Params: { key: BuiltinFieldKey };
+    Body: { label: string; hidden: boolean; version: number };
+  }>(
+    '/api/v1/event-builtin-fields/:key',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['key'],
+          properties: {
+            key: { type: 'string', enum: Object.keys(builtinFieldDefaults) },
+          },
+        },
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['label', 'hidden', 'version'],
+          properties: {
+            label: editable.label,
+            hidden: { type: 'boolean' },
+            version: { type: 'integer', minimum: 0 },
+          },
+        },
+        response: { 200: builtin },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await repo.updateBuiltin(
+          request.authSession!.userId,
+          request.params.key,
+          request.body,
+        );
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
   app.get(
     '/api/v1/event-fields',
     { schema: { response: { 200: { type: 'array', items: field } } } },

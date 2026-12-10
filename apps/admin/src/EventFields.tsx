@@ -15,6 +15,64 @@ export type EventField = {
   valueCount: number;
 };
 type Value = string | number | boolean;
+
+// FIELDS-02: package and source can be renamed or hidden. Every form reads
+// the same answer; a hidden field stays in the form (values are kept), only
+// out of sight.
+export type BuiltinKey = 'package' | 'source';
+export type BuiltinField = {
+  key: BuiltinKey;
+  label: string;
+  hidden: boolean;
+  version: number;
+};
+export const builtinDefaults: Record<BuiltinKey, BuiltinField> = {
+  package: {
+    key: 'package',
+    label: 'Fotobox-Paket',
+    hidden: false,
+    version: 0,
+  },
+  source: { key: 'source', label: 'Anfragequelle', hidden: false, version: 0 },
+};
+let builtinCache: Promise<Record<BuiltinKey, BuiltinField>> | null = null;
+const builtinListeners = new Set<() => void>();
+function loadBuiltins() {
+  builtinCache ??= fetch('/api/v1/event-builtin-fields')
+    .then(async (response) => {
+      const rows: unknown = response.ok ? await response.json() : null;
+      const next = { ...builtinDefaults };
+      if (Array.isArray(rows))
+        for (const row of rows as BuiltinField[])
+          if (row && row.key in next) next[row.key] = row;
+      return next;
+    })
+    .catch(() => {
+      builtinCache = null;
+      return builtinDefaults;
+    });
+  return builtinCache;
+}
+/** Forget the cached answer, e.g. after a change in the settings. */
+export function refreshBuiltinFields() {
+  builtinCache = null;
+  builtinListeners.forEach((listener) => listener());
+}
+export function useBuiltinFields() {
+  const [fields, setFields] = useState(builtinDefaults);
+  useEffect(() => {
+    let current = true;
+    const load = () =>
+      void loadBuiltins().then((next) => current && setFields(next));
+    load();
+    builtinListeners.add(load);
+    return () => {
+      current = false;
+      builtinListeners.delete(load);
+    };
+  }, []);
+  return fields;
+}
 export const fieldKinds: [EventFieldKind, string][] = [
   ['text', 'Text, einzeilig'],
   ['textarea', 'Text, mehrzeilig'],
@@ -57,6 +115,8 @@ export function EventFieldsPanel({ csrfToken }: { csrfToken: string }) {
   const editor = useRef<HTMLDetailsElement>(null),
     labelInput = useRef<HTMLInputElement>(null),
     saving = useRef(false);
+  const builtins = useBuiltinFields(),
+    [builtinDraft, setBuiltinDraft] = useState<BuiltinField | null>(null);
   const [rows, setRows] = useState<EventField[]>([]),
     [editing, setEditing] = useState<EventField | null>(null),
     [draft, setDraft] = useState<Draft>(empty),
@@ -137,6 +197,19 @@ export function EventFieldsPanel({ csrfToken }: { csrfToken: string }) {
     if (editor.current) editor.current.open = false;
     setMessage('Gespeichert.');
   }
+  async function saveBuiltin(field: BuiltinField) {
+    if (
+      await send('/api/v1/event-builtin-fields/' + field.key, 'PUT', {
+        label: field.label,
+        hidden: field.hidden,
+        version: builtins[field.key].version,
+      })
+    ) {
+      refreshBuiltinFields();
+      setBuiltinDraft(null);
+      setMessage('Gespeichert.');
+    }
+  }
   async function remove(field: EventField) {
     const query =
       '?version=' + field.version + (target ? '&targetId=' + target : '');
@@ -150,12 +223,84 @@ export function EventFieldsPanel({ csrfToken }: { csrfToken: string }) {
       <h2>Eigene Felder</h2>
       <p>
         Zusätzliche Angaben für jedes Event, etwa Gästezahl, Motto oder
-        Hintergrund. Sie stehen im Event unter den Stammdaten.
+        Hintergrund. Sie stehen im Event unter den Stammdaten. Die eingebauten
+        Felder lassen sich umbenennen oder ausblenden; ihre Werte bleiben
+        gespeichert.
       </p>
       {loadFailed && <p role="alert">Felder konnten nicht geladen werden.</p>}
       <p role="status">{message}</p>
-      {!rows.length && !loadFailed && <p>Noch keine eigenen Felder.</p>}
       <ul className="master-data-list">
+        {Object.values(builtins).map((field) =>
+          builtinDraft?.key === field.key ? (
+            <li key={field.key}>
+              <form
+                className="event-builtin-edit"
+                aria-label={'Feld „' + field.label + '“ bearbeiten'}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveBuiltin(builtinDraft);
+                }}
+              >
+                <label>
+                  Feldname
+                  <input
+                    required
+                    maxLength={80}
+                    value={builtinDraft.label}
+                    onChange={(event) =>
+                      setBuiltinDraft({
+                        ...builtinDraft,
+                        label: event.target.value,
+                      })
+                    }
+                  />
+                </label>
+                <button className="secondary-action" disabled={busy}>
+                  Speichern
+                </button>
+                <button
+                  type="button"
+                  className="tertiary-action"
+                  onClick={() => setBuiltinDraft(null)}
+                >
+                  Abbrechen
+                </button>
+              </form>
+            </li>
+          ) : (
+            <li key={field.key}>
+              <span>
+                {field.label}
+                <small>
+                  {' '}
+                  · eingebaut{field.hidden ? ' · ausgeblendet' : ''}
+                </small>
+              </span>{' '}
+              <button
+                type="button"
+                className="secondary-action"
+                disabled={busy}
+                aria-label={'Umbenennen: ' + field.label}
+                onClick={() => setBuiltinDraft(field)}
+              >
+                Umbenennen
+              </button>{' '}
+              <button
+                type="button"
+                className="tertiary-action"
+                disabled={busy}
+                aria-label={
+                  (field.hidden ? 'Einblenden: ' : 'Ausblenden: ') + field.label
+                }
+                onClick={() =>
+                  void saveBuiltin({ ...field, hidden: !field.hidden })
+                }
+              >
+                {field.hidden ? 'Einblenden' : 'Ausblenden'}
+              </button>
+            </li>
+          ),
+        )}
         {rows.map((row) => {
           const siblings = rows.filter(
             (entry) => entry.id !== row.id && entry.kind === row.kind,

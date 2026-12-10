@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useBuiltinFields } from './EventFields.js';
 import { ModalDialog } from './ModalDialog.js';
 import { localDateTime, resolveEventTime } from './event-time.js';
 import { ContactDialog, contactDialogTitleId } from './ContactDialog.js';
@@ -60,6 +61,7 @@ export function EventCreateDialog({
   onClose: () => void;
   onCreated: () => Promise<void>;
 }) {
+  const builtinFields = useBuiltinFields();
   const dialog = useRef<HTMLDialogElement>(null),
     saving = useRef(false),
     contactSearch = useContactSearch(),
@@ -439,8 +441,8 @@ export function EventCreateDialog({
                   ))}
                 </select>
               </label>
-              <label>
-                Fotobox-Paket
+              <label hidden={builtinFields.package.hidden}>
+                {builtinFields.package.label}
                 <select
                   name="packageId"
                   defaultValue={initial?.packageId ?? ''}
@@ -461,8 +463,8 @@ export function EventCreateDialog({
                   }}
                 />
               </label>
-              <label>
-                Anfragequelle
+              <label hidden={builtinFields.source.hidden}>
+                {builtinFields.source.label}
                 <input
                   name="source"
                   maxLength={200}

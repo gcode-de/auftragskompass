@@ -117,7 +117,17 @@ Ressourcenbereich ein zweites Mal ab.
       Umbenennen, Konflikt, Löschen mit und ohne Übernahme, Mandanten,
       Rechte, Audit, HTTP), Komponente (Einstellungen, Eventakte). Commit
       `feat: let tenants add their own event fields`.
-- [ ] **FIELDS-02 — Fotobox-Paket und Anfragequelle als bearbeitbare Felder.**
+- [x] **FIELDS-02 — Fotobox-Paket und Anfragequelle als bearbeitbare
+      Felder.** Tabelle `event_builtin_fields` (Migration 0124): je Mandant
+      Name und „ausgeblendet“ für `package` und `source`; ohne Zeile gelten
+      Standardname und sichtbar. Ausblenden statt Löschen, weil Dokumente,
+      Filter und Import beide Werte nutzen: die Werte bleiben gespeichert, das
+      Feld bleibt im Formular und wird nur nicht angezeigt. Die Liste „Eigene
+      Felder“ zeigt beide als „eingebaut“ mit Umbenennen und Aus-/Einblenden;
+      Anlege-, Schnell- und Eventformular folgen. Abnahme: Integration
+      (Standard, Umbenennen, Ausblenden, Konflikt, Rechte, Mandanten, HTTP),
+      Komponente (Einstellungen, Formular). Commit
+      `feat: let tenants rename or hide package and source`.
 - [x] **DOC-DATE-01 — Dokumentdatum im Editor wählbar.** Nutzauftrag
       10.12.2026: optionales Feld „Dokumentdatum“ für jede Dokumentart; leer
       gilt der Tag des Finalisierens. Der Tag datiert PDF, Vorschau, „Gültig

@@ -439,3 +439,132 @@ test('the HTTP routes validate fields and values', async () => {
     await app.close();
   }
 });
+
+// FIELDS-02: package and source keep working while renamed or hidden.
+test('the built-in fields are renamed and hidden per tenant', async () => {
+  const fields = eventFieldRepository(pool, tenantId);
+  expect(await fields.builtins()).toEqual([
+    { key: 'package', label: 'Fotobox-Paket', hidden: false, version: 0 },
+    { key: 'source', label: 'Anfragequelle', hidden: false, version: 0 },
+  ]);
+  expect(
+    await fields.updateBuiltin(actorId, 'package', {
+      label: ' Paket ',
+      hidden: false,
+      version: 0,
+    }),
+  ).toEqual({ key: 'package', label: 'Paket', hidden: false, version: 1 });
+  expect(
+    await fields.updateBuiltin(actorId, 'package', {
+      label: 'Paket',
+      hidden: true,
+      version: 1,
+    }),
+  ).toMatchObject({ hidden: true, version: 2 });
+  await expect(
+    fields.updateBuiltin(actorId, 'package', {
+      label: 'Paket',
+      hidden: false,
+      version: 1,
+    }),
+  ).rejects.toThrow('conflict');
+  await expect(
+    fields.updateBuiltin(actorId, 'source', {
+      label: ' ',
+      hidden: false,
+      version: 0,
+    }),
+  ).rejects.toThrow('invalid_fields');
+  await expect(
+    fields.updateBuiltin(randomUUID(), 'source', {
+      label: 'Quelle',
+      hidden: false,
+      version: 0,
+    }),
+  ).rejects.toThrow('forbidden');
+  expect(
+    (await eventFieldRepository(pool, otherTenantId).builtins())[0],
+  ).toEqual({
+    key: 'package',
+    label: 'Fotobox-Paket',
+    hidden: false,
+    version: 0,
+  });
+});
+
+test('the built-in field routes validate keys and versions', async () => {
+  const config = {
+    origin: 'https://admin.example.invalid',
+    tenantId,
+    clientId: 'synthetic',
+    clientSecret: 'synthetic',
+  };
+  const app = createHealthServer(
+    loadRuntimeConfig(
+      {
+        AK_DB_HOST: 'synthetic',
+        AK_DB_NAME: 'synthetic',
+        AK_DB_USER: 'synthetic',
+        AK_DB_PASSWORD_FILE: 'synthetic',
+        AK_LOG_LEVEL: 'silent',
+      },
+      () => 'synthetic-long-secret',
+    ),
+    { database: async () => true, worker: async () => true },
+  );
+  await registerAuth(
+    app,
+    pool,
+    config,
+    (await syntheticGoogle(config)).provider,
+  );
+  registerEventFieldRoutes(app, pool, tenantId);
+  const session = 'fields@example.invalid-session',
+    cookies = { '__Host-ak-session': session },
+    headers = {
+      origin: config.origin,
+      'x-csrf-token': digest('csrf:' + session),
+    };
+  try {
+    expect((await app.inject('/api/v1/event-builtin-fields')).statusCode).toBe(
+      401,
+    );
+    const list = await app.inject({
+      url: '/api/v1/event-builtin-fields',
+      cookies,
+    });
+    expect(list.json()[1]).toEqual({
+      key: 'source',
+      label: 'Anfragequelle',
+      hidden: false,
+      version: 0,
+    });
+    const put = (key: string, payload: Record<string, unknown>) =>
+      app.inject({
+        method: 'PUT',
+        url: '/api/v1/event-builtin-fields/' + key,
+        cookies,
+        headers,
+        payload,
+      });
+    expect(
+      (
+        await put('source', { label: 'Kanal', hidden: true, version: 0 })
+      ).json(),
+    ).toEqual({ key: 'source', label: 'Kanal', hidden: true, version: 1 });
+    expect(
+      (await put('source', { label: 'Kanal', hidden: true, version: 0 }))
+        .statusCode,
+    ).toBe(409);
+    expect(
+      (await put('location', { label: 'Ort', hidden: true, version: 0 }))
+        .statusCode,
+    ).toBe(400);
+    expect(
+      (await put('source', { label: 'Kanal', hidden: 'ja', version: 1 }))
+        .statusCode,
+    ).toBe(400);
+  } finally {
+    await app.close();
+  }
+});

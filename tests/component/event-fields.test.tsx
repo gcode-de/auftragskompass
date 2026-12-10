@@ -10,10 +10,13 @@ import {
 import {
   EventCustomFields,
   EventFieldsPanel,
+  refreshBuiltinFields,
 } from '../../apps/admin/src/EventFields.js';
+import { EventInlineEditor } from '../../apps/admin/src/EventInlineEditor.js';
 
 afterEach(() => {
   cleanup();
+  refreshBuiltinFields();
   vi.unstubAllGlobals();
 });
 
@@ -258,4 +261,103 @@ test('the event record shows nothing without fields and a note when loading fail
   );
   render(<EventCustomFields eventId="e1" csrfToken="csrf" />);
   expect(await screen.findByText('Eigene Felder nicht geladen.')).toBeTruthy();
+});
+
+// FIELDS-02: renamed and hidden built-in fields.
+test('package and source are renamed and hidden in the settings and the forms follow', async () => {
+  let builtins = [
+    { key: 'package', label: 'Fotobox-Paket', hidden: false, version: 0 },
+    { key: 'source', label: 'Anfragequelle', hidden: false, version: 0 },
+  ];
+  const puts: unknown[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.endsWith('/event-fields')) return Response.json([]);
+      if (!options) return Response.json(builtins);
+      const body = JSON.parse(String(options.body));
+      puts.push({ url, body });
+      if (body.label === 'Kaputt')
+        return Response.json({ error: 'conflict' }, { status: 409 });
+      builtins = builtins.map((row) =>
+        url.endsWith(row.key)
+          ? { ...row, ...body, version: row.version + 1 }
+          : row,
+      );
+      return Response.json(builtins.find((row) => url.endsWith(row.key)));
+    }),
+  );
+  render(<EventFieldsPanel csrfToken="csrf" />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Umbenennen: Fotobox-Paket' }),
+  );
+  const form = screen.getByRole('form', {
+    name: 'Feld „Fotobox-Paket“ bearbeiten',
+  });
+  fireEvent.change(within(form).getByLabelText('Feldname'), {
+    target: { value: 'Kaputt' },
+  });
+  fireEvent.click(within(form).getByRole('button', { name: 'Speichern' }));
+  expect(await screen.findByText(/Inzwischen geändert/)).toBeTruthy();
+  fireEvent.change(within(form).getByLabelText('Feldname'), {
+    target: { value: 'Paket' },
+  });
+  fireEvent.click(within(form).getByRole('button', { name: 'Speichern' }));
+  await screen.findByRole('button', { name: 'Umbenennen: Paket' });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Ausblenden: Anfragequelle' }),
+  );
+  await screen.findByRole('button', { name: 'Einblenden: Anfragequelle' });
+  expect(screen.getByText(/eingebaut · ausgeblendet/)).toBeTruthy();
+  expect(puts.slice(1)).toEqual([
+    {
+      url: '/api/v1/event-builtin-fields/package',
+      body: { label: 'Paket', hidden: false, version: 0 },
+    },
+    {
+      url: '/api/v1/event-builtin-fields/source',
+      body: { label: 'Anfragequelle', hidden: true, version: 0 },
+    },
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: 'Umbenennen: Paket' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+  expect(screen.queryByRole('form', { name: /bearbeiten/ })).toBeNull();
+  cleanup();
+
+  // The event form shows the new name and keeps the hidden field's value.
+  render(
+    <EventInlineEditor
+      event={{
+        id: 'e1',
+        version: 1,
+        name: 'Synthetic builtin event',
+        status: 'inquiry',
+        eventTypeId: null,
+        packageId: null,
+        locationId: null,
+        venue: null,
+        venueOverride: false,
+        primaryContactId: null,
+        additionalContactIds: [],
+        source: 'Fictional source',
+        eventDate: null,
+        startsAt: null,
+        endsAt: null,
+        timeZone: 'Europe/Berlin',
+        description: '',
+        notesHtml: '',
+      }}
+      csrfToken="csrf"
+      types={[]}
+      packages={[]}
+      locations={[]}
+      locked={false}
+      canEdit={() => true}
+      onDirtyChange={() => {}}
+      onConfirmed={() => {}}
+    />,
+  );
+  expect(await screen.findByLabelText('Paket')).toBeTruthy();
+  const source = screen.getByDisplayValue('Fictional source');
+  expect(source.closest('label')!.hidden).toBe(true);
 });
