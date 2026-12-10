@@ -49,7 +49,7 @@ test('the mailbox opens in the inbox and switches to server-filtered folders', a
   );
   const folders = screen.getByRole('navigation', { name: 'Mailordner' });
   expect(folders.textContent).toContain(
-    'PosteingangUnerledigtOhne EventbezugSonstigeGesendetEntwürfeGeplantFehlgeschlagenPapierkorb',
+    'PosteingangUnerledigtOhne EventbezugAnfragenSonstigeGesendetEntwürfeGeplantFehlgeschlagenPapierkorb',
   );
   // MAIL-SORT-01: the inbox asks for customer mail, "Sonstige" for the rest.
   await waitFor(() =>
@@ -67,9 +67,7 @@ test('the mailbox opens in the inbox and switches to server-filtered folders', a
       ),
     ).toBe(true),
   );
-  // MAIL-UI-03: without website inquiries the block stays out of sight.
   await screen.findByText('Keine Mails in diesem Ordner.');
-  expect(screen.queryByText(/Website-Anfragen/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Gesendet' }));
   fireEvent.click(
     await screen.findByRole('button', { name: /Synthetic sent mail/ }),
@@ -1126,7 +1124,8 @@ test('without an inbox the refresh only reloads the list', async () => {
 
 // MAIL-UI-03: website inquiries are one closed line with their count above the
 // mails; a failed read says so briefly; the refresh reads them again.
-test('website inquiries sit closed above the mails and reload with the list', async () => {
+// MAIL-UI-04: the website inquiries are their own folder "Anfragen".
+test('website inquiries have their own folder and reload with the list', async () => {
   let reads = 0,
     fail = false;
   vi.stubGlobal(
@@ -1158,12 +1157,14 @@ test('website inquiries sit closed above the mails and reload with the list', as
     }),
   );
   render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
-  const summary = await screen.findByText('Website-Anfragen (1)');
-  const block = summary.closest('details')!;
-  expect(block.open).toBe(false);
-  expect(within(block).getByText('Fiktiva Muster')).toBeTruthy();
+  // Not in the inbox any more.
+  await screen.findByText('Keine Mails in diesem Ordner.');
+  expect(reads).toBe(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Anfragen' }));
+  expect(await screen.findByText('Fiktiva Muster')).toBeTruthy();
+  expect(screen.queryByText('Keine Mails in diesem Ordner.')).toBeNull();
   expect(
-    within(block).getByRole('link', { name: 'Zum Event' }).getAttribute('href'),
+    screen.getByRole('link', { name: 'Zum Event' }).getAttribute('href'),
   ).toBe('#event-fictional-event');
   expect(screen.queryByRole('button', { name: /Website-Eingänge/ })).toBeNull();
   fail = true;
@@ -1206,7 +1207,8 @@ test('website inquiries page through older and newer entries', async () => {
     }),
   );
   render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
-  await screen.findByText('Website-Anfragen (30)');
+  fireEvent.click(screen.getByRole('button', { name: 'Anfragen' }));
+  await screen.findAllByText('Fiktiv 0');
   const newer = screen.getByRole('button', { name: 'Neuere Anfragen' }),
     older = screen.getByRole('button', { name: 'Ältere Anfragen' });
   expect(newer).toHaveProperty('disabled', true);
@@ -1219,4 +1221,78 @@ test('website inquiries page through older and newer entries', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Neuere Anfragen' }));
   await screen.findAllByText('Fiktiv 0');
   expect(offsets).toEqual(['0', '25', '0']);
+});
+
+// MAIL-UI-04: the open numbers beside the folders, and J/K/E by keyboard.
+test('folders show their open numbers and the keyboard walks and finishes mails', async () => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const mail = (id: string, subject: string) => ({
+    id,
+    subject,
+    direction: 'in',
+    sendState: 'none',
+    editState: 'open',
+    from: 'kunde@example.invalid',
+    to: 'info@example.invalid',
+    createdAt: '2030-06-15T10:00:00Z',
+    sentAt: null,
+    eventId: null,
+    contactId: 'fictional-contact',
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, ...(init ? { init } : {}) });
+      if (url === '/api/v1/mail/folder-counts')
+        return Response.json({
+          open: 2,
+          unassigned: 0,
+          other: 14,
+          planned: 0,
+          failed: 1,
+        });
+      if (url.endsWith('/done')) return new Response(null, { status: 204 });
+      if (url.startsWith('/api/v1/mail/messages/'))
+        return Response.json({ bodyText: 'Fiktiv', cc: '' });
+      if (url.includes('folder=inbox&customer=true'))
+        return Response.json([
+          mail('fictional-a', 'Erste Frage'),
+          mail('fictional-b', 'Zweite Frage'),
+        ]);
+      return Response.json([]);
+    }),
+  );
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  expect(
+    await screen.findByRole('button', { name: 'Unerledigt 2' }),
+  ).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Sonstige 14' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Fehlgeschlagen 1' })).toBeTruthy();
+  // Zero shows no number.
+  expect(screen.getByRole('button', { name: 'Ohne Eventbezug' })).toBeTruthy();
+  expect(await screen.findByText('Wähle links eine Mail aus.')).toBeTruthy();
+  fireEvent.keyDown(window, { key: 'j' });
+  expect(
+    await screen.findByRole('heading', { name: 'Erste Frage' }),
+  ).toBeTruthy();
+  fireEvent.keyDown(window, { key: 'j' });
+  expect(
+    await screen.findByRole('heading', { name: 'Zweite Frage' }),
+  ).toBeTruthy();
+  fireEvent.keyDown(window, { key: 'k' });
+  await screen.findByRole('heading', { name: 'Erste Frage' });
+  // A key typed into a field is text, not a command.
+  const search = document.createElement('input');
+  document.body.append(search);
+  fireEvent.keyDown(search, { key: 'e' });
+  expect(calls.some((call) => call.url.endsWith('/done'))).toBe(false);
+  search.remove();
+  fireEvent.keyDown(window, { key: 'e' });
+  expect(await screen.findByText('Als erledigt markiert.')).toBeTruthy();
+  const done = calls.find((call) => call.url.endsWith('/done'))!;
+  expect(done.url).toBe('/api/v1/mail/messages/fictional-a/done');
+  expect(JSON.parse(String(done.init!.body))).toEqual({ done: true });
+  // With a modifier the browser keeps its own shortcut.
+  fireEvent.keyDown(window, { key: 'j', metaKey: true });
+  expect(screen.queryByRole('heading', { name: 'Zweite Frage' })).toBeNull();
 });

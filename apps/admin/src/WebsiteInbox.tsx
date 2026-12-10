@@ -59,8 +59,8 @@ export function WebsiteInbox({
       ++sequence.current;
     };
   }, []);
-  // MAIL-UI-03: in the mailbox the inquiries are one closed line above the
-  // mails, and nothing at all while there are none.
+  // MAIL-UI-04: in the mailbox the inquiries are their own folder
+  // "Anfragen", listed open (before: one closed line above the mails).
   if (mailbox) {
     if (failed)
       return (
@@ -68,10 +68,11 @@ export function WebsiteInbox({
           Website-Anfragen konnten nicht geladen werden.
         </p>
       );
-    if (!page || page.total === 0) return null;
+    if (!page)
+      return loading ? <p role="status">Anfragen werden geladen …</p> : null;
+    if (page.total === 0) return <p>Keine Website-Anfragen.</p>;
     return (
-      <details className="website-inbox-mail">
-        <summary>Website-Anfragen ({page.total})</summary>
+      <div className="website-inbox-mail">
         <ul>
           {page.items.map((item) => (
             <li key={item.id}>
@@ -113,7 +114,7 @@ export function WebsiteInbox({
             </button>
           </div>
         )}
-      </details>
+      </div>
     );
   }
   return (

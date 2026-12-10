@@ -114,7 +114,15 @@ kein Archiv-Abgleich). Der Betreiber wählte alle drei Pakete.
       Integration (Filter, Glocke, Antwort auf eigene Mail), Komponente
       (Ordner und Abfragen). Commit
       `feat: keep customer mail apart from other mail`.
-- [ ] **MAIL-UI-04 — Ordnerzähler, Anfragen-Ordner, Layout, Tastatur.**
+- [x] **MAIL-UI-04 — Ordnerzähler, Anfragen-Ordner, Layout, Tastatur.**
+      Offene Zahlen an Unerledigt, Ohne Eventbezug, Sonstige, Geplant und
+      Fehlgeschlagen (`GET /api/v1/mail/folder-counts`); die Website-Anfragen
+      sind ein eigener Ordner „Anfragen“ statt eines Blocks im Posteingang;
+      breitere Mailliste und ein leerer Lesebereich mit Tastaturhinweis;
+      J/K nächste/vorige Mail, E erledigt (nicht in Feldern, Dialogen und
+      Entwürfen). Ohne Migration. Abnahme: Integration (Zahlen = Listen,
+      401), Komponente (Zahlen, Anfragen-Ordner, Tastatur, Felder,
+      Modifikatoren). Commit `feat: count mail folders and walk them by key`.
 
 ## Anrede und Grußformel (Nutzauftrag 08.12.2026)
 

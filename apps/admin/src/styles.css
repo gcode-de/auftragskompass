@@ -7746,7 +7746,8 @@ input[type='checkbox'].switch:disabled {
 
 .mail-workspace {
   display: grid;
-  grid-template-columns: minmax(9rem, 12rem) minmax(13rem, 1fr) minmax(0, 1.5fr);
+  /* MAIL-UI-04: a wider list; the reader keeps the larger share. */
+  grid-template-columns: minmax(9rem, 12rem) minmax(16rem, 1fr) minmax(0, 1.5fr);
   gap: 1rem;
   align-items: start;
 }
@@ -7758,6 +7759,44 @@ input[type='checkbox'].switch:disabled {
 
 .mail-workspace-folders button {
   text-align: start;
+}
+/* MAIL-UI-04: the open count at the end of the folder button. */
+.mail-workspace-folders .nav-action {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.mail-folder-count {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.mail-workspace-folders .nav-action[aria-current='page'] .mail-folder-count {
+  color: inherit;
+}
+/* MAIL-UI-04: the empty reader - one quiet line and the keyboard hint. */
+.mail-reader-empty {
+  padding-block: 2.5rem;
+  color: var(--muted);
+  text-align: center;
+}
+.mail-reader-empty p {
+  margin: 0 0 0.5rem;
+}
+.mail-reader-empty kbd {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0 0.3em;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-field);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
 }
 /* IMAP-01: the mailbox block below the folders, as in Bookitup. */
 .mailbox-accounts {
@@ -7849,13 +7888,6 @@ input[type='checkbox'].switch:disabled {
 /* MAIL-UI-03: the website inquiries as one closed line above the mails. */
 .website-inbox-mail {
   margin-block: 0.25rem 0.5rem;
-}
-.website-inbox-mail > summary {
-  min-height: 44px;
-  padding-block: 0.6rem;
-  color: var(--quiet-ink);
-  font-weight: 600;
-  cursor: pointer;
 }
 .website-inbox-mail > ul {
   margin: 0;
@@ -7949,6 +7981,10 @@ input[type='checkbox'].switch:disabled {
 
   .mail-workspace-reader {
     grid-column: 2;
+  }
+
+  .mail-reader-empty {
+    display: none;
   }
 }
 

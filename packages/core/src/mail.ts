@@ -659,6 +659,15 @@ const customerMail = sql`(m.contact_id IS NOT NULL OR m.event_id IS NOT NULL
      WHERE own.tenant_id=m.tenant_id AND own.direction='out'
        AND own.message_id=m.in_reply_to)))`;
 
+export const mailFolderCounts = [
+  'open',
+  'unassigned',
+  'other',
+  'planned',
+  'failed',
+] as const;
+export type MailFolderCount = (typeof mailFolderCounts)[number];
+
 // MAIL-SYNC-01: sending a reply finishes the customer mail it answers.
 async function finishAnswered(
   tx: Connection,
@@ -2047,6 +2056,28 @@ export function mailRepository(
           messageId,
         );
       });
+    },
+
+    // MAIL-UI-04: the numbers beside the mailbox folders - open mail per
+    // inbox folder and the outgoing mail that waits or failed.
+    async folderCounts(): Promise<Record<MailFolderCount, number>> {
+      const result = (await reviewed(db).execute(sql`
+        SELECT
+          count(*) FILTER (WHERE m.direction='in' AND m.folder='inbox'
+            AND m.edit_state='open' AND ${customerMail})::int AS open,
+          count(*) FILTER (WHERE m.direction='in' AND m.folder='inbox'
+            AND m.edit_state='open' AND m.event_id IS NULL
+            AND ${customerMail})::int AS unassigned,
+          count(*) FILTER (WHERE m.direction='in' AND m.folder='inbox'
+            AND m.edit_state='open' AND NOT ${customerMail})::int AS other,
+          count(*) FILTER (WHERE m.folder='drafts'
+            AND m.send_state IN ('scheduled','sending'))::int AS planned,
+          count(*) FILTER (WHERE m.folder='drafts'
+            AND m.send_state IN ('failed','uncertain'))::int AS failed
+          FROM mail_messages m WHERE m.tenant_id=${tenantId}`)) as {
+        rows: Record<MailFolderCount, number>[];
+      };
+      return result.rows[0]!;
     },
 
     // IMAP-04: the bell - how many incoming mails are open, and the newest.
@@ -3755,6 +3786,34 @@ export function registerMailRoutes(
           request.body.done,
         );
         return reply.code(204).send();
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  app.get(
+    '/api/v1/mail/folder-counts',
+    {
+      schema: {
+        response: {
+          200: {
+            type: 'object',
+            additionalProperties: false,
+            required: [...mailFolderCounts],
+            properties: Object.fromEntries(
+              mailFolderCounts.map((name) => [
+                name,
+                { type: 'integer', minimum: 0 },
+              ]),
+            ),
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        await repo.requireMember(request.authSession!.userId);
+        return await repo.folderCounts();
       } catch (error) {
         return failure(error, reply);
       }

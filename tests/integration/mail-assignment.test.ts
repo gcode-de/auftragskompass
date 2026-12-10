@@ -631,3 +631,33 @@ test('an answer to our own mail counts as customer mail', async () => {
   expect(await listed('other=true')).not.toContain('Fiktive Rückfrage');
   expect(await listed('other=true')).toContain('Fiktiver Newsletter');
 });
+
+// MAIL-UI-04: the folder numbers match the open lists and need a session.
+test('the folder counts match the open folder lists', async () => {
+  const get = (url: string) =>
+    app.inject({
+      url,
+      headers: { cookie, origin: 'https://admin.example.invalid' },
+    });
+  expect(
+    (await app.inject({ url: '/api/v1/mail/folder-counts' })).statusCode,
+  ).toBe(401);
+  const counts = (await get('/api/v1/mail/folder-counts')).json() as Record<
+    string,
+    number
+  >;
+  const open = async (query: string) =>
+    (
+      (await get('/api/v1/mail/messages?folder=inbox&' + query)).json() as {
+        editState: string;
+      }[]
+    ).filter((row) => row.editState === 'open').length;
+  expect(counts).toEqual({
+    open: await open('open=true&customer=true'),
+    unassigned: await open('unassigned=true&customer=true'),
+    other: await open('other=true'),
+    planned: 0,
+    failed: 0,
+  });
+  expect(counts.other).toBeGreaterThan(0);
+});
