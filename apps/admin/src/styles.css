@@ -8170,6 +8170,37 @@ input[type='checkbox'].switch:disabled {
 .event-aside-portal .portal-documents small {
   font-variant-numeric: tabular-nums;
 }
+/* PORTAL-03: the online booking block - one sentence of state, a plain
+   select with its action, the proof hash in tabular code. */
+.event-aside-portal .portal-booking {
+  margin-block-end: 0.75rem;
+}
+.event-aside-portal .portal-booking h5 {
+  margin: 0 0 0.25rem;
+  font-size: inherit;
+  font-weight: 600;
+}
+.event-aside-portal .portal-booking p {
+  margin-block: 0 0.5rem;
+}
+.event-aside-portal .portal-offer {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+.event-aside-portal .portal-offer label {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+}
+.event-aside-portal .portal-review {
+  color: var(--danger-ink);
+  font-weight: 600;
+}
+.event-aside-portal .portal-booking code {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
 /* PORTAL-02: customer files as a quiet download list; notes keep their
    line breaks. */
 .event-aside-portal .portal-uploads {
@@ -8231,4 +8262,11 @@ input[type='checkbox'].switch:disabled {
 }
 .event-aside-print .print-layout-message:empty {
   display: none;
+}
+
+/* PORTAL-03: the legal texts are drafts until checked - a plain warning
+   line, not a banner. */
+.portal-settings-draft {
+  color: var(--danger-ink);
+  font-weight: 600;
 }

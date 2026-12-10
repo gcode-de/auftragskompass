@@ -27,6 +27,7 @@ import { openPortalData } from './portal-crypto.js';
 import { portalFileLimit } from './portal.js';
 import type { PortalUploadMeta } from './portal-upload-gateway.js';
 import type { StorageAdapter } from './storage.js';
+import { receivePortalConfirmation } from './portal-booking.js';
 
 type ReviewedSql = {
   execute: (
@@ -57,6 +58,23 @@ const sealed = {
     data: { type: 'string', maxLength: 6_000_000 },
   },
 };
+const validConfirmations = compile({
+  schema: {
+    type: 'array',
+    maxItems: 3,
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['confirmationId', 'linkId', 'receivedAt', 'data'],
+      properties: {
+        confirmationId: uuid,
+        linkId: uuid,
+        receivedAt: { type: 'string', format: 'date-time' },
+        data: sealed,
+      },
+    },
+  },
+});
 const validBatch = compile({
   schema: {
     type: 'array',
@@ -165,15 +183,31 @@ export async function collectPortalUploads(
       throw new GatewayOperationError('unauthorized');
     return reply.payload;
   };
-  const batch = (
-    await exchange(
-      'portal.uploads.pull',
-      'portal-uploads',
-      'portal.uploads.batch',
-      {},
-    )
-  ).uploads;
-  if (!validBatch(batch)) throw new GatewayOperationError('invalid_result');
+  const answer = await exchange(
+    'portal.uploads.pull',
+    'portal-uploads',
+    'portal.uploads.batch',
+    {},
+  );
+  const batch = answer.uploads,
+    confirmations = answer.confirmations ?? [];
+  if (!validBatch(batch) || !validConfirmations(confirmations))
+    throw new GatewayOperationError('invalid_result');
+  // PORTAL-03: confirmations first - each is stored (or dropped when
+  // unreadable) before it is acknowledged.
+  const confirmed: string[] = [];
+  for (const entry of confirmations as {
+    confirmationId: string;
+    linkId: string;
+    receivedAt: string;
+    data: { iv: string; tag: string; data: string };
+  }[]) {
+    await receivePortalConfirmation(pool, tenantId, actorId, {
+      ...entry,
+      data: bytesOf(entry.data),
+    });
+    confirmed.push(entry.confirmationId);
+  }
   const handled: string[] = [];
   for (const upload of batch as BatchEntry[]) {
     const [known] = (
@@ -261,16 +295,14 @@ export async function collectPortalUploads(
     });
     handled.push(upload.uploadId);
   }
-  if (handled.length)
+  if (handled.length || confirmed.length)
     await exchange(
       'portal.uploads.ack',
       'portal-uploads-ack',
       'portal.receipt',
-      {
-        uploadIds: handled,
-      },
+      { uploadIds: handled, confirmationIds: confirmed },
     );
-  return handled.length;
+  return handled.length + confirmed.length;
 }
 
 /** RFC 6266: an ASCII fallback and the exact UTF-8 name. */

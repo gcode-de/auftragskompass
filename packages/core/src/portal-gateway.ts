@@ -28,6 +28,7 @@ import {
   type PortalDocumentKind,
 } from './portal.js';
 import {
+  pendingPortalConfirmation,
   pendingPortalUploads,
   registerPortalUploadGateway,
   type PendingUpload,
@@ -171,7 +172,9 @@ a.download:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .empty,footer{color:var(--muted);font-size:.9rem}footer{margin-top:1.5rem;text-wrap:pretty}
 section>p{margin:0 0 .75rem;text-wrap:pretty}
 form{display:grid;gap:.75rem}label{display:grid;gap:.3rem;font-weight:600}
-textarea,input[type=file]{font:inherit;color:inherit;width:100%;border:1px solid var(--border);border-radius:8px;background:var(--canvas);padding:.6rem}
+label.check{display:flex;align-items:flex-start;gap:.6rem;font-weight:400}label.check input{width:1.25rem;height:1.25rem;margin:.15rem 0 0;flex:none;accent-color:var(--accent)}
+section a{color:var(--accent)}
+textarea,input[type=file],input[type=text]{font:inherit;color:inherit;width:100%;border:1px solid var(--border);border-radius:8px;background:var(--canvas);padding:.6rem}
 textarea{min-height:6rem;resize:vertical}
 button{justify-self:start;font:inherit;font-weight:600;min-height:44px;padding:0 1.1rem;border:0;border-radius:8px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
 button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
@@ -209,6 +212,8 @@ const uploadMessages: Record<PortalUploadError, string> = {
   leer: 'Bitte wählen Sie mindestens eine Datei aus.',
   fehler:
     'Die Übertragung hat nicht geklappt. Es wurde nichts gespeichert. Bitte versuchen Sie es erneut.',
+  angaben:
+    'Bitte setzen Sie beide Häkchen und geben Sie Ihren vollständigen Namen ein.',
 };
 export const portalUploadErrors = Object.keys(
   uploadMessages,
@@ -279,6 +284,60 @@ function uploadSections(
 <p>Unterlagen für Ihre Veranstaltung, zum Beispiel einen Ablaufplan.</p>${form('other', '', 'Hochladen')}</section>${list}</div>`;
 }
 
+// PORTAL-03: the booking confirmation. Plain HTML: two required checkboxes
+// with the exact texts the proof records, a typed name and one button.
+function bookingSection(
+  token: string,
+  content: PortalContent,
+  pending: { name: string; confirmedAt: string } | null,
+): string {
+  const booking = content.booking;
+  if (!booking) return '';
+  const document = `${escapeHtml(kindLabels[booking.kind])} ${escapeHtml(booking.number)}`;
+  const done =
+    booking.state === 'confirmed'
+      ? { name: booking.name, confirmedAt: booking.confirmedAt }
+      : pending;
+  if (done)
+    return `<section id="buchung" aria-labelledby="booking-heading"><h2 id="booking-heading">Buchung bestätigt</h2>
+<p>${escapeHtml(done.name)} hat die ${document} am ${new Intl.DateTimeFormat(
+      'de-DE',
+      {
+        dateStyle: 'long',
+        timeStyle: 'short',
+        timeZone: content.event.timeZone,
+      },
+    ).format(
+      new Date(done.confirmedAt),
+    )} Uhr verbindlich bestätigt. Den Nachweis erhalten Sie per E-Mail.</p></section>`;
+  if (booking.state !== 'open') return '';
+  const link = (url: string, text: string) =>
+    url
+      ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`
+      : text;
+  const released = content.documents.some(
+    (entry) => entry.id === booking.documentId,
+  );
+  return `<section id="buchung" aria-labelledby="booking-heading"><h2 id="booking-heading">Buchung bestätigen</h2>
+${booking.introText ? `<p>${escapeHtml(booking.introText)}</p>` : ''}
+<p>Grundlage ist ${
+    released
+      ? `<a href="/kundenportal/${token}/files/${booking.documentId}" download>${document}</a>`
+      : document
+  }.</p>
+<form method="post" action="/kundenportal/${token}/booking" enctype="multipart/form-data">
+<input type="hidden" name="documentId" value="${escapeHtml(booking.documentId)}">
+<label class="check"><input type="checkbox" name="terms" value="ja" required><span>${escapeHtml(booking.termsLabel)}${
+    booking.termsUrl
+      ? ` ${link(booking.termsUrl, 'Allgemeine Geschäftsbedingungen öffnen')}`
+      : ''
+  }</span></label>
+<label class="check"><input type="checkbox" name="consent" value="ja" required><span>${escapeHtml(booking.consentText)}</span></label>
+${booking.withdrawalUrl ? `<p class="hint">${link(booking.withdrawalUrl, 'Widerrufsbelehrung lesen')}</p>` : ''}
+<label>Ihr vollständiger Name<input type="text" name="name" required minlength="3" maxlength="120" autocomplete="name"></label>
+<button type="submit">Verbindlich buchen</button></form></section>`;
+}
+
 export function renderPortalPage(
   token: string,
   content: PortalContent,
@@ -287,6 +346,7 @@ export function renderPortalPage(
     pending?: PendingUpload[];
     sent?: number;
     error?: PortalUploadError;
+    confirmation?: { name: string; confirmedAt: string } | null;
   } = {},
 ): string {
   const { event } = content;
@@ -333,6 +393,7 @@ export function renderPortalPage(
   return page(
     title,
     `<header>${content.business ? `<p>${escapeHtml(content.business)}</p>` : ''}<h1>Ihre Veranstaltung</h1></header>${notice}
+${bookingSection(token, content, extras.confirmation ?? null)}
 <section aria-labelledby="event-heading"><h2 id="event-heading">Veranstaltung</h2>${
       rows.length
         ? `<dl>${rows.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join('')}</dl>`
@@ -602,6 +663,12 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
           portal.expiresAt,
           {
             pending: await pendingPortalUploads(
+              pool,
+              tenantId,
+              request.params.token,
+              portal.linkId,
+            ),
+            confirmation: await pendingPortalConfirmation(
               pool,
               tenantId,
               request.params.token,

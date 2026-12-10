@@ -12,6 +12,13 @@ import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
 import { newPortalToken } from './portal-crypto.js';
 import { printLayoutState } from './print-layout.js';
+import {
+  portalBookingContent,
+  portalBookingView,
+  registerPortalBookingRoutes,
+  type PortalBookingContent,
+  type PortalBookingView,
+} from './portal-booking.js';
 
 export class PortalError extends Error {}
 
@@ -52,6 +59,8 @@ export type PortalContent = {
     receivedAt: string;
   }[];
   uploadedBytes: number;
+  /** PORTAL-03: the document offered for online confirmation, if any. */
+  booking?: PortalBookingContent;
 };
 export type PortalUploadArea = 'layout' | 'other';
 /** PORTAL-02 limits, user decision 10.12.2026. */
@@ -185,6 +194,7 @@ export async function portalContent(
       receivedAt: new Date(row.received_at).toISOString(),
     })),
     uploadedBytes: Number(total?.bytes ?? 0),
+    booking: await portalBookingContent(connection, tenantId, eventId),
   };
 }
 
@@ -251,6 +261,7 @@ export type PortalView = {
     sizeBytes: number;
     receivedAt: string;
   }[];
+  booking: PortalBookingView;
 };
 
 export function portalRepository(
@@ -350,6 +361,7 @@ export function portalRepository(
         sizeBytes: Number(entry.size_bytes),
         receivedAt: new Date(entry.received_at).toISOString(),
       })),
+      booking: await portalBookingView(connection, tenantId, eventId),
     };
   }
   async function revokeActive(connection: Connection, eventId: string) {
@@ -465,7 +477,7 @@ export function registerPortalRoutes(
   const viewSchema = {
     type: 'object',
     additionalProperties: false,
-    required: ['link', 'documents', 'uploads'],
+    required: ['link', 'documents', 'uploads', 'booking'],
     properties: {
       link: {
         anyOf: [
@@ -529,6 +541,59 @@ export function registerPortalRoutes(
           },
         },
       },
+      booking: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['request', 'confirmation'],
+        properties: {
+          request: {
+            anyOf: [
+              { type: 'null' },
+              {
+                type: 'object',
+                additionalProperties: false,
+                required: ['documentId', 'kind', 'number', 'requestedAt'],
+                properties: {
+                  documentId: uuid,
+                  kind,
+                  number: { type: 'string' },
+                  requestedAt: { type: 'string' },
+                },
+              },
+            ],
+          },
+          confirmation: {
+            anyOf: [
+              { type: 'null' },
+              {
+                type: 'object',
+                additionalProperties: false,
+                required: [
+                  'signerName',
+                  'confirmedAt',
+                  'kind',
+                  'number',
+                  'proofHash',
+                  'bookingState',
+                  'bookingProblem',
+                ],
+                properties: {
+                  signerName: { type: 'string' },
+                  confirmedAt: { type: 'string' },
+                  kind,
+                  number: { type: 'string' },
+                  proofHash: { type: 'string' },
+                  bookingState: {
+                    type: 'string',
+                    enum: ['booked', 'already_booked', 'needs_review'],
+                  },
+                  bookingProblem: { type: ['string', 'null'] },
+                },
+              },
+            ],
+          },
+        },
+      },
     },
   };
   const params = {
@@ -548,6 +613,10 @@ export function registerPortalRoutes(
     throw error;
   }
   const path = '/api/v1/events/:id/portal';
+  registerPortalBookingRoutes(app, pool, tenantId, {
+    view: (eventId) => repo.view(eventId),
+    ...(options.now ? { now: options.now } : {}),
+  });
   app.get<{ Params: { id: string } }>(
     path,
     { schema: { params, response: { 200: viewSchema } } },

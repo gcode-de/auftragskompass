@@ -99,7 +99,7 @@ function validateFilters(filters: EventFilters) {
     throw new EventError('invalid_filters');
   }
 }
-class EventError extends Error {}
+export class EventError extends Error {}
 export function sanitizeNotes(value: string) {
   const clean = sanitizeHtml(value, {
     allowedTags: [
@@ -473,6 +473,52 @@ async function withResourceSummaries<T extends { id: string }>(
     ...row,
     resources: summaries.get(row.id) ?? emptyResources(),
   }));
+}
+/** PORTAL-03: book an event exactly as the "Gebucht" action does - the
+ * same import review gate, resource checks and reservation - keeping every
+ * other stored field. Throws the same errors as a manual booking. */
+export async function bookEvent(
+  connection: Connection,
+  tenantId: string,
+  actorId: string,
+  eventId: string,
+) {
+  const db = database(connection);
+  const [pending] = await db
+    .select({ id: importPromises.id })
+    .from(importPromises)
+    .where(
+      and(
+        eq(importPromises.tenantId, tenantId),
+        isNull(importPromises.reviewedAt),
+      ),
+    )
+    .limit(1);
+  if (pending) throw new ResourcePlanError('import_review_required');
+  const [row] = await readRows(db, tenantId, undefined, eventId);
+  if (!row) throw new EventError('not_found');
+  return eventRepository(connection, tenantId).save(
+    actorId,
+    {
+      name: row.name,
+      status: 'booked',
+      eventTypeId: row.eventTypeId,
+      packageId: row.packageId,
+      locationId: row.locationId,
+      venue: row.venue,
+      venueOverride: row.venueOverride,
+      primaryContactId: row.primaryContactId,
+      additionalContactIds: row.additionalContactIds,
+      source: row.source,
+      eventDate: row.eventDate,
+      startsAt: row.startsAt,
+      endsAt: row.endsAt,
+      description: row.description,
+      notesHtml: '',
+    },
+    eventId,
+    row.version,
+  );
 }
 export function eventRepository(pool: Connection, tenantId: string) {
   const db = database(pool);

@@ -238,14 +238,27 @@ nutzt nach Nutzerentscheidung genderize.io mit dem Vornamen.
       Notiz, leer/zu groß/voll, Manipulation, gesperrter Link), Komponente
       (Liste in der Eventkarte). Commit
       `feat: let customers send files through the portal`.
-- [ ] **PORTAL-03 — Online-Buchungsbestätigung.** Bestätigt wird ein frei
-      gewähltes festgeschriebenes Dokument (Angebot, AB oder Rechnung). Häkchen
-      AGB und ausdrückliches Verlangen des vorzeitigen Leistungsbeginns
-      (verbindliche Terminreservierung) mit Kenntnis von Wertersatz und
-      Erlöschen des Widerrufsrechts; Widerrufsbelehrung verlinkt; Texte als
-      Entwürfe „rechtlich prüfen lassen“. Getippter Name, optional
-      Unterschrift; unveränderlicher Buchungsnachweis mit Hash per Mail;
-      Status und Reservierung atomar.
+- [x] **PORTAL-03 — Online-Buchungsbestätigung.** Bestätigt wird ein frei
+      gewähltes festgeschriebenes Dokument (Angebot, AB oder Rechnung), das
+      die Verwaltung in der Kundenportal-Karte anbietet (damit freigegeben).
+      Häkchen AGB und ausdrückliches Verlangen des vorzeitigen
+      Leistungsbeginns (verbindliche Terminreservierung) mit Kenntnis von
+      Wertersatz und Erlöschen des Widerrufsrechts; Widerrufsbelehrung
+      verlinkt; Texte unter Einstellungen → Vorlagen als Entwürfe „rechtlich
+      prüfen lassen“. Getippter Name; die optionale Unterschrift entfällt
+      vorerst. Der Worker holt die versiegelte Bestätigung mit den Uploads ab
+      und schreibt einen unveränderlichen Nachweis (`portal_confirmations`,
+      Trigger gegen Änderung) mit SHA-256 über genau das Gezeigte, bucht das
+      Event in derselben Transaktion wie „Gebucht“ (gleiche Ressourcen- und
+      Importprüfung) oder markiert es „bitte prüfen“, und legt den Nachweis
+      als Mail an den Hauptkontakt in den Postausgang (Text mit Hash, kein
+      PDF). Migrationen 0129 und gateway-0007. API
+      `PUT/DELETE /api/v1/events/:id/portal/booking`,
+      `GET/PUT /api/v1/settings/portal`. Abnahme: Integration (Entwürfe und
+      Versionen, Bestätigung, Pflichtangaben, Doppelklick, Nachweis-Hash,
+      Unveränderlichkeit, Buchung, Mail, bereits gebucht, zurückgezogenes
+      Angebot), Komponente (Anbieten/Zurückziehen, Ergebnis, Einstellungen).
+      Commit `feat: let customers confirm their booking online`.
 - [x] **SAL-01 — Anrede, Ansprache und Grußformel.** Kontakt: Anrede
       (Frau/Herr/keine), Ansprache (Sie/Du), eigene Grußzeile. Einstellungen
       → E-Mail: Begrüßung und Schlussformel je Sie/Du (Schrägstrichform
