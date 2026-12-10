@@ -121,3 +121,31 @@ Geplant (vom Betreiber gewünschte Verbesserungen gegenüber Bookitup):
   erledigt“, weil AuftragsKompass gelesen und erledigt nicht trennt (IMAP-04).
 - **MAIL-REPLY-01:** „Antworten“ fehlte bis dahin. Es antwortet mit
   Kopfzeilen, damit die Zuordnung über In-Reply-To und References greift.
+
+## Nachtrag vom 10.12.2026: Mail-Workflow
+
+Laufzeitbeobachtung im noch erreichbaren Bookitup des Betreibers (Chrome,
+nur angesehen; Inhalte nicht übernommen):
+
+- Das Postfach hat **zwei Bereiche**. „bookitup“ ist eine Kundenablage
+  (Posteingang, Unerledigt, ohne Eventbezug, Gesendet, Entwürfe, Geplant,
+  Fehlgeschlagen, Papierkorb) mit nur Kundenpost; Newsletter und
+  Systemmails fehlen dort. Darunter steht je Postfach eine **Live-Ansicht
+  aller IMAP-Ordner** des Servers mit deren Ungelesen-Zählern; dort gibt es
+  nur Antworten und gelesen/ungelesen.
+- „Unerledigt“ ist dort **ungelesen** (blauer Punkt) und wird nicht mit dem
+  Archivieren im Mailprogramm abgeglichen; beim Betreiber standen 255 Mails
+  bis zurück in den September darin.
+- Das Öffnen eines Ordners zeigt die oberste Mail sofort an.
+
+Umsetzung:
+
+20. **MAIL-SYNC-01: Archiviert im Mailprogramm = erledigt.** Jeder Abruf
+    liest die UIDs, die noch im Posteingang des Servers liegen. Fehlt eine
+    bekannte Mail, ist sie erledigt; der Leser sagt warum. Das geschieht nur
+    einmal (`imap_removed_at`), damit Wiedereröffnen bestehen bleibt, und nur
+    unter derselben UIDVALIDITY. Eine aus der App gesendete Antwort erledigt
+    die beantwortete Mail. „Gelesen“ im Mailprogramm erledigt nichts. Bookitup
+    hat keinen solchen Abgleich.
+21. **Keine Live-Ansicht aller IMAP-Ordner.** Auf Wunsch des Betreibers nicht
+    nachgebaut; dafür bleibt das Mailprogramm.

@@ -174,6 +174,20 @@ die acht neuesten für die Glocke. Wird eine eingehende Mail einem Event
 zugeordnet, schreibt der Kern `event_activities.kind='mail_received'` mit dem
 Betreff (≤ 200 Zeichen) als Quelle.
 
+### Abgleich mit dem Mailprogramm (MAIL-SYNC-01)
+
+Jeder Abruf liest zusätzlich alle UIDs, die noch in `INBOX` liegen (nur
+lesend). Eine bekannte eingehende Mail derselben UIDVALIDITY bis zum alten
+Cursor, die dort fehlt, wurde im Mailprogramm archiviert, verschoben oder
+gelöscht: Sie bekommt einmalig `imap_removed_at` (Migration 0120),
+`edit_state='done'` und `imap_seen=true`; war sie offen, entsteht ein Audit
+`mail.message_done` ohne Akteur. Für solche Mails wird kein Flag mehr
+geschrieben, daher bleibt ein Wiedereröffnen in der App bestehen. Die
+Nachrichtenliste nennt `removedFromInbox`, der Leser den Grund. Wird eine
+Antwort versendet (direkt oder ein gespeicherter Antwortentwurf), erledigt
+der Kern die eingehende Mail mit der Message-ID aus `In-Reply-To`
+(Audit mit Akteur). Gelesen im Mailprogramm ändert nichts.
+
 ## Anhänge eingehender Mails (IMAP-05)
 
 Der Abruf übernimmt höchstens 50 echte Anhänge je Mail (keine Inline-Teile).

@@ -48,6 +48,7 @@ type Mail = {
   eventName?: string | null;
   eventDate?: string | null;
   hasAttachments?: boolean;
+  removedFromInbox?: boolean;
 };
 type Detail = {
   revision: string;
@@ -960,6 +961,13 @@ export function MailWorkspace({
                   <dt>Datum</dt>
                   <dd>{dateText(selected.sentAt ?? selected.createdAt)}</dd>
                 </dl>
+                {/* MAIL-SYNC-01: why a mail became erledigt by itself. */}
+                {selected.removedFromInbox && (
+                  <p className="mail-reader-note">
+                    Im Mailprogramm aus dem Posteingang genommen
+                    {selected.editState === 'done' ? ' – daher erledigt.' : '.'}
+                  </p>
+                )}
                 {/* MAIL-UI-02: the mail's event in one line - the event, or the
                     ways to give it one. */}
                 {selected.eventId ? (

@@ -7837,6 +7837,12 @@ input[type='checkbox'].switch:disabled {
 .mail-reader-event {
   margin-block: 0.25rem 0.75rem;
 }
+/* MAIL-SYNC-01: a quiet line, not an alert. */
+.mail-reader-note {
+  margin-block: 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
 .mail-reader-actions .back-action {
   margin-inline-end: auto;
 }

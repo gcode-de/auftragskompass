@@ -195,3 +195,35 @@ test('the seen changes reach the server only under the same UIDVALIDITY', async 
   expect(flags[1]).toContain('\\Seen');
   expect(flags[2]).not.toContain('\\Seen');
 }, 60000);
+
+// MAIL-SYNC-01: the reader answers every UID still in INBOX, so a mail
+// deleted or moved away in the mail program is missing there.
+test('the read answers the UIDs still in INBOX', async () => {
+  await deliver('Wird archiviert');
+  const first = await reader().read(
+    { uidValidity: null, lastUid: 0 },
+    new Date(Date.now() - 86400000),
+    50,
+  );
+  const last = Math.max(...first.present!);
+  expect(first.present).toContain(last);
+  const client = new ImapFlow({
+    host: server.getHost(),
+    port: imapPort,
+    secure: true,
+    auth: { user, pass: secret },
+    logger: false,
+    tls: { rejectUnauthorized: false },
+  });
+  await client.connect();
+  await client.mailboxOpen('INBOX');
+  await client.messageDelete(String(last), { uid: true });
+  await client.logout();
+  const after = await reader().read(
+    { uidValidity: first.uidValidity, lastUid: last },
+    new Date(),
+    5,
+  );
+  expect(after.present).not.toContain(last);
+  expect(after.present!.length).toBe(first.present!.length - 1);
+}, 60000);

@@ -664,6 +664,8 @@ test('a done mail can be reopened', async () => {
             sentAt: null,
             eventId: 'fictional-event',
             contactId: 'fictional-contact',
+            // MAIL-SYNC-01: archived in the mail program.
+            removedFromInbox: true,
           },
         ]);
       return Response.json([]);
@@ -673,6 +675,11 @@ test('a done mail can be reopened', async () => {
   fireEvent.click(
     await screen.findByRole('button', { name: /Fiktiv erledigt/ }),
   );
+  expect(
+    screen.getByText(
+      'Im Mailprogramm aus dem Posteingang genommen – daher erledigt.',
+    ),
+  ).toBeTruthy();
   fireEvent.click(
     screen.getByRole('button', { name: 'Als unerledigt markieren' }),
   );
