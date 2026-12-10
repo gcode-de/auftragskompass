@@ -1624,3 +1624,101 @@ test('reminder, delivery note and packing list drafts are created, edited and fi
     expect((await storedDates(s.scope, draft.id)).due_date).toBeNull();
   }
 });
+
+test('a chosen document date dates the paper and its deadlines, not the number', async () => {
+  const s = await scenario(),
+    chain = await invoiceDraft(s);
+  expect(chain.invoice.documentDate).toBeNull();
+  for (const bad of ['2030-02-30', 'gestern', '01.10.2030'])
+    await expect(
+      s.repo.updateDraftContent(
+        s.actor,
+        chain.invoice.id,
+        draftContent(chain.invoice.version, { documentDate: bad }),
+      ),
+    ).rejects.toMatchObject({ reason: 'invalid_content' });
+  const saved = await s.repo.updateDraftContent(
+    s.actor,
+    chain.invoice.id,
+    draftContent(chain.invoice.version, {
+      documentDate: '2030-10-01',
+      paymentTermDays: 14,
+    }),
+  );
+  expect(saved.documentDate).toBe('2030-10-01');
+  await s.repo.preview(chain.invoice.id);
+  expect(s.rendered.at(-1)).toContain('Datum 01.10.2030');
+  // Omitted keeps it, null clears it.
+  const kept = await s.repo.updateDraftContent(
+    s.actor,
+    chain.invoice.id,
+    draftContent(saved.version),
+  );
+  expect(kept.documentDate).toBe('2030-10-01');
+  const cleared = await s.repo.updateDraftContent(
+    s.actor,
+    chain.invoice.id,
+    draftContent(kept.version, { documentDate: null }),
+  );
+  expect(cleared.documentDate).toBeNull();
+  await s.repo.preview(chain.invoice.id);
+  expect(s.rendered.at(-1)).toContain('Datum 27.10.2030');
+  const again = await s.repo.updateDraftContent(
+    s.actor,
+    chain.invoice.id,
+    draftContent(cleared.version, { documentDate: '2030-10-01' }),
+  );
+
+  const finalized = await s.repo.finalize(
+    s.actor,
+    chain.invoice.id,
+    again.version,
+  );
+  expect(finalized.number).toMatch(/^RE-2030-/);
+  // Noon of the chosen Berlin day, so no zone moves the printed day.
+  expect(finalized.issuedAt.toISOString()).toBe('2030-10-01T10:00:00.000Z');
+  expect((await storedDates(s.scope, chain.invoice.id)).due_date).toBe(
+    '2030-10-15',
+  );
+  expect(s.rendered.at(-1)).toContain('Datum 01.10.2030');
+  expect(s.rendered.at(-1)).toContain('fällig 15.10.2030');
+});
+
+test('an offer may be dated ahead and its validity counts from that day', async () => {
+  const s = await scenario(),
+    offer = await s.repo.createDraft(s.actor, {
+      templateId: s.templateId,
+      eventId: s.eventId,
+      contactId: s.contactId,
+    }),
+    saved = await s.repo.updateDraftContent(
+      s.actor,
+      offer.id,
+      draftContent(offer.version, { documentDate: '2030-11-20' }),
+    );
+  await s.repo.finalize(s.actor, offer.id, saved.version);
+  expect(s.rendered.at(-1)).toContain('Datum 20.11.2030');
+  expect(s.rendered.at(-1)).toContain('Gültig bis 04.12.2030');
+});
+
+test('a same-number revision keeps the date of the invoice it amends', async () => {
+  const s = await scenario(),
+    chain = await invoiceDraft(s),
+    finalized = await s.repo.finalize(
+      s.actor,
+      chain.invoice.id,
+      chain.invoice.version,
+    ),
+    revision = await s.repo.createSameNumberRevision(
+      s.actor,
+      finalized.id,
+      finalized.version,
+    );
+  await expect(
+    s.repo.updateDraftContent(
+      s.actor,
+      revision.id,
+      draftContent(revision.version, { documentDate: '2030-10-01' }),
+    ),
+  ).rejects.toMatchObject({ reason: 'invalid_content' });
+});

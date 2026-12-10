@@ -89,6 +89,15 @@ Ressourcenbereich ein zweites Mal ab.
       Unit (Netto fett, gemischt und Brutto unverändert). Commit
       `feat: print the net sum bold on net documents`.
 
+- [x] **DOC-DATE-01 — Dokumentdatum im Editor wählbar.** Nutzauftrag
+      10.12.2026: optionales Feld „Dokumentdatum“ für jede Dokumentart; leer
+      gilt der Tag des Finalisierens. Der Tag datiert PDF, Vorschau, „Gültig
+      bis“ und Fälligkeit, nicht die Nummer. Migration 0121
+      (`documents.document_date`). Abnahme: Integration (Druck, Fälligkeit,
+      Gültigkeit, Leeren, ungültige Tage, Berichtigung lehnt ab), Komponente
+      (nur geändert gesendet, Leeren). Commit
+      `feat: let drafts choose their document date`.
+
 ## Mail-Workflow (Nutzauftrag 10.12.2026)
 
 Im Mailprogramm archivierte Mails standen weiter unerledigt im Posteingang.

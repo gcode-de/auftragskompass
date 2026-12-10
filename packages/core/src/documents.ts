@@ -164,6 +164,11 @@ export type DocumentDraftContent = {
    */
   serviceDate?: string | null;
   /**
+   * DOC-DATE-01: the printed document day, tenant-local `YYYY-MM-DD`, for every
+   * kind. `undefined` keeps it, `null` returns to "the day of finalization".
+   */
+  documentDate?: string | null;
+  /**
    * RG-07: the agreed payment term in days (0 = due immediately). The due day
    * itself is never an input - it is frozen at finalization from this number.
    */
@@ -513,6 +518,8 @@ export type DocumentOfferRow = DocumentListRow & {
   serviceDate: string | null;
   paymentTermDays: number | null;
   dueDate: string | null;
+  // DOC-DATE-01: the chosen document day of a draft; NULL = day of finalization.
+  documentDate: string | null;
   // RG-08: derived from `dueDate`, the open claim and the tenant day - never
   // stored. `null` is the honest value for a document that is no claim at all
   // (offer, confirmation, correction, withdrawn row), `false` for a claim that
@@ -755,6 +762,30 @@ function serviceDateOf(value: unknown, zone: string, at: Date): string | null {
   if (Temporal.PlainDate.compare(day, today.toPlainDate()) > 0)
     throw new DocumentError('invalid_content');
   return day.toString();
+}
+// DOC-DATE-01: any real calendar day; backdating and forward dating are both
+// the operator's call, like Bookitup's editable document date.
+function documentDateOf(value: unknown): string | null {
+  if (value === null) return null;
+  if (typeof value !== 'string' || !isoDatePattern.test(value))
+    throw new DocumentError('invalid_content');
+  try {
+    return Temporal.PlainDate.from(value, { overflow: 'reject' }).toString();
+  } catch {
+    throw new DocumentError('invalid_content');
+  }
+}
+// Noon of the chosen tenant day, so no time zone or DST shift moves the printed
+// day; without a choice the document is dated at the given instant.
+function issuedOn(day: string | null | undefined, zone: string, at: Date) {
+  return day
+    ? new Date(
+        Temporal.PlainDate.from(day).toZonedDateTime({
+          timeZone: zone,
+          plainTime: '12:00',
+        }).epochMilliseconds,
+      )
+    : at;
 }
 // The term is the input and the due day is the consequence, so only a whole
 // number of days is accepted. 0 is "due immediately", 365 is the bound the
@@ -1053,7 +1084,8 @@ export function documentRepository(
       SELECT to_char(d.service_date, 'YYYY-MM-DD') AS service_date,
              d.payment_term_days::text AS payment_term_days,
              to_char(d.due_date, 'YYYY-MM-DD') AS due_date,
-             d.bank_account
+             d.bank_account,
+             to_char(d.document_date, 'YYYY-MM-DD') AS document_date
         FROM documents d
        WHERE d.tenant_id = ${tenantId} AND d.id = ${id}`)) as {
       rows: {
@@ -1061,6 +1093,7 @@ export function documentRepository(
         payment_term_days: string | null;
         due_date: string | null;
         bank_account: string | null;
+        document_date: string | null;
       }[];
     };
     const dateRow = dates.rows[0];
@@ -1091,6 +1124,7 @@ export function documentRepository(
       // RG-07b: the printed account travels with the same reviewed SQL, so the
       // editor can load and rewrite it without a second route.
       bankAccount: dateRow?.bank_account ?? null,
+      documentDate: dateRow?.document_date ?? null,
       lines,
     };
   }
@@ -3551,6 +3585,13 @@ export function documentRepository(
           !isInvoiceKind(document.kind)
         )
           throw new DocumentError('invalid_content');
+        // DOC-DATE-01: a revision keeps the date of the invoice it amends.
+        const documentDate =
+          content.documentDate === undefined
+            ? undefined
+            : documentDateOf(content.documentDate);
+        if (documentDate !== undefined && document.predecessorDocumentId)
+          throw new DocumentError('invalid_content');
         // One tenant clock reading for the whole write, and the tenant calendar
         // decides where "today" ends - the same rule the payments follow.
         const zone = await tenantTimeZone(tx),
@@ -3638,9 +3679,13 @@ export function documentRepository(
           serviceDate !== undefined ||
           paymentTermDays !== undefined ||
           bankAccount !== undefined ||
-          totalDiscount !== undefined
+          totalDiscount !== undefined ||
+          documentDate !== undefined
         ) {
           const assignments = [
+            ...(documentDate !== undefined
+              ? [sql`document_date = ${documentDate}::date`]
+              : []),
             ...(serviceDate !== undefined
               ? [sql`service_date = ${serviceDate}::date`]
               : []),
@@ -3697,7 +3742,13 @@ export function documentRepository(
             tx,
             sourceId ? { ...document, id: sourceId } : document,
             'VORSCHAU',
-            sourceId ? document.issuedAt : now(),
+            sourceId
+              ? document.issuedAt
+              : issuedOn(
+                  document.documentDate,
+                  await tenantTimeZone(tx),
+                  now(),
+                ),
           );
           return await renderDocumentPdf(snapshot.html, dependencies.render);
         } catch (error) {
@@ -3797,7 +3848,14 @@ export function documentRepository(
               document.kind as DocumentKind,
               at,
             ),
-            snapshot = await snapshotFor(tx, completeDocument!, number, at),
+            // DOC-DATE-01: the chosen day dates the paper and its deadlines; the
+            // number range still follows the real moment of finalization.
+            issued = issuedOn(
+              completeDocument.documentDate,
+              await tenantTimeZone(tx),
+              at,
+            ),
+            snapshot = await snapshotFor(tx, completeDocument, number, issued),
             pdf = await renderDocumentPdf(snapshot.html, dependencies.render);
           await storeDocumentPdf(dependencies.store, pdf);
           await tx
@@ -3805,7 +3863,7 @@ export function documentRepository(
             .set({
               number,
               state: 'final',
-              issuedAt: at,
+              issuedAt: issued,
               finalizedAt: at,
               snapshotHash: snapshot.hash,
               pdfHash: pdf.hash,
@@ -4271,6 +4329,7 @@ export function registerDocumentRoutes(
       'paymentTermDays',
       'dueDate',
       'bankAccount',
+      'documentDate',
     ],
     properties: {
       id: { type: 'string', format: 'uuid' },
@@ -4324,6 +4383,13 @@ export function registerDocumentRoutes(
       bankAccount: {
         anyOf: [
           { type: 'string', maxLength: bankAccountMaxLength },
+          { type: 'null' },
+        ],
+      },
+      // DOC-DATE-01: the chosen document day; NULL = day of finalization.
+      documentDate: {
+        anyOf: [
+          { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
           { type: 'null' },
         ],
       },
@@ -4582,6 +4648,10 @@ export function registerDocumentRoutes(
                 { type: 'null' },
                 { type: 'string', maxLength: bankAccountMaxLength },
               ],
+            },
+            // DOC-DATE-01: judged by the domain, `null` first as above.
+            documentDate: {
+              anyOf: [{ type: 'null' }, { type: 'string', maxLength: 40 }],
             },
             // DOC-PRODUCT-01.5: the two halves of the one document discount are
             // optional and judged by the domain - a lone half, a rate above 100 %
