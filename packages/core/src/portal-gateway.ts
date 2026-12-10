@@ -22,7 +22,17 @@ import {
   portalTokenHash,
   portalTokenPattern,
 } from './portal-crypto.js';
-import type { PortalContent, PortalDocumentKind } from './portal.js';
+import {
+  portalEventLimit,
+  type PortalContent,
+  type PortalDocumentKind,
+} from './portal.js';
+import {
+  pendingPortalUploads,
+  registerPortalUploadGateway,
+  type PendingUpload,
+  type PortalUploadError,
+} from './portal-upload-gateway.js';
 import { database, type Connection } from './database.js';
 
 type ReviewedSql = {
@@ -159,10 +169,19 @@ ul{list-style:none;margin:0;padding:0}li{display:flex;flex-wrap:wrap;align-items
 a.download{display:inline-flex;align-items:center;min-height:44px;padding:0 1rem;border-radius:8px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
 a.download:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .empty,footer{color:var(--muted);font-size:.9rem}footer{margin-top:1.5rem;text-wrap:pretty}
+section>p{margin:0 0 .75rem;text-wrap:pretty}
+form{display:grid;gap:.75rem}label{display:grid;gap:.3rem;font-weight:600}
+textarea,input[type=file]{font:inherit;color:inherit;width:100%;border:1px solid var(--border);border-radius:8px;background:var(--canvas);padding:.6rem}
+textarea{min-height:6rem;resize:vertical}
+button{justify-self:start;font:inherit;font-weight:600;min-height:44px;padding:0 1.1rem;border:0;border-radius:8px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.hint{margin:0;color:var(--muted);font-size:.875rem;font-weight:400}
+.notice{border-radius:12px;padding:.8rem 1rem;margin-bottom:1rem;border:1px solid var(--border);background:var(--surface)}.notice.error{border-color:light-dark(#b3261e,#f2b8b5)}
+li.upload{display:block}
 `;
 const styleHash =
   'sha256-' + createHash('sha256').update(style).digest('base64');
-const securityPolicy = `default-src 'none'; style-src '${styleHash}'; img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+const securityPolicy = `default-src 'none'; style-src '${styleHash}'; img-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
 
 function page(title: string, body: string): string {
   return `<!doctype html>
@@ -183,10 +202,92 @@ const money = (minor: number) =>
     minor / 100,
   );
 
+const uploadMessages: Record<PortalUploadError, string> = {
+  'zu-gross':
+    'Eine Datei ist größer als 50 MB. Bitte verkleinern Sie sie oder senden Sie sie getrennt.',
+  voll: 'Der Speicherplatz von 1 GB für Ihre Veranstaltung ist belegt. Bitte melden Sie sich bei uns.',
+  leer: 'Bitte wählen Sie mindestens eine Datei aus.',
+  fehler:
+    'Die Übertragung hat nicht geklappt. Es wurde nichts gespeichert. Bitte versuchen Sie es erneut.',
+};
+export const portalUploadErrors = Object.keys(
+  uploadMessages,
+) as PortalUploadError[];
+
+const size = (bytes: number) => {
+  const megabytes = bytes / 1024 / 1024,
+    number = (value: number) =>
+      new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }).format(
+        value,
+      );
+  if (megabytes < 1) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return megabytes < 1000
+    ? `${number(megabytes)} MB`
+    : `${number(megabytes / 1024)} GB`;
+};
+
+// PORTAL-02: one form per area; plain HTML, no script. The note field only
+// exists for the print layout.
+function uploadSections(
+  token: string,
+  content: PortalContent,
+  pending: PendingUpload[],
+): string {
+  const used =
+    content.uploadedBytes +
+    pending.reduce((sum, upload) => sum + upload.sizeBytes, 0);
+  const free = Math.max(0, portalEventLimit - used);
+  const form = (area: 'layout' | 'other', extra: string, button: string) =>
+    `<form method="post" action="/kundenportal/${token}/uploads" enctype="multipart/form-data">
+<input type="hidden" name="area" value="${area}">${extra}
+<label>Dateien<input type="file" name="files" multiple></label>
+<p class="hint">Jede Datei bis 50 MB, insgesamt bis 1 GB (noch frei: ${escapeHtml(size(free))}). Große Mengen bitte in mehreren Sendungen. Lassen Sie die Seite während der Übertragung geöffnet.</p>
+<button type="submit">${button}</button></form>`;
+  const layout = content.printLayout
+    ? `<section aria-labelledby="layout-heading"><h2 id="layout-heading">Material für Ihr Drucklayout</h2>
+<p>Senden Sie uns Logos, Fotos oder Schriften und beschreiben Sie Ihre Wünsche zu Text, Farben und Stil.</p>${form(
+        'layout',
+        `
+<label>Ihre Wünsche (optional)<textarea name="note" maxlength="2000"></textarea></label>`,
+        'Senden',
+      )}</section>`
+    : '';
+  const sent = [
+    ...pending,
+    ...content.uploads.map((upload) => ({ ...upload })),
+  ];
+  const list = sent.length
+    ? `<section aria-labelledby="sent-heading"><h2 id="sent-heading">Bereits gesendet</h2><ul>${sent
+        .map(
+          (upload) =>
+            `<li class="upload"><strong>${escapeHtml(upload.name ?? 'Nachricht zum Drucklayout')}</strong><span class="meta">${
+              upload.area === 'layout' ? 'Drucklayout · ' : ''
+            }${upload.name ? escapeHtml(size(upload.sizeBytes)) + ' · ' : ''}${new Intl.DateTimeFormat(
+              'de-DE',
+              {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+                timeZone: content.event.timeZone,
+              },
+            ).format(new Date(upload.receivedAt))}</span></li>`,
+        )
+        .join('')}</ul></section>`
+    : '';
+  return `<div id="dateien">${layout}<section aria-labelledby="files-heading"><h2 id="files-heading">${
+    content.printLayout ? 'Weitere Dateien' : 'Dateien senden'
+  }</h2>
+<p>Unterlagen für Ihre Veranstaltung, zum Beispiel einen Ablaufplan.</p>${form('other', '', 'Hochladen')}</section>${list}</div>`;
+}
+
 export function renderPortalPage(
   token: string,
   content: PortalContent,
   expiresAt: Date,
+  extras: {
+    pending?: PendingUpload[];
+    sent?: number;
+    error?: PortalUploadError;
+  } = {},
 ): string {
   const { event } = content;
   const day = event.date
@@ -224,9 +325,14 @@ export function renderPortalPage(
     )
     .join('');
   const title = day ? `Veranstaltung am ${day}` : 'Ihre Veranstaltung';
+  const notice = extras.error
+    ? `<p class="notice error" role="alert">${uploadMessages[extras.error]}</p>`
+    : extras.sent
+      ? `<p class="notice" role="status">Vielen Dank, Ihre Sendung ist angekommen.</p>`
+      : '';
   return page(
     title,
-    `<header>${content.business ? `<p>${escapeHtml(content.business)}</p>` : ''}<h1>Ihre Veranstaltung</h1></header>
+    `<header>${content.business ? `<p>${escapeHtml(content.business)}</p>` : ''}<h1>Ihre Veranstaltung</h1></header>${notice}
 <section aria-labelledby="event-heading"><h2 id="event-heading">Veranstaltung</h2>${
       rows.length
         ? `<dl>${rows.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join('')}</dl>`
@@ -237,6 +343,7 @@ export function renderPortalPage(
         ? `<ul>${documents}</ul>`
         : '<p class="empty">Noch keine Dokumente freigegeben.</p>'
     }</section>
+${uploadSections(token, content, extras.pending ?? [])}
 <footer>Dieser Link ist persönlich und gültig bis ${new Intl.DateTimeFormat('de-DE', { dateStyle: 'long', timeZone: event.timeZone }).format(expiresAt)}.</footer>`,
   );
 }
@@ -249,6 +356,15 @@ function fileName(kind: PortalDocumentKind, number: string): string {
     .replace(/\s+/g, '-');
   return (safe || 'Dokument') + '.pdf';
 }
+
+// Content published before PORTAL-02 lacks the upload fields until the
+// core publishes it again.
+const withUploadDefaults = (content: PortalContent): PortalContent => ({
+  ...content,
+  printLayout: content.printLayout ?? false,
+  uploads: content.uploads ?? [],
+  uploadedBytes: content.uploadedBytes ?? 0,
+});
 
 export function registerPortalGateway(app: FastifyInstance, options: Options) {
   const { pool, tenantId, keys, responseKey, now, checkKeys, probe } = options;
@@ -427,7 +543,9 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
       return {
         linkId: row.link_id,
         expiresAt: new Date(row.expires_at),
-        content: JSON.parse(plain.toString('utf8')) as PortalContent,
+        content: withUploadDefaults(
+          JSON.parse(plain.toString('utf8')) as PortalContent,
+        ),
       };
     } catch {
       return null;
@@ -451,15 +569,30 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
     required: ['token'],
     properties: { token: { type: 'string', maxLength: 64 } },
   };
-  app.get<{ Params: { token: string } }>(
+  app.get<{
+    Params: { token: string };
+    Querystring: { gesendet?: string; fehler?: string };
+  }>(
     '/kundenportal/:token',
     {
       config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
-      schema: { params: tokenParams },
+      schema: {
+        params: tokenParams,
+        querystring: {
+          type: 'object',
+          properties: {
+            gesendet: { type: 'string', maxLength: 3 },
+            fehler: { type: 'string', maxLength: 20 },
+          },
+        },
+      },
     },
     async (request, reply) => {
       const portal = await open(request.params.token);
       if (!portal) return html(reply, 404, unavailablePage());
+      const error = portalUploadErrors.find(
+        (code) => code === request.query.fehler,
+      );
       return html(
         reply,
         200,
@@ -467,10 +600,30 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
           request.params.token,
           portal.content,
           portal.expiresAt,
+          {
+            pending: await pendingPortalUploads(
+              pool,
+              tenantId,
+              request.params.token,
+              portal.linkId,
+            ),
+            sent: Number(request.query.gesendet) || 0,
+            ...(error ? { error } : {}),
+          },
         ),
       );
     },
   );
+  registerPortalUploadGateway(app, {
+    pool,
+    tenantId,
+    keys,
+    responseKey,
+    now,
+    checkKeys,
+    probe,
+    open,
+  });
   app.get<{ Params: { token: string; fileId: string } }>(
     '/kundenportal/:token/files/:fileId',
     {

@@ -11,6 +11,7 @@ import { database, type Connection } from './database.js';
 import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
 import { newPortalToken } from './portal-crypto.js';
+import { printLayoutState } from './print-layout.js';
 
 export class PortalError extends Error {}
 
@@ -41,7 +42,21 @@ export type PortalContent = {
     grossMinor: number;
     pdfHash: string;
   }[];
+  /** PORTAL-02: the print layout area shows only when one is booked. */
+  printLayout: boolean;
+  /** What already arrived, newest first (at most 50), and its total size. */
+  uploads: {
+    area: PortalUploadArea;
+    name: string | null;
+    sizeBytes: number;
+    receivedAt: string;
+  }[];
+  uploadedBytes: number;
 };
+export type PortalUploadArea = 'layout' | 'other';
+/** PORTAL-02 limits, user decision 10.12.2026. */
+export const portalFileLimit = 50 * 1024 * 1024,
+  portalEventLimit = 1024 * 1024 * 1024;
 
 export type PortalLinkRow = {
   id: string;
@@ -127,6 +142,22 @@ export async function portalContent(
        AND d.pdf_hash IS NOT NULL AND d.number IS NOT NULL
      ORDER BY d.issued_at, d.number`,
   );
+  const uploads = await query<{
+    area: PortalUploadArea;
+    file_name: string | null;
+    size_bytes: string | number;
+    received_at: Date;
+  }>(
+    connection,
+    sql`SELECT area, file_name, size_bytes, received_at FROM portal_uploads
+         WHERE tenant_id = ${tenantId} AND event_id = ${eventId}
+         ORDER BY received_at DESC, id LIMIT 50`,
+  );
+  const [total] = await query<{ bytes: string | number }>(
+    connection,
+    sql`SELECT coalesce(sum(size_bytes), 0) AS bytes FROM portal_uploads
+         WHERE tenant_id = ${tenantId} AND event_id = ${eventId}`,
+  );
   return {
     version: 1,
     business: event.business?.trim() ?? '',
@@ -145,6 +176,15 @@ export async function portalContent(
       grossMinor: Number(row.gross_minor),
       pdfHash: row.pdf_hash,
     })),
+    printLayout: (await printLayoutState(connection, tenantId, eventId))
+      .included,
+    uploads: uploads.map((row) => ({
+      area: row.area,
+      name: row.file_name === null ? null : row.file_name.slice(0, 120),
+      sizeBytes: Number(row.size_bytes),
+      receivedAt: new Date(row.received_at).toISOString(),
+    })),
+    uploadedBytes: Number(total?.bytes ?? 0),
   };
 }
 
@@ -202,6 +242,15 @@ export type PortalView = {
     grossMinor: number;
     released: boolean;
   }[];
+  /** PORTAL-02: everything the customer sent, newest first. */
+  uploads: {
+    id: string;
+    area: PortalUploadArea;
+    fileName: string | null;
+    note: string | null;
+    sizeBytes: number;
+    receivedAt: string;
+  }[];
 };
 
 export function portalRepository(
@@ -256,6 +305,19 @@ export function portalRepository(
          AND d.state = 'final' AND d.pdf_hash IS NOT NULL AND d.number IS NOT NULL
        ORDER BY d.issued_at, d.number`,
     );
+    const uploads = await query<{
+      id: string;
+      area: PortalUploadArea;
+      file_name: string | null;
+      note: string | null;
+      size_bytes: string | number;
+      received_at: Date;
+    }>(
+      connection,
+      sql`SELECT id, area, file_name, note, size_bytes, received_at FROM portal_uploads
+           WHERE tenant_id = ${tenantId} AND event_id = ${eventId}
+           ORDER BY received_at DESC, id`,
+    );
     let link: PortalView['link'] = null;
     if (row) {
       const current = linkRow(row),
@@ -279,6 +341,14 @@ export function portalRepository(
         issuedAt: new Date(entry.issued_at).toISOString(),
         grossMinor: Number(entry.gross_minor),
         released: entry.released,
+      })),
+      uploads: uploads.map((entry) => ({
+        id: entry.id,
+        area: entry.area,
+        fileName: entry.file_name,
+        note: entry.note,
+        sizeBytes: Number(entry.size_bytes),
+        receivedAt: new Date(entry.received_at).toISOString(),
       })),
     };
   }
@@ -395,7 +465,7 @@ export function registerPortalRoutes(
   const viewSchema = {
     type: 'object',
     additionalProperties: false,
-    required: ['link', 'documents'],
+    required: ['link', 'documents', 'uploads'],
     properties: {
       link: {
         anyOf: [
@@ -433,6 +503,29 @@ export function registerPortalRoutes(
             issuedAt: { type: 'string' },
             grossMinor: { type: 'integer' },
             released: { type: 'boolean' },
+          },
+        },
+      },
+      uploads: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: [
+            'id',
+            'area',
+            'fileName',
+            'note',
+            'sizeBytes',
+            'receivedAt',
+          ],
+          properties: {
+            id: uuid,
+            area: { type: 'string', enum: ['layout', 'other'] },
+            fileName: { type: ['string', 'null'] },
+            note: { type: ['string', 'null'] },
+            sizeBytes: { type: 'integer' },
+            receivedAt: { type: 'string' },
           },
         },
       },

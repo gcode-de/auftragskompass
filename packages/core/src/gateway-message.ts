@@ -11,7 +11,12 @@ export type GatewayKind =
   | 'forms.receipt'
   | 'portal.publish'
   | 'portal.file'
-  | 'portal.receipt';
+  | 'portal.receipt'
+  | 'portal.uploads.pull'
+  | 'portal.uploads.batch'
+  | 'portal.upload.chunk'
+  | 'portal.upload.data'
+  | 'portal.uploads.ack';
 export type GatewayKey = {
   id: string;
   tenantId: string;
@@ -39,10 +44,14 @@ type Context = {
 };
 export const gatewayMessageLimit = 65_536;
 // PORTAL-01: a released document travels as one message (base64 of a sealed
-// PDF); every other kind keeps the small limit.
+// PDF), and so does a chunk of a customer upload (PORTAL-02); every other
+// kind keeps the small limit.
 export const gatewayFileMessageLimit = 8 * 1024 * 1024;
-const limitFor = (kind: GatewayKind) =>
-  kind === 'portal.file' ? gatewayFileMessageLimit : gatewayMessageLimit;
+export const gatewayMessageLimitFor = (kind: GatewayKind) =>
+  kind === 'portal.file' || kind === 'portal.upload.data'
+    ? gatewayFileMessageLimit
+    : gatewayMessageLimit;
+const limitFor = gatewayMessageLimitFor;
 const keyIdPattern = '^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$';
 const uuidPattern =
   '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
@@ -104,6 +113,11 @@ const validMessage = compile({
           'portal.publish',
           'portal.file',
           'portal.receipt',
+          'portal.uploads.pull',
+          'portal.uploads.batch',
+          'portal.upload.chunk',
+          'portal.upload.data',
+          'portal.uploads.ack',
         ],
       },
       payload: { type: 'object' },
@@ -134,6 +148,8 @@ function permitted(direction: GatewayDirection, kind: GatewayKind) {
         'inquiries.receipt',
         'forms.receipt',
         'portal.receipt',
+        'portal.uploads.batch',
+        'portal.upload.data',
       ].includes(kind)
     : [
         'inquiries.pull',
@@ -141,6 +157,9 @@ function permitted(direction: GatewayDirection, kind: GatewayKind) {
         'forms.publish',
         'portal.publish',
         'portal.file',
+        'portal.uploads.pull',
+        'portal.upload.chunk',
+        'portal.uploads.ack',
       ].includes(kind);
 }
 function mac(body: string, key: GatewayKey) {

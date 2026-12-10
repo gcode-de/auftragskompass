@@ -21,7 +21,21 @@ export type PortalView = {
     grossMinor: number;
     released: boolean;
   }[];
+  /** PORTAL-02: what the customer sent, newest first. */
+  uploads?: {
+    id: string;
+    area: 'layout' | 'other';
+    fileName: string | null;
+    note: string | null;
+    sizeBytes: number;
+    receivedAt: string;
+  }[];
 };
+
+const fileSize = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }).format(bytes / 1024 / 1024)} MB`;
 
 const kindLabels: Record<Kind, string> = {
   offer: 'Angebot',
@@ -241,6 +255,48 @@ export function EventPortal({
           Festgeschriebene Dokumente lassen sich hier für den Kunden freigeben.
         </p>
       )}
+      {view.uploads?.length ? (
+        <section
+          className="portal-uploads"
+          aria-labelledby={'portal-uploads-' + eventId}
+        >
+          <h5 id={'portal-uploads-' + eventId}>Vom Kunden gesendet</h5>
+          <ul>
+            {view.uploads.map((upload) => (
+              <li key={upload.id}>
+                {/* Download only: customer files are not virus scanned
+                    and never open inline. */}
+                {upload.fileName ? (
+                  <a
+                    href={
+                      '/api/v1/events/' +
+                      eventId +
+                      '/portal/uploads/' +
+                      upload.id +
+                      '/file'
+                    }
+                    download
+                  >
+                    {upload.fileName}
+                  </a>
+                ) : (
+                  <span>Nachricht zum Drucklayout</span>
+                )}
+                <small>
+                  {upload.area === 'layout' ? 'Drucklayout · ' : ''}
+                  {upload.fileName ? fileSize(upload.sizeBytes) + ' · ' : ''}
+                  {new Intl.DateTimeFormat('de-DE', {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                    timeZone,
+                  }).format(new Date(upload.receivedAt))}
+                </small>
+                {upload.note && <p className="portal-note">{upload.note}</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {link && (
         <details className="portal-manage">
           <summary>Link erneuern oder sperren</summary>

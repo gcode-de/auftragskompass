@@ -16,6 +16,7 @@ import {
   registerEventFieldRoutes,
   registerPortalRoutes,
   registerPrintLayoutRoutes,
+  registerPortalUploadRoutes,
   registerCancellationReportRoutes,
   registerReminderRoutes,
   registerTaskRoutes,
@@ -163,6 +164,8 @@ try {
     registerPortalRoutes(app, pool, auth.tenantId, {
       gatewayOrigin: inquiryEmbedFromEnv(process.env).gatewayOrigin ?? '',
     });
+    // PORTAL-02: what customers sent, as downloads only.
+    registerPortalUploadRoutes(app, pool, auth.tenantId, documentStore);
     registerCancellationReportRoutes(app, pool, auth.tenantId);
     registerReminderRoutes(app, pool, auth.tenantId);
     registerTaskRoutes(app, pool, auth.tenantId);
