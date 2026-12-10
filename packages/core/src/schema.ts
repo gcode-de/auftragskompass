@@ -140,6 +140,8 @@ export const products = pgTable('products', {
   taxBasisPoints: integer('tax_basis_points').notNull(),
   state: text('state').notNull(),
   position: integer('position').notNull(),
+  // PRINT-01: the product includes an individual print layout.
+  printLayout: boolean('print_layout').notNull().default(false),
   version: integer('version').notNull().default(1),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
 });

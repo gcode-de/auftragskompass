@@ -3657,6 +3657,7 @@ summary {
 .event-detail-section,
 .event-aside-contact,
 .event-aside-location,
+.event-aside-print,
 .event-aside-portal {
   min-width: 0;
   padding: 1rem;
@@ -3666,6 +3667,7 @@ summary {
 }
 .event-aside-contact,
 .event-aside-location,
+.event-aside-print,
 .event-aside-portal {
   border-color: transparent;
   box-shadow: var(--shadow-aside);
@@ -3681,11 +3683,13 @@ summary {
 .event-detail-section > h4:first-child,
 .event-aside-contact > h4:first-child,
 .event-aside-location > h4:first-child,
+.event-aside-print > h4:first-child,
 .event-aside-portal > h4:first-child {
   margin-block-start: 0;
 }
 .event-aside-contact,
 .event-aside-location,
+.event-aside-print,
 .event-aside-portal {
   margin-block-start: 1rem;
   overflow-wrap: anywhere;
@@ -3699,6 +3703,7 @@ summary {
     .event-detail-section,
     .event-aside-contact,
     .event-aside-location,
+    .event-aside-print,
     .event-aside-portal
   )
   > h4:first-child {
@@ -7758,7 +7763,12 @@ input[type='checkbox'].switch:disabled {
   color: var(--selected-ink);
 }
 :root[data-theme='dark']
-  :is(.event-aside-contact, .event-aside-location, .event-aside-portal) {
+  :is(
+    .event-aside-contact,
+    .event-aside-location,
+    .event-aside-print,
+    .event-aside-portal
+  ) {
   border-color: var(--border);
 }
 .snackbar {
@@ -8173,5 +8183,19 @@ input[type='checkbox'].switch:disabled {
   outline-offset: 2px;
 }
 .event-aside-portal .portal-message:empty {
+  display: none;
+}
+
+/* PRINT-01: the print layout card - the answer with its reason, then the
+   hand override as a plain select. */
+.event-aside-print .print-layout-reason {
+  margin-block: 0 0.75rem;
+}
+.event-aside-print .print-layout-message {
+  margin-block: 0.5rem 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.event-aside-print .print-layout-message:empty {
   display: none;
 }

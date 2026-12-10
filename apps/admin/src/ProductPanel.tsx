@@ -22,6 +22,7 @@ type Product = {
   taxBasisPoints: number;
   state: string;
   position: number;
+  printLayout?: boolean | undefined;
 };
 type Draft = {
   name: string;
@@ -32,6 +33,7 @@ type Draft = {
   tax: string;
   position: string;
   state: string;
+  printLayout: boolean;
 };
 type MoneyField = 'price' | 'tax';
 const stateLabels: Record<string, string> = {
@@ -108,6 +110,7 @@ function blankDraft(taxBasisPoints = 1900): Draft {
     tax: formatHundredths(taxBasisPoints),
     position: '0',
     state: 'active',
+    printLayout: false,
   };
 }
 function productDraft(row: Product): Draft {
@@ -120,6 +123,7 @@ function productDraft(row: Product): Draft {
     tax: formatHundredths(row.taxBasisPoints),
     position: String(row.position),
     state: row.state,
+    printLayout: row.printLayout ?? false,
   };
 }
 function hundredths(
@@ -348,6 +352,7 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
       taxBasisPoints: tax.value,
       position: Number(values.position),
       state: values.state,
+      printLayout: values.printLayout,
     };
     try {
       const response = await fetch(
@@ -953,6 +958,19 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
                   value={values.position}
                   onChange={(event) => update('position', event.target.value)}
                 />
+              </label>
+              {/* PRINT-01: decides whether a booking with this product
+                  includes an individual print layout. */}
+              <label>
+                <input
+                  name="printLayout"
+                  type="checkbox"
+                  checked={values.printLayout}
+                  onChange={(event) =>
+                    update('printLayout', event.target.checked)
+                  }
+                />
+                Enthält individuelles Drucklayout
               </label>
               <label>
                 Produktzustand

@@ -267,6 +267,7 @@ test('duplicate opens a new record and copies the state one to one', async () =>
         taxBasisPoints: 1900,
         position: 0,
         state: 'active',
+        printLayout: false,
       }),
     }),
   );
@@ -368,6 +369,7 @@ test('keeps the field contract, its defaults and the 0 and maximum amounts', asy
     taxBasisPoints: 0,
     position: 7,
     state: 'active',
+    printLayout: false,
   });
   // The largest exact amount and the 100 % ceiling survive unchanged.
   dialog = await openCreate();
@@ -389,17 +391,23 @@ test('keeps the field contract, its defaults and the 0 and maximum amounts', asy
   expect(posted[1]!.priceMinor).toBe(Number.MAX_SAFE_INTEGER);
   expect(posted[1]!.taxBasisPoints).toBe(10000);
   expect(posted[1]!.version).toBeUndefined();
-  // Editing sends the read version and the chosen state.
+  // Editing sends the read version, the chosen state and the PRINT-01 mark.
   dialog = await openEdit('Synthetic product');
   fireEvent.change(within(dialog).getByLabelText('Produktzustand'), {
     target: { value: 'inactive' },
   });
+  const layout = within(dialog).getByLabelText(
+    'Enthält individuelles Drucklayout',
+  ) as HTMLInputElement;
+  expect(layout.checked).toBe(false);
+  fireEvent.click(layout);
   submitSave(dialog);
   await screen.findByText(
     summaryText('Synthetic product – 19,99 € Brutto – 19 % – Stück – Inaktiv'),
   );
   expect(posted[2]!.version).toBe(1);
   expect(posted[2]!.state).toBe('inactive');
+  expect(posted[2]!.printLayout).toBe(true);
 });
 
 test('reports invalid decimal values per field and never sends a request', async () => {
