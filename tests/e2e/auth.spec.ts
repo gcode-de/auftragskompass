@@ -41,6 +41,7 @@ import { registerContactRoutes } from '../../packages/core/src/contacts.js';
 import { registerProductRoutes } from '../../packages/core/src/products.js';
 import { registerResourceRoutes } from '../../packages/core/src/resources.js';
 import { registerMasterDataRoutes } from '../../packages/core/src/master-data.js';
+import { registerEventStateRoutes } from '../../packages/core/src/event-states.js';
 import { registerCancellationReportRoutes } from '../../packages/core/src/cancellation-report.js';
 import { registerReminderRoutes } from '../../packages/core/src/reminders.js';
 import { registerTaskRoutes } from '../../packages/core/src/tasks.js';
@@ -231,6 +232,7 @@ async function signInScenario(
     }
     registerAccessRoutes(app, pool, config.tenantId, mode);
     registerMasterDataRoutes(app, pool, config.tenantId);
+    registerEventStateRoutes(app, pool, config.tenantId);
     registerCancellationReportRoutes(app, pool, config.tenantId);
     registerReminderRoutes(app, pool, config.tenantId);
     registerTaskRoutes(app, pool, config.tenantId);
@@ -4929,14 +4931,16 @@ async function signInScenario(
         .click();
       await openRecord
         .getByRole('combobox', { name: 'Status des Events', exact: true })
-        .selectOption('option');
+        .selectOption({ label: 'Option' });
       for (const area of ['Dateien', 'E-Mails', 'Details'])
         await openRecord
           .getByRole('button', { name: area, exact: true })
           .click();
       await expect(
-        openRecord.getByRole('combobox', { name: 'Status des Events' }),
-      ).toHaveValue('option');
+        openRecord
+          .getByRole('combobox', { name: 'Status des Events' })
+          .locator('option:checked'),
+      ).toHaveText('Option');
       // The chosen area keeps the keyboard focus for the next Tab press.
       await openRecord
         .getByRole('button', { name: 'Dateien', exact: true })
@@ -5052,7 +5056,7 @@ async function signInScenario(
     await record.getByRole('button', { name: 'Details', exact: true }).click();
     await record
       .getByRole('combobox', { name: 'Status des Events', exact: true })
-      .selectOption('option');
+      .selectOption({ label: 'Option' });
     await record.getByRole('button', { name: 'Status speichern' }).click();
     await expect(
       record.getByText('Status gespeichert.', { exact: true }),
@@ -7017,9 +7021,9 @@ async function signInScenario(
       websiteRecord.getByText('Kontakt noch offen.', { exact: true }),
     ).toBeVisible();
     // The recovered website entry is an Option, never a booking.
-    await expect(websiteRecord.getByLabel('Status des Events')).toHaveValue(
-      'option',
-    );
+    await expect(
+      websiteRecord.getByLabel('Status des Events').locator('option:checked'),
+    ).toHaveText('Option');
     expect(
       (
         await pool.query(
@@ -7284,7 +7288,7 @@ async function signInScenario(
     await expect(desktopBrand).toBeVisible();
     await expect(desktopBrand).toHaveAttribute('href', '#events');
     const detailStatus = page.getByLabel('Status des Events');
-    await detailStatus.selectOption('option');
+    await detailStatus.selectOption({ label: 'Option' });
     let homePrompt = '';
     page.once('dialog', (dialog) => {
       homePrompt = dialog.message();
@@ -7292,7 +7296,7 @@ async function signInScenario(
     });
     await desktopBrand.click();
     await expect(page).toHaveURL(/#event-/);
-    await expect(detailStatus).toHaveValue('option');
+    await expect(detailStatus.locator('option:checked')).toHaveText('Option');
     expect(homePrompt).toContain('Ungespeicherte Eingaben verwerfen');
     page.once('dialog', (dialog) => void dialog.accept());
     await desktopBrand.click();
