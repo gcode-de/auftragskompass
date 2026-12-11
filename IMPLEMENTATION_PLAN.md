@@ -1070,7 +1070,7 @@ Freigabe fragen. Keine echten Kundenaktionen.
       **MAIL-TPL-01d — Standard-Dateianhänge: Daten und Sendeweg** _(22.11.2026 weiter geteilt, „kleine vollständige Änderungen“)_: additive Migration `mail_template_attachments` (Vorlage → Bibliotheksdatei) und `mail_file_attachments` (Mail → Bibliotheksdatei; der bestehende Vertrag `mail_attachments` mit seinem „nur finale Dokumente“-Trigger bleibt bytegleich unverändert) samt eigenem Trigger „nur `state='available'` und aktueller Prüfstand“; die Vorlage speichert/antwortet ihre `attachmentFileIds` (nur existierende, verfügbare Dateien); `scheduleDocumentSend` akzeptiert `fileIds`, prüft jede Datei erneut (fehlende/archivierte Datei = ganze Auftrag wird mit `attachment_unavailable` abgelehnt, nie stillschweigend weggelassen) und der Worker liest beide Anhangtabellen pro Versuch neu; der Dialog zeigt die Standardanhänge der übernommenen Vorlage sichtbar/entfernbar und benennt fehlende Dateien vor dem Versand. **Tests:** Migration/Trigger, Anlage/Update der Vorlagenanhänge, Sendeweg mit/ohne Dateien, fehlende/archivierte Datei, Worker-Lesepfad, Idempotenz, Outbox unverändert. Commit `feat: attach library files to document mails`. **01d abgenommen (22.11.2026):** Migration 0075 (`mail_template_attachments` + `mail_file_attachments` mit Verfügbarkeits-Triggern; der Vertrag `mail_attachments` von 0071 bleibt bytegleich); `mail-templates.ts` speichert/antwortet `attachmentFileIds` (keep-on-absent, höchstens 20, erneute Verfügbarkeitsprüfung + Trigger, `attachment_unavailable` statt Weglassen); `scheduleDocumentSend` akzeptiert `fileIds`, friert je Datei Speicherschlüssel/Hash/Größe ein, `mail_file_attachments` (Server-erzeugter Dateiname aus `display_name`), der Worker liest beide Anhangtabellen pro Versuch neu und verifiziert den SHA-256 (beschädigt/ersetzt = `attachment_unavailable`), Antworten und Replays nennen `files`; der Dialog zeigt die Standardanhänge sichtbar/entfernbar und sendet die Verbleibenden. Integration mail 27/27 + mail-templates 6/6 + identity (Migrationspin 0075) – inkl. Worker-Bytes-Beleg, Rollback ohne Nachricht bei fehlender Datei, Replays mit identischen Dateien; Component 142/142 (Anhang sichtbar/reisend/entfernbar). Ehrliche Grenze: die Anhangswahl in den Einstellungen folgt in 01e. Beobachtungspunkt (23.11.2026 geschlossen): die Picker-Einfügung landete nach Leerzeichen/Fokusverlust gelegentlich an falscher Stelle – Ursache war ein Render-Rennschild im Inhalts-Sync von `MailBodyEditor` (veralteter Prop-Wert überschrieb getippten Text); mit dem Guard gegen den zuletzt gesehenen Prop behoben (ATTACH-01b).
       **MAIL-TPL-01e — Anhänge in den Einstellungen wählen:** in „E-Mail-Vorlagen“ die wählbaren Dateien aus der vorhandenen Bibliothek (nur verfügbare) pro Vorlage auswählen/entfernen; Zustände ehrlich (keine Datei/keine Auswahl), Zählverträge unverändert. **Tests:** Component/UX, betroffene E2E, axe. Commit `feat: choose template attachments in the settings`. **01e abgenommen (23.11.2026):** „Standard-Anhänge“ in „E-Mail-Vorlagen“: die Auswahl zeigt die verfügbaren Bibliotheksdateien (Name/Medientyp/Größe) als Checkboxen; eine nicht mehr verfügbare, aber noch gewählte Datei bleibt benannt und einzeln entfernbar (Zustände ehrlich, „Keine verfügbaren Dateien in der Bibliothek.“); jede Speicherung sendet die Gesamtmenge `attachmentFileIds`, `attachment_unavailable` wird verständlich benannt. Component mail-templates-panel 14/14 (inkl. Auswahl/Entfernen und Abweisung mit Namensnennung), volle Component-Suite 1062/1062, unit 391/391, E2E `mail-templates-settings.spec.ts` 1/1 (Auswahl → Speichern → erneutes Öffnen zeigt die Wahl; axe im bestehenden Abschnitt ohne Befund); format/lint/typecheck/docs/workspace grün. **Damit ist MAIL-TPL-01 vollständig.**
       **Gesamtabnahme:** Mandanten-/Rollen-/CSRF-Fälle in jedem Slice; dieselben neun Platzhalter und dieselbe Formatierung wie MAIL-EDITOR-01; keine echten Mail-/Kundeninhalte im Repo, ausschließlich synthetische Daten; pro Slice volle schnelle Gates + betroffene Integration/E2E und Changed-Code-Coverage ≥80 %.
-- [ ] **MAIL-LATER — IMAP-Postfach/Planung** (BKP022/BKP025 der Parität): erst nach MAIL-ACCOUNT-01/MAIL-EDITOR-01/MAIL-TPL-01.
+- [x] **MAIL-LATER — IMAP-Postfach/Planung** (BKP022/BKP025 der Parität): erst nach MAIL-ACCOUNT-01/MAIL-EDITOR-01/MAIL-TPL-01.
 
 - [ ] **PARITY-REST — weitere Bookitup-Parität und Designsystem** (GOAL-Priorität 4): kleine belegte Paritätsslices in UI/UX/Logik; Designsystem aus bestehenden Tokens/Komponenten konsolidieren, mobil/Desktop und Hell/Dunkel prüfen; kein dekorativer Redesign-Großumbau, keine neue Abstraktion ohne Bedarf.
 
@@ -1101,7 +1101,7 @@ Branches nach dem Merge löschen.
       ohne Ablehnung; die beiden Specs ohne `app.close()` schließen die App vor
       dem Entleeren. Lokal 3/3 der betroffenen Specs grün; Main-CI des Merges
       ist der Nachweis.
-- [ ] **EDITOR-02 — Editor-Upgrade: Icons, Werkzeuge, Enter/Shift+Enter**:
+- [x] **EDITOR-02 — Editor-Upgrade: Icons, Werkzeuge, Enter/Shift+Enter**:
       TinyMCE-Prüfung dokumentiert (docs/mail-editor.md; Ergebnis: kein Tausch –
       Lizenz GPL/proprietär für ein öffentliches Repo, ≈1,24 MB Assets gegen
       129 KB gzip, Inline-Styles kollidieren mit dem Sanitizing; TipTap bleibt).
@@ -1116,7 +1116,7 @@ Branches nach dem Merge löschen.
       Zustände), E2E (Enter/Shift+Enter gegen die echte Textalternative, Icons,
       axe 0, 320/1280 beide Themes). Commit `feat: upgrade the mail editor
 toolbar and line breaks`.
-- [ ] **ATTACH-01 — Spontane Anhänge im Mail-Dialog** _(23.11.2026 in 01a/01b
+- [x] **ATTACH-01 — Spontane Anhänge im Mail-Dialog** _(23.11.2026 in 01a/01b
       geteilt, „kleine vollständige Änderungen“)_.
       **ATTACH-01a — Anhänge sichtbar/entfernbar, drei Quellen:** der Mail-Dialog
       zeigt alle Anhänge als eine Liste mit Lösch-Icon, Löschen erst nach
@@ -1229,7 +1229,7 @@ toolbar and line breaks`.
       Adressen landen als `cc_addresses`; Outbox-/Idempotenzverträge
       unverändert. Integration 36/36, Component 161/161.
 
-- [ ] **DOCS-BOOKITUP — Dokumentenverwaltung wie bei bookitup** _(23.11.2026
+- [x] **DOCS-BOOKITUP — Dokumentenverwaltung wie bei bookitup** _(23.11.2026
       konkretisiert)_. **Belege:** die CSV `Dokumente-2026-alle-arten-status.csv`
       ist eine reine Kopfzeile und belegt die Spaltenstruktur der globalen Liste
       (Dokumentnummer, Dokumenttyp, Dokumentdatum, Kundenname, Dokumentensumme,
@@ -1264,6 +1264,12 @@ toolbar and line breaks`.
       im Editor sichtbar/änderbar, Umfang am vorhandenen Ressourcenmodell
       klein halten). **Tests:** Component/Integration. Commit
       `feat: link document positions to resources`.
+      **Stand 11.12.2026:** Bereits erfüllt, kein eigener Slice. Produkte
+      werden in der Ressourcenakte unter „Verknüpfte Produkte“ mit
+      Ressourcen verbunden (#229), und bestätigte Positionen reservieren
+      diese automatisch (RES-AUTO-01, #230). Eine zweite Verknüpfung je
+      Position würde das doppeln; sie entsteht nur auf ausdrücklichen
+      Wunsch.
 
 - [x] **DOCS-01 — Globale Dokumente wie in der CSV** _(11.12.2026)_: Spalte
       „Kunde“ (Kontakt des Dokuments), „Angenommen“ als Hinweis bei
@@ -1903,7 +1909,7 @@ Gesamtrahmen bleiben vorerst aus.
 
 - [x] **CI-DOC-01 — `test: cover offer dialog dismissal`**: Dialog-Abbruch, Escape und Fokus-Rückkehr sowie die Sperre während laufender Anlage gezielt prüfen; bestehende Abdeckungsschwellen beibehalten.
 
-- [ ] **DOC-CREATE-02 — Quellengebundene Dokumentarten**: Für Auftragsbestätigung, Anzahlungs-, Schluss- und Standardrechnung sowie Korrektur zulässige Quellbelege und Versionen im Dialog auswählen. Bestehende Status-, Mandanten-, CSRF-, Nummern- und Unveränderlichkeitsschutzregeln erhalten; Gutschrift als vorhandene Korrekturrichtung behandeln. Freie, von Quelldokumenten unabhängige Anlage erfordert eigene fachlich vollständige Slices statt Umgehung bestehender Regeln.
+- [x] **DOC-CREATE-02 — Quellengebundene Dokumentarten**: Für Auftragsbestätigung, Anzahlungs-, Schluss- und Standardrechnung sowie Korrektur zulässige Quellbelege und Versionen im Dialog auswählen. Bestehende Status-, Mandanten-, CSRF-, Nummern- und Unveränderlichkeitsschutzregeln erhalten; Gutschrift als vorhandene Korrekturrichtung behandeln. Freie, von Quelldokumenten unabhängige Anlage erfordert eigene fachlich vollständige Slices statt Umgehung bestehender Regeln.
 
 - [x] **DOC-CREATE-02.1 — `feat: select source offer for order confirmation`**: Den Event-Dokumentdialog um die Auswahl „Auftragsbestätigung“ erweitern. Nur finalisierte, angenommene Angebote des aktuellen Events ohne vorhandene Auftragsbestätigung sind auswählbar. Die Bestätigung verwendet den bestehenden versionsgebundenen POST-Pfad, CSRF-Token, Fehler-/Reload- und Duplicate-Schutz; Inline-Aktion und Dialog dürfen keinen doppelten POST auslösen. Abnahme: geeignete Quelle auswählbar, andere Zustände/Duplikate ausgeschlossen, Abbruch/Escape ohne Request, genau ein POST mit Angebots-ID und -Version, Fehler/unklare Antwort sichtbar und Fokus wird nach Schließen zurückgegeben.
 
@@ -1917,7 +1923,7 @@ Gesamtrahmen bleiben vorerst aus.
 
 - [x] **DOC-PRODUCT-01.1 — `style: align existing document position fields`**: Im Dokumenteditor Beschreibung, Menge, Einheit, Brutto-Einzelpreis, Steuer und Rabatt mit sichtbaren Labels auf breiten Editorflächen in einer Zeile ausrichten. Auf schmalen Editorflächen nach verfügbarer Breite ohne Überlauf umbrechen. Abnahme: Desktop, schmaler Desktop-Container und Mobilbreiten im synthetischen Browserablauf, gleichbleibende Tastaturreihenfolge und gespeicherte Werte. Lokale Abnahme: Chromium mit PostgreSQL, 1440 px, simulierter 22rem-Container und 390/320 px, sichtbare Labels, 44px Eingabehöhe, Tab-Reihenfolge und gespeicherte Werte geprüft. 35 Komponententests grün.
 
-- [ ] **DOC-PRODUCT-01 — Produktoptionen in Dokumenten**: Produkt-/Positionsdarstellung und die fehlenden belegten Optionen Brutto/Netto und Rabatt in Euro oder Prozent mit exakter Minor-Unit-Arithmetik, revisionssicherer Speicherung und Mobilansicht ausarbeiten; Produktstamm und bestehende finale Dokumente bleiben unverändert. Keine Ressourcenverknüpfung vortäuschen, bevor Datenmodell und Konfliktregeln vorhanden sind. **Aufgeteilt gemäß priorisierter Dokumentreihe (20.11.2026): DOC-PRODUCT-01.3 (Brutto/Netto), .4 (Positions-Rabatt Euro/Prozent), .5 (kommentierter Gesamtrabatt), .6 (Position als Produkt speichern); DOC-PRODUCT-01.1/.2 sind abgeschlossene Stil-Unter-Slices.**
+- [x] **DOC-PRODUCT-01 — Produktoptionen in Dokumenten**: Produkt-/Positionsdarstellung und die fehlenden belegten Optionen Brutto/Netto und Rabatt in Euro oder Prozent mit exakter Minor-Unit-Arithmetik, revisionssicherer Speicherung und Mobilansicht ausarbeiten; Produktstamm und bestehende finale Dokumente bleiben unverändert. Keine Ressourcenverknüpfung vortäuschen, bevor Datenmodell und Konfliktregeln vorhanden sind. **Aufgeteilt gemäß priorisierter Dokumentreihe (20.11.2026): DOC-PRODUCT-01.3 (Brutto/Netto), .4 (Positions-Rabatt Euro/Prozent), .5 (kommentierter Gesamtrabatt), .6 (Position als Produkt speichern); DOC-PRODUCT-01.1/.2 sind abgeschlossene Stil-Unter-Slices.**
 
 - [x] **DOC-UX-02 — `style: prioritize event documents before library files`**: Geschäftsdokumente in der Event-Dateiansicht vor Bibliotheksdateien anzeigen; Verknüpfen, Lade-/Fehlerzustände und Navigation erhalten.
 
