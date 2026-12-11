@@ -1,26 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { registerUnsavedChanges } from './unsaved-changes.js';
+import {
+  baseStatuses,
+  stateLabel,
+  useSetStatusNames,
+  type EventState,
+} from './status-names.js';
+
+export { baseStatuses, stateLabel, type EventState };
 
 // STATUS-01: the tenant's event statuses, grouped by the five base statuses.
 // The base decides what a status does (reservations, deadlines, filters); the
 // name and emoji are free. The last status of a base can be renamed, never
 // deleted - an event always needs a status.
-export type EventState = {
-  id: string;
-  baseStatus: string;
-  name: string;
-  emoji: string;
-  position: number;
-  version: number;
-  eventCount?: number;
-};
-export const baseStatuses = [
-  ['inquiry', 'Anfrage'],
-  ['option', 'Option'],
-  ['booked', 'Gebucht'],
-  ['unavailable', 'Nicht verfügbar'],
-  ['cancelled', 'Annulliert'],
-] as const;
 const baseHints: Record<string, string> = {
   inquiry: 'zählt als offene Anfrage',
   option: 'Ressourcen werden vorgemerkt',
@@ -28,19 +20,6 @@ const baseHints: Record<string, string> = {
   unavailable: 'Termin war nicht verfügbar',
   cancelled: 'mit Absagegrund',
 };
-/** The label shown for an event: its own status, else the first of its base. */
-export function stateLabel(
-  states: EventState[],
-  status: string,
-  stateId?: string | null,
-) {
-  const state =
-    states.find((entry) => entry.id === stateId) ??
-    states.find((entry) => entry.baseStatus === status);
-  if (!state) return undefined;
-  return state.emoji ? state.emoji + ' ' + state.name : state.name;
-}
-
 type Draft = {
   baseStatus: string;
   name: string;
@@ -55,6 +34,7 @@ const empty: Draft = {
 };
 
 export function EventStatesPanel({ csrfToken }: { csrfToken: string }) {
+  const setStatusNames = useSetStatusNames();
   const editor = useRef<HTMLDetailsElement>(null),
     nameInput = useRef<HTMLInputElement>(null),
     saving = useRef(false);
@@ -76,7 +56,9 @@ export function EventStatesPanel({ csrfToken }: { csrfToken: string }) {
   async function refresh() {
     const response = await fetch('/api/v1/event-states');
     if (!response.ok) throw new Error('load');
-    setRows((await response.json()) as EventState[]);
+    const loaded = (await response.json()) as EventState[];
+    setRows(loaded);
+    setStatusNames(loaded);
     setLoadFailed(false);
   }
   useEffect(() => {

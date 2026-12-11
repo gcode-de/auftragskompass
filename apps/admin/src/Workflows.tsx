@@ -1,3 +1,4 @@
+import { useStatusNames } from './status-names.js';
 import {
   useEffect,
   useId,
@@ -67,7 +68,6 @@ export const anchorLabels: [string, string][] = [
   ['event_end', 'Event-Ende'],
   ['created', 'Erstellung'],
 ];
-const anchorName = new Map(anchorLabels);
 const untilLabels: [string, string][] = [
   ...anchorLabels,
   ['customer_reply', 'Kundenantwort'],
@@ -81,6 +81,15 @@ export const statusLabels: [string, string][] = [
   ['cancelled', 'Annulliert'],
 ];
 const statusName = new Map(statusLabels);
+type Names = (status: string) => string;
+const fixedNames: Names = (status) => statusName.get(status) ?? status;
+// STATUS-02: the status anchors speak the tenant's names.
+const statusAnchors = new Set(['option', 'booked', 'cancelled']);
+function anchorText(anchor: string, names: Names) {
+  return statusAnchors.has(anchor)
+    ? 'Status ' + names(anchor)
+    : (untilName.get(anchor) ?? anchor);
+}
 const units: Record<Unit, [string, string]> = {
   hours: ['Stunde', 'Stunden'],
   days: ['Tag', 'Tage'],
@@ -99,8 +108,8 @@ const stateLabels: Record<State, string> = {
 };
 
 // "1 Tag vor Event-Beginn, 09:00 Uhr"; zero reads as "am Tag von".
-export function ruleText(step: Step) {
-  const anchor = anchorName.get(step.anchor) ?? step.anchor;
+export function ruleText(step: Step, names: Names = fixedNames) {
+  const anchor = anchorText(step.anchor, names);
   const [one, many] = units[step.offsetUnit];
   const rule =
     step.offsetAmount === 0
@@ -117,14 +126,13 @@ export function ruleText(step: Step) {
 
 // TASKS-04: "nur bei Gebucht · entfällt bei „Rechnung bezahlt“ · alle 7
 // Tage, höchstens 3-mal"; empty without rules.
-export function conditionText(step: Step) {
+export function conditionText(step: Step, names: Names = fixedNames) {
   return [
     step.statuses.length
-      ? 'nur bei ' +
-        step.statuses.map((code) => statusName.get(code) ?? code).join(', ')
+      ? 'nur bei ' + step.statuses.map(names).join(', ')
       : '',
     step.untilAnchor
-      ? `entfällt bei „${untilName.get(step.untilAnchor) ?? step.untilAnchor}“`
+      ? `entfällt bei „${anchorText(step.untilAnchor, names)}“`
       : '',
     step.repeatDays && step.repeatMax
       ? `${step.repeatDays === 1 ? 'täglich' : `alle ${step.repeatDays} Tage`}, höchstens ${step.repeatMax}-mal`
@@ -299,6 +307,7 @@ const payload = (workflow: Draft) => ({
 
 export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
   const id = useId();
+  const names = useStatusNames();
   const [workflows, setWorkflows] = useState<Workflow[] | null>(null),
     [types, setTypes] = useState<Option[]>([]),
     [packages, setPackages] = useState<Option[]>([]),
@@ -522,14 +531,16 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
           {workflow.steps.map((step) => (
             <li key={step.id}>
               <span>{step.title}</span>
-              <span className="workflow-rule">{ruleText(step)}</span>
+              <span className="workflow-rule">{ruleText(step, names)}</span>
               {step.action && (
                 <span className="workflow-rule">
                   {actionKindLabels[step.action.kind]}
                 </span>
               )}
-              {conditionText(step) && (
-                <span className="workflow-rule">{conditionText(step)}</span>
+              {conditionText(step, names) && (
+                <span className="workflow-rule">
+                  {conditionText(step, names)}
+                </span>
               )}
             </li>
           ))}
@@ -646,11 +657,12 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
   const rulesFields = (step: Step, index: number, key: string) => (
     <details className="workflow-rules">
       <summary>
-        Regeln{conditionText(step) ? `: ${conditionText(step)}` : ''}
+        Regeln
+        {conditionText(step, names) ? `: ${conditionText(step, names)}` : ''}
       </summary>
       <fieldset className="workflow-rule-statuses">
         <legend>Nur bei Status (leer: immer)</legend>
-        {statusLabels.map(([code, label]) => (
+        {statusLabels.map(([code]) => (
           <label key={code}>
             <input
               type="checkbox"
@@ -668,7 +680,7 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
                 })
               }
             />
-            {label}
+            {names(code)}
           </label>
         ))}
       </fieldset>
@@ -683,9 +695,9 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
           }
         >
           <option value="">Nie</option>
-          {untilLabels.map(([value, label]) => (
+          {untilLabels.map(([value]) => (
             <option key={value} value={value}>
-              {label}
+              {anchorText(value, names)}
             </option>
           ))}
         </select>,
@@ -957,9 +969,9 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
                         changeStep(index, { anchor: event.target.value })
                       }
                     >
-                      {anchorLabels.map(([value, name]) => (
+                      {anchorLabels.map(([value]) => (
                         <option key={value} value={value}>
-                          {name}
+                          {anchorText(value, names)}
                         </option>
                       ))}
                     </select>,
@@ -980,7 +992,7 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
                       />,
                     )}
                   <p className="workflow-rule task-form-hint">
-                    Fällig: {ruleText(step)}
+                    Fällig: {ruleText(step, names)}
                   </p>
                   <TaskActionFields
                     id={id + key + 'action-'}

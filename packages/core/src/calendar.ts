@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import type { FastifyInstance } from 'fastify';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { effectiveVenue } from './venue.js';
+import { eventStateLabelSql } from './event-states.js';
 import { and, asc, eq, gte, lte, lt, gt, sql, isNull } from 'drizzle-orm';
 import {
   tenants,
@@ -90,6 +91,8 @@ export function calendarRepository(pool: Pool, tenantId: string) {
               id: events.id,
               name: events.name,
               status: events.status,
+              // STATUS-02: the tenant's name for the status.
+              statusLabel: sql<string | null>`${eventStateLabelSql('events')}`,
               eventDate: events.eventDate,
               startsAt: events.startsAt,
               endsAt: events.endsAt,
@@ -259,6 +262,7 @@ export function registerCalendarRoutes(
     id: string,
     name: string,
     status: string,
+    statusLabel: nullable,
     eventDate: nullable,
     startsAt: nullable,
     endsAt: nullable,

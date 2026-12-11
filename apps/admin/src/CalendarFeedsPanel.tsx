@@ -1,3 +1,4 @@
+import { useStatusNames } from './status-names.js';
 import { useEffect, useState } from 'react';
 type Feed = {
   id: string;
@@ -24,10 +25,14 @@ const feedStatuses = [
   ['unavailable', 'Nicht verfügbar', false],
   ['cancelled', 'Annulliert', false],
 ] as const;
-function feedSummary(feed: Feed, types: EventType[]) {
+function feedSummary(
+  feed: Feed,
+  types: EventType[],
+  names: (status: string) => string,
+) {
   const statuses = feedStatuses
       .filter(([code]) => (feed.statuses ?? []).includes(code))
-      .map(([, label]) => label)
+      .map(([code]) => names(code))
       .join(', '),
     kinds = feed.eventTypeIds?.length
       ? feed.eventTypeIds
@@ -49,6 +54,7 @@ function feedSummary(feed: Feed, types: EventType[]) {
   );
 }
 export function CalendarFeedsPanel({ csrfToken }: { csrfToken: string }) {
+  const names = useStatusNames();
   const [feeds, setFeeds] = useState<Feed[]>([]),
     [resources, setResources] = useState<Resource[]>([]),
     [types, setTypes] = useState<EventType[]>([]),
@@ -183,7 +189,7 @@ export function CalendarFeedsPanel({ csrfToken }: { csrfToken: string }) {
           </label>
           <fieldset className="feed-choices">
             <legend>Buchungsstatus</legend>
-            {feedStatuses.map(([code, label, preset]) => (
+            {feedStatuses.map(([code, , preset]) => (
               <label key={code}>
                 <input
                   type="checkbox"
@@ -191,7 +197,7 @@ export function CalendarFeedsPanel({ csrfToken }: { csrfToken: string }) {
                   value={code}
                   defaultChecked={preset}
                 />
-                {label}
+                {names(code)}
               </label>
             ))}
           </fieldset>
@@ -253,7 +259,7 @@ export function CalendarFeedsPanel({ csrfToken }: { csrfToken: string }) {
               ? (resources.find((r) => r.id === feed.resourceId)?.name ??
                 'Ressource')
               : 'Alle Events'}{' '}
-            · {feedSummary(feed, types)} · läuft nicht ab
+            · {feedSummary(feed, types, names)} · läuft nicht ab
             <button
               className="tertiary-action"
               disabled={busy}

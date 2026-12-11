@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { and, asc, eq, sql } from 'drizzle-orm';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { database, type Connection } from './database.js';
 import { eventStates, events } from './schema.js';
 import { AccessError, lockTenant, requireAdministrator } from './access.js';
@@ -309,4 +310,47 @@ export function registerEventStateRoutes(
       }
     },
   );
+}
+
+const shown = (state: { name: string; emoji: string }) =>
+  state.emoji ? state.emoji + ' ' + state.name : state.name;
+
+/**
+ * STATUS-02: SQL for the name an event's status shows - its own status, else
+ * the first of its base by position - for queries outside the event file.
+ * `alias` is the events table alias of the surrounding query.
+ */
+export function eventStateLabelSql(alias: string) {
+  if (!/^[a-z_]+$/.test(alias)) throw new Error('invalid alias');
+  return sql.raw(`(SELECT CASE WHEN s.emoji <> '' THEN s.emoji || ' ' || s.name ELSE s.name END
+      FROM event_states s
+     WHERE s.tenant_id = ${alias}.tenant_id
+       AND (s.id = ${alias}.state_id OR (${alias}.state_id IS NULL AND s.base_status = ${alias}.status))
+     ORDER BY s.position, s.name LIMIT 1)`);
+}
+
+/** STATUS-02: each base named by its first status; the fixed name without one. */
+export async function baseStateNames(
+  db: Pick<NodePgDatabase, 'select'>,
+  tenantId: string,
+): Promise<Map<string, string>> {
+  const rows = await db
+    .select({
+      base: eventStates.baseStatus,
+      name: eventStates.name,
+      emoji: eventStates.emoji,
+    })
+    .from(eventStates)
+    .where(eq(eventStates.tenantId, tenantId))
+    .orderBy(asc(eventStates.position), asc(eventStates.name));
+  const names = new Map<string, string>(
+    eventStatuses.map(({ code, label }) => [code, label]),
+  );
+  const named = new Set<string>();
+  for (const row of rows)
+    if (!named.has(row.base)) {
+      named.add(row.base);
+      names.set(row.base, shown(row));
+    }
+  return names;
 }

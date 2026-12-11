@@ -64,15 +64,29 @@ test('a short term waits, no hit says so and a long list asks to narrow it', asy
 });
 
 test('a choice names its date or "ohne Datum" with the status', () => {
+  // STATUS-02: the tenant's name, its own status before its base.
+  const names = (status: string, stateId?: string | null) =>
+    stateId === 's-1'
+      ? '⭐ Option fest'
+      : status === 'option'
+        ? 'Option'
+        : status;
   expect(
-    eventChoiceText({
-      id: 'a',
-      name: 'x',
-      status: 'option',
-      eventDate: '2030-12-31',
-    }),
+    eventChoiceText(
+      { id: 'a', name: 'x', status: 'option', eventDate: '2030-12-31' },
+      names,
+    ),
   ).toBe('31.12.2030 · Option');
   expect(
-    eventChoiceText({ id: 'a', name: 'x', status: 'odd', eventDate: null }),
+    eventChoiceText(
+      { id: 'a', name: 'x', status: 'option', stateId: 's-1', eventDate: null },
+      names,
+    ),
+  ).toBe('ohne Datum · ⭐ Option fest');
+  expect(
+    eventChoiceText(
+      { id: 'a', name: 'x', status: 'odd', eventDate: null },
+      names,
+    ),
   ).toBe('ohne Datum · odd');
 });

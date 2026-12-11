@@ -1,7 +1,7 @@
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { and, asc, eq } from 'drizzle-orm';
 import { eventActivities } from './schema.js';
-import { eventStatuses } from './master-data.js';
+import { baseStateNames } from './event-states.js';
 export async function appendEventActivity(
   db: Pick<NodePgDatabase, 'insert'>,
   tenantId: string,
@@ -44,6 +44,10 @@ export async function readEventActivities(
       ),
     )
     .orderBy(asc(eventActivities.occurredAt), asc(eventActivities.id));
+  // STATUS-02: a change between bases speaks the tenant's names.
+  const names = rows.some((row) => row.kind === 'status_changed')
+    ? await baseStateNames(db, tenantId)
+    : new Map<string, string>();
   return rows.map((row) => ({
     id: row.id.toString(),
     actorId: row.actorId,
@@ -63,6 +67,6 @@ export async function readEventActivities(
               ? 'Ressourcenzuordnung und Dispositionszeitraum geändert.'
               : row.kind === 'updated'
                 ? 'Event geändert.'
-                : `Status von ${eventStatuses.find((s) => s.code === row.previousStatus)!.label} auf ${eventStatuses.find((s) => s.code === row.nextStatus)!.label} geändert.`,
+                : `Status von ${names.get(row.previousStatus!) ?? row.previousStatus} auf ${names.get(row.nextStatus!) ?? row.nextStatus} geändert.`,
   }));
 }

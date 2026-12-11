@@ -9,6 +9,7 @@ import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
 import { digest } from './auth.js';
 import { renderIcs, type IcsOptions, type IcsEvent } from './ics.js';
+import { eventStateLabelSql } from './event-states.js';
 // FEED-02: which events a feed carries; absent means the defaults below.
 export type FeedInput = IcsOptions & {
   resourceId: string | null;
@@ -148,7 +149,8 @@ export function calendarFeedRepository(
               endsAt: string | null;
             } & Record<string, unknown>
           >(
-            sql`SELECT e.id, e.name, e.status, e.event_date AS "eventDate",
+            sql`SELECT e.id, e.name, e.status, ${eventStateLabelSql('e')} AS "statusLabel",
+              e.event_date AS "eventDate",
               e.starts_at AS "startsAt", e.ends_at AS "endsAt", e.description, t.name AS "eventType",
               e.time_zone AS "timeZone", p.name AS "packageName",
               c.name AS "contactName", c.phone AS "contactPhone",
