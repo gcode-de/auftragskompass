@@ -2435,6 +2435,9 @@ const oldListKeys = [
 const metadataKeys = [
   ...oldListKeys,
   'eventName',
+  // DOCS-01: the customer and the event type of the file index.
+  'eventTypeName',
+  'contactName',
   'mailSentAt',
   // UI-BKP-05: the event pill's status and the offer deadline badge.
   'eventStatus',
@@ -2774,10 +2777,26 @@ test('the metadata projection adds event name, local date and PDF eligibility on
       (row) => row.id === legacySeed,
     ),
   ).toMatchObject({ pdfAvailable: true });
+  const weddingType = randomUUID();
+  await pool.query(
+    `INSERT INTO master_data (tenant_id,id,kind,name,position,state,version)
+     VALUES ($1,$2,'event_type','Fictional Wedding Type',0,'active',1)`,
+    [scope, weddingType],
+  );
+  await pool.query(
+    'UPDATE events SET event_type_id=$1 WHERE tenant_id=$2 AND id=$3',
+    [weddingType, scope, ownEvent],
+  );
   const plain = await repo.list(),
     meta = await repo.list({ include: 'metadata' }),
     byId = (rows: { id: string }[], id: string) =>
       rows.find((row) => row.id === id)!;
+  // DOCS-01: the customer and the event type of the linked records.
+  expect(byId(meta, legacySeed)).toMatchObject({
+    contactName: 'Fictional Files Customer',
+    eventName: 'Fictional Files Wedding',
+    eventTypeName: 'Fictional Wedding Type',
+  });
   // Without include the shape is byte-identical to the old contract.
   expect(Object.keys(byId(plain, draft)!).sort()).toEqual(oldListKeys);
   expect(Object.keys(byId(meta, draft)!).sort()).toEqual(metadataKeys);
@@ -2799,6 +2818,8 @@ test('the metadata projection adds event name, local date and PDF eligibility on
 
   expect(byId(meta, withdrawn)).toMatchObject({
     eventName: null,
+    eventTypeName: null,
+    contactName: null,
     pdfAvailable: false,
   });
   // A foreign event is never named, even though the row already carries no

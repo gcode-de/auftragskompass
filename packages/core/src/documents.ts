@@ -454,6 +454,10 @@ export type DocumentMetadataRow = DocumentListRow & {
   eventName: string | null;
   /** UI-BKP-05: the linked event's status code for the pill dot; null like the name. */
   eventStatus: string | null;
+  /** DOCS-01: the linked event's type name, null without one. */
+  eventTypeName: string | null;
+  /** DOCS-01: the tenant contact the document is addressed to, null without one. */
+  contactName: string | null;
   /** UI-BKP-05: the offer deadline of the index, the same values the offer
    * projection answers; `null`/`false` for every other row. */
   offerStatus: OfferStatus | null;
@@ -2491,6 +2495,10 @@ export function documentRepository(
           pdfHash: documents.pdfHash,
           eventName: sql<string | null>`${events.name}`.as('event_name'),
           eventStatus: sql<string | null>`${events.status}`.as('event_status'),
+          eventTypeName: sql<string | null>`${masterData.name}`.as(
+            'event_type_name',
+          ),
+          contactName: sql<string | null>`${contacts.name}`.as('contact_name'),
           offerStatus: sql<string | null>`documents.offer_status`.as(
             'offer_status',
           ),
@@ -2514,6 +2522,22 @@ export function documentRepository(
         .leftJoin(
           events,
           and(eq(events.tenantId, tenantId), eq(events.id, documents.eventId)),
+        )
+        // DOCS-01: Bookitup's list names the customer and the event type; both
+        // joins are tenant-scoped like the event join.
+        .leftJoin(
+          masterData,
+          and(
+            eq(masterData.tenantId, tenantId),
+            eq(masterData.id, events.eventTypeId),
+          ),
+        )
+        .leftJoin(
+          contacts,
+          and(
+            eq(contacts.tenantId, tenantId),
+            eq(contacts.id, documents.contactId),
+          ),
         )
         .where(narrowed)
         .orderBy(desc(documents.issuedAt), desc(documents.id))
@@ -5034,6 +5058,8 @@ export function registerDocumentRoutes(
                   required: [
                     ...listRow.required,
                     'eventName',
+                    'eventTypeName',
+                    'contactName',
                     'mailSentAt',
                     'eventStatus',
                     'offerStatus',
@@ -5050,6 +5076,8 @@ export function registerDocumentRoutes(
                   properties: {
                     ...listRow.properties,
                     eventName: nullableText,
+                    eventTypeName: nullableText,
+                    contactName: nullableText,
                     mailSentAt: mailSentAtField,
                     eventStatus: nullableText,
                     offerStatus: offerFields.offerStatus,

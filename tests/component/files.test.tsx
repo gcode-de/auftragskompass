@@ -360,6 +360,47 @@ test('rows show honest metadata, a real PDF link only when eligible and a native
   expect(urlsOf(fetcher).every((url) => !url.endsWith('/pdf'))).toBe(true);
 });
 
+// DOCS-01: the customer, the accepted offer and the event type, like Bookitup.
+test('rows name the customer, an accepted offer and the event type', async () => {
+  vi.stubGlobal(
+    'fetch',
+    pageFetcher({
+      '*': [
+        {
+          ...draft,
+          state: 'final',
+          number: 'AN-2031-0001',
+          offerStatus: 'accepted',
+          contactName: 'Fictional Customer',
+          eventTypeName: 'Fictional Type',
+        },
+        finalRow,
+      ],
+    }),
+  );
+  render(<FilesPanel />);
+  const offer = (await screen.findByText('Angebot AN-2031-0001')).closest(
+    'tr',
+  )!;
+  expect(within(offer).getByText('Fictional Customer')).toBeTruthy();
+  expect(within(offer).getByText('Angenommen')).toBeTruthy();
+  expect(
+    within(offer).getByRole('link', {
+      name: 'Fictional Type · Fictional Wedding',
+    }),
+  ).toBeTruthy();
+  // An older answer without the new facts shows a dash and the bare name.
+  const invoice = screen.getByText('Rechnung RE-2031-0001').closest('tr')!;
+  expect(
+    within(invoice).getByText('—', { selector: 'td > span' }),
+  ).toBeTruthy();
+  expect(within(invoice).queryByText('Angenommen')).toBeNull();
+  expect(
+    within(invoice).getByRole('link', { name: 'Fictional Wedding' }),
+  ).toBeTruthy();
+  expect(screen.getByRole('columnheader', { name: 'Kunde' })).toBeTruthy();
+});
+
 test('a failed request keeps the last good rows and reports the applied filter state', async () => {
   let fail = false;
   const fetcher = vi.fn(async () =>
@@ -1062,6 +1103,7 @@ test('the table reads in the observed column order', async () => {
   ).toEqual([
     'Status',
     'Dokument',
+    'Kunde',
     'Datum',
     'Betrag',
     'Frist',

@@ -1265,6 +1265,16 @@ toolbar and line breaks`.
       klein halten). **Tests:** Component/Integration. Commit
       `feat: link document positions to resources`.
 
+- [x] **DOCS-01 — Globale Dokumente wie in der CSV** _(11.12.2026)_: Spalte
+      „Kunde“ (Kontakt des Dokuments), „Angenommen“ als Hinweis bei
+      angenommenen Angeboten statt einer eigenen Spalte „Akzeptiert“ (die
+      Tabelle bleibt schmal) und Eventart vor dem Eventnamen. Der
+      Datumsbereich-Filter bestand bereits. Die Metadaten-Liste liefert
+      `contactName` und `eventTypeName` über mandantengebundene Joins.
+      Abnahme: Integration (Namen, null ohne Verknüpfung), Komponente
+      (Spalte, Hinweis, ältere Antwort). Commit
+      `feat: match the global documents table to bookitup`.
+
 ## Nutzauftrag 24.11.2026 (Versandstatus, Event-Mail, Signaturen)
 
 - [x] **MAIL-STATUS-01 — echter Versandstatus statt „vorgemerkt“
