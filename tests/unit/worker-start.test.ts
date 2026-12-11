@@ -513,9 +513,17 @@ describe('worker runtime wiring', () => {
   test('copies into the NAS order folders only with a root, outside readiness', async () => {
     const subject = fixture();
     let report: ((reason: string) => void) | undefined;
-    subject.dependencies.startOrderFolders = (_pool, onFailure, root) => {
+    subject.dependencies.startOrderFolders = (
+      _pool,
+      onFailure,
+      root,
+      _store,
+      photoStore,
+    ) => {
       report = onFailure;
-      subject.state.calls.push('startOrderFolders:' + root);
+      subject.state.calls.push(
+        'startOrderFolders:' + root + (photoStore ? '+photos' : ''),
+      );
       return {
         ready: () => false,
         stop: async () => {
@@ -541,6 +549,20 @@ describe('worker runtime wiring', () => {
     await runtime.close();
     expect(subject.state.calls).toContain(
       'startOrderFolders:/fictional/orders',
+    );
+    // PORTAL-04a: the photo store comes along only when configured.
+    const photos = await startWorkerRuntime(
+      { logLevel: 'silent', documentStorage: '/fictional/store' } as never,
+      {} as never,
+      subject.dependencies,
+      {
+        AK_ORDER_FOLDER_ROOT: '/fictional/orders',
+        AK_PORTAL_PHOTO_STORAGE: '/fictional/photos',
+      },
+    );
+    await photos.close();
+    expect(subject.state.calls).toContain(
+      'startOrderFolders:/fictional/orders+photos',
     );
     expect(subject.state.calls).toContain('warn:order_folder_root_unavailable');
     expect(subject.state.calls).toContain('stopOrderFolders');

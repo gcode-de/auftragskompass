@@ -12,6 +12,7 @@ import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
 import { newPortalToken } from './portal-crypto.js';
 import { printLayoutState } from './print-layout.js';
+import { portalPhotos, type PortalPhotos } from './photo-deliveries.js';
 import {
   portalBookingContent,
   portalBookingView,
@@ -61,6 +62,8 @@ export type PortalContent = {
   uploadedBytes: number;
   /** PORTAL-03: the document offered for online confirmation, if any. */
   booking?: PortalBookingContent;
+  /** PORTAL-04a: released photos and the key to their sealed copies. */
+  photos?: PortalPhotos | null;
 };
 export type PortalUploadArea = 'layout' | 'other';
 /** PORTAL-02 limits, user decision 10.12.2026. */
@@ -195,6 +198,7 @@ export async function portalContent(
     })),
     uploadedBytes: Number(total?.bytes ?? 0),
     booking: await portalBookingContent(connection, tenantId, eventId),
+    photos: await portalPhotos(connection, tenantId, eventId),
   };
 }
 

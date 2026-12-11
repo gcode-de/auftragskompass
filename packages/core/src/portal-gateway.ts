@@ -8,6 +8,13 @@ import type { Pool } from 'pg';
 import { sql } from 'drizzle-orm';
 import AjvCompiler from '@fastify/ajv-compiler';
 import {
+  photoHead,
+  photoSection,
+  photoStyle,
+  registerPhotoGateway,
+} from './photo-gateway.js';
+import type { StorageAdapter } from './storage.js';
+import {
   signGatewayMessage,
   verifyGatewayMessage,
   type GatewayKey,
@@ -52,6 +59,8 @@ type Options = {
   now: () => Date;
   checkKeys: (at: Date) => void;
   probe: (kind: GatewayMessage['kind'], issuedAt: number) => GatewayMessage;
+  /** PORTAL-04a: the sealed photo copies; without it no photo is served. */
+  photoStore?: StorageAdapter | undefined;
 };
 
 const compile = AjvCompiler()(
@@ -107,7 +116,8 @@ const publishPayload = compile({
           tokenHash: hash,
           contentHash: hash,
           expiresAt: { type: 'string', format: 'date-time', maxLength: 40 },
-          content: sealed(60_000),
+          // PORTAL-04a: up to 3000 photo entries travel in the content.
+          content: sealed(900_000),
           files: {
             type: 'array',
             maxItems: 50,
@@ -181,15 +191,16 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px soli
 .hint{margin:0;color:var(--muted);font-size:.875rem;font-weight:400}
 .notice{border-radius:12px;padding:.8rem 1rem;margin-bottom:1rem;border:1px solid var(--border);background:var(--surface)}.notice.error{border-color:light-dark(#b3261e,#f2b8b5)}
 li.upload{display:block}
-`;
+${photoStyle}`;
 const styleHash =
   'sha256-' + createHash('sha256').update(style).digest('base64');
-const securityPolicy = `default-src 'none'; style-src '${styleHash}'; img-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
+// PORTAL-04a: the gallery loads its own images, script and stylesheet.
+const securityPolicy = `default-src 'none'; style-src '${styleHash}' 'self'; img-src 'self'; script-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
 
-function page(title: string, body: string): string {
+function page(title: string, body: string, head = ''): string {
   return `<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow"><title>${escapeHtml(title)}</title><style>${style}</style></head>
+<meta name="robots" content="noindex, nofollow"><title>${escapeHtml(title)}</title><style>${style}</style>${head}</head>
 <body><main>${body}</main></body></html>`;
 }
 
@@ -394,6 +405,7 @@ export function renderPortalPage(
     title,
     `<header>${content.business ? `<p>${escapeHtml(content.business)}</p>` : ''}<h1>Ihre Veranstaltung</h1></header>${notice}
 ${bookingSection(token, content, extras.confirmation ?? null)}
+${photoSection(token, content)}
 <section aria-labelledby="event-heading"><h2 id="event-heading">Veranstaltung</h2>${
       rows.length
         ? `<dl>${rows.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join('')}</dl>`
@@ -406,6 +418,7 @@ ${bookingSection(token, content, extras.confirmation ?? null)}
     }</section>
 ${uploadSections(token, content, extras.pending ?? [])}
 <footer>Dieser Link ist persönlich und gültig bis ${new Intl.DateTimeFormat('de-DE', { dateStyle: 'long', timeZone: event.timeZone }).format(expiresAt)}.</footer>`,
+    photoHead(content),
   );
 }
 
@@ -457,7 +470,7 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
         ? '/sync/v1/portal/publish'
         : '/sync/v1/portal/file',
       {
-        bodyLimit: kind === 'portal.file' ? 8_500_000 : 132_096,
+        bodyLimit: kind === 'portal.file' ? 8_500_000 : 1_048_576,
         config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
         schema: {
           response: {
@@ -691,6 +704,7 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
     probe,
     open,
   });
+  registerPhotoGateway(app, { open, store: options.photoStore });
   app.get<{ Params: { token: string; fileId: string } }>(
     '/kundenportal/:token/files/:fileId',
     {

@@ -1,0 +1,437 @@
+import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
+import {
+  PostgreSqlContainer,
+  type StartedPostgreSqlContainer,
+} from '@testcontainers/postgresql';
+import Fastify, { type FastifyInstance } from 'fastify';
+import { Pool } from 'pg';
+import { randomBytes, randomUUID } from 'node:crypto';
+import {
+  mkdir,
+  mkdtemp,
+  rm,
+  unlink,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import sharp from 'sharp';
+import { migrate } from '../../packages/core/src/identity.js';
+import { bootstrapAccess } from '../../packages/core/src/access.js';
+import { bootstrapPassword } from '../../packages/core/src/password-access.js';
+import { registerAuth } from '../../packages/core/src/auth.js';
+import {
+  registerPortalRoutes,
+  type PortalView,
+} from '../../packages/core/src/portal.js';
+import { deliverPortals } from '../../packages/core/src/portal-delivery.js';
+import { createInquiryGateway } from '../../packages/core/src/inquiry-gateway.js';
+import { migrateGateway } from '../../packages/core/src/gateway-operations.js';
+import type { GatewayKey } from '../../packages/core/src/gateway-message.js';
+import {
+  openPhoto,
+  photoKey,
+  registerPhotoDeliveryRoutes,
+  runPhotoDeliveryPass,
+} from '../../packages/core/src/photo-deliveries.js';
+import {
+  orderRootMarker,
+  startOrderFolders,
+} from '../../packages/core/src/order-folders.js';
+import {
+  localStorageAdapter,
+  type StorageAdapter,
+} from '../../packages/core/src/storage.js';
+
+// PORTAL-04a: the operator releases the "Fotos" folder of an event; the
+// worker stores sealed copies, the portal shows a gallery and a ZIP.
+const tenantId = randomUUID(),
+  email = 'photo.owner@example.invalid',
+  password = 'Fictional password 123!';
+const config = {
+  mode: 'password' as const,
+  origin: 'https://admin.example.invalid',
+  tenantId,
+};
+const epoch = Math.floor(Date.now() / 1000),
+  gatewayOrigin = 'https://fictional-gateway.example.invalid';
+const core: GatewayKey = {
+  id: 'fictional-core',
+  tenantId,
+  direction: 'core-to-gateway',
+  secret: Buffer.alloc(32, 82),
+  notBefore: epoch - 3600,
+  expiresAt: epoch + 3600,
+};
+const gateway: GatewayKey = {
+  ...core,
+  id: 'fictional-gateway',
+  direction: 'gateway-to-core',
+  secret: Buffer.alloc(32, 83),
+};
+const eventId = randomUUID(),
+  folderless = randomUUID(),
+  path = '2031/FB 2031-06-14 Fictional Customer';
+let container: StartedPostgreSqlContainer,
+  pool: Pool,
+  gatewayPool: Pool,
+  app: FastifyInstance,
+  gatewayApp: FastifyInstance,
+  headers: Record<string, string>,
+  root: string,
+  photoRoot: string,
+  photoStore: StorageAdapter,
+  token: string;
+let jpeg: Buffer, png: Buffer;
+const photos = () => join(root, path, 'Fotos');
+
+beforeAll(async () => {
+  container = await new PostgreSqlContainer('postgres:17.6-alpine').start();
+  pool = new Pool({ connectionString: container.getConnectionUri() });
+  await migrate(pool);
+  await pool.query('CREATE DATABASE fictional_photo_gateway');
+  gatewayPool = new Pool({
+    connectionString: container
+      .getConnectionUri()
+      .replace(/\/[^/]+$/, '/fictional_photo_gateway'),
+  });
+  await migrateGateway(gatewayPool);
+  await bootstrapAccess(pool, tenantId, email, 'Fictional', 'Europe/Berlin');
+  await bootstrapPassword(
+    pool,
+    tenantId,
+    email,
+    'fictional.photo',
+    () => password,
+  );
+  for (const id of [eventId, folderless])
+    await pool.query(
+      `INSERT INTO events(tenant_id,id,name,status,source,time_zone,description,notes_html,event_date)
+       VALUES($1,$2,'Fictional photo event','booked','Fictional source','Europe/Berlin','','','2031-06-14')`,
+      [tenantId, id],
+    );
+  await pool.query(
+    `INSERT INTO order_folders (tenant_id, event_id, path) VALUES ($1, $2, $3)`,
+    [tenantId, eventId, path],
+  );
+  root = await mkdtemp(join(tmpdir(), 'ak-photo-orders-'));
+  photoRoot = await mkdtemp(join(tmpdir(), 'ak-photo-store-'));
+  photoStore = localStorageAdapter({ root: photoRoot, maxBytes: 50_000_000 });
+  await mkdir(photos(), { recursive: true });
+  jpeg = await sharp({
+    create: { width: 3000, height: 2000, channels: 3, background: '#c0392b' },
+  })
+    .jpeg()
+    .toBuffer();
+  png = await sharp({
+    create: { width: 400, height: 600, channels: 3, background: '#2c3e50' },
+  })
+    .png()
+    .toBuffer();
+  app = Fastify();
+  await registerAuth(app, pool, config);
+  registerPortalRoutes(app, pool, tenantId, { gatewayOrigin });
+  registerPhotoDeliveryRoutes(app, pool, tenantId);
+  const logged = await app.inject({
+    method: 'POST',
+    url: '/auth/login',
+    headers: { origin: config.origin },
+    payload: { identifier: 'fictional.photo', password },
+  });
+  const cookie = logged.cookies[0]!;
+  const session = {
+    cookie: `${cookie.name}=${cookie.value}`,
+    origin: config.origin,
+  };
+  const me = await app.inject({ url: '/auth/me', headers: session });
+  headers = { ...session, 'x-csrf-token': me.json().csrfToken };
+  gatewayApp = await createInquiryGateway({
+    pool: gatewayPool,
+    storage: {
+      tenantId,
+      keys: [{ id: 'fictional-storage', secret: Buffer.alloc(32, 81) }],
+      activeKeyId: 'fictional-storage',
+      retentionHours: 24,
+      maxStored: 100,
+    },
+    syncKeys: [core, gateway],
+    responseKeyId: gateway.id,
+    allowedOrigins: ['https://fictional-site.example.invalid'],
+    photoStore,
+  });
+  const created = await app.inject({
+    method: 'POST',
+    url: `/api/v1/events/${eventId}/portal`,
+    headers,
+  });
+  token = (created.json() as PortalView).link!.url.split('/').at(-1)!;
+});
+afterAll(async () => {
+  await app?.close();
+  await gatewayApp?.close();
+  await gatewayPool?.end();
+  await pool?.end();
+  await container?.stop();
+  await rm(root, { recursive: true, force: true });
+  await rm(photoRoot, { recursive: true, force: true });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const release = (event = eventId) =>
+  app.inject({
+    method: 'POST',
+    url: `/api/v1/events/${event}/photos`,
+    headers,
+  });
+const state = async () =>
+  (
+    await app.inject({ url: `/api/v1/events/${eventId}/photos`, headers })
+  ).json().delivery;
+const pass = (limitBytes?: number) =>
+  runPhotoDeliveryPass(pool, {
+    root,
+    store: photoStore,
+    ...(limitBytes ? { limitBytes } : {}),
+  });
+async function publish() {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: RequestInit) => {
+      const result = await gatewayApp.inject({
+        method: 'POST',
+        url: url.slice(gatewayOrigin.length),
+        headers: { 'content-type': 'application/json' },
+        payload: init.body as string,
+      });
+      return new Response(result.body, {
+        status: result.statusCode,
+        headers: { 'content-type': 'application/json' },
+      });
+    }),
+  );
+  await deliverPortals(
+    pool,
+    tenantId,
+    { origin: gatewayOrigin, requestKey: core, responseKeys: [gateway] },
+    photoStore,
+  );
+}
+async function files() {
+  const { rows } = await pool.query<{
+    id: string;
+    name: string;
+    width: number;
+    height: number;
+  }>(
+    `SELECT id, name, width, height FROM photo_delivery_files
+      WHERE tenant_id = $1 AND event_id = $2 ORDER BY name`,
+    [tenantId, eventId],
+  );
+  return rows;
+}
+
+test('a release needs an event with an order folder and an administrator', async () => {
+  expect((await release(randomUUID())).statusCode).toBe(404);
+  const missing = await release(folderless);
+  expect(missing.statusCode).toBe(409);
+  expect(missing.json()).toEqual({ error: 'no_folder' });
+  expect(await state()).toBeNull();
+  const started = await release();
+  expect(started.statusCode).toBe(200);
+  expect(started.json().delivery).toMatchObject({
+    state: 'scanning',
+    problem: null,
+    files: 0,
+  });
+  const { rows } = await pool.query(
+    `SELECT count(*)::int AS n FROM audit_events WHERE tenant_id = $1 AND action = 'photo.released'`,
+    [tenantId],
+  );
+  expect(rows[0].n).toBe(1);
+});
+
+test('an empty folder fails visibly and a later release reads the photos', async () => {
+  expect(await pass()).toBe(1);
+  expect(await state()).toMatchObject({
+    state: 'failed',
+    problem: 'no_photos',
+  });
+  await writeFile(join(photos(), 'IMG_0001.jpg'), jpeg);
+  await writeFile(join(photos(), 'IMG_0002.PNG'), png);
+  await writeFile(join(photos(), 'Notizen.txt'), 'not a photo');
+  await writeFile(join(photos(), '.DS_Store'), randomBytes(64));
+  await writeFile(join(photos(), 'kaputt.jpg'), randomBytes(2048));
+  await release();
+  expect(await pass()).toBe(1);
+  expect(await state()).toMatchObject({
+    state: 'released',
+    problem: null,
+    files: 2,
+    bytes: jpeg.byteLength + png.byteLength,
+  });
+  const [big, small] = await files();
+  expect(big).toMatchObject({
+    name: 'IMG_0001.jpg',
+    width: 2048,
+    height: 1365,
+  });
+  expect(small).toMatchObject({
+    name: 'IMG_0002.PNG',
+    width: 400,
+    height: 600,
+  });
+  // Stored sealed: the original bytes never appear in the photo store.
+  const sealed = await photoStore.read(photoKey(big!.id, 'original'));
+  expect(sealed.includes(jpeg.subarray(200, 264))).toBe(false);
+  const { rows } = await pool.query<{ file_key: Buffer }>(
+    `SELECT file_key FROM photo_deliveries WHERE tenant_id = $1 AND event_id = $2`,
+    [tenantId, eventId],
+  );
+  const key = rows[0]!.file_key;
+  expect(openPhoto(key, big!.id, 'original', sealed)).toEqual(jpeg);
+  // A copy under another id or variant does not open.
+  expect(openPhoto(key, small!.id, 'original', sealed)).toBeNull();
+  expect(openPhoto(key, big!.id, 'view', sealed)).toBeNull();
+  const thumb = openPhoto(
+    key,
+    big!.id,
+    'thumb',
+    await photoStore.read(photoKey(big!.id, 'thumb')),
+  )!;
+  expect((await sharp(thumb).metadata()).width).toBe(480);
+});
+
+test('the portal shows a gallery, single photos and a streamed ZIP', async () => {
+  await publish();
+  const page = await gatewayApp.inject({ url: `/kundenportal/${token}` });
+  expect(page.statusCode).toBe(200);
+  expect(page.body).toContain('Alle Fotos herunterladen (ZIP)');
+  expect(page.body).toContain('2 Fotos');
+  expect(page.body).toContain('/kundenportal/assets/galerie.js');
+  expect(page.headers['content-security-policy']).toContain(
+    "script-src 'self'",
+  );
+  const [big, small] = await files();
+  const view = await gatewayApp.inject({
+    url: `/kundenportal/${token}/fotos/${big!.id}/gross`,
+  });
+  expect(view.statusCode).toBe(200);
+  expect(view.headers['content-type']).toBe('image/jpeg');
+  expect((await sharp(view.rawPayload).metadata()).width).toBe(2048);
+  const original = await gatewayApp.inject({
+    url: `/kundenportal/${token}/fotos/${small!.id}/original`,
+  });
+  expect(original.headers['content-type']).toBe('image/png');
+  expect(original.headers['content-disposition']).toContain('IMG_0002.PNG');
+  expect(original.rawPayload).toEqual(png);
+  const zip = await gatewayApp.inject({
+    url: `/kundenportal/${token}/fotos.zip`,
+  });
+  expect(zip.statusCode).toBe(200);
+  expect(zip.headers['content-type']).toBe('application/zip');
+  expect(Number(zip.headers['content-length'])).toBe(zip.rawPayload.byteLength);
+  expect(zip.rawPayload.subarray(0, 4)).toEqual(Buffer.from('PK\x03\x04'));
+  expect(zip.rawPayload.includes(jpeg)).toBe(true);
+  expect(zip.rawPayload.includes(png)).toBe(true);
+  expect(zip.rawPayload.includes(Buffer.from('PK\x05\x06'))).toBe(true);
+  const asset = await gatewayApp.inject({
+    url: '/kundenportal/assets/photoswipe.esm.min.js',
+  });
+  expect(asset.statusCode).toBe(200);
+  expect(asset.headers['content-type']).toContain('text/javascript');
+  // Module scripts are fetched with this host's origin; a foreign one is refused.
+  const module = (origin: string) =>
+    gatewayApp.inject({
+      url: '/kundenportal/assets/galerie.js',
+      headers: { host: 'portal.example.invalid', origin },
+    });
+  expect((await module('https://portal.example.invalid')).statusCode).toBe(200);
+  expect((await module('https://evil.example.invalid')).statusCode).toBe(403);
+});
+
+test('a wrong token, a foreign id or an unknown variant reaches no photo', async () => {
+  const [big] = await files();
+  for (const url of [
+    `/kundenportal/${'x'.repeat(43)}/fotos/${big!.id}/gross`,
+    `/kundenportal/${token}/fotos/${randomUUID()}/gross`,
+    `/kundenportal/${'x'.repeat(43)}/fotos.zip`,
+  ])
+    expect((await gatewayApp.inject({ url })).statusCode).toBe(404);
+  expect(
+    (
+      await gatewayApp.inject({
+        url: `/kundenportal/${token}/fotos/${big!.id}/riesig`,
+      })
+    ).statusCode,
+  ).toBe(400);
+  expect(
+    (await gatewayApp.inject({ url: '/kundenportal/assets/package.json' }))
+      .statusCode,
+  ).toBe(400);
+});
+
+test('reading again follows the folder: removed, replaced and added photos', async () => {
+  const [big, small] = await files();
+  await unlink(join(photos(), 'IMG_0002.PNG'));
+  await writeFile(join(photos(), 'IMG_0003.jpg'), jpeg);
+  await utimes(
+    join(photos(), 'IMG_0001.jpg'),
+    new Date(),
+    new Date(2031, 0, 2),
+  );
+  await release();
+  await pass();
+  const after = await files();
+  expect(after.map((file) => file.name)).toEqual([
+    'IMG_0001.jpg',
+    'IMG_0003.jpg',
+  ]);
+  expect(after[0]!.id).not.toBe(big!.id);
+  for (const id of [big!.id, small!.id])
+    await expect(photoStore.read(photoKey(id, 'thumb'))).rejects.toThrow();
+  expect(await state()).toMatchObject({ state: 'released', files: 2 });
+});
+
+test('more than the limit fails without touching the released photos', async () => {
+  const before = await files();
+  await release();
+  await pass(jpeg.byteLength);
+  expect(await state()).toMatchObject({
+    state: 'failed',
+    problem: 'too_large',
+    files: 2,
+  });
+  expect(await files()).toEqual(before);
+});
+
+test('the folder loop reads releases and reports a failing photo store', async () => {
+  await writeFile(join(root, orderRootMarker), '');
+  await writeFile(join(photos(), 'IMG_0004.jpg'), png);
+  await release();
+  const reasons: string[] = [];
+  const broken = startOrderFolders(pool, (reason) => reasons.push(reason), {
+    root,
+    store: photoStore,
+    photoStore: {
+      put: async () => {
+        throw new Error('fictional photo store failure');
+      },
+      read: (key) => photoStore.read(key),
+      remove: (key) => photoStore.remove(key),
+    },
+    intervalMs: 60_000,
+  });
+  await broken.stop();
+  expect(reasons).toEqual(['photo_delivery_failed']);
+  expect(await state()).toMatchObject({ state: 'scanning', files: 2 });
+  const loop = startOrderFolders(pool, (reason) => reasons.push(reason), {
+    root,
+    store: photoStore,
+    photoStore,
+    intervalMs: 60_000,
+  });
+  await loop.stop();
+  expect(reasons).toEqual(['photo_delivery_failed']);
+  expect(await state()).toMatchObject({ state: 'released', files: 3 });
+});

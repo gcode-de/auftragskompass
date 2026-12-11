@@ -1524,6 +1524,7 @@ export function EventDetails({
                     <EventOrderFolder
                       key={'folder:' + data.event.id}
                       eventId={data.event.id}
+                      csrfToken={csrfToken}
                     />
                     <EventPortal
                       key={'portal:' + data.event.id}

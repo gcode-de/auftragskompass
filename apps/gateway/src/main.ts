@@ -3,6 +3,8 @@ import { Pool } from 'pg';
 import {
   createInquiryGateway,
   loadRuntimeConfig,
+  localStorageAdapter,
+  photoFileMaxBytes,
   migrate,
   migrateGateway,
   loadInquiryConfig,
@@ -38,6 +40,13 @@ try {
     syncKeys: inquiry.syncKeys,
     responseKeyId: inquiry.responseKeyId,
     allowedOrigins: inquiry.allowedOrigins,
+    // PORTAL-04a: read-only view of the sealed photo copies, if configured.
+    photoStore: process.env.AK_PORTAL_PHOTO_STORAGE
+      ? localStorageAdapter({
+          root: process.env.AK_PORTAL_PHOTO_STORAGE,
+          maxBytes: photoFileMaxBytes + 1024,
+        })
+      : undefined,
   });
   app.addHook('onClose', async () => {
     await pool.end();
