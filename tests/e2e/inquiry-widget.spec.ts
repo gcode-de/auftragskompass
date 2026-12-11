@@ -1,10 +1,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
-import {
-  PostgreSqlContainer,
-  type StartedPostgreSqlContainer,
-} from '@testcontainers/postgresql';
+import { testDatabase, type TestDatabase } from './test-database.js';
 import { Pool } from 'pg';
 import { createInquiryGateway } from '../../packages/core/src/inquiry-gateway.js';
 import { migrateGateway } from '../../packages/core/src/gateway-operations.js';
@@ -32,14 +29,14 @@ const key: GatewayKey = {
   notBefore: now.getTime() / 1000 - 60,
   expiresAt: now.getTime() / 1000 + 3600,
 };
-let container: StartedPostgreSqlContainer,
+let container: TestDatabase,
   pool: Pool,
   app: Awaited<ReturnType<typeof createInquiryGateway>>,
   address: string;
 test.setTimeout(120000);
 test.use({ locale: 'de-DE' });
 test.beforeAll(async () => {
-  container = await new PostgreSqlContainer('postgres:17.6-alpine').start();
+  container = await testDatabase();
   pool = new Pool({ connectionString: container.getConnectionUri() });
   // A stopping test container can still deliver one last error on an idle
   // connection ("terminating connection due to administrator command").

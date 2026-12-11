@@ -5,6 +5,8 @@ const e2ePort = process.env.AK_E2E_PORT ?? '14873';
 const e2eOrigin = `http://127.0.0.1:${e2ePort}`;
 export default defineConfig({
   testDir: './e2e',
+  // CI-FLAKE-02: one database server for the run, started before any browser.
+  globalSetup: './e2e/global-setup.ts',
   outputDir: './test-results',
   reporter: 'list',
   // CI-FLAKE-01: the long sign-in scenarios run in parallel on a shared CI
