@@ -89,12 +89,21 @@ die Event-Akte zeigt die Karte „Auftragsordner“.
   Platzhalterwerten bleibt die Mail aus; die Karte nennt den Grund, und
   „Fotos neu einlesen“ versucht es erneut. Der Worker braucht dafür
   `AK_GATEWAY_ORIGIN`.
+- **Löschfrist (PORTAL-05a):** Die Fotos bleiben die am Event
+  eingestellte Zahl von Tagen ab Freigabe im Portal (Vorgabe aus den
+  Einstellungen, ab Werk 30). Danach geht die Lösch-Warnung, 7 Tage später
+  die letzte Warnung, weitere 7 Tage später löscht der Worker die
+  verschlüsselten Kopien. Der NAS-Ordner bleibt unberührt; „Fotos
+  freigeben“ startet danach eine neue Frist. Beide Warnungen haben je eine
+  Vorlage für Sie und Du; `{{photoDeadline}}` nennt das Löschdatum. Kann
+  eine Warnung nicht gehen, wartet der Ablauf und es wird nichts gelöscht.
 - **Logo:** Das Kundenportal zeigt das Logo der Dokumentvorlage
   (verkleinert auf höchstens 480 × 160 px, auf weißem Grund).
 - **API:** `GET /api/v1/events/:id/photos` (Stand) und
   `POST /api/v1/events/:id/photos` (freigeben/neu einlesen; 409
-  `no_folder` ohne Auftragsordner), `GET/PUT /api/v1/settings/photos`.
-  Migrationen 0131 und 0132.
+  `no_folder` ohne Auftragsordner), `GET/PUT /api/v1/settings/photos`,
+  `PUT /api/v1/events/:id/photos/retention` (Frist in Tagen, 1–365).
+  Migrationen 0131 bis 0133.
 
 ### Einrichtung des Fotospeichers
 

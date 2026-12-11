@@ -423,6 +423,7 @@ export {
   photoDeliveryLimitBytes,
   photoFileMaxBytes,
   photoSettings,
+  photoTimeline,
   queuePhotoMail,
   savePhotoSettings,
   type PhotoSettings,
@@ -438,3 +439,7 @@ export {
   type PhotoDeliveryView,
   type PortalPhotos,
 } from './photo-deliveries.js';
+export {
+  registerPhotoRetentionRoutes,
+  runPhotoRetentionPass,
+} from './photo-retention.js';

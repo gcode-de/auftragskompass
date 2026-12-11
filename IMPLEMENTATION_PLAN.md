@@ -50,9 +50,21 @@ danach; alle Mails als Du- und Sie-Vorlage. Siehe
       Integration (Einstellungen, einmalige Mail mit Link, Gründe, Logo),
       Komponente (Einstellungen, Kartenstatus). Commit
       `feat: tell customers when their photos are ready`.
-- [ ] **PORTAL-05 — Löschfrist der Fotos.** Frist am Event mit Vorgabe in
-      den Einstellungen, Warnmail mit einmaliger Verlängerung um 30 Tage im
-      Portal, letzte Warnung, Löschen 7 Tage danach (Du/Sie-Vorlagen).
+- [x] **PORTAL-05a — Löschfrist der Fotos.** Frist in Tagen ab Freigabe
+      am Event (Karte), Vorgabe 30 in Einstellungen → Vorlagen → „Fotos
+      verfügbar“. Nach Ablauf geht die Lösch-Warnung, 7 Tage später die
+      letzte Warnung (bei Verlängerung 30 Tage nach Fristende), weitere 7
+      Tage später löscht der Worker die Portal-Kopien; der NAS-Ordner bleibt.
+      Je Warnung eine Vorlage für Sie und Du, neuer Platzhalter
+      `{{photoDeadline}}`. Ohne zustellbare Warnung wird nicht gelöscht; die
+      Karte nennt Termin, Warnungen und den Grund. Das Portal zeigt
+      „verfügbar bis“. Migration 0133, API
+      `PUT /api/v1/events/:id/photos/retention`. Abnahme: Integration
+      (Ablauf mit Zeitpunkten, Halt ohne Vorlage, Löschung, neue Freigabe,
+      Frist am Event), Komponente (Einstellungen, Kartenstatus, Frist).
+      Commit `feat: delete portal photos after their period`.
+- [ ] **PORTAL-05b — Verlängerung im Portal.** Der Kunde verlängert nach
+      der Lösch-Warnung einmal um 30 Tage per Klick im Kundenportal.
 
 ## Ressourcen einfacher zuweisen (Nutzauftrag 07.12.2026)
 

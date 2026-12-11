@@ -81,7 +81,14 @@ export function photoSection(token: string, content: PortalContent): string {
   const files = content.photos?.files ?? [];
   if (!files.length) return '';
   const base = `/kundenportal/${token}/fotos`,
-    bytes = files.reduce((sum, file) => sum + file.sizeBytes, 0);
+    bytes = files.reduce((sum, file) => sum + file.sizeBytes, 0),
+    // PORTAL-05a: the planned deletion date of the portal copies.
+    deletes = content.photos?.deletesAt
+      ? new Intl.DateTimeFormat('de-DE', {
+          dateStyle: 'long',
+          timeZone: content.event.timeZone,
+        }).format(new Date(content.photos.deletesAt))
+      : '';
   const items = files
     .map(
       (file, index) =>
@@ -89,7 +96,7 @@ export function photoSection(token: string, content: PortalContent): string {
     )
     .join('');
   return `<section aria-labelledby="photos-heading"><h2 id="photos-heading">Fotos</h2>
-<div class="photos-actions"><a class="download" href="${base}.zip" download>Alle Fotos herunterladen (ZIP)</a><span class="meta">${files.length} ${files.length === 1 ? 'Foto' : 'Fotos'} · ${megabytes(bytes)}</span></div>
+<div class="photos-actions"><a class="download" href="${base}.zip" download>Alle Fotos herunterladen (ZIP)</a><span class="meta">${files.length} ${files.length === 1 ? 'Foto' : 'Fotos'} · ${megabytes(bytes)}${deletes ? ` · verfügbar bis ${deletes}` : ''}</span></div>
 <div id="fotos">${items}</div></section>`;
 }
 

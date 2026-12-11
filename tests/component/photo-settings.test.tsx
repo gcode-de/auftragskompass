@@ -13,6 +13,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const retention = {
+  retentionDays: 30,
+  warningTemplateFormal: null,
+  warningTemplateInformal: null,
+  finalTemplateFormal: null,
+  finalTemplateInformal: null,
+};
 const templates = [
   { id: 't-sie', name: 'Fotos Sie', state: 'active' },
   { id: 't-du', name: 'Fotos Du', state: 'active' },
@@ -27,6 +34,7 @@ test('one active template each for Sie and Du is chosen and saved', async () => 
     return Response.json({
       mailTemplateFormal: null,
       mailTemplateInformal: null,
+      ...retention,
     });
   });
   vi.stubGlobal('fetch', fetcher);
@@ -43,6 +51,18 @@ test('one active template each for Sie and Du is chosen and saved', async () => 
   fireEvent.change(screen.getByLabelText('Vorlage für Du'), {
     target: { value: 't-du' },
   });
+  fireEvent.change(
+    screen.getByLabelText('Fotos im Portal (Tage ab Freigabe)'),
+    {
+      target: { value: '45' },
+    },
+  );
+  fireEvent.change(screen.getByLabelText('Lösch-Warnung für Sie'), {
+    target: { value: 't-sie' },
+  });
+  fireEvent.change(screen.getByLabelText('Letzte Warnung für Du'), {
+    target: { value: 't-du' },
+  });
   fireEvent.click(screen.getByRole('button', { name: 'Vorlagen speichern' }));
   expect(
     await screen.findByText('Vorlagen für die Foto-Mail gespeichert.'),
@@ -53,6 +73,10 @@ test('one active template each for Sie and Du is chosen and saved', async () => 
     body: JSON.stringify({
       mailTemplateFormal: 't-sie',
       mailTemplateInformal: 't-du',
+      ...retention,
+      retentionDays: 45,
+      warningTemplateFormal: 't-sie',
+      finalTemplateInformal: 't-du',
     }),
   });
   fireEvent.change(sie, { target: { value: '' } });
@@ -78,6 +102,7 @@ test('loading and saving failures are announced', async () => {
         : Response.json({
             mailTemplateFormal: null,
             mailTemplateInformal: null,
+            ...retention,
           });
     }),
   );

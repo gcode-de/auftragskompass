@@ -97,7 +97,8 @@ export type AuditAction =
   | 'portal.booking_confirmed'
   | 'portal.settings_updated'
   | 'photo.released'
-  | 'photo.settings_updated';
+  | 'photo.settings_updated'
+  | 'photo.retention_updated';
 export async function appendAudit(
   db: Pick<NodePgDatabase, 'insert'>,
   tenantId: string,

@@ -32,9 +32,14 @@ import type { GatewayKey } from '../../packages/core/src/gateway-message.js';
 import {
   openPhoto,
   photoKey,
+  photoTimeline,
   registerPhotoDeliveryRoutes,
   runPhotoDeliveryPass,
 } from '../../packages/core/src/photo-deliveries.js';
+import {
+  registerPhotoRetentionRoutes,
+  runPhotoRetentionPass,
+} from '../../packages/core/src/photo-retention.js';
 import {
   orderRootMarker,
   startOrderFolders,
@@ -136,6 +141,7 @@ beforeAll(async () => {
   await registerAuth(app, pool, config);
   registerPortalRoutes(app, pool, tenantId, { gatewayOrigin });
   registerPhotoDeliveryRoutes(app, pool, tenantId);
+  registerPhotoRetentionRoutes(app, pool, tenantId);
   const logged = await app.inject({
     method: 'POST',
     url: '/auth/login',
@@ -452,9 +458,17 @@ test('the settings name one active template for Sie and one for Du', async () =>
       headers,
       ...(payload ? { payload } : {}),
     });
+  const retention = {
+    retentionDays: 30,
+    warningTemplateFormal: null,
+    warningTemplateInformal: null,
+    finalTemplateFormal: null,
+    finalTemplateInformal: null,
+  };
   expect((await settings('GET')).json()).toEqual({
     mailTemplateFormal: null,
     mailTemplateInformal: null,
+    ...retention,
   });
   for (const [id, name, state, subject, body] of [
     [
@@ -480,15 +494,28 @@ test('the settings name one active template for Sie and one for Du', async () =>
   const refused = await settings('PUT', {
     mailTemplateFormal: archivedTemplate,
     mailTemplateInformal: null,
+    ...retention,
   });
   expect(refused.statusCode).toBe(404);
+  expect(
+    (
+      await settings('PUT', {
+        mailTemplateFormal: null,
+        mailTemplateInformal: null,
+        ...retention,
+        retentionDays: 0,
+      })
+    ).statusCode,
+  ).toBe(400);
   const saved = await settings('PUT', {
     mailTemplateFormal: formalTemplate,
     mailTemplateInformal: informalTemplate,
+    ...retention,
   });
   expect(saved.json()).toEqual({
     mailTemplateFormal: formalTemplate,
     mailTemplateInformal: informalTemplate,
+    ...retention,
   });
 });
 
@@ -616,4 +643,157 @@ test('the portal shows the document logo, shrunk for the web', async () => {
     width: 480,
     height: 160,
   });
+});
+
+// PORTAL-05a: the portal copies expire after the event's period.
+const day = 24 * 60 * 60 * 1000;
+
+test('the period of a release can be changed per event', async () => {
+  const days = (event: string, retentionDays: number) =>
+    app.inject({
+      method: 'PUT',
+      url: `/api/v1/events/${event}/photos/retention`,
+      headers,
+      payload: { retentionDays },
+    });
+  expect((await days(folderless, 10)).statusCode).toBe(404);
+  expect((await days(eventId, 0)).statusCode).toBe(400);
+  const saved = await days(eventId, 45);
+  expect(saved.statusCode).toBe(200);
+  expect(saved.json().delivery).toMatchObject({ retentionDays: 45 });
+  const { delivery } = saved.json();
+  expect(
+    new Date(delivery.deletesAt).getTime() -
+      new Date(delivery.releasedAt).getTime(),
+  ).toBe((45 + 14) * day);
+  await publish();
+  const page = await gatewayApp.inject({ url: `/kundenportal/${token}` });
+  expect(page.body).toMatch(/verfügbar bis \d{1,2}\. \p{L}+ \d{4}/u);
+  await days(eventId, 30);
+});
+
+test('an extension moves the final warning to 30 days after the period', () => {
+  const released_at = new Date('2031-07-01T10:00:00Z');
+  const base = {
+    released_at,
+    retention_days: 30,
+    extended_at: null,
+    warned_at: null,
+    final_warned_at: null,
+    deleted_at: null,
+  };
+  expect(photoTimeline({ ...base, released_at: null })).toBeNull();
+  expect(
+    photoTimeline({ ...base, deleted_at: new Date('2031-09-01') }),
+  ).toBeNull();
+  const end = released_at.getTime() + 30 * day;
+  expect(photoTimeline(base)!.finalDue.getTime()).toBe(end + 7 * day);
+  const extended = photoTimeline({
+    ...base,
+    warned_at: new Date(end),
+    extended_at: new Date(end + day),
+  })!;
+  expect(extended.finalDue.getTime()).toBe(end + 30 * day);
+  expect(extended.deletes.getTime()).toBe(end + 37 * day);
+  const finalWarned = new Date(end + 40 * day);
+  expect(
+    photoTimeline({
+      ...base,
+      warned_at: new Date(end),
+      final_warned_at: finalWarned,
+    })!.deletes.getTime(),
+  ).toBe(finalWarned.getTime() + 7 * day);
+});
+
+test('after the period a warning, a final warning and the deletion follow', async () => {
+  const origin = 'https://portal.example.invalid';
+  await release();
+  await runPhotoDeliveryPass(pool, { root, store: photoStore });
+  const stored = await files();
+  expect(stored.length).toBeGreaterThan(0);
+  await pool.query(
+    `UPDATE photo_deliveries SET released_at = now() - interval '31 days'
+      WHERE tenant_id = $1 AND event_id = $2`,
+    [tenantId, eventId],
+  );
+  const retain = (offset = 0) =>
+    runPhotoRetentionPass(pool, {
+      store: photoStore,
+      portalOrigin: origin,
+      now: new Date(Date.now() + offset),
+    });
+  // Without a warning template the schedule waits and nothing is deleted.
+  expect(await retain(60 * day)).toBe(1);
+  expect(await state()).toMatchObject({
+    retentionMail: 'no_template',
+    warnedAt: null,
+    deletedAt: null,
+  });
+  const warning = randomUUID(),
+    final = randomUUID();
+  for (const [id, subject, body] of [
+    [
+      warning,
+      'Ihre Fotos werden gelöscht',
+      '<p>Bis {{photoDeadline}}: {{portalLink}}</p>',
+    ],
+    [final, 'Letzte Erinnerung', '<p>Am {{photoDeadline}} ist Schluss.</p>'],
+  ] as const)
+    await pool.query(
+      `INSERT INTO mail_templates (tenant_id,id,name,subject,body_html,state) VALUES ($1,$2,$3,$4,$5,'active')`,
+      [tenantId, id, subject, subject, body],
+    );
+  await pool.query(
+    `UPDATE photo_settings SET warning_template_formal = $2, final_template_formal = $3
+      WHERE tenant_id = $1`,
+    [tenantId, warning, final],
+  );
+  const sent = async () =>
+    (
+      await pool.query<{ subject: string; body_html: string }>(
+        `SELECT subject, body_html FROM mail_messages
+          WHERE tenant_id = $1 AND event_id = $2 AND subject <> 'Deine Fotos sind da'
+          ORDER BY created_at`,
+        [tenantId, eventId],
+      )
+    ).rows;
+  expect(await retain()).toBe(1);
+  const warned = await state();
+  expect(warned).toMatchObject({
+    retentionMail: 'queued',
+    finalWarnedAt: null,
+  });
+  expect(warned.warnedAt).not.toBeNull();
+  const [mail] = await sent();
+  expect(mail!.subject).toBe('Ihre Fotos werden gelöscht');
+  expect(mail!.body_html).toContain(`${origin}/kundenportal/${token}`);
+  expect(mail!.body_html).toMatch(/Bis \d{2}\.\d{2}\.\d{4}/);
+  // Nothing more is due until a week after the warning.
+  expect(await retain(6 * day)).toBe(0);
+  expect(await retain(8 * day)).toBe(1);
+  expect((await state()).finalWarnedAt).not.toBeNull();
+  expect((await sent()).map((row) => row.subject)).toEqual([
+    'Ihre Fotos werden gelöscht',
+    'Letzte Erinnerung',
+  ]);
+  expect(await retain(14 * day)).toBe(0);
+  expect(await retain(16 * day)).toBe(1);
+  expect(await state()).toMatchObject({ deletesAt: null, files: 0 });
+  expect((await state()).deletedAt).not.toBeNull();
+  expect(await files()).toEqual([]);
+  for (const file of stored)
+    await expect(photoStore.read(photoKey(file.id, 'thumb'))).rejects.toThrow();
+  expect(await retain(30 * day)).toBe(0);
+  await publish();
+  const page = await gatewayApp.inject({ url: `/kundenportal/${token}` });
+  expect(page.body).not.toContain('fotos.zip');
+  // A new release starts a new period.
+  await release();
+  await runPhotoDeliveryPass(pool, { root, store: photoStore });
+  expect(await state()).toMatchObject({
+    deletedAt: null,
+    warnedAt: null,
+    retentionMail: null,
+  });
+  expect((await state()).files).toBe(stored.length);
 });
