@@ -510,6 +510,60 @@ describe('worker runtime wiring', () => {
     expect(subject.state.calls).toContain('stopDigest');
   });
 
+  test('copies into the NAS order folders only with a root, outside readiness', async () => {
+    const subject = fixture();
+    let report: ((reason: string) => void) | undefined;
+    subject.dependencies.startOrderFolders = (_pool, onFailure, root) => {
+      report = onFailure;
+      subject.state.calls.push('startOrderFolders:' + root);
+      return {
+        ready: () => false,
+        stop: async () => {
+          subject.state.calls.push('stopOrderFolders');
+        },
+      };
+    };
+    const without = await startWorkerRuntime(
+      { logLevel: 'silent', documentStorage: '/fictional/store' } as never,
+      {} as never,
+      subject.dependencies,
+      {},
+    );
+    await without.close();
+    expect(subject.state.calls.join()).not.toContain('startOrderFolders');
+    const runtime = await startWorkerRuntime(
+      { logLevel: 'silent', documentStorage: '/fictional/store' } as never,
+      {} as never,
+      subject.dependencies,
+      { AK_ORDER_FOLDER_ROOT: '/fictional/orders' },
+    );
+    report!('order_folder_root_unavailable');
+    await runtime.close();
+    expect(subject.state.calls).toContain(
+      'startOrderFolders:/fictional/orders',
+    );
+    expect(subject.state.calls).toContain('warn:order_folder_root_unavailable');
+    expect(subject.state.calls).toContain('stopOrderFolders');
+  });
+
+  test('the default order folder loop reports a missing root', async () => {
+    const report = vi.fn();
+    const loop = workerRuntimeDependencies.startOrderFolders!(
+      {} as never,
+      report,
+      '/fictional/missing-root',
+      {
+        put: async () => {},
+        read: async () => Buffer.alloc(0),
+        remove: async () => {},
+      },
+    );
+    await vi.waitFor(() =>
+      expect(report).toHaveBeenCalledWith('order_folder_root_unavailable'),
+    );
+    await loop.stop();
+  });
+
   test('the default task summary loop reports a database failure', async () => {
     const report = vi.fn();
     const loop = workerRuntimeDependencies.startDigest!(

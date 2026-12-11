@@ -13,6 +13,7 @@ import {
   startMailOutbox,
   startMailboxSync,
   startTaskDigest,
+  startOrderFolders,
   smtpMailSender,
   localStorageAdapter,
   type InquirySyncConfig,
@@ -63,6 +64,12 @@ export type WorkerRuntimeDependencies = {
   ): Loop;
   // TASKS-05: the daily task summary; it only orders mail and Telegram jobs.
   startDigest?(pool: Pool, report: () => void, noticeOrigin: string): Loop;
+  startOrderFolders?(
+    pool: Pool,
+    report: (reason: string) => void,
+    root: string,
+    store: StorageAdapter,
+  ): Loop;
   // Returned loops stop in reverse: the drain first, then sync, expiry, pool.
   startExpiry(pool: Pool, report: () => void): Loop & { stop(): Promise<void> };
   // Null means the drain is deliberately unconfigured, not broken.
@@ -114,6 +121,8 @@ export const workerRuntimeDependencies: WorkerRuntimeDependencies = {
     startMailboxSync(pool, report, 60000, { key, store }),
   startDigest: (pool, report, noticeOrigin) =>
     startTaskDigest(pool, report, { origin: noticeOrigin }),
+  startOrderFolders: (pool, report, root, store) =>
+    startOrderFolders(pool, report, { root, store }),
   loadOptionConfig: (env) => loadWebsiteOptionConfig(env),
   optionDrainActive: (env) => loadWebsiteOptionDrainActivation(env),
   startDrain: (pool, dependencies, config, entry, error) =>
@@ -210,6 +219,17 @@ export async function startWorkerRuntime(
         env.AK_AUTH_ORIGIN ?? '',
       )
     : null;
+  // NAS-01: order folders on the NAS. Optional, and never part of readiness:
+  // a NAS outage must not take the administration down.
+  const folders =
+    dependencies.startOrderFolders && env.AK_ORDER_FOLDER_ROOT
+      ? dependencies.startOrderFolders(
+          pool,
+          (reason) => app.log.warn(reason),
+          env.AK_ORDER_FOLDER_ROOT,
+          localStorageAdapter({ root: config.documentStorage }),
+        )
+      : null;
   const telegram = telegramKey
     ? startTelegramNotifications(
         pool,
@@ -300,6 +320,7 @@ export async function startWorkerRuntime(
     async close() {
       if (drain) await drain.stop();
       if (digest) await digest.stop();
+      if (folders) await folders.stop();
       if (telegram) await telegram.stop();
       if (inbox) await inbox.stop();
       if (mail) await mail.stop();

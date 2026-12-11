@@ -3658,6 +3658,7 @@ summary {
 .event-aside-contact,
 .event-aside-location,
 .event-aside-print,
+.event-aside-folder,
 .event-aside-portal {
   min-width: 0;
   padding: 1rem;
@@ -3668,6 +3669,7 @@ summary {
 .event-aside-contact,
 .event-aside-location,
 .event-aside-print,
+.event-aside-folder,
 .event-aside-portal {
   border-color: transparent;
   box-shadow: var(--shadow-aside);
@@ -3684,12 +3686,14 @@ summary {
 .event-aside-contact > h4:first-child,
 .event-aside-location > h4:first-child,
 .event-aside-print > h4:first-child,
+.event-aside-folder,
 .event-aside-portal > h4:first-child {
   margin-block-start: 0;
 }
 .event-aside-contact,
 .event-aside-location,
 .event-aside-print,
+.event-aside-folder,
 .event-aside-portal {
   margin-block-start: 1rem;
   overflow-wrap: anywhere;
@@ -8269,4 +8273,17 @@ input[type='checkbox'].switch:disabled {
 .portal-settings-draft {
   color: var(--danger-ink);
   font-weight: 600;
+}
+
+/* NAS-01: the NAS path as quiet code, wrapping anywhere. */
+.event-aside-folder p {
+  margin-block: 0 0.5rem;
+}
+.event-aside-folder code {
+  overflow-wrap: anywhere;
+}
+.event-aside-folder .event-folder-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
 }

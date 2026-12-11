@@ -39,6 +39,7 @@ import type { EventRow } from './EventPanel.js';
 import { stateLabel, type EventState } from './EventStatesPanel.js';
 import { EventCustomFields } from './EventFields.js';
 import { EventPortal } from './EventPortal.js';
+import { EventOrderFolder } from './EventOrderFolder.js';
 import { EventPrintLayout } from './EventPrintLayout.js';
 type Detail = {
   event: EventRow;
@@ -1519,6 +1520,10 @@ export function EventDetails({
                       eventId={data.event.id}
                       csrfToken={csrfToken}
                       revision={dispatchRevision}
+                    />
+                    <EventOrderFolder
+                      key={'folder:' + data.event.id}
+                      eventId={data.event.id}
                     />
                     <EventPortal
                       key={'portal:' + data.event.id}
