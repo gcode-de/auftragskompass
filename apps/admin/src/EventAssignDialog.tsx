@@ -1,3 +1,4 @@
+import { useStatusNames } from './status-names.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ModalDialog } from './ModalDialog.js';
 
@@ -7,25 +8,22 @@ type Found = {
   id: string;
   name: string;
   status: string;
+  stateId?: string | null;
   eventDate: string | null;
-};
-const statusLabels: Record<string, string> = {
-  inquiry: 'Anfrage',
-  option: 'Option',
-  booked: 'Gebucht',
-  unavailable: 'Nicht verfügbar',
-  cancelled: 'Annulliert',
 };
 const shown = 20;
 
-export function eventChoiceText(event: Found) {
+export function eventChoiceText(
+  event: Found,
+  statusName: (status: string, stateId?: string | null) => string,
+) {
   const date = event.eventDate
     ? new Date(event.eventDate + 'T12:00:00Z').toLocaleDateString('de-DE', {
         dateStyle: 'medium',
         timeZone: 'UTC',
       })
     : 'ohne Datum';
-  return `${date} · ${statusLabels[event.status] ?? event.status}`;
+  return `${date} · ${statusName(event.status, event.stateId)}`;
 }
 
 export function EventAssignDialog({
@@ -43,6 +41,7 @@ export function EventAssignDialog({
   onAssign: (eventId: string | null) => void;
   onClose: () => void;
 }) {
+  const statusName = useStatusNames();
   const titleId = useId();
   const [query, setQuery] = useState(initialQuery);
   const [found, setFound] = useState<Found[] | null>(null);
@@ -131,7 +130,7 @@ export function EventAssignDialog({
                 onClick={() => onAssign(event.id)}
               >
                 <strong>{event.name}</strong>
-                <span>{eventChoiceText(event)}</span>
+                <span>{eventChoiceText(event, statusName)}</span>
               </button>
             </li>
           ))}

@@ -12,6 +12,8 @@ export type IcsEvent = {
   id: string;
   name: string;
   status: string;
+  /** STATUS-02: the tenant's name for the status; the fixed name without. */
+  statusLabel?: string | null;
   eventDate: string | null;
   startsAt: Date | null;
   endsAt: Date | null;
@@ -111,7 +113,7 @@ export function renderIcs(
       'DTEND;VALUE=DATE:' + nextDay(event.eventDate).replace(/-/g, ''),
       'X-MICROSOFT-CDO-ALLDAYEVENT:TRUE',
     );
-    const status = labels[event.status]!;
+    const status = event.statusLabel || labels[event.status]!;
     const description: string[] = [status];
     // The clock times stay in the text: the entry itself remains all-day.
     if (event.startsAt && event.endsAt) {

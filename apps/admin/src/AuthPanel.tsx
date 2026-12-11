@@ -43,6 +43,7 @@ import { MasterDataSettings } from './MasterDataPanel.js';
 import { PasswordPanel } from './PasswordPanel.js';
 import { AccessPanel } from './AccessPanel.js';
 import { SmallBusinessProvider } from './small-business.js';
+import { StatusNamesProvider } from './status-names.js';
 import { useEffect, useState } from 'react';
 export type CurrentUser = { email: string; csrfToken: string };
 export function AuthPanel() {
@@ -150,204 +151,206 @@ export function AuthPanel() {
       )}
       {user ? (
         <SmallBusinessProvider>
-          <Navigation
-            account={
-              <div className="account-bar">
-                <p
-                  role="status"
-                  className={
-                    status === 'Angemeldet' ? 'session-ready' : undefined
-                  }
-                >
-                  {status}
-                </p>
-                <p className="account-email">{user.email}</p>
-                <button
-                  className="icon-action tier-quiet-icon"
-                  aria-label="Abmelden"
-                  title="Abmelden"
-                  onClick={() => void logout()}
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="20"
-                    height="20"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
+          <StatusNamesProvider>
+            <Navigation
+              account={
+                <div className="account-bar">
+                  <p
+                    role="status"
+                    className={
+                      status === 'Angemeldet' ? 'session-ready' : undefined
+                    }
                   >
-                    <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h9" />
-                  </svg>
-                </button>
-              </div>
-            }
-          />
-          <UndeliveredMailNotice />
-          {route === 'events' && <DueReminders csrfToken={user.csrfToken} />}
-          <div
-            className="workspace-page"
-            hidden={route !== 'events' && route !== 'search'}
-          >
-            <EventPanel
-              csrfToken={user.csrfToken}
-              revision={importRevision}
-              showHeading={route === 'search'}
-              showViewNavigation={route === 'events'}
+                    {status}
+                  </p>
+                  <p className="account-email">{user.email}</p>
+                  <button
+                    className="icon-action tier-quiet-icon"
+                    aria-label="Abmelden"
+                    title="Abmelden"
+                    onClick={() => void logout()}
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="20"
+                      height="20"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h9" />
+                    </svg>
+                  </button>
+                </div>
+              }
             />
-          </div>
-          {route === 'postfach' && (
-            <div className="workspace-page">
-              <MailWorkspace
+            <UndeliveredMailNotice />
+            {route === 'events' && <DueReminders csrfToken={user.csrfToken} />}
+            <div
+              className="workspace-page"
+              hidden={route !== 'events' && route !== 'search'}
+            >
+              <EventPanel
                 csrfToken={user.csrfToken}
-                onInquiryImported={async () =>
-                  setImportRevision((value) => value + 1)
-                }
+                revision={importRevision}
+                showHeading={route === 'search'}
+                showViewNavigation={route === 'events'}
               />
             </div>
-          )}
-          {route === 'tasks' && (
-            <section className="workspace-page" aria-label="Aufgaben">
-              <TaskBoard csrfToken={user.csrfToken} />
-            </section>
-          )}
-          <div className="workspace-page" hidden={route !== 'documents'}>
-            <FilesPanel active={route === 'documents'} documentsOnly />
-          </div>
-          <div className="workspace-page" hidden={route !== 'calendar'}>
-            <CalendarPanel key={importRevision} />
-          </div>
-          <div
-            className="workspace-page"
-            hidden={route !== 'contacts' && route !== 'search'}
-          >
-            <ContactPanel
-              csrfToken={user.csrfToken}
-              showHeading={route === 'search'}
-            />
-          </div>
-          {/* UI-BKP-14: like Bookitup the resources are a page of their own
+            {route === 'postfach' && (
+              <div className="workspace-page">
+                <MailWorkspace
+                  csrfToken={user.csrfToken}
+                  onInquiryImported={async () =>
+                    setImportRevision((value) => value + 1)
+                  }
+                />
+              </div>
+            )}
+            {route === 'tasks' && (
+              <section className="workspace-page" aria-label="Aufgaben">
+                <TaskBoard csrfToken={user.csrfToken} />
+              </section>
+            )}
+            <div className="workspace-page" hidden={route !== 'documents'}>
+              <FilesPanel active={route === 'documents'} documentsOnly />
+            </div>
+            <div className="workspace-page" hidden={route !== 'calendar'}>
+              <CalendarPanel key={importRevision} />
+            </div>
+            <div
+              className="workspace-page"
+              hidden={route !== 'contacts' && route !== 'search'}
+            >
+              <ContactPanel
+                csrfToken={user.csrfToken}
+                showHeading={route === 'search'}
+              />
+            </div>
+            {/* UI-BKP-14: like Bookitup the resources are a page of their own
               with a context column, not a box inside the settings frame; its
               settings (categories, navigation switch) live under
               Einstellungen → Ressourcen (RES-BKP-01). */}
-          <div className="workspace-page" hidden={route !== 'resources'}>
-            <ResourcePanel csrfToken={user.csrfToken} />
-          </div>
-          <section
-            id="settings"
-            aria-label="Einstellungen"
-            hidden={!inSettings}
-          >
-            <SettingsNavigation />
-            <div hidden={route !== 'settings'}>
-              <MasterDataSettings csrfToken={user.csrfToken} />
+            <div className="workspace-page" hidden={route !== 'resources'}>
+              <ResourcePanel csrfToken={user.csrfToken} />
             </div>
-            {route === 'workflows' && (
-              <div>
-                <WorkflowSettings csrfToken={user.csrfToken} />
-                <TaskNotificationSettings csrfToken={user.csrfToken} />
+            <section
+              id="settings"
+              aria-label="Einstellungen"
+              hidden={!inSettings}
+            >
+              <SettingsNavigation />
+              <div hidden={route !== 'settings'}>
+                <MasterDataSettings csrfToken={user.csrfToken} />
               </div>
-            )}
-            <div hidden={route !== 'resource-settings'}>
-              <ResourceSettingsPanel csrfToken={user.csrfToken} />
-            </div>
-            <div hidden={route !== 'products'}>
-              <ProductPanel csrfToken={user.csrfToken} />
-            </div>
-            <div hidden={route !== 'subscriptions'}>
-              <CalendarFeedsPanel csrfToken={user.csrfToken} />
-            </div>
-            <div hidden={route !== 'telegram'}>
-              <TelegramSettingsPanel csrfToken={user.csrfToken} />
-              <InquiryEmailSettingsPanel csrfToken={user.csrfToken} />
-            </div>
-            {/* MAIL-SET-01: every mail setting on one page. */}
-            <div hidden={route !== 'mail'}>
-              <MailAccountSettingsPanel csrfToken={user.csrfToken} />
-              <MailSignaturesPanel csrfToken={user.csrfToken} />
-              <SalutationSettingsPanel csrfToken={user.csrfToken} />
-              <AddressFormSuggestions csrfToken={user.csrfToken} />
-              <MailTemplatesPanel csrfToken={user.csrfToken} />
-            </div>
-            <div hidden={route !== 'import'}>
-              <ImportPanel
-                csrfToken={user.csrfToken}
-                onImported={() => setImportRevision((value) => value + 1)}
-              />
-            </div>
-            {route === 'inquiry' && (
-              <InquiryFormsPanel csrfToken={user.csrfToken} />
-            )}
-            {route === 'website' && (
-              <WebsiteInbox
-                csrfToken={user.csrfToken}
-                onImported={async () => {
-                  // The option appears in the normal event list; refresh it.
-                  setImportRevision((value) => value + 1);
-                }}
-              />
-            )}
-            <div hidden={route !== 'templates'}>
-              <DocumentTemplatesPanel csrfToken={user.csrfToken} />
-              <DocumentDeadlinesForm csrfToken={user.csrfToken} />
-              <PortalSettingsPanel csrfToken={user.csrfToken} />
-              <PhotoSettingsPanel csrfToken={user.csrfToken} />
-            </div>
-            <div hidden={route !== 'numbers'}>
-              <DocumentNumbersPanel csrfToken={user.csrfToken} />
-            </div>
-            <div hidden={route !== 'document-layout'}>
-              <DocumentLayoutPanel
-                csrfToken={user.csrfToken}
-                active={route === 'document-layout'}
-              />
-            </div>
-            <div hidden={route !== 'vat'}>
-              <VatSettingsPanel
-                csrfToken={user.csrfToken}
-                active={route === 'vat'}
-              />
-            </div>
-            <div hidden={route !== 'export'}>
-              <ExportPanel />
-            </div>
-            {/* UI-BKP-09: the file library as a settings page; the business
-                documents live under "Dokumente" only. */}
-            <div hidden={route !== 'files'}>
-              <LibraryFiles
-                csrfToken={user.csrfToken}
-                active={route === 'files'}
-              />
-            </div>
-            <div hidden={route !== 'security'}>
-              {mode === 'password' && (
-                <PasswordPanel
+              {route === 'workflows' && (
+                <div>
+                  <WorkflowSettings csrfToken={user.csrfToken} />
+                  <TaskNotificationSettings csrfToken={user.csrfToken} />
+                </div>
+              )}
+              <div hidden={route !== 'resource-settings'}>
+                <ResourceSettingsPanel csrfToken={user.csrfToken} />
+              </div>
+              <div hidden={route !== 'products'}>
+                <ProductPanel csrfToken={user.csrfToken} />
+              </div>
+              <div hidden={route !== 'subscriptions'}>
+                <CalendarFeedsPanel csrfToken={user.csrfToken} />
+              </div>
+              <div hidden={route !== 'telegram'}>
+                <TelegramSettingsPanel csrfToken={user.csrfToken} />
+                <InquiryEmailSettingsPanel csrfToken={user.csrfToken} />
+              </div>
+              {/* MAIL-SET-01: every mail setting on one page. */}
+              <div hidden={route !== 'mail'}>
+                <MailAccountSettingsPanel csrfToken={user.csrfToken} />
+                <MailSignaturesPanel csrfToken={user.csrfToken} />
+                <SalutationSettingsPanel csrfToken={user.csrfToken} />
+                <AddressFormSuggestions csrfToken={user.csrfToken} />
+                <MailTemplatesPanel csrfToken={user.csrfToken} />
+              </div>
+              <div hidden={route !== 'import'}>
+                <ImportPanel
                   csrfToken={user.csrfToken}
-                  onChanged={() => {
-                    setUser(null);
-                    setReady(true);
-                    setStatus('Passwort geändert. Bitte erneut anmelden.');
+                  onImported={() => setImportRevision((value) => value + 1)}
+                />
+              </div>
+              {route === 'inquiry' && (
+                <InquiryFormsPanel csrfToken={user.csrfToken} />
+              )}
+              {route === 'website' && (
+                <WebsiteInbox
+                  csrfToken={user.csrfToken}
+                  onImported={async () => {
+                    // The option appears in the normal event list; refresh it.
+                    setImportRevision((value) => value + 1);
                   }}
+                />
+              )}
+              <div hidden={route !== 'templates'}>
+                <DocumentTemplatesPanel csrfToken={user.csrfToken} />
+                <DocumentDeadlinesForm csrfToken={user.csrfToken} />
+                <PortalSettingsPanel csrfToken={user.csrfToken} />
+                <PhotoSettingsPanel csrfToken={user.csrfToken} />
+              </div>
+              <div hidden={route !== 'numbers'}>
+                <DocumentNumbersPanel csrfToken={user.csrfToken} />
+              </div>
+              <div hidden={route !== 'document-layout'}>
+                <DocumentLayoutPanel
+                  csrfToken={user.csrfToken}
+                  active={route === 'document-layout'}
+                />
+              </div>
+              <div hidden={route !== 'vat'}>
+                <VatSettingsPanel
+                  csrfToken={user.csrfToken}
+                  active={route === 'vat'}
+                />
+              </div>
+              <div hidden={route !== 'export'}>
+                <ExportPanel />
+              </div>
+              {/* UI-BKP-09: the file library as a settings page; the business
+                documents live under "Dokumente" only. */}
+              <div hidden={route !== 'files'}>
+                <LibraryFiles
+                  csrfToken={user.csrfToken}
+                  active={route === 'files'}
+                />
+              </div>
+              <div hidden={route !== 'security'}>
+                {mode === 'password' && (
+                  <PasswordPanel
+                    csrfToken={user.csrfToken}
+                    onChanged={() => {
+                      setUser(null);
+                      setReady(true);
+                      setStatus('Passwort geändert. Bitte erneut anmelden.');
+                    }}
+                    onSessionEnded={() => {
+                      setUser(null);
+                      setReady(true);
+                      setStatus('Sitzung beendet. Bitte erneut anmelden.');
+                    }}
+                  />
+                )}
+                <AccessPanel
+                  passwordMode={mode === 'password'}
+                  csrfToken={user.csrfToken}
                   onSessionEnded={() => {
                     setUser(null);
                     setReady(true);
                     setStatus('Sitzung beendet. Bitte erneut anmelden.');
                   }}
                 />
-              )}
-              <AccessPanel
-                passwordMode={mode === 'password'}
-                csrfToken={user.csrfToken}
-                onSessionEnded={() => {
-                  setUser(null);
-                  setReady(true);
-                  setStatus('Sitzung beendet. Bitte erneut anmelden.');
-                }}
-              />
-            </div>
-          </section>
+              </div>
+            </section>
+          </StatusNamesProvider>
         </SmallBusinessProvider>
       ) : ready && mode === 'password' ? (
         <form

@@ -556,3 +556,16 @@ test('a multi-day booking is not re-dated to the later day cell', async () => {
   expect(document.body.textContent).not.toContain('27. Oktober 2030 22:00');
   expect(document.body.textContent).not.toContain('28. Oktober 2030 00:00');
 });
+
+test('STATUS-02: an event shows the tenant name of its status', async () => {
+  stub(
+    fixture({
+      events: [{ ...event(), statusLabel: '📝 Vertrag offen' }],
+    }),
+  );
+  render(<CalendarPanel />);
+  await findRange('Oktober 2030');
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain('📝 Vertrag offen ·'),
+  );
+});

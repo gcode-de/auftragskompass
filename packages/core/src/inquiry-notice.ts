@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import type { Connection } from './database.js';
 import { database } from './database.js';
 import { bufferedPeriod } from './reservation-rules.js';
+import { eventStateLabelSql } from './event-states.js';
 
 // INQUIRY-INFO-01: the facts a website-inquiry notification carries beside
 // the form fields: how many units per resource category are free on the
@@ -27,13 +28,6 @@ export type InquiryNoticeExtras = {
   sameDayEvents?: Array<{ label: string; count: number }>;
   /** An existing contact with the inquirer's address and their events. */
   knownContact?: { name: string; events: number } | null;
-};
-
-// The status labels the notice speaks; an unknown code keeps its code.
-const statusLabels: Record<string, string> = {
-  inquiry: 'Anfrage',
-  option: 'Option',
-  booked: 'Gebucht',
 };
 
 const blockingStates = ['hold', 'booked', 'blocked'] as const;
@@ -154,19 +148,21 @@ export async function inquiryNoticeExtras(
     const ownEvent = ownRows[0]?.event_id ?? null;
     // Who else is on that day: active events only, never this inquiry's own.
     if (day) {
+      // STATUS-02: counted per status name, as the tenant calls it.
       const { rows: dayRows } = await tx.execute<{
-        status: string;
+        label: string;
         count: number;
       }>(
-        sql`SELECT status, count(*)::int AS count FROM events
-             WHERE tenant_id = ${tenantId} AND deleted_at IS NULL
-               AND event_date = ${day}::date
-               AND status NOT IN ('cancelled','unavailable')
-               AND id IS DISTINCT FROM ${ownEvent}::uuid
-             GROUP BY status ORDER BY status`,
+        sql`SELECT coalesce(${eventStateLabelSql('e')}, e.status) AS label,
+                   count(*)::int AS count FROM events e
+             WHERE e.tenant_id = ${tenantId} AND e.deleted_at IS NULL
+               AND e.event_date = ${day}::date
+               AND e.status NOT IN ('cancelled','unavailable')
+               AND e.id IS DISTINCT FROM ${ownEvent}::uuid
+             GROUP BY 1 ORDER BY min(e.status), 1`,
       );
       base.sameDayEvents = dayRows.map((row) => ({
-        label: statusLabels[row.status] ?? row.status,
+        label: row.label,
         count: row.count,
       }));
     }

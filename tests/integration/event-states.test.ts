@@ -16,6 +16,7 @@ import {
   registerEventStateRoutes,
 } from '../../packages/core/src/event-states.js';
 import { registerMasterDataRoutes } from '../../packages/core/src/master-data.js';
+import { calendarRepository } from '../../packages/core/src/calendar.js';
 import {
   createHealthServer,
   loadRuntimeConfig,
@@ -394,4 +395,52 @@ test('the HTTP routes are for members, write for administrators and validate', a
   } finally {
     await app.close();
   }
+});
+
+test('STATUS-02: calendar and logbook speak the tenant names', async () => {
+  const states = eventStateRepository(pool, tenantId),
+    events = eventRepository(pool, tenantId);
+  // A new first status of "booked" names the base; an own option status
+  // names its event.
+  await states.create(actorId, {
+    baseStatus: 'booked',
+    name: 'Fest zugesagt',
+    emoji: '🎉',
+    position: 0,
+  });
+  const contract = await states.create(actorId, {
+    baseStatus: 'option',
+    name: 'Vertrag offen',
+    emoji: '',
+    position: 90,
+  });
+  const day = { ...input, eventDate: '2031-05-10' };
+  const own = await events.save(actorId, {
+    ...day,
+    name: 'Synthetic own status',
+    status: 'option',
+    stateId: contract.id,
+  });
+  const based = await events.save(actorId, {
+    ...day,
+    name: 'Synthetic base status',
+  });
+  await events.save(
+    actorId,
+    { ...day, name: 'Synthetic base status', status: 'booked' },
+    based.id,
+    based.version,
+  );
+  const calendar = await calendarRepository(pool, tenantId).read(
+    '2031-05-10',
+    'month',
+  );
+  const label = (id: string) =>
+    calendar.events.find((event) => event.id === id)?.statusLabel;
+  expect(label(own.id)).toBe('Vertrag offen');
+  expect(label(based.id)).toBe('🎉 Fest zugesagt');
+  const detail = await events.detail(based.id);
+  expect(detail.activities.at(-1)!.description).toMatch(
+    / auf 🎉 Fest zugesagt geändert\.$/,
+  );
 });

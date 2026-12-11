@@ -169,8 +169,18 @@ Ressourcenbereich ein zweites Mal ab.
       mit Ersatz, letzter bleibt, Mandanten, HTTP), Komponente (Liste,
       Umbenennen, Anlegen, Löschen, Eventakte). Commit
       `feat: let tenants name their own event statuses`.
-- [ ] **STATUS-02 — Statusnamen überall.** Kalender, Abo, Logbuch, Abläufe,
-      Ressourcen und Kontakte nennen noch die fünf festen Namen.
+- [x] **STATUS-02 — Statusnamen überall.** Kalender, Kalender-Abo,
+      Logbuch, Abläufe (Status-Regeln und Anker), Ressourcen-Planung und
+      -Zuordnung, Kontakte, Event-Zuordnung im Postfach und der Hinweis zu
+      Website-Anfragen sprechen die eigenen Namen samt Emoji: ein Event mit
+      eigenem Status diesen, sonst den ersten Status seines Grundstatus.
+      Der Server liefert dafür `statusLabel` (Kalender, Abo) bzw.
+      `eventStatusLabel` (Planung); die Verwaltung lädt die Liste einmal nach
+      der Anmeldung und frischt sie nach Änderungen in den Einstellungen auf.
+      Ohne Liste bleiben die festen Namen. Keine Migration. Abnahme:
+      Integration (Kalender, Logbuch, Planung), Unit (Abo), Komponente
+      (Namensquelle, Kalender, Abläufe, Event-Zuordnung). Commit
+      `feat: show tenant status names everywhere`.
 - [x] **FIELDS-01 — Eigene Eventfelder.** Nutzauftrag 10.12.2026: Tabelle
       `event_fields` (Migration 0123) mit Feldname, Art (Text, mehrzeilig,
       Zahl, Datum, Auswahl, Ja/Nein), Optionen und Sortierung; Werte in

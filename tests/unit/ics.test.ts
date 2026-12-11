@@ -111,3 +111,23 @@ test('all-day DST dates, cancellation and selected optional fields remain valid'
     values.filter(([k, v]) => k === 'BEGIN' && v === 'VEVENT'),
   ).toHaveLength(3);
 });
+test('STATUS-02: the summary speaks the tenant name of the status', () => {
+  const values = parsed(
+    renderIcs(
+      'fictional-tenant',
+      [
+        { ...event, statusLabel: '🎉 Fest zugesagt' },
+        { ...event, id: 'unnamed', statusLabel: null },
+      ],
+      1,
+      new Date('2030-01-01Z'),
+      { description: true, eventType: false, internalLink: false },
+      'https://admin.example.invalid',
+    ),
+  );
+  const summaries = values
+    .filter(([key]) => key === 'SUMMARY')
+    .map(([, value]) => value);
+  expect(summaries[0]).toMatch(/^🎉 Fest zugesagt · /);
+  expect(summaries[1]).toMatch(/^Gebucht · /);
+});

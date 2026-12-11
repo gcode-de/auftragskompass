@@ -123,6 +123,7 @@ test('a resource lists its units and the live plans per event and period', async
       eventName: 'Fictional planned wedding',
       eventDate: '2031-10-31',
       eventStatus: 'booked',
+      eventStatusLabel: 'Gebucht',
       startsAt: '2031-10-31T16:00:00.000Z',
       endsAt: '2031-10-31T22:00:00.000Z',
       quantity: 1,

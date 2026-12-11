@@ -93,6 +93,8 @@ type Plan = {
   eventName: string;
   eventDate: string | null;
   eventStatus: string;
+  // STATUS-02: the tenant's name for the status, sent by the server.
+  eventStatusLabel?: string | null;
   startsAt: string;
   endsAt: string;
   quantity: number;
@@ -557,7 +559,8 @@ export function ResourceRecord({
                           >
                             <span>{plan.eventName}</span>
                             <span className="muted">
-                              {statusNames[plan.eventStatus] ??
+                              {plan.eventStatusLabel ??
+                                statusNames[plan.eventStatus] ??
                                 plan.eventStatus}
                               {plan.eventDate
                                 ? ` · am ${dateText(plan.eventDate)}`

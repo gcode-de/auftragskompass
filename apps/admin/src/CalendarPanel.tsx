@@ -1,3 +1,4 @@
+import { useStatusNames } from './status-names.js';
 import { EventViewNavigation } from './EventViewNavigation.js';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
@@ -33,6 +34,8 @@ type Calendar = {
     id: string;
     name: string;
     status: string;
+    // STATUS-02: the tenant's name for the status, sent by the server.
+    statusLabel?: string | null;
     eventDate: string | null;
     startsAt: string | null;
     endsAt: string | null;
@@ -161,6 +164,7 @@ function StatusMark({ status }: { status: string }) {
 }
 export function CalendarPanel() {
   const search = useUrlSearch();
+  const statusName = useStatusNames();
   const [date, setDate] = useState(''),
     [view, setView] = useState<CalendarView>(() => calendarViewFromUrl(search)),
     [data, setData] = useState<Calendar | null>(null),
@@ -272,7 +276,7 @@ export function CalendarPanel() {
       parts.push(
         'Status: ' +
           dayStatuses(events)
-            .map((status) => labels[status] ?? status)
+            .map((status) => statusName(status))
             .join(', '),
       );
     return parts.join(', ');
@@ -316,7 +320,7 @@ export function CalendarPanel() {
           {eventScheduleText(event)}
         </p>
         <p className="calendar-chip-meta">
-          {labels[event.status] ?? event.status} ·{' '}
+          {event.statusLabel ?? statusName(event.status)} ·{' '}
           {event.eventType ?? 'Eventart offen'} ·{' '}
           {event.contact ?? 'Kontakt offen'}
           {event.location ? ' · ' + event.location : ''}
@@ -685,7 +689,7 @@ export function CalendarPanel() {
                         </a>
                       </p>
                       <p className="calendar-agenda-meta">
-                        {labels[event.status] ?? event.status} ·{' '}
+                        {event.statusLabel ?? statusName(event.status)} ·{' '}
                         {event.eventType ?? 'Eventart offen'} ·{' '}
                         {event.location ?? 'Ort offen'} ·{' '}
                         {event.contact ?? 'Kontakt offen'}

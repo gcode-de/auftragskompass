@@ -1,3 +1,4 @@
+import { useStatusNames } from './status-names.js';
 import { useEffect, useRef, useState } from 'react';
 import { canonicalEventRow, validEventRow } from './EventInlineEditor.js';
 import type { EventRow } from './EventPanel.js';
@@ -41,13 +42,7 @@ type Assignment =
       baseStart: string;
       baseEnd: string;
     };
-const statuses = [
-  ['inquiry', 'Anfrage'],
-  ['option', 'Option'],
-  ['booked', 'Gebucht'],
-  ['unavailable', 'Nicht verfügbar'],
-  ['cancelled', 'Annulliert'],
-];
+const statuses = ['inquiry', 'option', 'booked', 'unavailable', 'cancelled'];
 const correctableConflicts = new Set([
   'incomplete_import',
   'import_review_required',
@@ -131,6 +126,7 @@ export function ResourceAssignments({
   locked?: boolean;
   importReview?: boolean;
 }) {
+  const statusName = useStatusNames();
   const path =
     (importReview ? '/api/v1/imports/bookitup/promises/' : '/api/v1/events/') +
     event.id;
@@ -605,9 +601,9 @@ export function ResourceAssignments({
           <label>
             Buchungsstatus
             <select name="bookingStatus" defaultValue={event.status}>
-              {statuses.map(([code, label]) => (
+              {statuses.map((code) => (
                 <option key={code} value={code}>
-                  {label}
+                  {statusName(code)}
                 </option>
               ))}
             </select>

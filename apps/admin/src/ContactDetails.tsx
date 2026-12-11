@@ -1,3 +1,4 @@
+import { useStatusNames } from './status-names.js';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { addressLines, mailtoHref, telHref } from './contact-links.js';
 import { emptyEventFilters, updateUrlSearch } from './url-state.js';
@@ -31,21 +32,13 @@ type LinkedEvent = {
   name: string;
   eventDate: string | null;
   status: string;
+  stateId?: string | null;
 };
 
 const kinds: Record<string, string> = {
   company: 'Firma',
   private: 'Privatperson',
 };
-// The stored status code stays the fallback, exactly like the event list does.
-const statusLabels: [string, string][] = [
-  ['inquiry', 'Anfrage'],
-  ['option', 'Option'],
-  ['booked', 'Gebucht'],
-  ['unavailable', 'Nicht verfügbar'],
-  ['cancelled', 'Annulliert'],
-];
-
 function dateText(value: string): string {
   const [year, month, day] = value.split('-');
   return day && month && year ? [day, month, year].join('.') : value;
@@ -75,6 +68,7 @@ export function ContactDetails({
   inlineVisible: boolean;
   onDirtyChange: (dirty: boolean) => void;
 }) {
+  const statusName = useStatusNames();
   const heading = useRef<HTMLHeadingElement>(null);
   const [events, setEvents] = useState<LinkedEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -303,8 +297,7 @@ export function ContactDetails({
                   {event.eventDate ? dateText(event.eventDate) : 'Ohne Datum'}
                 </span>
                 <span className="contact-event-status">
-                  {statusLabels.find(([code]) => code === event.status)?.[1] ??
-                    event.status}
+                  {statusName(event.status, event.stateId)}
                 </span>
               </li>
             ))}
