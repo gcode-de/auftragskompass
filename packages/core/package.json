@@ -20,8 +20,11 @@
     "nodemailer": "10.6.1",
     "openid-client": "6.8.8",
     "pg": "8.23.0",
+    "photoswipe": "5.4.4",
     "puppeteer-core": "25.14.0",
-    "sanitize-html": "2.18.1"
+    "sanitize-html": "2.18.1",
+    "sharp": "0.35.6",
+    "yazl": "3.3.1"
   },
   "exports": {
     ".": "./dist/index.js",
@@ -31,6 +34,7 @@
   "types": "./dist/index.d.ts",
   "devDependencies": {
     "@types/mailparser": "3.9.0",
-    "@types/sanitize-html": "2.16.2"
+    "@types/sanitize-html": "2.16.2",
+    "@types/yazl": "3.3.1"
   }
 }

@@ -14,6 +14,7 @@ import {
   startMailboxSync,
   startTaskDigest,
   startOrderFolders,
+  photoFileMaxBytes,
   smtpMailSender,
   localStorageAdapter,
   type InquirySyncConfig,
@@ -69,6 +70,7 @@ export type WorkerRuntimeDependencies = {
     report: (reason: string) => void,
     root: string,
     store: StorageAdapter,
+    photoStore?: StorageAdapter,
   ): Loop;
   // Returned loops stop in reverse: the drain first, then sync, expiry, pool.
   startExpiry(pool: Pool, report: () => void): Loop & { stop(): Promise<void> };
@@ -121,8 +123,8 @@ export const workerRuntimeDependencies: WorkerRuntimeDependencies = {
     startMailboxSync(pool, report, 60000, { key, store }),
   startDigest: (pool, report, noticeOrigin) =>
     startTaskDigest(pool, report, { origin: noticeOrigin }),
-  startOrderFolders: (pool, report, root, store) =>
-    startOrderFolders(pool, report, { root, store }),
+  startOrderFolders: (pool, report, root, store, photoStore) =>
+    startOrderFolders(pool, report, { root, store, photoStore }),
   loadOptionConfig: (env) => loadWebsiteOptionConfig(env),
   optionDrainActive: (env) => loadWebsiteOptionDrainActivation(env),
   startDrain: (pool, dependencies, config, entry, error) =>
@@ -228,6 +230,15 @@ export async function startWorkerRuntime(
           (reason) => app.log.warn(reason),
           env.AK_ORDER_FOLDER_ROOT,
           localStorageAdapter({ root: config.documentStorage }),
+          // PORTAL-04a: the sealed photo copies the gateway reads.
+          ...(env.AK_PORTAL_PHOTO_STORAGE
+            ? [
+                localStorageAdapter({
+                  root: env.AK_PORTAL_PHOTO_STORAGE,
+                  maxBytes: photoFileMaxBytes + 1024,
+                }),
+              ]
+            : []),
         )
       : null;
   const telegram = telegramKey

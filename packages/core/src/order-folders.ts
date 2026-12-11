@@ -6,6 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { readDocumentPdf } from './document-artifacts.js';
 import { portalUploadKey } from './portal-uploads.js';
+import { runPhotoDeliveryPass } from './photo-deliveries.js';
 import type { StorageAdapter } from './storage.js';
 
 // NAS-01: every booked event gets a folder on the operator's NAS,
@@ -247,20 +248,33 @@ export async function runOrderFolderPass(
 export function startOrderFolders(
   pool: Pool,
   report: (reason: string) => void,
-  options: { root: string; store: StorageAdapter; intervalMs?: number },
+  options: {
+    root: string;
+    store: StorageAdapter;
+    /** PORTAL-04a: sealed photo copies; without it photos are not read. */
+    photoStore?: StorageAdapter | undefined;
+    intervalMs?: number;
+  },
 ) {
   let pending: Promise<void> | null = null;
   const run = () => {
     if (pending) return;
     pending = runOrderFolderPass(pool, options)
-      .then(() => {})
-      .catch((error: unknown) =>
+      .catch((error: unknown) => {
         report(
           error instanceof OrderFolderError
             ? 'order_folder_root_unavailable'
             : 'order_folder_failed',
-        ),
-      )
+        );
+        return null;
+      })
+      .then(async (done) => {
+        if (!done || !options.photoStore) return;
+        await runPhotoDeliveryPass(pool, {
+          root: options.root,
+          store: options.photoStore,
+        }).catch(() => report('photo_delivery_failed'));
+      })
       .finally(() => {
         pending = null;
       });

@@ -27,9 +27,21 @@ danach; alle Mails als Du- und Sie-Vorlage. Siehe
       Doppelname, Kopien, kein Überschreiben, kein Neuanlegen, Umbenennen,
       Ausfall), Unit (Worker-Anbindung), Komponente (Karte). Commit
       `feat: keep a NAS folder for every booked event`.
-- [ ] **PORTAL-04 — Fotoübergabe.** Fotos aus dem NAS-Ordner „Fotos“,
-      Freigabe per Knopf, Info-Mail (Du/Sie), Galerie mit Vorschaubildern,
-      ZIP-Download als Datenstrom, Logo im Portal, 10 GB je Event.
+- [x] **PORTAL-04a — Fotos freigeben, Galerie und ZIP.** Knopf „Fotos
+      freigeben“ in der Karte „Auftragsordner“; der Worker liest JPG/PNG
+      aus „Fotos“, rendert Galerie- und Vorschaubild (sharp) und legt alle
+      drei verschlüsselt mit einem Schlüssel je Event im Fotospeicher ab;
+      der Schlüssel reist nur im versiegelten Portalinhalt. Das Gateway
+      zeigt eine PhotoSwipe-Galerie, Einzel-Downloads und ein gestreamtes
+      ZIP. Grenzen 10 GB, 3.000 Fotos, 200 MB je Foto. Migration 0131,
+      API `GET/POST /api/v1/events/:id/photos`. Abnahme: Integration
+      (Freigabe, Ordner, leere/zu große Ordner, Versiegelung, neu
+      einlesen, Galerie, ZIP, fremder Token, Schleife), Unit
+      (Worker-Anbindung), Komponente (Karte). Commit
+      `feat: release event photos to the customer portal`.
+- [ ] **PORTAL-04b — Info-Mail und Logo.** Info-Mail „Fotos verfügbar“
+      bei der ersten Freigabe aus einer Du- bzw. Sie-Vorlage, Logo im
+      Kundenportal.
 - [ ] **PORTAL-05 — Löschfrist der Fotos.** Frist am Event mit Vorgabe in
       den Einstellungen, Warnmail mit einmaliger Verlängerung um 30 Tage im
       Portal, letzte Warnung, Löschen 7 Tage danach (Du/Sie-Vorlagen).

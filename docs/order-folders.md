@@ -57,3 +57,39 @@ die Event-Akte zeigt die Karte „Auftragsordner“.
    `Volume=/srv/ak-orders:/srv/orders` und
    `Environment=AK_ORDER_FOLDER_ROOT=/srv/orders`; der Updater ändert nur
    die Image-Zeile und lässt das Drop-in stehen.
+
+## Fotoübergabe (PORTAL-04a)
+
+- **Ablauf:** Fertige Fotos in den Unterordner „Fotos“ legen, dann in der
+  Akte unter „Auftragsordner“ → „Fotos freigeben“. Der Worker liest den
+  Ordner beim nächsten Durchlauf (höchstens eine Minute) ein; die Karte
+  zeigt Anzahl und Größe. „Fotos neu einlesen“ übernimmt später
+  hinzugefügte, ersetzte und entfernte Fotos.
+- **Was zählt:** JPG- und PNG-Dateien direkt in „Fotos“ (keine
+  Unterordner, keine versteckten Dateien). Nicht lesbare Bilder bleiben
+  draußen. Grenze: 10 GB, 3.000 Fotos und 200 MB je Foto; darüber wird
+  nichts geändert und die Karte nennt den Grund.
+- **Kundenportal:** Abschnitt „Fotos“ mit Vorschaubildern, Galerie
+  (PhotoSwipe, wischen und zoomen, Original-Download je Foto) und
+  „Alle Fotos herunterladen (ZIP)“. Das ZIP entsteht beim Herunterladen
+  als Datenstrom, ohne Kompression und ohne Zwischendatei.
+- **Speicher:** Der Worker legt je Foto Original, Galeriebild (2048 px)
+  und Vorschaubild (480 px) verschlüsselt (AES-256-GCM) im Fotospeicher
+  ab. Den Schlüssel kennen nur der Kern und der mit dem Kundenlink
+  versiegelte Portalinhalt; das Gateway liest den Speicher nur. Der
+  Speicher ist eine reproduzierbare Kopie der NAS-Fotos und braucht kein
+  eigenes Backup.
+- **API:** `GET /api/v1/events/:id/photos` (Stand) und
+  `POST /api/v1/events/:id/photos` (freigeben/neu einlesen; 409
+  `no_folder` ohne Auftragsordner). Migration 0131.
+
+### Einrichtung des Fotospeichers
+
+1. **Proxmox-Host:** eigenes ZFS-Volume ohne Backup und Replikation:
+   `pct set 114 -mp1 sata-zfs:120,mp=/srv/ak-photos,backup=0,replicate=0`,
+   dann im Container `chown 1000:1000 /srv/ak-photos`.
+2. **Worker:** im Drop-in zusätzlich `Volume=/srv/ak-photos:/srv/photos`
+   und `Environment=AK_PORTAL_PHOTO_STORAGE=/srv/photos`.
+3. **Gateway:** Drop-in in `ak-test-gateway.container.d/` mit
+   `Volume=/srv/ak-photos:/srv/photos:ro` und
+   `Environment=AK_PORTAL_PHOTO_STORAGE=/srv/photos`.

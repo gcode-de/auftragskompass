@@ -101,7 +101,7 @@ test('migrations serialize, restart safely and detect changed history', async ()
   // UI-BKP-04 (0082) records note edits and widens the audit vocabulary.
   // INVOICE-AMENDMENT-01 adds append-only amendments beside existing invoices.
   // RES-AUTO-01 (0117) adds the auto-reservation settings and source.
-  expect(applied.at(-1)!.name).toBe('0130_order_folders.sql');
+  expect(applied.at(-1)!.name).toBe('0131_photo_deliveries.sql');
   expect(
     (
       await pool.query<{ table_name: string }>(

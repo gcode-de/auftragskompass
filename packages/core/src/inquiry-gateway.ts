@@ -30,6 +30,7 @@ import {
 import AjvCompiler from '@fastify/ajv-compiler';
 import { database } from './database.js';
 import { registerPortalGateway } from './portal-gateway.js';
+import type { StorageAdapter } from './storage.js';
 import { gatewayForms } from './gateway-schema.js';
 import {
   inquiryFormSettingsSchema,
@@ -44,6 +45,8 @@ type Options = {
   responseKeyId: string;
   allowedOrigins: readonly string[];
   now?: () => Date;
+  /** PORTAL-04a: sealed photo copies written by the worker. */
+  photoStore?: StorageAdapter | undefined;
 };
 const uuid = { type: 'string', format: 'uuid' };
 const errors = {
@@ -311,10 +314,12 @@ export async function createInquiryGateway(options: Options) {
       .header('vary', 'Origin');
     const origin = request.headers.origin;
     // PORTAL-02/03: the portal's own forms post multipart from this host; a
-    // foreign origin is refused, a missing one is a plain form.
+    // foreign origin is refused, a missing one is a plain form. PORTAL-04a:
+    // module scripts of the gallery are fetched with this host's origin.
     if (
       request.routeOptions.url === '/kundenportal/:token/uploads' ||
-      request.routeOptions.url === '/kundenportal/:token/booking'
+      request.routeOptions.url === '/kundenportal/:token/booking' ||
+      request.routeOptions.url === '/kundenportal/assets/:name'
     ) {
       let sameHost = origin === undefined;
       try {
@@ -555,6 +560,7 @@ export async function createInquiryGateway(options: Options) {
     now,
     checkKeys,
     probe,
+    photoStore: options.photoStore,
   });
   for (const kind of ['inquiries.pull', 'inquiries.ack'] as const) {
     const url =

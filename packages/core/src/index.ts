@@ -418,3 +418,18 @@ export {
   safeName,
   startOrderFolders,
 } from './order-folders.js';
+export {
+  openPhoto,
+  photoDeliveryLimitBytes,
+  photoFileMaxBytes,
+  photoDeliveryView,
+  photoKey,
+  portalPhotos,
+  registerPhotoDeliveryRoutes,
+  requestPhotoRelease,
+  runPhotoDeliveryPass,
+  sealPhoto,
+  PhotoDeliveryError,
+  type PhotoDeliveryView,
+  type PortalPhotos,
+} from './photo-deliveries.js';

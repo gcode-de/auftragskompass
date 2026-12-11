@@ -1,8 +1,15 @@
 import { useEffect, useState } from 'react';
+import { EventPhotoRelease } from './EventPhotoRelease.js';
 
 // NAS-01: where this booking's folder lies on the NAS, below the shared
 // "Aufträge" folder. Shown once the worker has created it.
-export function EventOrderFolder({ eventId }: { eventId: string }) {
+export function EventOrderFolder({
+  eventId,
+  csrfToken,
+}: {
+  eventId: string;
+  csrfToken: string;
+}) {
   const [path, setPath] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
@@ -30,6 +37,7 @@ export function EventOrderFolder({ eventId }: { eventId: string }) {
       <p className="event-folder-hint">
         Mit Uploads, Drucklayout, Dokumenten und Fotos auf dem NAS.
       </p>
+      <EventPhotoRelease eventId={eventId} csrfToken={csrfToken} />
     </section>
   );
 }
