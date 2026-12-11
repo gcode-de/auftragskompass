@@ -64,6 +64,10 @@ export type PortalContent = {
   booking?: PortalBookingContent;
   /** PORTAL-04a: released photos and the key to their sealed copies. */
   photos?: PortalPhotos | null;
+  /** PORTAL-04b: which stored logo the portal shows; part of the hash. */
+  logoVersion?: string | null;
+  /** The logo itself, shrunk for the web as base64 PNG; added on delivery. */
+  logo?: string | null;
 };
 export type PortalUploadArea = 'layout' | 'other';
 /** PORTAL-02 limits, user decision 10.12.2026. */
@@ -121,6 +125,7 @@ export async function portalContent(
     time_zone: string;
     place: string | null;
     business: string | null;
+    logo_version: string | null;
   }>(
     connection,
     sql`
@@ -130,7 +135,9 @@ export async function portalContent(
                        nullif(l.street, ''),
                        nullif(btrim(concat_ws(' ', l.postal_code, l.city)), '')), '')
            END AS place,
-           (SELECT sender_name FROM document_layouts WHERE tenant_id = e.tenant_id) AS business
+           (SELECT sender_name FROM document_layouts WHERE tenant_id = e.tenant_id) AS business,
+           (SELECT logo_key || ':' || version FROM document_layouts
+             WHERE tenant_id = e.tenant_id AND logo_key IS NOT NULL) AS logo_version
       FROM events e
       LEFT JOIN locations l ON l.tenant_id = e.tenant_id AND l.id = e.location_id
      WHERE e.tenant_id = ${tenantId} AND e.id = ${eventId} AND e.deleted_at IS NULL`,
@@ -199,6 +206,7 @@ export async function portalContent(
     uploadedBytes: Number(total?.bytes ?? 0),
     booking: await portalBookingContent(connection, tenantId, eventId),
     photos: await portalPhotos(connection, tenantId, eventId),
+    logoVersion: event.logo_version,
   };
 }
 

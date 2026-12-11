@@ -66,6 +66,13 @@ export const mailPlaceholderOffers = [
       'Ersetzt durch Frau oder Herr aus dem Kontakt. Ohne hinterlegte Anrede bleibt die Stelle sichtbar.',
   },
   {
+    name: 'portalLink',
+    label: 'Kundenportal-Link',
+    meaning: 'Link zu Galerie und Download',
+    description:
+      'Ersetzt durch den Kundenportal-Link der Veranstaltung. Nur die Mail „Fotos verfügbar“ setzt ihn ein; in anderen Mails bleibt die Stelle sichtbar.',
+  },
+  {
     name: 'event',
     label: 'Veranstaltung',
     meaning: 'Name der Veranstaltung',

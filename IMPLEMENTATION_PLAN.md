@@ -39,9 +39,17 @@ danach; alle Mails als Du- und Sie-Vorlage. Siehe
       einlesen, Galerie, ZIP, fremder Token, Schleife), Unit
       (Worker-Anbindung), Komponente (Karte). Commit
       `feat: release event photos to the customer portal`.
-- [ ] **PORTAL-04b — Info-Mail und Logo.** Info-Mail „Fotos verfügbar“
-      bei der ersten Freigabe aus einer Du- bzw. Sie-Vorlage, Logo im
-      Kundenportal.
+- [x] **PORTAL-04b — Info-Mail und Logo.** Einstellungen → Vorlagen →
+      „Fotos verfügbar“ wählt je eine Mail-Vorlage für Sie und Du; nach dem
+      ersten erfolgreichen Einlesen geht sie einmal über den Postausgang an
+      den Hauptkontakt, mit neuem Platzhalter `{{portalLink}}`. Fehlt
+      Adresse, Link, Vorlage, Konto oder ein Platzhalterwert, nennt die
+      Karte den Grund und das nächste Einlesen versucht es erneut. Das
+      Portal zeigt das Dokumentlogo (verkleinert, im versiegelten Inhalt).
+      Migration 0132, API `GET/PUT /api/v1/settings/photos`. Abnahme:
+      Integration (Einstellungen, einmalige Mail mit Link, Gründe, Logo),
+      Komponente (Einstellungen, Kartenstatus). Commit
+      `feat: tell customers when their photos are ready`.
 - [ ] **PORTAL-05 — Löschfrist der Fotos.** Frist am Event mit Vorgabe in
       den Einstellungen, Warnmail mit einmaliger Verlängerung um 30 Tage im
       Portal, letzte Warnung, Löschen 7 Tage danach (Du/Sie-Vorlagen).

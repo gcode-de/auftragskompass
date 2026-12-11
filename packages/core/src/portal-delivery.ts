@@ -22,6 +22,35 @@ import {
 import { portalTokenHash, sealPortalData } from './portal-crypto.js';
 import { readDocumentPdf } from './document-artifacts.js';
 import type { StorageAdapter } from './storage.js';
+import sharp from 'sharp';
+
+// PORTAL-04b: the portal shows the document logo. It is shrunk once per
+// stored logo and travels inside the sealed content.
+const logos = new Map<string, string | null>();
+async function portalLogo(
+  store: StorageAdapter,
+  version: string,
+): Promise<string | null> {
+  if (!logos.has(version)) {
+    const logo = await store
+      .read(version.slice(0, version.lastIndexOf(':')))
+      .then((bytes) =>
+        sharp(bytes)
+          .resize({
+            width: 480,
+            height: 160,
+            fit: 'inside',
+            withoutEnlargement: true,
+          })
+          .png()
+          .toBuffer(),
+      )
+      .then((bytes) => bytes.toString('base64'))
+      .catch(() => null);
+    logos.set(version, logo);
+  }
+  return logos.get(version) ?? null;
+}
 
 type Row = {
   id: string;
@@ -78,6 +107,9 @@ export async function deliverPortals(
         ? null
         : portalContentHash(link.token, link.expiresAt, content);
     if (hash === link.deliveredHash) continue;
+    // The hash names the logo by version; its bytes join only the sealed copy.
+    if (content?.logoVersion)
+      content.logo = await portalLogo(store, content.logoVersion);
     const send = async (
       kind: 'portal.publish' | 'portal.file',
       payload: Record<string, unknown>,

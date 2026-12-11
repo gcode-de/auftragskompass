@@ -253,6 +253,8 @@ export function startOrderFolders(
     store: StorageAdapter;
     /** PORTAL-04a: sealed photo copies; without it photos are not read. */
     photoStore?: StorageAdapter | undefined;
+    /** PORTAL-04b: public origin of the customer links, for the mail. */
+    portalOrigin?: string | undefined;
     intervalMs?: number;
   },
 ) {
@@ -273,6 +275,7 @@ export function startOrderFolders(
         await runPhotoDeliveryPass(pool, {
           root: options.root,
           store: options.photoStore,
+          portalOrigin: options.portalOrigin ?? '',
         }).catch(() => report('photo_delivery_failed'));
       })
       .finally(() => {

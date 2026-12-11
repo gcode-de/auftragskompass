@@ -36,7 +36,7 @@ test('releasing starts reading the folder and shows the result once ready', asyn
         releasedAt: null,
       }),
     }),
-    Response.json({ delivery: delivery({}) }),
+    Response.json({ delivery: delivery({ mail: 'queued' }) }),
   ];
   const fetcher = vi.fn(async () => answers.shift()!);
   vi.stubGlobal('fetch', fetcher);
@@ -61,7 +61,9 @@ test('releasing starts reading the folder and shows the result once ready', asyn
     await vi.advanceTimersByTimeAsync(5000);
   });
   expect(
-    await screen.findByText('124 Fotos (3,2 GB) im Kundenportal.'),
+    await screen.findByText(
+      '124 Fotos (3,2 GB) im Kundenportal. Die Info-Mail an den Kunden ist unterwegs.',
+    ),
   ).toBeTruthy();
   expect(
     screen.getByRole('button', { name: 'Fotos neu einlesen' }),
@@ -139,4 +141,25 @@ test('a refused or failed release is reported', async () => {
   expect(screen.getByRole('alert').textContent).toBe(
     'Die Freigabe ist fehlgeschlagen.',
   );
+});
+
+test('a mail that was kept back names its reason', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        delivery: delivery({
+          files: 1,
+          bytes: 5 * 1024 ** 2,
+          mail: 'no_template',
+        }),
+      }),
+    ),
+  );
+  render(<EventPhotoRelease eventId="event-1" csrfToken="csrf-1" />);
+  expect(
+    await screen.findByText(
+      '1 Foto (5 MB) im Kundenportal. Keine Info-Mail: Unter Einstellungen → Vorlagen ist keine Vorlage „Fotos verfügbar“ gewählt.',
+    ),
+  ).toBeTruthy();
 });
