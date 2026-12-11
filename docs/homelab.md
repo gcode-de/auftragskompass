@@ -13,10 +13,10 @@ Der Image-Name ist fest `<Docker-Hub-User>/auftragskompass`. Der Workflow verwen
 hierfür die beiden bereits hinterlegten Repository-Secrets unter GitHub
 **Settings → Secrets and variables → Actions**:
 
-| Art | Name | Inhalt |
-|---|---|---|
+| Art               | Name              | Inhalt                                                |
+| ----------------- | ----------------- | ----------------------------------------------------- |
 | Repository-Secret | `DOCKERHUB_TOKEN` | Zugriffstoken mit Schreib- und Repository-Anlegerecht |
-| Repository-Secret | `DOCKERHUB_USER` | Docker-Hub-Benutzername |
+| Repository-Secret | `DOCKERHUB_USER`  | Docker-Hub-Benutzername                               |
 
 `DOCKERHUB_IMAGE` und `DOCKERHUB_USERNAME` werden nicht mehr benötigt.
 Vor dem Build prüft der Workflow das Repository über die Docker-Hub-API. Nur bei
@@ -111,6 +111,7 @@ Vor einer späteren Installation:
 
    API und Worker lesen das Secret als UID/GID 1000; die Datenbank erhält dasselbe
    Secret für ihren eigenen Start. Es wird kein Passwort als Umgebungswert übergeben.
+
 4. Der Nutzer hat den eigenen Passwortlogin gewählt. Ein zufälliges Startpasswort
    mit mindestens 24 Zeichen in einer externen Datei (Modus 600) erzeugen, niemals
    als Shell-Argument. Als Secret einbinden:
@@ -138,6 +139,7 @@ Vor einer späteren Installation:
    anschließend `podman secret rm ak-test-bootstrap`. Das Startpasswort privat
    an den Inhaber übergeben; eine davon getrennte Passwortmanager-Kopie wird
    durch das Entfernen des Bootstrap-Secrets nicht ersetzt.
+
 5. Erst nach Einrichtung des Logins die sechs Quadlet-Dateien nach
    `/etc/containers/systemd/` kopieren und `systemctl daemon-reload` ausführen.
    `systemctl start ak-test-admin.service` startet die Abhängigkeiten in der
@@ -151,8 +153,15 @@ Vor einer späteren Installation:
 Nur die Oberfläche wird auf `127.0.0.1:4177` veröffentlicht. API, Worker und Datenbank
 haben keine Hostports. Ein separater Caddy-Host benötigt die unten beschriebene
 LAN-Bindung und Firewallfreigabe ausschließlich für den Proxy. Im abgenommenen
-Teststand wurde dies eingerichtet;
-`https://auftragskompass.samuelgesang.de` führt über Caddy auf die App.
+Teststand wurde dies eingerichtet. Seit 11.12.2026 ist die App unter
+`https://app.fotobox-bw.de` erreichbar (Cloudflare-Tunnel → Caddy). Die Zone
+`fotobox-bw.de` liegt dafür bei Cloudflare; Website und Mail bleiben beim
+Webhoster (Einträge „Nur DNS“). `AK_AUTH_ORIGIN`, `AK_GATEWAY_ORIGIN` und
+`AK_INQUIRY_WIDGET_URL` zeigen auf die neue Adresse. Die alte Adresse
+`https://auftragskompass.samuelgesang.de` bedient weiter `/public/*`, `/sync/*`,
+`/kundenportal/*`, `/feeds/v1/*` und `/inquiry-widget/*`, damit Website-Formular,
+Kalender-Abos und verschickte Portal-Links funktionieren; alle anderen Pfade
+leiten mit 308 auf die neue Adresse um.
 Die Route und beide Homer-Einträge sind im
 [Infrastruktur-Repository dokumentiert](https://github.com/gcode-de/proxmox-automation/blob/main/docs/auftragskompass-routing.md).
 
@@ -279,7 +288,6 @@ sind dokumentiert. Der normale Betrieb benötigt keine zusätzliche Passwortdate
 Der isolierte native Probelauf hat das echte Inhaberkonto und seine Startdatei
 unverändert gelassen. Verschlüsselte tägliche Sicherungen und die übrige
 Betriebsabnahme E005 bleiben vor einer Produktivfreigabe erforderlich.
-
 
 ## Schreibfreier Update-Stand (E005.13)
 

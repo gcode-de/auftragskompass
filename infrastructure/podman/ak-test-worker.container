@@ -21,7 +21,7 @@ Environment=AK_PORT=3001
 Environment=AK_DOCUMENT_STORAGE=/data
 Environment=AK_TIMEZONE=Europe/Berlin
 Environment=AK_BUILD_REVISION=REPLACE_REVISION
-Environment=AK_GATEWAY_ORIGIN=https://auftragskompass.samuelgesang.de
+Environment=AK_GATEWAY_ORIGIN=https://app.fotobox-bw.de
 Environment=AK_GATEWAY_REQUEST_KEY_ID=core-to-gateway-1
 # Optional website option drain. These two values must be the real tenant and
 # bootstrap-operator ids of THIS installation; the placeholders below are the
