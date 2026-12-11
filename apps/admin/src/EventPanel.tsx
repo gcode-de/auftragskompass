@@ -945,9 +945,20 @@ export function EventPanel({
   function cardTime(row: EventRow) {
     return eventCardTime(row, localTime);
   }
+  // The form of address follows the name, so the right tone is clear
+  // before writing: "Alex Beispiel (Du)".
   function cardContact(row: EventRow) {
-    return contacts.find((contact) => contact.id === row.primaryContactId)
-      ?.name;
+    const contact = contacts.find(
+      (choice) => choice.id === row.primaryContactId,
+    ) as (Choice & { addressForm?: string }) | undefined;
+    if (!contact) return undefined;
+    const form =
+      contact.addressForm === 'informal'
+        ? ' (Du)'
+        : contact.addressForm === 'formal'
+          ? ' (Sie)'
+          : '';
+    return contact.name + form;
   }
   const MonthHeading = showHeading ? 'h3' : 'h2';
   const showingDetail = rows.some((row) => row.id === detailId);
