@@ -61,6 +61,7 @@ export const photoStyle = `
 #fotos a{display:block;aspect-ratio:1;overflow:hidden;border-radius:6px;background:var(--canvas)}
 #fotos a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 #fotos img{display:block;width:100%;height:100%;object-fit:cover}
+.extend{display:grid;gap:.6rem;margin-bottom:1rem}.extend p{margin:0}
 `;
 
 const megabytes = (bytes: number) =>
@@ -77,7 +78,11 @@ export function photoHead(content: PortalContent): string {
     : '';
 }
 
-export function photoSection(token: string, content: PortalContent): string {
+export function photoSection(
+  token: string,
+  content: PortalContent,
+  extensionPending = false,
+): string {
   const files = content.photos?.files ?? [];
   if (!files.length) return '';
   const base = `/kundenportal/${token}/fotos`,
@@ -95,7 +100,13 @@ export function photoSection(token: string, content: PortalContent): string {
         `<a href="${base}/${file.id}/gross" data-pswp-width="${file.width}" data-pswp-height="${file.height}" data-original="${base}/${file.id}/original"><img src="${base}/${file.id}/klein" alt="Foto ${index + 1} von ${files.length}" loading="lazy" decoding="async"></a>`,
     )
     .join('');
-  return `<section aria-labelledby="photos-heading"><h2 id="photos-heading">Fotos</h2>
+  // PORTAL-05b: after the first warning one click keeps them 30 days longer.
+  const extend = extensionPending
+    ? '<p class="notice" role="status">Verlängerung angefragt: Die Fotos bleiben 30 Tage länger verfügbar.</p>'
+    : content.photos?.extendable
+      ? `<form class="extend" method="post" action="${base}/verlaengern" enctype="multipart/form-data"><p>Brauchen Sie mehr Zeit? Sie können die Fotos einmalig 30 Tage länger behalten.</p><button type="submit">Um 30 Tage verlängern</button></form>`
+      : '';
+  return `<section id="fotos-bereich" aria-labelledby="photos-heading"><h2 id="photos-heading">Fotos</h2>${extend}
 <div class="photos-actions"><a class="download" href="${base}.zip" download>Alle Fotos herunterladen (ZIP)</a><span class="meta">${files.length} ${files.length === 1 ? 'Foto' : 'Fotos'} · ${megabytes(bytes)}${deletes ? ` · verfügbar bis ${deletes}` : ''}</span></div>
 <div id="fotos">${items}</div></section>`;
 }

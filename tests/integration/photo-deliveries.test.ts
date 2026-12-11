@@ -37,9 +37,11 @@ import {
   runPhotoDeliveryPass,
 } from '../../packages/core/src/photo-deliveries.js';
 import {
+  receivePhotoExtension,
   registerPhotoRetentionRoutes,
   runPhotoRetentionPass,
 } from '../../packages/core/src/photo-retention.js';
+import { collectPortalUploads } from '../../packages/core/src/portal-uploads.js';
 import {
   orderRootMarker,
   startOrderFolders,
@@ -796,4 +798,118 @@ test('after the period a warning, a final warning and the deletion follow', asyn
     retentionMail: null,
   });
   expect((await state()).files).toBe(stored.length);
+});
+
+// PORTAL-05b: after the first warning the customer extends once.
+test('one click in the portal keeps the photos 30 days longer, once', async () => {
+  const origin = 'https://portal.example.invalid';
+  const retain = (offset = 0) =>
+    runPhotoRetentionPass(pool, {
+      store: photoStore,
+      portalOrigin: origin,
+      now: new Date(Date.now() + offset),
+    });
+  const page = async () => {
+    await publish();
+    return (await gatewayApp.inject({ url: `/kundenportal/${token}` })).body;
+  };
+  const finals = async () =>
+    Number(
+      (
+        await pool.query<{ count: string }>(
+          `SELECT count(*) FROM mail_messages
+            WHERE tenant_id = $1 AND event_id = $2 AND subject = 'Letzte Erinnerung'`,
+          [tenantId, eventId],
+        )
+      ).rows[0]!.count,
+    );
+  const extend = (origin?: string) => {
+    const boundary = '----fictional' + randomUUID().replace(/-/g, '');
+    return gatewayApp.inject({
+      method: 'POST',
+      url: `/kundenportal/${token}/fotos/verlaengern`,
+      payload: Buffer.from(`--${boundary}--\r\n`),
+      headers: {
+        'content-type': `multipart/form-data; boundary=${boundary}`,
+        ...(origin ? { origin } : {}),
+      },
+    });
+  };
+  const waiting = async () =>
+    (
+      await gatewayPool.query(
+        'SELECT link_id FROM ak_gateway_photo_extensions WHERE tenant_id = $1',
+        [tenantId],
+      )
+    ).rowCount;
+  // Before the first warning nothing is offered and a click changes nothing.
+  expect(await page()).not.toContain('/fotos/verlaengern');
+  expect((await extend()).statusCode).toBe(303);
+  expect(await waiting()).toBe(0);
+  expect(
+    (
+      await gatewayApp.inject({
+        method: 'POST',
+        url: `/kundenportal/${'x'.repeat(43)}/fotos/verlaengern`,
+      })
+    ).statusCode,
+  ).toBe(404);
+  await pool.query(
+    `UPDATE photo_deliveries SET released_at = now() - interval '31 days'
+      WHERE tenant_id = $1 AND event_id = $2`,
+    [tenantId, eventId],
+  );
+  const before = await finals();
+  expect(await retain()).toBe(1);
+  expect(await retain(8 * day)).toBe(1);
+  expect(await finals()).toBe(before + 1);
+  // Even after the final warning the customer may still extend.
+  expect(await page()).toContain(
+    `action="/kundenportal/${token}/fotos/verlaengern"`,
+  );
+  expect((await extend('https://evil.example.invalid')).statusCode).toBe(403);
+  expect(await waiting()).toBe(0);
+  const clicked = await extend();
+  expect(clicked.statusCode).toBe(303);
+  expect(clicked.headers.location).toBe(`/kundenportal/${token}#fotos-bereich`);
+  await extend();
+  expect(await waiting()).toBe(1);
+  expect(
+    (await gatewayApp.inject({ url: `/kundenportal/${token}` })).body,
+  ).toContain('Verlängerung angefragt');
+  expect(
+    await collectPortalUploads(
+      pool,
+      tenantId,
+      null,
+      { origin: gatewayOrigin, requestKey: core, responseKeys: [gateway] },
+      photoStore,
+    ),
+  ).toBe(1);
+  expect(await waiting()).toBe(0);
+  const extended = await state();
+  expect(extended).toMatchObject({ finalWarnedAt: null, retentionMail: null });
+  expect(extended.extendedAt).not.toBeNull();
+  const end = new Date(extended.releasedAt).getTime() + 30 * day;
+  expect(new Date(extended.deletesAt).getTime()).toBe(end + 37 * day);
+  const after = await page();
+  expect(after).not.toContain('/fotos/verlaengern');
+  expect(after).not.toContain('Verlängerung angefragt');
+  // A second extension of the same release is refused.
+  const [link] = (
+    await pool.query<{ id: string }>(
+      'SELECT id FROM portal_links WHERE tenant_id = $1 AND event_id = $2',
+      [tenantId, eventId],
+    )
+  ).rows;
+  expect(
+    await receivePhotoExtension(pool, tenantId, null, {
+      linkId: link!.id,
+      receivedAt: new Date().toISOString(),
+    }),
+  ).toBe(false);
+  // The final warning comes again, 30 days after the period's end.
+  expect(await retain(28 * day)).toBe(0);
+  expect(await retain(30 * day)).toBe(1);
+  expect(await finals()).toBe(before + 2);
 });

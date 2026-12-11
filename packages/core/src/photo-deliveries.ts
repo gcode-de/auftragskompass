@@ -82,6 +82,8 @@ export type PortalPhotos = {
   files: PortalPhoto[];
   /** PORTAL-05a: when the portal copies are deleted (planned). */
   deletesAt?: string;
+  /** PORTAL-05b: the customer may extend once, after the first warning. */
+  extendable?: boolean;
 };
 
 export class PhotoDeliveryError extends Error {
@@ -258,6 +260,7 @@ export async function portalPhotos(
   return {
     key: Buffer.from(delivery.file_key).toString('base64'),
     deletesAt: timeline.deletes.toISOString(),
+    extendable: Boolean(delivery.warned_at && !delivery.extended_at),
     files: files.map((file) => ({
       id: file.id,
       name: file.name,

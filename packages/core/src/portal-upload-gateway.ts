@@ -88,6 +88,8 @@ const validAck = compile({
     properties: {
       uploadIds: { type: 'array', maxItems: 10, items: uuid },
       confirmationIds: { type: 'array', maxItems: 3, items: uuid },
+      // PORTAL-05b: optional, so an older core keeps working.
+      extensionLinkIds: { type: 'array', maxItems: 5, items: uuid },
     },
   },
 });
@@ -127,6 +129,19 @@ export async function pendingPortalConfirmation(
   } catch {
     return null;
   }
+}
+
+/** PORTAL-05b: an extension the core has not fetched yet. */
+export async function pendingPhotoExtension(
+  pool: Pool,
+  tenantId: string,
+  linkId: string,
+): Promise<boolean> {
+  const { rowCount } = await pool.query(
+    `SELECT 1 FROM ak_gateway_photo_extensions WHERE tenant_id = $1 AND link_id = $2`,
+    [tenantId, linkId],
+  );
+  return Boolean(rowCount);
 }
 
 /** Uploads not fetched yet, for the customer's list. */
@@ -270,6 +285,42 @@ export function registerPortalUploadGateway(
           client.release();
         }
         return back('gesendet=' + stored);
+      },
+    );
+
+    // PORTAL-05b: one click keeps the photos 30 days longer. Only offered
+    // after the first warning; the core applies it at most once.
+    scope.post<{ Params: { token: string } }>(
+      '/kundenportal/:token/fotos/verlaengern',
+      {
+        config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+        schema: {
+          params: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['token'],
+            properties: { token: { type: 'string', maxLength: 64 } },
+          },
+        },
+      },
+      async (request, reply) => {
+        const token = request.params.token;
+        const portal = await open(token);
+        if (!portal || !request.isMultipart())
+          return reply.code(404).send({ error: 'not_found' });
+        try {
+          for await (const part of request.parts())
+            if (part.type === 'file') await drain(part.file);
+        } catch {
+          return reply.code(400).send({ error: 'invalid_request' });
+        }
+        if (portal.content.photos?.extendable)
+          await pool.query(
+            `INSERT INTO ak_gateway_photo_extensions (tenant_id, link_id, received_at)
+             VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+            [tenantId, portal.linkId, now()],
+          );
+        return reply.code(303).redirect(`/kundenportal/${token}#fotos-bereich`);
       },
     );
 
@@ -607,7 +658,20 @@ export function registerPortalUploadGateway(
                 tag: Buffer;
                 data: Buffer;
               }[];
+              // PORTAL-05b: waiting photo extensions as well.
+              const extensions = (
+                await run(
+                  tx,
+                  sql`SELECT link_id, received_at FROM ak_gateway_photo_extensions
+                     WHERE tenant_id = ${tenantId}
+                     ORDER BY received_at, link_id LIMIT 5`,
+                )
+              ).rows as { link_id: string; received_at: Date }[];
               result = {
+                extensions: extensions.map((row) => ({
+                  linkId: row.link_id,
+                  receivedAt: new Date(row.received_at).toISOString(),
+                })),
                 uploads: fitting.map((row) => ({
                   uploadId: row.upload_id,
                   linkId: row.link_id,
@@ -664,7 +728,14 @@ export function registerPortalUploadGateway(
             const ids = message.payload as {
               uploadIds: string[];
               confirmationIds: string[];
+              extensionLinkIds?: string[];
             };
+            const extended = await run(
+              tx,
+              sql`DELETE FROM ak_gateway_photo_extensions
+                 WHERE tenant_id = ${tenantId}
+                   AND link_id::text IN (SELECT jsonb_array_elements_text(${JSON.stringify(ids.extensionLinkIds ?? [])}::jsonb))`,
+            );
             const removed = await run(
               tx,
               sql`DELETE FROM ak_gateway_portal_uploads
@@ -677,7 +748,10 @@ export function registerPortalUploadGateway(
                  WHERE tenant_id = ${tenantId}
                    AND confirmation_id::text IN (SELECT jsonb_array_elements_text(${JSON.stringify(ids.confirmationIds)}::jsonb))`,
             );
-            const count = (removed.rowCount ?? 0) + (confirmed.rowCount ?? 0);
+            const count =
+              (removed.rowCount ?? 0) +
+              (confirmed.rowCount ?? 0) +
+              (extended.rowCount ?? 0);
             result = { removed: count };
             return count;
           },

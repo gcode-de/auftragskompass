@@ -316,9 +316,11 @@ export async function createInquiryGateway(options: Options) {
     // PORTAL-02/03: the portal's own forms post multipart from this host; a
     // foreign origin is refused, a missing one is a plain form. PORTAL-04a:
     // module scripts of the gallery are fetched with this host's origin.
+    // PORTAL-05b: the photo extension is such a form as well.
     if (
       request.routeOptions.url === '/kundenportal/:token/uploads' ||
       request.routeOptions.url === '/kundenportal/:token/booking' ||
+      request.routeOptions.url === '/kundenportal/:token/fotos/verlaengern' ||
       request.routeOptions.url === '/kundenportal/assets/:name'
     ) {
       let sameHost = origin === undefined;
