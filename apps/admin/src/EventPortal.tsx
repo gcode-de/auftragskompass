@@ -30,6 +30,33 @@ export type PortalView = {
     sizeBytes: number;
     receivedAt: string;
   }[];
+  /** PORTAL-03: the online booking confirmation. */
+  booking?: {
+    request: {
+      documentId: string;
+      kind: Kind;
+      number: string;
+      requestedAt: string;
+    } | null;
+    confirmation: {
+      signerName: string;
+      confirmedAt: string;
+      kind: Kind;
+      number: string;
+      proofHash: string;
+      bookingState: 'booked' | 'already_booked' | 'needs_review';
+      bookingProblem: string | null;
+    } | null;
+  };
+};
+
+const bookable: Kind[] = ['offer', 'order_confirmation', 'invoice'];
+const problems: Record<string, string> = {
+  document_changed: 'Das angebotene Dokument wurde inzwischen geändert.',
+  resource_conflict: 'Eine Ressource ist zu dieser Zeit schon belegt.',
+  unit_unavailable: 'Eine Ressource ist nicht verfügbar.',
+  import_review_required: 'Ein Import wartet noch auf Prüfung.',
+  reservations_need_review: 'Die Reservierungen müssen geprüft werden.',
 };
 
 const fileSize = (bytes: number) =>
@@ -61,6 +88,7 @@ export function EventPortal({
   pollMs?: number | undefined;
 }) {
   const [view, setView] = useState<PortalView | null>(null),
+    [offer, setOffer] = useState(''),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(''),
     linkField = useRef<HTMLInputElement>(null);
@@ -160,6 +188,12 @@ export function EventPortal({
         timeZone,
       }).format(new Date(link.expiresAt))
     : '';
+  const when = (value: string) =>
+    new Intl.DateTimeFormat('de-DE', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone,
+    }).format(new Date(value));
   return (
     <section
       className="event-aside-portal"
@@ -254,6 +288,112 @@ export function EventPortal({
         <p className="portal-hint">
           Festgeschriebene Dokumente lassen sich hier für den Kunden freigeben.
         </p>
+      )}
+      {view.booking && (
+        <section
+          className="portal-booking"
+          aria-labelledby={'portal-booking-' + eventId}
+        >
+          <h5 id={'portal-booking-' + eventId}>Online-Buchung</h5>
+          {view.booking.confirmation ? (
+            <>
+              <p>
+                Bestätigt von {view.booking.confirmation.signerName} am{' '}
+                {when(view.booking.confirmation.confirmedAt)} (
+                {kindLabels[view.booking.confirmation.kind]}{' '}
+                {view.booking.confirmation.number}).
+              </p>
+              <p
+                className={
+                  view.booking.confirmation.bookingState === 'needs_review'
+                    ? 'portal-review'
+                    : 'portal-hint'
+                }
+              >
+                {view.booking.confirmation.bookingState === 'booked'
+                  ? 'Das Event wurde dabei auf Gebucht gesetzt.'
+                  : view.booking.confirmation.bookingState === 'already_booked'
+                    ? 'Das Event war bereits gebucht.'
+                    : 'Nicht automatisch gebucht: ' +
+                      (problems[
+                        view.booking.confirmation.bookingProblem ?? ''
+                      ] ?? 'Die Buchung war nicht möglich.') +
+                      ' Bitte prüfen und von Hand buchen.'}
+              </p>
+              <p className="portal-hint">
+                Nachweis (SHA-256):{' '}
+                <code title={view.booking.confirmation.proofHash}>
+                  {view.booking.confirmation.proofHash.slice(0, 16)}…
+                </code>
+              </p>
+            </>
+          ) : view.booking.request ? (
+            <>
+              <p>
+                Wartet auf Bestätigung: {kindLabels[view.booking.request.kind]}{' '}
+                {view.booking.request.number}
+              </p>
+              <button
+                type="button"
+                className="tertiary-action"
+                disabled={busy}
+                onClick={() =>
+                  void change(
+                    'DELETE',
+                    '/booking',
+                    'Bestätigung zurückgezogen.',
+                    'Nicht zurückgezogen. Bitte erneut versuchen.',
+                  )
+                }
+              >
+                Zurückziehen
+              </button>
+            </>
+          ) : view.documents.some((document) =>
+              bookable.includes(document.kind),
+            ) ? (
+            <form
+              className="portal-offer"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!offer) return;
+                void change(
+                  'PUT',
+                  '/booking',
+                  'Zur Bestätigung angeboten. Das Dokument ist im Portal sichtbar.',
+                  'Nicht angeboten. Bitte erneut versuchen.',
+                  { documentId: offer },
+                );
+              }}
+            >
+              <label>
+                Zur Bestätigung anbieten
+                <select
+                  value={offer}
+                  disabled={busy}
+                  onChange={(event) => setOffer(event.target.value)}
+                >
+                  <option value="">Dokument wählen</option>
+                  {view.documents
+                    .filter((document) => bookable.includes(document.kind))
+                    .map((document) => (
+                      <option key={document.id} value={document.id}>
+                        {kindLabels[document.kind]} {document.number}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <button className="secondary-action" disabled={busy || !offer}>
+                Anbieten
+              </button>
+            </form>
+          ) : (
+            <p className="portal-hint">
+              Ein festgeschriebenes Angebot, eine Auftragsbestätigung oder eine
+              Rechnung lässt sich hier online bestätigen.
+            </p>
+          )}
+        </section>
       )}
       {view.uploads?.length ? (
         <section

@@ -310,9 +310,12 @@ export async function createInquiryGateway(options: Options) {
       .header('referrer-policy', 'no-referrer')
       .header('vary', 'Origin');
     const origin = request.headers.origin;
-    // PORTAL-02: the portal's own upload form posts multipart from this
-    // host; a foreign origin is refused, a missing one is a plain form.
-    if (request.routeOptions.url === '/kundenportal/:token/uploads') {
+    // PORTAL-02/03: the portal's own forms post multipart from this host; a
+    // foreign origin is refused, a missing one is a plain form.
+    if (
+      request.routeOptions.url === '/kundenportal/:token/uploads' ||
+      request.routeOptions.url === '/kundenportal/:token/booking'
+    ) {
       let sameHost = origin === undefined;
       try {
         sameHost ||= new URL(String(origin)).host === request.headers.host;

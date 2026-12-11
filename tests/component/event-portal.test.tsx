@@ -231,3 +231,136 @@ test('customer files are listed as downloads; a note keeps its text', async () =
   expect(list.textContent).toContain('1 KB · 01.05.2031, 10:30');
   expect(screen.getAllByRole('link', { name: /ablauf|logo/ })).toHaveLength(2);
 });
+
+const confirmation = (
+  bookingState: 'booked' | 'already_booked' | 'needs_review',
+  bookingProblem: string | null = null,
+) => ({
+  signerName: 'Fictional Customer',
+  confirmedAt: '2031-05-04T08:30:00.000Z',
+  kind: 'order_confirmation' as const,
+  number: 'AB-SYN-3',
+  proofHash: 'c'.repeat(64),
+  bookingState,
+  bookingProblem,
+});
+
+test('a document is offered for online booking and can be withdrawn', async () => {
+  const offerDocument = {
+    ...invoice,
+    id: '00000000-0000-4000-8000-000000000302',
+    kind: 'order_confirmation' as const,
+    number: 'AB-SYN-3',
+  };
+  let view: PortalView = {
+    link: link(true),
+    documents: [invoice, offerDocument],
+    booking: { request: null, confirmation: null },
+  };
+  const calls: { method: string; url: string; body?: unknown }[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (target: string, options?: RequestInit) => {
+      const method = options?.method ?? 'GET';
+      const body = options?.body ? JSON.parse(String(options.body)) : undefined;
+      calls.push({ method, url: target, body });
+      if (method === 'PUT')
+        view = {
+          ...view,
+          booking: {
+            request: {
+              documentId: offerDocument.id,
+              kind: 'order_confirmation',
+              number: 'AB-SYN-3',
+              requestedAt: '2031-05-03T08:30:00.000Z',
+            },
+            confirmation: null,
+          },
+        };
+      if (method === 'DELETE')
+        view = { ...view, booking: { request: null, confirmation: null } };
+      return Response.json(view);
+    }),
+  );
+  show();
+  const select = (await screen.findByLabelText(
+    'Zur Bestätigung anbieten',
+  )) as HTMLSelectElement;
+  expect(Array.from(select.options, (option) => option.textContent)).toEqual([
+    'Dokument wählen',
+    'Rechnung RE-SYN-7',
+    'Auftragsbestätigung AB-SYN-3',
+  ]);
+  const offer = screen.getByRole('button', { name: 'Anbieten' });
+  expect((offer as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(select, { target: { value: offerDocument.id } });
+  fireEvent.click(offer);
+  expect(
+    await screen.findByText(
+      'Wartet auf Bestätigung: Auftragsbestätigung AB-SYN-3',
+    ),
+  ).toBeTruthy();
+  expect(calls.at(-1)).toEqual({
+    method: 'PUT',
+    url: '/api/v1/events/event-1/portal/booking',
+    body: { documentId: offerDocument.id },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Zurückziehen' }));
+  await screen.findByLabelText('Zur Bestätigung anbieten');
+  expect(calls.at(-1)!.method).toBe('DELETE');
+});
+
+test('a confirmation names who, when, the outcome and the proof', async () => {
+  server({
+    link: link(true),
+    documents: [],
+    booking: {
+      request: null,
+      confirmation: confirmation('needs_review', 'resource_conflict'),
+    },
+  });
+  show();
+  const block = await screen.findByRole('region', { name: 'Online-Buchung' });
+  expect(block.textContent).toContain(
+    'Bestätigt von Fictional Customer am 04.05.2031, 10:30 (Auftragsbestätigung AB-SYN-3).',
+  );
+  expect(block.textContent).toContain(
+    'Nicht automatisch gebucht: Eine Ressource ist zu dieser Zeit schon belegt. Bitte prüfen und von Hand buchen.',
+  );
+  expect(block.querySelector('code')!.getAttribute('title')).toBe(
+    'c'.repeat(64),
+  );
+  cleanup();
+  server({
+    link: link(true),
+    documents: [],
+    booking: { request: null, confirmation: confirmation('booked') },
+  });
+  show();
+  expect(
+    await screen.findByText('Das Event wurde dabei auf Gebucht gesetzt.'),
+  ).toBeTruthy();
+  cleanup();
+  server({
+    link: link(true),
+    documents: [],
+    booking: {
+      request: null,
+      confirmation: confirmation('needs_review', 'something_new'),
+    },
+  });
+  show();
+  expect(
+    (await screen.findByRole('region', { name: 'Online-Buchung' })).textContent,
+  ).toContain('Die Buchung war nicht möglich.');
+  cleanup();
+  server({
+    link: link(true),
+    documents: [],
+    booking: { request: null, confirmation: confirmation('already_booked') },
+  });
+  show();
+  expect(
+    await screen.findByText('Das Event war bereits gebucht.'),
+  ).toBeTruthy();
+});

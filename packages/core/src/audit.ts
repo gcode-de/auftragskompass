@@ -91,7 +91,11 @@ export type AuditAction =
   | 'portal.revoked'
   | 'portal.document_released'
   | 'portal.document_withdrawn'
-  | 'portal.upload_received';
+  | 'portal.upload_received'
+  | 'portal.booking_requested'
+  | 'portal.booking_withdrawn'
+  | 'portal.booking_confirmed'
+  | 'portal.settings_updated';
 export async function appendAudit(
   db: Pick<NodePgDatabase, 'insert'>,
   tenantId: string,

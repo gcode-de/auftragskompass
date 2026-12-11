@@ -49,7 +49,8 @@ export type OpenPortal = (token: string) => Promise<{
   expiresAt: Date;
   content: PortalContent;
 } | null>;
-export type PortalUploadError = 'zu-gross' | 'voll' | 'leer' | 'fehler';
+export type PortalUploadError =
+  'zu-gross' | 'voll' | 'leer' | 'fehler' | 'angaben';
 
 const compile = AjvCompiler()(
   {},
@@ -83,9 +84,10 @@ const validAck = compile({
   schema: {
     type: 'object',
     additionalProperties: false,
-    required: ['uploadIds'],
+    required: ['uploadIds', 'confirmationIds'],
     properties: {
-      uploadIds: { type: 'array', minItems: 1, maxItems: 10, items: uuid },
+      uploadIds: { type: 'array', maxItems: 10, items: uuid },
+      confirmationIds: { type: 'array', maxItems: 3, items: uuid },
     },
   },
 });
@@ -99,6 +101,32 @@ export function portalFileName(raw: string): string {
     .slice(0, 255)
     .trim();
   return name || 'Datei';
+}
+
+/** A confirmation the core has not fetched yet: the page shows it as done. */
+export async function pendingPortalConfirmation(
+  pool: Pool,
+  tenantId: string,
+  token: string,
+  linkId: string,
+): Promise<{ name: string; confirmedAt: string } | null> {
+  const { rows } = await pool.query<{ iv: Buffer; tag: Buffer; data: Buffer }>(
+    `SELECT iv, tag, data FROM ak_gateway_portal_confirmations
+      WHERE tenant_id = $1 AND link_id = $2`,
+    [tenantId, linkId],
+  );
+  const plain = rows[0] ? openPortalData(token, linkId, rows[0]) : null;
+  try {
+    const value = plain
+      ? (JSON.parse(plain.toString('utf8')) as {
+          name: string;
+          confirmedAt: string;
+        })
+      : null;
+    return value && { name: value.name, confirmedAt: value.confirmedAt };
+  } catch {
+    return null;
+  }
 }
 
 /** Uploads not fetched yet, for the customer's list. */
@@ -199,7 +227,7 @@ export function registerPortalUploadGateway(
       limits: {
         fileSize: portalFileLimit,
         files: 20,
-        fields: 2,
+        fields: 4,
         fieldSize: 8000,
         parts: 24,
         headerPairs: 100,
@@ -242,6 +270,96 @@ export function registerPortalUploadGateway(
           client.release();
         }
         return back('gesendet=' + stored);
+      },
+    );
+
+    // PORTAL-03: the booking confirmation - both declarations ticked and a
+    // typed name. What the customer saw (from the sealed content) is sealed
+    // again with their answer; at most one confirmation per link.
+    scope.post<{ Params: { token: string } }>(
+      '/kundenportal/:token/booking',
+      {
+        config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+        schema: {
+          params: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['token'],
+            properties: { token: { type: 'string', maxLength: 64 } },
+          },
+        },
+      },
+      async (request, reply) => {
+        const token = request.params.token;
+        const back = (query: string) =>
+          reply.code(303).redirect(`/kundenportal/${token}?${query}#buchung`);
+        const portal = await open(token);
+        if (!portal || !request.isMultipart())
+          return reply.code(404).send({ error: 'not_found' });
+        const fields: Record<string, string> = {};
+        try {
+          for await (const part of request.parts()) {
+            if (part.type === 'file') {
+              await drain(part.file);
+              continue;
+            }
+            if (typeof part.value === 'string')
+              fields[part.fieldname] = part.value;
+          }
+        } catch {
+          return back('fehler=fehler');
+        }
+        const booking = portal.content.booking;
+        if (
+          !booking ||
+          booking.state !== 'open' ||
+          fields.documentId !== booking.documentId
+        )
+          return back('fehler=fehler');
+        const name = (fields.name ?? '').replace(/\s+/g, ' ').trim();
+        if (
+          fields.terms !== 'ja' ||
+          fields.consent !== 'ja' ||
+          name.length < 3 ||
+          name.length > 120
+        )
+          return back('fehler=angaben');
+        const at = now();
+        const value = sealed(
+          token,
+          portal.linkId,
+          Buffer.from(
+            JSON.stringify({
+              documentId: booking.documentId,
+              kind: booking.kind,
+              number: booking.number,
+              pdfHash: booking.pdfHash,
+              termsLabel: booking.termsLabel,
+              termsUrl: booking.termsUrl,
+              consentText: booking.consentText,
+              withdrawalUrl: booking.withdrawalUrl,
+              name,
+              confirmedAt: at.toISOString(),
+            }),
+            'utf8',
+          ),
+        );
+        await pool.query(
+          `INSERT INTO ak_gateway_portal_confirmations
+             (tenant_id, confirmation_id, link_id, received_at, iv, tag, data)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
+           ON CONFLICT (tenant_id, link_id) DO NOTHING`,
+          [
+            tenantId,
+            randomUUID(),
+            portal.linkId,
+            at,
+            value.iv,
+            value.tag,
+            value.data,
+          ],
+        );
+        return back('bestaetigt=1');
       },
     );
   });
@@ -465,8 +583,32 @@ export function registerPortalUploadGateway(
                 tag: Buffer;
                 meta: Buffer;
               }[];
+              // A signed answer stays below the 64 KiB message limit: sealed
+              // metadata is at most 8 KiB each, so uploads stop at 24 KiB and
+              // at most two confirmations (8 KiB each) join them.
+              let budget = 24 * 1024;
+              const fitting = rows.filter((row, index) => {
+                budget -= row.meta.byteLength;
+                return index === 0 || budget >= 0;
+              });
+              // PORTAL-03: waiting booking confirmations ride the same pull.
+              const confirmations = (
+                await run(
+                  tx,
+                  sql`SELECT confirmation_id, link_id, received_at, iv, tag, data
+                      FROM ak_gateway_portal_confirmations WHERE tenant_id = ${tenantId}
+                     ORDER BY received_at, confirmation_id LIMIT 2`,
+                )
+              ).rows as {
+                confirmation_id: string;
+                link_id: string;
+                received_at: Date;
+                iv: Buffer;
+                tag: Buffer;
+                data: Buffer;
+              }[];
               result = {
-                uploads: rows.map((row) => ({
+                uploads: fitting.map((row) => ({
                   uploadId: row.upload_id,
                   linkId: row.link_id,
                   area: row.area,
@@ -477,6 +619,16 @@ export function registerPortalUploadGateway(
                     iv: row.iv.toString('base64'),
                     tag: row.tag.toString('base64'),
                     data: row.meta.toString('base64'),
+                  },
+                })),
+                confirmations: confirmations.map((row) => ({
+                  confirmationId: row.confirmation_id,
+                  linkId: row.link_id,
+                  receivedAt: new Date(row.received_at).toISOString(),
+                  data: {
+                    iv: row.iv.toString('base64'),
+                    tag: row.tag.toString('base64'),
+                    data: row.data.toString('base64'),
                   },
                 })),
               };
@@ -509,15 +661,25 @@ export function registerPortalUploadGateway(
               };
               return 0;
             }
-            const ids = (message.payload as { uploadIds: string[] }).uploadIds;
+            const ids = message.payload as {
+              uploadIds: string[];
+              confirmationIds: string[];
+            };
             const removed = await run(
               tx,
               sql`DELETE FROM ak_gateway_portal_uploads
                  WHERE tenant_id = ${tenantId}
-                   AND upload_id::text IN (SELECT jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))`,
+                   AND upload_id::text IN (SELECT jsonb_array_elements_text(${JSON.stringify(ids.uploadIds)}::jsonb))`,
             );
-            result = { removed: removed.rowCount ?? 0 };
-            return removed.rowCount ?? 0;
+            const confirmed = await run(
+              tx,
+              sql`DELETE FROM ak_gateway_portal_confirmations
+                 WHERE tenant_id = ${tenantId}
+                   AND confirmation_id::text IN (SELECT jsonb_array_elements_text(${JSON.stringify(ids.confirmationIds)}::jsonb))`,
+            );
+            const count = (removed.rowCount ?? 0) + (confirmed.rowCount ?? 0);
+            result = { removed: count };
+            return count;
           },
         );
         return signGatewayMessage(

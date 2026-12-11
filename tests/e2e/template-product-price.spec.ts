@@ -200,6 +200,21 @@ async function stubTemplateApis(
     }
     await route.fulfill({ json: deadlines });
   });
+  // PORTAL-03: the online booking texts below the deadlines, read only here.
+  await page.route('**/api/v1/settings/portal', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({
+          json: {
+            introText: 'Fictional intro',
+            termsLabel: 'Fictional terms',
+            termsUrl: '',
+            consentText: 'Fictional consent',
+            withdrawalUrl: '',
+            version: 0,
+          },
+        })
+      : route.fulfill({ status: 405, body: '' }),
+  );
   await page.route('**/api/v1/document-templates/preview', async (route) => {
     if (route.request().method() !== 'POST') {
       await route.fulfill({ status: 405, body: '' });
