@@ -2,6 +2,7 @@ import { reserveForBookedEvent } from './resource-auto.js';
 import { database, type Connection } from './database.js';
 import { registerCalendarRoutes } from './calendar.js';
 import { csv } from './contacts.js';
+import { addressForms } from './salutation.js';
 import {
   assignEventResources,
   resourcePlan,
@@ -753,6 +754,7 @@ export function eventRepository(pool: Connection, tenantId: string) {
                   email: contacts.email,
                   phone: contacts.phone,
                   mobile: contacts.mobile,
+                  addressForm: contacts.addressForm,
                   deletedAt: contacts.deletedAt,
                 })
                 .from(contacts)
@@ -1648,6 +1650,8 @@ export function registerEventRoutes(
       email: { type: 'string' },
       phone: { type: 'string' },
       mobile: { type: 'string' },
+      // CONTACT-FORM-02: the event file names "(Du)"/"(Sie)" like the list.
+      addressForm: { type: 'string', enum: [...addressForms] },
       role: { type: 'string', enum: ['primary', 'additional'] },
       removed: { type: 'boolean' },
     },

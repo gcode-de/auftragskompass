@@ -118,7 +118,18 @@ test('events link only tenant-owned active records, preserve archived references
     endsAt: '2026-10-17T01:00:00Z',
   });
   const row = await repo.save(actorId, input);
+  await pool.query(
+    "UPDATE contacts SET address_form='informal' WHERE tenant_id=$1 AND id=$2",
+    [tenantId, primary.id],
+  );
   const detail = await repo.detail(row.id);
+  // CONTACT-FORM-02: the file carries each contact's form of address.
+  expect(
+    detail.contacts.map((row) => [row.role, row.addressForm]).sort(),
+  ).toEqual([
+    ['additional', 'formal'],
+    ['primary', 'informal'],
+  ]);
   expect(detail.contacts.map((row) => row.role).sort()).toEqual([
     'additional',
     'primary',

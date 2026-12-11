@@ -134,6 +134,7 @@ export type ConfirmedContact = {
   email: string;
   phone: string;
   mobile: string;
+  addressForm?: string;
   role: string;
   removed?: boolean;
 };

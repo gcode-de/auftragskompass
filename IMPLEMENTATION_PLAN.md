@@ -175,6 +175,12 @@ Ressourcenbereich ein zweites Mal ab.
       Verwaltung, Daten kommen aus der bestehenden Kontaktliste. Abnahme:
       Komponente (Du, Sie, ohne). Commit
       `feat: show the form of address beside the event contact`.
+- [x] **CONTACT-FORM-02 — Anrede auch in der Eventakte.** Nutzauftrag
+      11.12.2026: Im Kasten „Kontakt“ des geöffneten Events fehlte „(Du)“/
+      „(Sie)“, weil die Eventakte die Anrede nicht mitlieferte. Die Akte
+      liefert sie jetzt je Kontakt; Liste und Akte nutzen dieselbe Hilfe.
+      Abnahme: Integration (Anrede je Kontakt), Komponente (Du, Sie, ohne).
+      Commit `fix: show the form of address in the event file`.
 - [x] **STATUS-02 — Statusnamen überall.** Kalender, Kalender-Abo,
       Logbuch, Abläufe (Status-Regeln und Anker), Ressourcen-Planung und
       -Zuordnung, Kontakte, Event-Zuordnung im Postfach und der Hinweis zu

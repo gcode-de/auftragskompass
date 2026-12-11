@@ -1,3 +1,4 @@
+import { addressFormSuffix } from './contact-links.js';
 import { BackButton } from './BackButton.js';
 import { TaskBoard } from './Tasks.js';
 import {
@@ -51,6 +52,7 @@ type Detail = {
     email: string;
     phone: string;
     mobile: string;
+    addressForm?: string;
     role: string;
     detailsUnavailable?: boolean;
     removed?: boolean;
@@ -428,6 +430,9 @@ export function EventDetails({
                   email: existing?.email ?? '',
                   phone: existing?.phone ?? '',
                   mobile: existing?.mobile ?? '',
+                  ...(existing?.addressForm
+                    ? { addressForm: existing.addressForm }
+                    : {}),
                   role: id === row.primaryContactId ? 'primary' : 'additional',
                   removed: existing?.removed === true,
                   detailsUnavailable:
@@ -1422,7 +1427,8 @@ export function EventDetails({
                                 href={'#contact-' + person.id}
                                 aria-label={'Details anzeigen: ' + person.name}
                               >
-                                {person.name}
+                                {person.name +
+                                  addressFormSuffix(person.addressForm)}
                               </a>
                             )}
                             {person.contactPerson && (

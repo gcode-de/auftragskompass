@@ -61,3 +61,9 @@ export function addressLines(contact: {
   if (!street && !town) return [];
   return [street, town, countryLabel(contact.country)].filter(Boolean);
 }
+
+/** CONTACT-FORM-01/02: "(Du)" or "(Sie)" after a contact name, so the right
+ * tone is clear before writing; an unknown form adds nothing. */
+export function addressFormSuffix(form: string | undefined): string {
+  return form === 'informal' ? ' (Du)' : form === 'formal' ? ' (Sie)' : '';
+}
