@@ -14,8 +14,10 @@ Aufträge/
 
 ## Regeln
 
-- **Wann:** sobald ein Event den Status „Gebucht“ und ein Datum hat (nicht
-  gelöscht). Der Worker prüft jede Minute.
+- **Wann:** sobald ein Event den Status „Gebucht“ und ein Datum ab heute hat
+  (nicht gelöscht). Vergangene Events bekommen keinen Ordner, damit die
+  bisherigen, von Hand angelegten Ordner allein bleiben. Der Worker prüft
+  jede Minute.
 - **Name:** `FB <Datum> <Kunde>`; Kunde ist der Name des Hauptkontakts, sonst
   der Eventname. Zeichen, die auf NAS, macOS oder Windows stören (`/ \ : * ?
 " < > |`, Steuerzeichen, führende Punkte), werden zu Leerzeichen. Bei

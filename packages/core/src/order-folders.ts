@@ -117,6 +117,8 @@ async function createFolders(pool: Pool, root: string, limit: number) {
             AND ec.event_id = e.id AND ec.role = 'primary'
        LEFT JOIN contacts c ON c.tenant_id = ec.tenant_id AND c.id = ec.contact_id
       WHERE e.status = 'booked' AND e.deleted_at IS NULL AND e.event_date IS NOT NULL
+        -- Past events keep the operator's own folders from before NAS-01.
+        AND e.event_date >= (now() AT TIME ZONE e.time_zone)::date
         AND NOT EXISTS (SELECT 1 FROM order_folders f
                          WHERE f.tenant_id = e.tenant_id AND f.event_id = e.id)
       ORDER BY e.event_date, e.id

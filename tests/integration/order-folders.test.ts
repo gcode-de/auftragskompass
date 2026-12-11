@@ -45,6 +45,7 @@ const booked = randomUUID(),
   twin = randomUUID(),
   option = randomUUID(),
   undated = randomUUID(),
+  past = randomUUID(),
   removed = randomUUID(),
   foreign = randomUUID(),
   contact = randomUUID(),
@@ -99,6 +100,7 @@ beforeAll(async () => {
   await insertEvent(tenantId, twin, 'booked', '2031-06-14');
   await insertEvent(tenantId, option, 'option', '2031-06-15');
   await insertEvent(tenantId, undated, 'booked', null);
+  await insertEvent(tenantId, past, 'booked', '2020-06-14');
   await insertEvent(tenantId, removed, 'booked', '2031-06-16', true);
   await insertEvent(otherTenant, foreign, 'booked', '2031-07-01');
   await pool.query(
@@ -220,7 +222,7 @@ test('booked events get a folder with four subfolders and their files once', asy
     '2031/FB 2031-06-14 Fictional Company GmbH Co',
     '2031/FB 2031-06-14 Fictional Company GmbH Co (2)',
   ]);
-  for (const event of [option, undated, removed])
+  for (const event of [option, undated, removed, past])
     expect(await folderOf(event)).toBeNull();
   // A foreign tenant's folder is not visible through this tenant's route.
   expect(await folderOf(foreign)).toBeNull();
