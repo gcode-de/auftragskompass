@@ -63,8 +63,15 @@ danach; alle Mails als Du- und Sie-Vorlage. Siehe
       (Ablauf mit Zeitpunkten, Halt ohne Vorlage, Löschung, neue Freigabe,
       Frist am Event), Komponente (Einstellungen, Kartenstatus, Frist).
       Commit `feat: delete portal photos after their period`.
-- [ ] **PORTAL-05b — Verlängerung im Portal.** Der Kunde verlängert nach
-      der Lösch-Warnung einmal um 30 Tage per Klick im Kundenportal.
+- [x] **PORTAL-05b — Verlängerung im Portal.** Nach der Lösch-Warnung
+      zeigt das Portal „Um 30 Tage verlängern“; der Klick wartet im Gateway
+      (nur Link und Zeitpunkt, Gateway-Migration 0008) und kommt mit der
+      Upload-Abholung in den Kern. Einmal je Freigabe, auch nach der letzten
+      Warnung; die letzte Warnung kommt dann 30 Tage nach Fristende erneut.
+      Migration 0134 (Audit `photo.extended`). Abnahme: Integration (Portal
+      bis Kern, fremder Ursprung, doppelter Klick, zweite Verlängerung,
+      neue letzte Warnung). Commit
+      `feat: let customers keep their photos longer`.
 
 ## Ressourcen einfacher zuweisen (Nutzauftrag 07.12.2026)
 

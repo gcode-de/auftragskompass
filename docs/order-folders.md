@@ -97,13 +97,18 @@ die Event-Akte zeigt die Karte „Auftragsordner“.
   freigeben“ startet danach eine neue Frist. Beide Warnungen haben je eine
   Vorlage für Sie und Du; `{{photoDeadline}}` nennt das Löschdatum. Kann
   eine Warnung nicht gehen, wartet der Ablauf und es wird nichts gelöscht.
+- **Verlängerung (PORTAL-05b):** Ab der Lösch-Warnung bietet das Portal
+  „Um 30 Tage verlängern“ an, einmal je Freigabe und auch noch nach der
+  letzten Warnung. Die letzte Warnung kommt dann 30 Tage nach Fristende
+  (erneut), gelöscht wird 7 Tage danach. Der Klick wartet im Gateway und
+  kommt mit der Upload-Abholung in den Kern; die Karte nennt ihn.
 - **Logo:** Das Kundenportal zeigt das Logo der Dokumentvorlage
   (verkleinert auf höchstens 480 × 160 px, auf weißem Grund).
 - **API:** `GET /api/v1/events/:id/photos` (Stand) und
   `POST /api/v1/events/:id/photos` (freigeben/neu einlesen; 409
   `no_folder` ohne Auftragsordner), `GET/PUT /api/v1/settings/photos`,
   `PUT /api/v1/events/:id/photos/retention` (Frist in Tagen, 1–365).
-  Migrationen 0131 bis 0133.
+  Migrationen 0131 bis 0134, Gateway-Migration 0008.
 
 ### Einrichtung des Fotospeichers
 

@@ -37,7 +37,8 @@ async function warn(
     portalOrigin,
     kind,
     {
-      key: `photo-${kind}:${row.event_id}:${new Date(row.released_at!).getTime()}`,
+      // An extension restarts the final warning, so it gets its own key.
+      key: `photo-${kind}:${row.event_id}:${new Date(row.released_at!).getTime()}${row.extended_at && kind === 'final' ? ':extended' : ''}`,
       deadline,
     },
   );
@@ -116,6 +117,37 @@ export async function runPhotoRetentionPass(
     changed += 1;
   }
   return changed;
+}
+
+/**
+ * PORTAL-05b: the customer clicked "verlängern" in the portal. Once per
+ * release, after the first warning and before the deletion: the final
+ * warning then comes 30 days after the period's end, also when it was
+ * already sent. Returns whether the extension applied.
+ */
+export async function receivePhotoExtension(
+  pool: Pool,
+  tenantId: string,
+  actorId: string | null,
+  entry: { linkId: string; receivedAt: string },
+): Promise<boolean> {
+  return database(pool).transaction(async (tx) => {
+    const updated = await tx.execute(
+      sql`UPDATE photo_deliveries d
+             SET extended_at = ${new Date(entry.receivedAt)}, final_warned_at = NULL,
+                 retention_mail_state = NULL
+            FROM portal_links l
+           WHERE l.tenant_id = ${tenantId} AND l.id = ${entry.linkId}
+             AND d.tenant_id = l.tenant_id AND d.event_id = l.event_id
+             AND d.warned_at IS NOT NULL AND d.extended_at IS NULL
+             AND d.deleted_at IS NULL
+       RETURNING d.event_id`,
+    );
+    const [row] = updated.rows as { event_id: string }[];
+    if (!row) return false;
+    await appendAudit(tx, tenantId, 'photo.extended', actorId, row.event_id);
+    return true;
+  });
 }
 
 /** PUT /api/v1/events/:id/photos/retention: the event's period in days. */

@@ -28,6 +28,7 @@ import { portalFileLimit } from './portal.js';
 import type { PortalUploadMeta } from './portal-upload-gateway.js';
 import type { StorageAdapter } from './storage.js';
 import { receivePortalConfirmation } from './portal-booking.js';
+import { receivePhotoExtension } from './photo-retention.js';
 
 type ReviewedSql = {
   execute: (
@@ -71,6 +72,21 @@ const validConfirmations = compile({
         linkId: uuid,
         receivedAt: { type: 'string', format: 'date-time' },
         data: sealed,
+      },
+    },
+  },
+});
+const validExtensions = compile({
+  schema: {
+    type: 'array',
+    maxItems: 5,
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['linkId', 'receivedAt'],
+      properties: {
+        linkId: uuid,
+        receivedAt: { type: 'string', format: 'date-time' },
       },
     },
   },
@@ -190,9 +206,21 @@ export async function collectPortalUploads(
     {},
   );
   const batch = answer.uploads,
-    confirmations = answer.confirmations ?? [];
-  if (!validBatch(batch) || !validConfirmations(confirmations))
+    confirmations = answer.confirmations ?? [],
+    extensions = answer.extensions ?? [];
+  if (
+    !validBatch(batch) ||
+    !validConfirmations(confirmations) ||
+    !validExtensions(extensions)
+  )
     throw new GatewayOperationError('invalid_result');
+  // PORTAL-05b: photo extensions are tiny and applied (or found stale)
+  // before they are acknowledged.
+  const extended: string[] = [];
+  for (const entry of extensions as { linkId: string; receivedAt: string }[]) {
+    await receivePhotoExtension(pool, tenantId, actorId, entry);
+    extended.push(entry.linkId);
+  }
   // PORTAL-03: confirmations first - each is stored (or dropped when
   // unreadable) before it is acknowledged.
   const confirmed: string[] = [];
@@ -295,14 +323,18 @@ export async function collectPortalUploads(
     });
     handled.push(upload.uploadId);
   }
-  if (handled.length || confirmed.length)
+  if (handled.length || confirmed.length || extended.length)
     await exchange(
       'portal.uploads.ack',
       'portal-uploads-ack',
       'portal.receipt',
-      { uploadIds: handled, confirmationIds: confirmed },
+      {
+        uploadIds: handled,
+        confirmationIds: confirmed,
+        ...(extended.length ? { extensionLinkIds: extended } : {}),
+      },
     );
-  return handled.length + confirmed.length;
+  return handled.length + confirmed.length + extended.length;
 }
 
 /** RFC 6266: an ASCII fallback and the exact UTF-8 name. */
