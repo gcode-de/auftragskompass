@@ -169,6 +169,12 @@ Ressourcenbereich ein zweites Mal ab.
       mit Ersatz, letzter bleibt, Mandanten, HTTP), Komponente (Liste,
       Umbenennen, Anlegen, Löschen, Eventakte). Commit
       `feat: let tenants name their own event statuses`.
+- [x] **CONTACT-FORM-01 — Anrede in der Eventübersicht.** Nutzauftrag
+      11.12.2026: Die Eventkarte zeigt hinter dem Kontaktnamen die Anrede
+      „(Du)“ bzw. „(Sie)“; ohne gespeicherte Anrede nur den Namen. Nur
+      Verwaltung, Daten kommen aus der bestehenden Kontaktliste. Abnahme:
+      Komponente (Du, Sie, ohne). Commit
+      `feat: show the form of address beside the event contact`.
 - [x] **STATUS-02 — Statusnamen überall.** Kalender, Kalender-Abo,
       Logbuch, Abläufe (Status-Regeln und Anker), Ressourcen-Planung und
       -Zuordnung, Kontakte, Event-Zuordnung im Postfach und der Hinweis zu

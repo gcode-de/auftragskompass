@@ -529,3 +529,33 @@ test('a link to an event created after the list loaded reads the list once more'
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(loads).toHaveBeenCalledTimes(3);
 });
+
+test('the contact name carries its form of address in brackets', async () => {
+  const base = fetcher();
+  const contacts = (addressForm?: string) =>
+    vi.fn(async (url: string) =>
+      url === '/api/v1/contacts'
+        ? Response.json([
+            {
+              id: 'fictional-contact',
+              name: 'Fiktive Kontaktperson',
+              state: 'active',
+              ...(addressForm ? { addressForm } : {}),
+            },
+          ])
+        : base(url),
+    );
+  for (const [form, shown] of [
+    ['informal', 'Fiktive Kontaktperson (Du)'],
+    ['formal', 'Fiktive Kontaktperson (Sie)'],
+    [undefined, 'Fiktive Kontaktperson'],
+  ] as const) {
+    vi.stubGlobal('fetch', contacts(form));
+    render(<EventPanel csrfToken="csrf" />);
+    const card = cardOf(await findRow());
+    await vi.waitFor(() =>
+      expect(card.querySelector('.event-contact')?.textContent).toBe(shown),
+    );
+    cleanup();
+  }
+});
