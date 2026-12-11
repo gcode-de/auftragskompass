@@ -128,6 +128,10 @@ type FileRow = {
   issuedAt: string;
   issuedDate: string;
   eventName: string | null;
+  // DOCS-01: Bookitup's list names the customer and the event type. An older
+  // answer without them shows no customer and the bare event name.
+  contactName?: string | null;
+  eventTypeName?: string | null;
   // UI-BKP-05: display-only facts for the event pill and the deadline badge.
   // An older answer without them reads as "no status, no deadline".
   eventStatus?: string | null;
@@ -878,13 +882,14 @@ export function FilesPanel({
             >
               <table className="files-table">
                 <caption className="sr-only">
-                  Geschäftsdokumente mit Status, Art, Datum, Betrag, Fälligkeit,
-                  Event und Zahlungsstand
+                  Geschäftsdokumente mit Status, Art, Kunde, Datum, Betrag,
+                  Fälligkeit, Event und Zahlungsstand
                 </caption>
                 <thead>
                   <tr>
                     <th scope="col">Status</th>
                     <th scope="col">Dokument</th>
+                    <th scope="col">Kunde</th>
                     <th scope="col">Datum</th>
                     <th scope="col">Betrag</th>
                     <th scope="col">Frist</th>
@@ -911,6 +916,16 @@ export function FilesPanel({
                               <span className="files-state">Versendet</span>
                             </>
                           )}
+                          {/* DOCS-01: Bookitup's "Akzeptiert" as a label. */}
+                          {row.kind === 'offer' &&
+                            row.offerStatus === 'accepted' && (
+                              <>
+                                {' '}
+                                <span className="files-state" data-tone="ok">
+                                  Angenommen
+                                </span>
+                              </>
+                            )}
                         </td>
                         {/* UI-BKP-10: like Bookitup the document opens in
                             its event's "Dateien" - a draft in its editor. */}
@@ -930,6 +945,9 @@ export function FilesPanel({
                             rowName(row)
                           )}
                         </th>
+                        <td>
+                          {row.contactName ?? <span className="muted">—</span>}
+                        </td>
                         <td>
                           <time dateTime={row.issuedDate}>
                             {dateText(row.issuedDate)}
@@ -958,7 +976,12 @@ export function FilesPanel({
                               data-status={row.eventStatus ?? undefined}
                               href={href}
                             >
-                              {row.eventName ?? 'Event öffnen'}
+                              {[
+                                row.eventTypeName,
+                                row.eventName ?? 'Event öffnen',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
                             </a>
                           ) : (
                             <span className="muted">Kein Event</span>
