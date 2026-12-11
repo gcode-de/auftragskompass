@@ -1,0 +1,57 @@
+# Auftragsordner auf dem NAS (NAS-01)
+
+Für jedes gebuchte Event legt der Worker einen Ordner auf dem NAS an:
+
+```text
+Aufträge/
+  2027/
+    FB 2027-05-14 Firmenname/
+      Uploads/       Dateien des Kunden aus dem Kundenportal
+      Drucklayout/   Material für das Drucklayout aus dem Kundenportal
+      Dokumente/     festgeschriebene Dokumente als PDF
+      Fotos/         fertige Fotos (Übergabe folgt mit PORTAL-04)
+```
+
+## Regeln
+
+- **Wann:** sobald ein Event den Status „Gebucht“ und ein Datum hat (nicht
+  gelöscht). Der Worker prüft jede Minute.
+- **Name:** `FB <Datum> <Kunde>`; Kunde ist der Name des Hauptkontakts, sonst
+  der Eventname. Zeichen, die auf NAS, macOS oder Windows stören (`/ \ : * ?
+" < > |`, Steuerzeichen, führende Punkte), werden zu Leerzeichen. Bei
+  gleichem Datum und Kunden folgt „ (2)“.
+- **Ein Ordner bleibt, wo er ist:** Spätere Änderungen an Datum oder Kunde
+  verschieben nichts. Ein Ordner, den du vorher von Hand unter genau diesem
+  Namen angelegt hast, wird übernommen.
+- **Dateien:** Jede Datei wird einmal kopiert, als „Rechnung RE-2027-001.pdf“
+  bzw. unter dem Namen, den der Kunde hochgeladen hat. Gibt es den Namen
+  schon, entsteht „ (2)“; es wird nie überschrieben. Was du dort löschst oder
+  verschiebst, wird nicht erneut angelegt. Die Kopie entsteht erst unter
+  einem temporären Namen (`.ak-….part`) und erscheint vollständig.
+- **Quelle der Wahrheit** bleibt die Datenbank mit dem Dokumentspeicher; der
+  NAS-Ordner ist die Arbeitskopie. Eine Wurzel gilt für eine Installation.
+- **Ausfall:** Fehlt die Markierungsdatei `.auftragskompass` in der Wurzel
+  (z. B. weil das NAS nicht eingehängt ist), schreibt der Worker nichts und
+  meldet `order_folder_root_unavailable`. Die Verwaltung läuft weiter; der
+  Worker bleibt gesund.
+
+Migration `0130_order_folders.sql`: `order_folders` (Pfad je Event, eindeutig
+je Mandant) und `order_folder_files` (was kopiert wurde). API:
+`GET /api/v1/events/:id/order-folder` liefert `{ path }` oder `{ path: null }`;
+die Event-Akte zeigt die Karte „Auftragsordner“.
+
+## Einrichtung (Homelab)
+
+1. **Synology (192.168.68.126):** Systemsteuerung → Gemeinsamer Ordner →
+   „Backup“ → Bearbeiten → NFS-Berechtigungen → Erstellen: Hostname
+   `192.168.68.211`, Lesen/Schreiben, Squash „Alle Benutzer zu admin
+   zuordnen“, Sicherheit `sys`, „Zugriff auf eingebundene Unterordner
+   erlauben“ an. Der Ordner `Aufträge` liegt in `/volume1/Backup`.
+2. **Proxmox-Host:** NFS-Mount von `192.168.68.126:/volume1/Backup/Aufträge`
+   nach `/mnt/ak-orders` (fstab, `_netdev`), dann
+   `pct set 114 -mp0 /mnt/ak-orders,mp=/srv/ak-orders`.
+3. **Wurzel markieren:** `touch /srv/ak-orders/.auftragskompass`.
+4. **Worker:** Drop-in in `ak-test-worker.container.d/` mit
+   `Volume=/srv/ak-orders:/srv/orders` und
+   `Environment=AK_ORDER_FOLDER_ROOT=/srv/orders`; der Updater ändert nur
+   die Image-Zeile und lässt das Drop-in stehen.

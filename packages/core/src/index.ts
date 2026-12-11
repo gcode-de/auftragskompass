@@ -409,3 +409,12 @@ export {
   printLayoutState,
   type PrintLayoutState,
 } from './print-layout.js';
+export {
+  orderFolderPath,
+  orderRootMarker,
+  orderSubfolders,
+  registerOrderFolderRoutes,
+  runOrderFolderPass,
+  safeName,
+  startOrderFolders,
+} from './order-folders.js';

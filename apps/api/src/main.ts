@@ -16,6 +16,7 @@ import {
   registerEventFieldRoutes,
   registerPortalRoutes,
   registerPrintLayoutRoutes,
+  registerOrderFolderRoutes,
   registerPortalUploadRoutes,
   registerCancellationReportRoutes,
   registerReminderRoutes,
@@ -160,6 +161,7 @@ try {
     registerEventStateRoutes(app, pool, auth.tenantId);
     registerEventFieldRoutes(app, pool, auth.tenantId);
     registerPrintLayoutRoutes(app, pool, auth.tenantId);
+    registerOrderFolderRoutes(app, pool, auth.tenantId);
     // PORTAL-01: customer links live on the public gateway's origin.
     registerPortalRoutes(app, pool, auth.tenantId, {
       gatewayOrigin: inquiryEmbedFromEnv(process.env).gatewayOrigin ?? '',

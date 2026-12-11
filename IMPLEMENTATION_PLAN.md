@@ -6,6 +6,34 @@
 
 **Neue Session:** Zuerst die [Projektübergabe mit Funktionsstand und Skill-Vorgaben](docs/handoff.md) lesen und den tatsächlichen Repository-/Betriebsstand verifizieren.
 
+## Auftragsordner und Fotoübergabe (Nutzauftrag 11.12.2026)
+
+Entscheidungen: Auftragsordner auf dem Synology-NAS unter
+`/volume1/Backup/Aufträge`; Fotos legt der Betreiber dort ab und gibt sie
+per Knopf frei; Kunde lädt als ZIP oder sieht eine kleine Galerie;
+Löschfrist am Event (Vorgabe 30 Tage in den Einstellungen), Warnmail mit
+einmaliger Verlängerung durch den Kunden, letzte Warnung, Löschen 7 Tage
+danach; alle Mails als Du- und Sie-Vorlage. Siehe
+[Auftragsordner](docs/order-folders.md).
+
+- [x] **NAS-01 — Auftragsordner auf dem NAS.** Für jedes gebuchte Event
+      mit Datum legt der Worker `<Jahr>/FB <Datum> <Kunde>` mit „Uploads“,
+      „Drucklayout“, „Dokumente“ und „Fotos“ an und kopiert festgeschriebene
+      PDFs und Kunden-Uploads einmal hinein (nie überschreiben, „ (2)“).
+      Ohne Markierungsdatei in der Wurzel schreibt er nichts; die Schleife
+      zählt nicht zur Bereitschaft. Migration 0130, API
+      `GET /api/v1/events/:id/order-folder`, Karte „Auftragsordner“ in der
+      Akte. Abnahme: Integration (Markierung, Statusfilter, Mandant,
+      Doppelname, Kopien, kein Überschreiben, kein Neuanlegen, Umbenennen,
+      Ausfall), Unit (Worker-Anbindung), Komponente (Karte). Commit
+      `feat: keep a NAS folder for every booked event`.
+- [ ] **PORTAL-04 — Fotoübergabe.** Fotos aus dem NAS-Ordner „Fotos“,
+      Freigabe per Knopf, Info-Mail (Du/Sie), Galerie mit Vorschaubildern,
+      ZIP-Download als Datenstrom, Logo im Portal, 10 GB je Event.
+- [ ] **PORTAL-05 — Löschfrist der Fotos.** Frist am Event mit Vorgabe in
+      den Einstellungen, Warnmail mit einmaliger Verlängerung um 30 Tage im
+      Portal, letzte Warnung, Löschen 7 Tage danach (Du/Sie-Vorlagen).
+
 ## Ressourcen einfacher zuweisen (Nutzauftrag 07.12.2026)
 
 Vergleich mit Bookitup (`docs/bookitup-parity/resources-2026-11-01.md`): dort
@@ -259,6 +287,7 @@ nutzt nach Nutzerentscheidung genderize.io mit dem Vornamen.
       Unveränderlichkeit, Buchung, Mail, bereits gebucht, zurückgezogenes
       Angebot), Komponente (Anbieten/Zurückziehen, Ergebnis, Einstellungen).
       Commit `feat: let customers confirm their booking online`.
+
 - [x] **SAL-01 — Anrede, Ansprache und Grußformel.** Kontakt: Anrede
       (Frau/Herr/keine), Ansprache (Sie/Du), eigene Grußzeile. Einstellungen
       → E-Mail: Begrüßung und Schlussformel je Sie/Du (Schrägstrichform
