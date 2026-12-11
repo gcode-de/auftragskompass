@@ -169,6 +169,19 @@ Ressourcenbereich ein zweites Mal ab.
       mit Ersatz, letzter bleibt, Mandanten, HTTP), Komponente (Liste,
       Umbenennen, Anlegen, Löschen, Eventakte). Commit
       `feat: let tenants name their own event statuses`.
+- [x] **CI-FLAKE-02 — Browsertests ohne Netzwerkwechsel.** Nutzauftrag
+      11.12.2026: Der lange Anmeldeablauf scheiterte zufällig. Ursache laut
+      CI-Trace: 82 Anfragen an 127.0.0.1 mit `net::ERR_NETWORK_CHANGED`,
+      ausgelöst durch die Datenbank-Container, die acht Browsertest-Dateien
+      parallel starteten (jeder Start ändert die Netzwerkschnittstellen des
+      Runners). Jetzt startet ein Playwright-`globalSetup` einen Server vor
+      allen Browsern; jeder Test bekommt weiter eine eigene frische Datenbank
+      (`tests/e2e/test-database.ts`). Die 2-s-Ladeprüfung zählt die schnellere
+      von höchstens zwei Ladungen (Grenze unverändert), und das Gesamtbudget
+      des langen Ablaufs steigt von 6 auf 8 Minuten. Grüne Läufe brauchten
+      schon 5 Minuten, und jeder Schritt behält sein 15-s-Limit. Abnahme:
+      komplette Browser-Suite lokal und in CI grün. Commit
+      `test: share one database server across browser tests`.
 - [x] **CONTACT-FORM-01 — Anrede in der Eventübersicht.** Nutzauftrag
       11.12.2026: Die Eventkarte zeigt hinter dem Kontaktnamen die Anrede
       „(Du)“ bzw. „(Sie)“; ohne gespeicherte Anrede nur den Namen. Nur

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testDatabase } from './test-database.js';
 import { Pool } from 'pg';
 import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:https';
@@ -64,9 +64,7 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
 }) => {
   test.setTimeout(180000);
   const dir = await mkdtemp(join(tmpdir(), 'ak-mail-editor-e2e-'));
-  const container = await new PostgreSqlContainer(
-    'postgres:17.6-alpine',
-  ).start();
+  const container = await testDatabase();
   const pool = new Pool({ connectionString: container.getConnectionUri() });
   // A stopping test container can still deliver one last error on an idle
   // connection ("terminating connection due to administrator command").
