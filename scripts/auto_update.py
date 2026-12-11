@@ -171,9 +171,11 @@ def update(config, *, check_only=False):
     for name, contents in after.items():
         remote(config, ['python3', '-c', writer, unit_dir + 'ak-test-' + name + '.container'], input=contents)
     remote(config, ['systemctl', 'daemon-reload'])
-    remote(config, ['systemctl', 'start', 'ak-test-admin.service'])
-    # The checkpoint leaves the gateway serving public forms; restart it only now.
+    # The checkpoint leaves the gateway serving public forms. Restart it before
+    # the core: a new worker may sync operations only the new gateway knows,
+    # and the API and administration wait for a healthy worker.
     remote(config, ['systemctl', 'restart', 'ak-test-gateway.service'])
+    remote(config, ['systemctl', 'start', 'ak-test-admin.service'])
     if states(config) != (head, head):
         raise RuntimeError('New stack not confirmed')
     record = state_dir / (basename + '-success.json')

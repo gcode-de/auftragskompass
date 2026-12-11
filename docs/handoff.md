@@ -22,6 +22,13 @@
   Arbeitssystem; Bookitup wird nicht mehr genutzt. Das Kontaktformular läuft
   in der neuesten Fassung auf der Website. LXC 114 ist damit Produktion:
   Migrationen rückwärtskompatibel halten und jede Auslieferung prüfen.
+- **Updater-Reihenfolge (11.12.2026):** Beim PORTAL-02-Rollout blieb der
+  neue Worker „unhealthy“, weil er Uploads beim noch alten Gateway abholen
+  wollte. API und Administration warten auf den Worker und starteten nicht,
+  und der Updater setzte `needs-attention`. Behoben von Hand (Gateway neu
+  gestartet, danach Worker, API und Admin). `scripts/auto_update.py` startet
+  das Gateway jetzt vor dem Kern neu; die Host-Kopie unter
+  `/usr/local/lib/auftragskompass/` muss gleich bleiben.
 - **Updater mit Gateway (04.12.2026):** `scripts/auto_update.py` führt jetzt
   auch `ak-test-gateway` mit und erlaubt `main` als Ziel (bisher nur auf dem
   Host so geändert). Das Gateway läuft während des Dumps weiter und wird nach
