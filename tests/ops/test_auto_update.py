@@ -79,8 +79,9 @@ class AutoUpdateTests(unittest.TestCase):
         self.assertEqual([args[-1] for args in self.events if args[:2] == ['python3', '-c']],
                          ['/etc/containers/systemd/ak-test-' + name + '.container'
                           for name in ['api', 'worker', 'admin', 'gateway']])
-        self.assertLess(self.events.index(['systemctl', 'start', 'ak-test-admin.service']),
-                        self.events.index(['systemctl', 'restart', 'ak-test-gateway.service']))
+        # The gateway goes first: a new worker's sync needs the new gateway.
+        self.assertLess(self.events.index(['systemctl', 'restart', 'ak-test-gateway.service']),
+                        self.events.index(['systemctl', 'start', 'ak-test-admin.service']))
         self.assertTrue(all(i > copy for i in writes))
         self.assertTrue(any('update_checkpoint.py' in ' '.join(args) for args in self.events[:copy]))
         self.assertFalse((self.root / 'needs-attention').exists())
