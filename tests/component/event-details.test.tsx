@@ -121,6 +121,55 @@ test('keeps a removed historical contact readable without a dead record link', a
   ).toBeTruthy();
 });
 
+// CONTACT-FORM-02: the event file names the form of address like the list.
+test('the event contact shows (Du) or (Sie) after its name', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        ...detail,
+        contacts: [
+          { ...detail.contacts[0]!, addressForm: 'informal' },
+          {
+            ...detail.contacts[0]!,
+            id: 'synthetic-second',
+            name: 'Fictional second',
+            role: 'additional',
+            addressForm: 'formal',
+          },
+          {
+            ...detail.contacts[0]!,
+            id: 'synthetic-unknown',
+            name: 'Fictional unknown',
+            role: 'additional',
+          },
+        ],
+      }),
+    ),
+  );
+  render(
+    <EventDetails
+      statuses={statuses}
+      id="synthetic-event"
+      csrfToken="csrf"
+      onChanged={vi.fn().mockResolvedValue(undefined)}
+      onEdit={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  const link = (name: string) =>
+    screen.findByRole('link', { name: 'Details anzeigen: ' + name });
+  expect((await link('Fictional contact')).textContent).toBe(
+    'Fictional contact (Du)',
+  );
+  expect((await link('Fictional second')).textContent).toBe(
+    'Fictional second (Sie)',
+  );
+  expect((await link('Fictional unknown')).textContent).toBe(
+    'Fictional unknown',
+  );
+});
+
 // CONTACT-EDIT-01: Bookitup's ⋯ menu on an event contact edits it in place.
 test('an event contact is edited from its menu and the file reloads after saving', async () => {
   let saved: Record<string, unknown> | undefined;

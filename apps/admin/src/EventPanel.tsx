@@ -1,3 +1,4 @@
+import { addressFormSuffix } from './contact-links.js';
 import { EventViewNavigation } from './EventViewNavigation.js';
 import { useBuiltinFields } from './EventFields.js';
 import { Snackbar } from './Snackbar.js';
@@ -952,13 +953,7 @@ export function EventPanel({
       (choice) => choice.id === row.primaryContactId,
     ) as (Choice & { addressForm?: string }) | undefined;
     if (!contact) return undefined;
-    const form =
-      contact.addressForm === 'informal'
-        ? ' (Du)'
-        : contact.addressForm === 'formal'
-          ? ' (Sie)'
-          : '';
-    return contact.name + form;
+    return contact.name + addressFormSuffix(contact.addressForm);
   }
   const MonthHeading = showHeading ? 'h3' : 'h2';
   const showingDetail = rows.some((row) => row.id === detailId);
