@@ -218,7 +218,15 @@ async function stubTemplateApis(
   await page.route('**/api/v1/settings/photos', (route) =>
     route.request().method() === 'GET'
       ? route.fulfill({
-          json: { mailTemplateFormal: null, mailTemplateInformal: null },
+          json: {
+            mailTemplateFormal: null,
+            mailTemplateInformal: null,
+            retentionDays: 30,
+            warningTemplateFormal: null,
+            warningTemplateInformal: null,
+            finalTemplateFormal: null,
+            finalTemplateInformal: null,
+          },
         })
       : route.fulfill({ status: 405, body: '' }),
   );

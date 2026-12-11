@@ -5,7 +5,14 @@ import { useEffect, useId, useState } from 'react';
 type Settings = {
   mailTemplateFormal: string | null;
   mailTemplateInformal: string | null;
+  // PORTAL-05a: the default period and the two deletion warnings.
+  retentionDays: number;
+  warningTemplateFormal: string | null;
+  warningTemplateInformal: string | null;
+  finalTemplateFormal: string | null;
+  finalTemplateInformal: string | null;
 };
+type TemplateKey = Exclude<keyof Settings, 'retentionDays'>;
 type Template = { id: string; name: string; state: string };
 
 export function PhotoSettingsPanel({ csrfToken }: { csrfToken: string }) {
@@ -62,7 +69,7 @@ export function PhotoSettingsPanel({ csrfToken }: { csrfToken: string }) {
       setBusy(false);
     }
   }
-  const select = (key: keyof Settings, label: string) =>
+  const select = (key: TemplateKey, label: string) =>
     draft && (
       <div>
         <label htmlFor={id + key}>{label}</label>
@@ -90,6 +97,12 @@ export function PhotoSettingsPanel({ csrfToken }: { csrfToken: string }) {
         Mail, je nach Anrede die Sie- oder die Du-Vorlage. Der Platzhalter
         Kundenportal-Link führt zu Galerie und Download.
       </p>
+      <p>
+        Nach Ablauf der Frist kommt die Lösch-Warnung, eine Woche später die
+        letzte Warnung und eine weitere Woche später verschwinden die Fotos aus
+        dem Portal; der NAS-Ordner bleibt. Ohne Vorlage wird nicht gelöscht. Der
+        Platzhalter Löschdatum der Fotos nennt den Tag.
+      </p>
       {draft && (
         <form
           className="salutation-settings"
@@ -102,6 +115,30 @@ export function PhotoSettingsPanel({ csrfToken }: { csrfToken: string }) {
             <legend className="sr-only">Vorlagen für die Foto-Mail</legend>
             {select('mailTemplateFormal', 'Vorlage für Sie')}
             {select('mailTemplateInformal', 'Vorlage für Du')}
+            <div>
+              <label htmlFor={id + 'days'}>
+                Fotos im Portal (Tage ab Freigabe)
+              </label>
+              <input
+                id={id + 'days'}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={365}
+                required
+                value={draft.retentionDays}
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    retentionDays: Number(event.target.value),
+                  })
+                }
+              />
+            </div>
+            {select('warningTemplateFormal', 'Lösch-Warnung für Sie')}
+            {select('warningTemplateInformal', 'Lösch-Warnung für Du')}
+            {select('finalTemplateFormal', 'Letzte Warnung für Sie')}
+            {select('finalTemplateInformal', 'Letzte Warnung für Du')}
             <button className="secondary-action">Vorlagen speichern</button>
           </fieldset>
         </form>

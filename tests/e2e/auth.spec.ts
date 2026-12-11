@@ -47,6 +47,7 @@ import { registerPortalRoutes } from '../../packages/core/src/portal.js';
 import { registerPrintLayoutRoutes } from '../../packages/core/src/print-layout.js';
 import { registerOrderFolderRoutes } from '../../packages/core/src/order-folders.js';
 import { registerPhotoDeliveryRoutes } from '../../packages/core/src/photo-deliveries.js';
+import { registerPhotoRetentionRoutes } from '../../packages/core/src/photo-retention.js';
 import { registerCancellationReportRoutes } from '../../packages/core/src/cancellation-report.js';
 import { registerReminderRoutes } from '../../packages/core/src/reminders.js';
 import { registerTaskRoutes } from '../../packages/core/src/tasks.js';
@@ -242,6 +243,7 @@ async function signInScenario(
     registerPrintLayoutRoutes(app, pool, config.tenantId);
     registerOrderFolderRoutes(app, pool, config.tenantId);
     registerPhotoDeliveryRoutes(app, pool, config.tenantId);
+    registerPhotoRetentionRoutes(app, pool, config.tenantId);
     registerPortalRoutes(app, pool, config.tenantId, {
       gatewayOrigin: 'https://fictional-gateway.example.invalid',
     });

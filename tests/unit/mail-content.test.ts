@@ -128,6 +128,7 @@ test('the placeholder set is the document set plus the contact’s names, greeti
       'location',
       'package',
       'portalLink',
+      'photoDeadline',
       'total',
     ].sort(),
   );

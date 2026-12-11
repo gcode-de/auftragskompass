@@ -8300,6 +8300,20 @@ input[type='checkbox'].switch:disabled {
   margin: 0;
   font-size: 0.95rem;
 }
+.event-folder-retention {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.event-folder-retention label {
+  flex-basis: 100%;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.event-folder-retention input {
+  width: 5.5rem;
+}
 .event-aside-folder .event-folder-photos p {
   margin: 0;
   text-wrap: pretty;

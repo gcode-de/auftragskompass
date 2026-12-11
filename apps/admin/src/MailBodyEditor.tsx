@@ -73,6 +73,13 @@ export const mailPlaceholderOffers = [
       'Ersetzt durch den Kundenportal-Link der Veranstaltung. Nur die Mail „Fotos verfügbar“ setzt ihn ein; in anderen Mails bleibt die Stelle sichtbar.',
   },
   {
+    name: 'photoDeadline',
+    label: 'Löschdatum der Fotos',
+    meaning: 'Datum, an dem die Fotos aus dem Portal verschwinden',
+    description:
+      'Ersetzt durch das geplante Löschdatum der Fotos im Kundenportal. Nur die Lösch-Warnungen setzen es ein; in anderen Mails bleibt die Stelle sichtbar.',
+  },
+  {
     name: 'event',
     label: 'Veranstaltung',
     meaning: 'Name der Veranstaltung',

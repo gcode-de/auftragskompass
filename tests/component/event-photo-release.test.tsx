@@ -163,3 +163,132 @@ test('a mail that was kept back names its reason', async () => {
     ),
   ).toBeTruthy();
 });
+
+test('the card names the deletion date, the warnings and a held schedule', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        delivery: delivery({
+          files: 1,
+          bytes: 5 * 1024 ** 2,
+          mail: 'queued',
+          retentionDays: 30,
+          deletesAt: '2031-08-03T10:00:00.000Z',
+          warnedAt: '2031-07-20T10:00:00.000Z',
+          extendedAt: '2031-07-21T10:00:00.000Z',
+          finalWarnedAt: null,
+          deletedAt: null,
+          retentionMail: 'queued',
+        }),
+      }),
+    ),
+  );
+  render(<EventPhotoRelease eventId="event-1" csrfToken="csrf-1" />);
+  const status = await screen.findByRole('status');
+  await waitFor(() =>
+    expect(status.textContent).toContain(
+      'Im Portal bis 03.08.2031. Vom Kunden am 21.07.2031 verlängert. Lösch-Warnung am 20.07.2031 gesendet.',
+    ),
+  );
+  cleanup();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        delivery: delivery({
+          mail: 'queued',
+          retentionDays: 30,
+          deletesAt: '2031-08-03T10:00:00.000Z',
+          warnedAt: '2031-07-20T10:00:00.000Z',
+          finalWarnedAt: '2031-07-27T10:00:00.000Z',
+          extendedAt: null,
+          deletedAt: null,
+          retentionMail: 'no_account',
+        }),
+      }),
+    ),
+  );
+  render(<EventPhotoRelease eventId="event-1" csrfToken="csrf-1" />);
+  await waitFor(() =>
+    expect(screen.getByRole('status').textContent).toContain(
+      'Letzte Warnung am 27.07.2031 gesendet. Die Warnung wartet und es wird nicht gelöscht: es ist kein Mail-Konto eingerichtet.',
+    ),
+  );
+  cleanup();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        delivery: delivery({
+          files: 0,
+          bytes: 0,
+          mail: 'queued',
+          retentionDays: 30,
+          deletesAt: null,
+          deletedAt: '2031-08-03T10:00:00.000Z',
+        }),
+      }),
+    ),
+  );
+  render(<EventPhotoRelease eventId="event-1" csrfToken="csrf-1" />);
+  expect(
+    await screen.findByText(
+      'Am 03.08.2031 aus dem Kundenportal gelöscht; der NAS-Ordner bleibt.',
+    ),
+  ).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Fotos freigeben' })).toBeTruthy();
+  expect(screen.queryByLabelText('Frist (Tage ab Freigabe)')).toBeNull();
+});
+
+test('the period of the event is saved from the card', async () => {
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) =>
+    init?.method === 'PUT'
+      ? url.endsWith('/retention') &&
+        JSON.parse(String(init.body)).retentionDays === 60
+        ? Response.json({
+            delivery: delivery({
+              mail: 'queued',
+              retentionDays: 60,
+              deletesAt: '2031-09-02T10:00:00.000Z',
+            }),
+          })
+        : new Response('x', { status: 500 })
+      : Response.json({
+          delivery: delivery({
+            mail: 'queued',
+            retentionDays: 30,
+            deletesAt: '2031-08-03T10:00:00.000Z',
+          }),
+        }),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  render(<EventPhotoRelease eventId="event-1" csrfToken="csrf-1" />);
+  const days = (await screen.findByLabelText(
+    'Frist (Tage ab Freigabe)',
+  )) as HTMLInputElement;
+  expect(days.value).toBe('30');
+  const save = screen.getByRole('button', { name: 'Frist speichern' });
+  expect((save as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(days, { target: { value: '5' } });
+  fireEvent.click(save);
+  expect(
+    await screen.findByText('Die Frist konnte nicht gespeichert werden.'),
+  ).toBeTruthy();
+  fireEvent.change(days, { target: { value: '60' } });
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(screen.getByRole('status').textContent).toContain(
+      'Im Portal bis 02.09.2031.',
+    ),
+  );
+  expect(days.value).toBe('60');
+  expect(fetcher).toHaveBeenLastCalledWith(
+    '/api/v1/events/event-1/photos/retention',
+    {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': 'csrf-1' },
+      body: JSON.stringify({ retentionDays: 60 }),
+    },
+  );
+});

@@ -15,6 +15,7 @@ import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
 import type { StorageAdapter } from './storage.js';
 import { loadMailValueSources } from './mail.js';
+import { formatDocumentDate } from './document-totals.js';
 import {
   mailBodyTextFromHtml,
   mailHtmlValue,
@@ -52,6 +53,14 @@ export type PhotoDeliveryView = {
   releasedAt: string | null;
   /** PORTAL-04b: what became of the "Fotos verfügbar" mail. */
   mail: PhotoMailState | null;
+  /** PORTAL-05a: retention of the portal copies. */
+  retentionDays: number;
+  deletesAt: string | null;
+  warnedAt: string | null;
+  finalWarnedAt: string | null;
+  extendedAt: string | null;
+  deletedAt: string | null;
+  retentionMail: PhotoMailState | null;
 };
 export type PhotoMailState =
   | 'queued'
@@ -68,7 +77,12 @@ export type PortalPhoto = {
   width: number;
   height: number;
 };
-export type PortalPhotos = { key: string; files: PortalPhoto[] };
+export type PortalPhotos = {
+  key: string;
+  files: PortalPhoto[];
+  /** PORTAL-05a: when the portal copies are deleted (planned). */
+  deletesAt?: string;
+};
 
 export class PhotoDeliveryError extends Error {
   constructor(readonly reason: 'not_found' | 'no_folder') {
@@ -130,27 +144,64 @@ async function query<T extends Row>(
   return result.rows;
 }
 
+const day = 24 * 60 * 60 * 1000;
+export type PhotoTimeline = {
+  released_at: Date | null;
+  retention_days: number;
+  extended_at: Date | null;
+  warned_at: Date | null;
+  final_warned_at: Date | null;
+  deleted_at: Date | null;
+};
+/**
+ * PORTAL-05a: the dates of one release. The period ends `retention_days`
+ * after the release; then the warning goes out. The final warning follows 7
+ * days after it, or 30 days after the period's end when the customer
+ * extended; the copies are deleted 7 days after the final warning.
+ */
+export function photoTimeline(row: PhotoTimeline) {
+  if (!row.released_at || row.deleted_at) return null;
+  const at = (value: Date) => new Date(value).getTime();
+  const end = at(row.released_at) + row.retention_days * day;
+  const finalDue = row.extended_at
+    ? end + 30 * day
+    : (row.warned_at ? at(row.warned_at) : end) + 7 * day;
+  const deletes = row.final_warned_at
+    ? at(row.final_warned_at) + 7 * day
+    : finalDue + 7 * day;
+  return {
+    end: new Date(end),
+    finalDue: new Date(finalDue),
+    deletes: new Date(deletes),
+  };
+}
+
 export async function photoDeliveryView(
   connection: Connection,
   tenantId: string,
   eventId: string,
 ): Promise<PhotoDeliveryView | null> {
-  const [row] = await query<{
-    state: PhotoDeliveryState;
-    problem: PhotoDeliveryProblem | null;
-    files: string | number;
-    bytes: string | number;
-    released_at: Date | null;
-    mail_state: PhotoMailState | null;
-  }>(
+  const [row] = await query<
+    {
+      state: PhotoDeliveryState;
+      problem: PhotoDeliveryProblem | null;
+      files: string | number;
+      bytes: string | number;
+      released_at: Date | null;
+      mail_state: PhotoMailState | null;
+      retention_mail_state: PhotoMailState | null;
+    } & PhotoTimeline
+  >(
     connection,
-    sql`SELECT d.state, d.problem, d.released_at, d.mail_state,
+    sql`SELECT d.state, d.problem, d.released_at, d.mail_state, d.retention_days,
+               d.extended_at, d.warned_at, d.final_warned_at, d.deleted_at,
+               d.retention_mail_state,
                count(f.id) AS files, coalesce(sum(f.size_bytes), 0) AS bytes
           FROM photo_deliveries d
           LEFT JOIN photo_delivery_files f
             ON f.tenant_id = d.tenant_id AND f.event_id = d.event_id
          WHERE d.tenant_id = ${tenantId} AND d.event_id = ${eventId}
-         GROUP BY d.tenant_id, d.event_id, d.mail_state`,
+         GROUP BY d.tenant_id, d.event_id`,
   );
   if (!row) return null;
   return {
@@ -162,8 +213,17 @@ export async function photoDeliveryView(
       ? new Date(row.released_at).toISOString()
       : null,
     mail: row.mail_state,
+    retentionDays: row.retention_days,
+    deletesAt: photoTimeline(row)?.deletes.toISOString() ?? null,
+    warnedAt: iso(row.warned_at),
+    finalWarnedAt: iso(row.final_warned_at),
+    extendedAt: iso(row.extended_at),
+    deletedAt: iso(row.deleted_at),
+    retentionMail: row.retention_mail_state,
   };
 }
+const iso = (value: Date | null) =>
+  value ? new Date(value).toISOString() : null;
 
 /** Released photos for the portal content; `null` before the first release. */
 export async function portalPhotos(
@@ -171,13 +231,16 @@ export async function portalPhotos(
   tenantId: string,
   eventId: string,
 ): Promise<PortalPhotos | null> {
-  const [delivery] = await query<{ file_key: Buffer }>(
+  const [delivery] = await query<{ file_key: Buffer } & PhotoTimeline>(
     connection,
-    sql`SELECT file_key FROM photo_deliveries
+    sql`SELECT file_key, released_at, retention_days, extended_at, warned_at,
+               final_warned_at, deleted_at
+          FROM photo_deliveries
          WHERE tenant_id = ${tenantId} AND event_id = ${eventId}
-           AND released_at IS NOT NULL`,
+           AND released_at IS NOT NULL AND deleted_at IS NULL`,
   );
   if (!delivery) return null;
+  const timeline = photoTimeline(delivery)!;
   const files = await query<{
     id: string;
     name: string;
@@ -194,6 +257,7 @@ export async function portalPhotos(
   );
   return {
     key: Buffer.from(delivery.file_key).toString('base64'),
+    deletesAt: timeline.deletes.toISOString(),
     files: files.map((file) => ({
       id: file.id,
       name: file.name,
@@ -225,10 +289,23 @@ export async function requestPhotoRelease(
     if (!event.path) throw new PhotoDeliveryError('no_folder');
     await query(
       tx,
-      sql`INSERT INTO photo_deliveries (tenant_id, event_id, state, file_key)
-          VALUES (${tenantId}, ${eventId}, 'scanning', ${randomBytes(32)})
+      sql`INSERT INTO photo_deliveries (tenant_id, event_id, state, file_key, retention_days)
+          VALUES (${tenantId}, ${eventId}, 'scanning', ${randomBytes(32)},
+                  coalesce((SELECT retention_days FROM photo_settings
+                             WHERE tenant_id = ${tenantId}), 30))
           ON CONFLICT (tenant_id, event_id)
           DO UPDATE SET state = 'scanning', problem = NULL, requested_at = now()`,
+    );
+    // PORTAL-05a: after a deletion a new release starts a new period.
+    await query(
+      tx,
+      sql`UPDATE photo_deliveries
+             SET released_at = NULL, extended_at = NULL, warned_at = NULL,
+                 final_warned_at = NULL, deleted_at = NULL, retention_mail_state = NULL,
+                 retention_days = coalesce((SELECT retention_days FROM photo_settings
+                                             WHERE tenant_id = ${tenantId}), 30)
+           WHERE tenant_id = ${tenantId} AND event_id = ${eventId}
+             AND deleted_at IS NOT NULL`,
     );
     await appendAudit(tx, tenantId, 'photo.released', actorId, eventId);
     return (await photoDeliveryView(tx, tenantId, eventId))!;
@@ -387,6 +464,24 @@ async function scan(
 export type PhotoSettings = {
   mailTemplateFormal: string | null;
   mailTemplateInformal: string | null;
+  /** PORTAL-05a: default retention for new releases, and its two warnings. */
+  retentionDays: number;
+  warningTemplateFormal: string | null;
+  warningTemplateInformal: string | null;
+  finalTemplateFormal: string | null;
+  finalTemplateInformal: string | null;
+};
+export type PhotoMailKind = 'release' | 'warning' | 'final';
+const templateColumns: Record<
+  PhotoMailKind,
+  { formal: keyof PhotoSettings; informal: keyof PhotoSettings }
+> = {
+  release: { formal: 'mailTemplateFormal', informal: 'mailTemplateInformal' },
+  warning: {
+    formal: 'warningTemplateFormal',
+    informal: 'warningTemplateInformal',
+  },
+  final: { formal: 'finalTemplateFormal', informal: 'finalTemplateInformal' },
 };
 
 export async function photoSettings(
@@ -396,14 +491,29 @@ export async function photoSettings(
   const [row] = await query<{
     formal: string | null;
     informal: string | null;
+    retention_days: number;
+    warning_formal: string | null;
+    warning_informal: string | null;
+    final_formal: string | null;
+    final_informal: string | null;
   }>(
     connection,
-    sql`SELECT mail_template_formal AS formal, mail_template_informal AS informal
+    sql`SELECT mail_template_formal AS formal, mail_template_informal AS informal,
+               retention_days,
+               warning_template_formal AS warning_formal,
+               warning_template_informal AS warning_informal,
+               final_template_formal AS final_formal,
+               final_template_informal AS final_informal
           FROM photo_settings WHERE tenant_id = ${tenantId}`,
   );
   return {
     mailTemplateFormal: row?.formal ?? null,
     mailTemplateInformal: row?.informal ?? null,
+    retentionDays: row?.retention_days ?? 30,
+    warningTemplateFormal: row?.warning_formal ?? null,
+    warningTemplateInformal: row?.warning_informal ?? null,
+    finalTemplateFormal: row?.final_formal ?? null,
+    finalTemplateInformal: row?.final_informal ?? null,
   };
 }
 
@@ -416,7 +526,14 @@ export async function savePhotoSettings(
   return database(pool).transaction(async (tx) => {
     await lockTenant(tx, tenantId);
     await requireAdministrator(tx, tenantId, actorId);
-    for (const id of [input.mailTemplateFormal, input.mailTemplateInformal]) {
+    for (const id of [
+      input.mailTemplateFormal,
+      input.mailTemplateInformal,
+      input.warningTemplateFormal,
+      input.warningTemplateInformal,
+      input.finalTemplateFormal,
+      input.finalTemplateInformal,
+    ]) {
       if (!id) continue;
       const [template] = await query(
         tx,
@@ -428,11 +545,21 @@ export async function savePhotoSettings(
     await query(
       tx,
       sql`INSERT INTO photo_settings
-            (tenant_id, mail_template_formal, mail_template_informal, updated_at)
-          VALUES (${tenantId}, ${input.mailTemplateFormal}, ${input.mailTemplateInformal}, now())
+            (tenant_id, mail_template_formal, mail_template_informal, retention_days,
+             warning_template_formal, warning_template_informal,
+             final_template_formal, final_template_informal, updated_at)
+          VALUES (${tenantId}, ${input.mailTemplateFormal}, ${input.mailTemplateInformal},
+                  ${input.retentionDays}, ${input.warningTemplateFormal},
+                  ${input.warningTemplateInformal}, ${input.finalTemplateFormal},
+                  ${input.finalTemplateInformal}, now())
           ON CONFLICT (tenant_id) DO UPDATE
             SET mail_template_formal = EXCLUDED.mail_template_formal,
                 mail_template_informal = EXCLUDED.mail_template_informal,
+                retention_days = EXCLUDED.retention_days,
+                warning_template_formal = EXCLUDED.warning_template_formal,
+                warning_template_informal = EXCLUDED.warning_template_informal,
+                final_template_formal = EXCLUDED.final_template_formal,
+                final_template_informal = EXCLUDED.final_template_informal,
                 updated_at = EXCLUDED.updated_at`,
     );
     await appendAudit(
@@ -457,6 +584,10 @@ export async function queuePhotoMail(
   tenantId: string,
   eventId: string,
   portalOrigin: string,
+  // PORTAL-05a: the warnings use their own templates, a once-per-release
+  // key and name the deletion date as {{photoDeadline}}.
+  kind: PhotoMailKind = 'release',
+  extra: { key?: string; deadline?: Date } = {},
 ): Promise<PhotoMailState> {
   const { rows: contacts } = await pool.query<{
     id: string;
@@ -478,10 +609,11 @@ export async function queuePhotoMail(
   );
   if (!links[0] || !portalOrigin) return 'no_link';
   const settings = await photoSettings(pool, tenantId);
-  const templateId =
-    contact.address_form === 'informal'
-      ? settings.mailTemplateInformal
-      : settings.mailTemplateFormal;
+  const templateId = settings[
+    templateColumns[kind][
+      contact.address_form === 'informal' ? 'informal' : 'formal'
+    ]
+  ] as string | null;
   const { rows: templates } = templateId
     ? await pool.query<{ subject: string; body_html: string }>(
         `SELECT subject, body_html FROM mail_templates
@@ -501,15 +633,19 @@ export async function queuePhotoMail(
   );
   const account = accounts[0];
   if (!account) return 'no_account';
+  const sources = await loadMailValueSources(pool, tenantId, '', {
+    id: null,
+    grossMinor: 0,
+    contactId: contact.id,
+    eventId,
+  });
   const values: Partial<Record<MailPlaceholder, string>> = {
-    ...mailPlaceholderValues(
-      await loadMailValueSources(pool, tenantId, '', {
-        id: null,
-        grossMinor: 0,
-        contactId: contact.id,
-        eventId,
-      }),
-    ),
+    ...mailPlaceholderValues(sources),
+    ...(extra.deadline
+      ? {
+          photoDeadline: formatDocumentDate(extra.deadline, sources.timezone),
+        }
+      : {}),
     portalLink:
       portalOrigin.replace(/\/+$/, '') + '/kundenportal/' + links[0].token,
   };
@@ -549,7 +685,7 @@ export async function queuePhotoMail(
       contact.email,
       eventId,
       contact.id,
-      'photo-release:' + eventId,
+      extra.key ?? 'photo-release:' + eventId,
       randomUUID(),
     ],
   );
@@ -647,6 +783,13 @@ export function registerPhotoDeliveryRoutes(
             'bytes',
             'releasedAt',
             'mail',
+            'retentionDays',
+            'deletesAt',
+            'warnedAt',
+            'finalWarnedAt',
+            'extendedAt',
+            'deletedAt',
+            'retentionMail',
           ],
           properties: {
             state: { type: 'string' },
@@ -655,6 +798,13 @@ export function registerPhotoDeliveryRoutes(
             bytes: { type: 'integer' },
             releasedAt: { anyOf: [{ type: 'null' }, { type: 'string' }] },
             mail: { anyOf: [{ type: 'null' }, { type: 'string' }] },
+            retentionDays: { type: 'integer' },
+            deletesAt: { anyOf: [{ type: 'null' }, { type: 'string' }] },
+            warnedAt: { anyOf: [{ type: 'null' }, { type: 'string' }] },
+            finalWarnedAt: { anyOf: [{ type: 'null' }, { type: 'string' }] },
+            extendedAt: { anyOf: [{ type: 'null' }, { type: 'string' }] },
+            deletedAt: { anyOf: [{ type: 'null' }, { type: 'string' }] },
+            retentionMail: { anyOf: [{ type: 'null' }, { type: 'string' }] },
           },
         },
       ],
@@ -708,10 +858,23 @@ export function registerPhotoDeliveryRoutes(
     settings = {
       type: 'object',
       additionalProperties: false,
-      required: ['mailTemplateFormal', 'mailTemplateInformal'],
+      required: [
+        'mailTemplateFormal',
+        'mailTemplateInformal',
+        'retentionDays',
+        'warningTemplateFormal',
+        'warningTemplateInformal',
+        'finalTemplateFormal',
+        'finalTemplateInformal',
+      ],
       properties: {
         mailTemplateFormal: templateId,
         mailTemplateInformal: templateId,
+        retentionDays: { type: 'integer', minimum: 1, maximum: 365 },
+        warningTemplateFormal: templateId,
+        warningTemplateInformal: templateId,
+        finalTemplateFormal: templateId,
+        finalTemplateInformal: templateId,
       },
     };
   app.get(

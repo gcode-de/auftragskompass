@@ -7,6 +7,7 @@ import type { Pool } from 'pg';
 import { readDocumentPdf } from './document-artifacts.js';
 import { portalUploadKey } from './portal-uploads.js';
 import { runPhotoDeliveryPass } from './photo-deliveries.js';
+import { runPhotoRetentionPass } from './photo-retention.js';
 import type { StorageAdapter } from './storage.js';
 
 // NAS-01: every booked event gets a folder on the operator's NAS,
@@ -277,6 +278,11 @@ export function startOrderFolders(
           store: options.photoStore,
           portalOrigin: options.portalOrigin ?? '',
         }).catch(() => report('photo_delivery_failed'));
+        // PORTAL-05a: warnings and deletion of expired portal copies.
+        await runPhotoRetentionPass(pool, {
+          store: options.photoStore,
+          portalOrigin: options.portalOrigin ?? '',
+        }).catch(() => report('photo_retention_failed'));
       })
       .finally(() => {
         pending = null;
