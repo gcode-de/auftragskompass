@@ -14,6 +14,16 @@ import { database, type Connection } from './database.js';
 import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
 import type { StorageAdapter } from './storage.js';
+import { loadMailValueSources } from './mail.js';
+import {
+  mailBodyTextFromHtml,
+  mailHtmlValue,
+  mailPlaceholderValues,
+  resolveMailPlaceholders,
+  resolveMailSubject,
+  sanitizeMailHtml,
+  type MailPlaceholder,
+} from './mail-content.js';
 
 // PORTAL-04a: the operator puts the finished photos into the order folder's
 // "Fotos" and releases them from the event. The worker reads that folder,
@@ -40,7 +50,16 @@ export type PhotoDeliveryView = {
   files: number;
   bytes: number;
   releasedAt: string | null;
+  /** PORTAL-04b: what became of the "Fotos verfügbar" mail. */
+  mail: PhotoMailState | null;
 };
+export type PhotoMailState =
+  | 'queued'
+  | 'no_address'
+  | 'no_link'
+  | 'no_template'
+  | 'no_account'
+  | 'incomplete';
 export type PortalPhoto = {
   id: string;
   name: string;
@@ -122,15 +141,16 @@ export async function photoDeliveryView(
     files: string | number;
     bytes: string | number;
     released_at: Date | null;
+    mail_state: PhotoMailState | null;
   }>(
     connection,
-    sql`SELECT d.state, d.problem, d.released_at,
+    sql`SELECT d.state, d.problem, d.released_at, d.mail_state,
                count(f.id) AS files, coalesce(sum(f.size_bytes), 0) AS bytes
           FROM photo_deliveries d
           LEFT JOIN photo_delivery_files f
             ON f.tenant_id = d.tenant_id AND f.event_id = d.event_id
          WHERE d.tenant_id = ${tenantId} AND d.event_id = ${eventId}
-         GROUP BY d.tenant_id, d.event_id`,
+         GROUP BY d.tenant_id, d.event_id, d.mail_state`,
   );
   if (!row) return null;
   return {
@@ -141,6 +161,7 @@ export async function photoDeliveryView(
     releasedAt: row.released_at
       ? new Date(row.released_at).toISOString()
       : null,
+    mail: row.mail_state,
   };
 }
 
@@ -363,6 +384,178 @@ async function scan(
   return null;
 }
 
+export type PhotoSettings = {
+  mailTemplateFormal: string | null;
+  mailTemplateInformal: string | null;
+};
+
+export async function photoSettings(
+  connection: Connection,
+  tenantId: string,
+): Promise<PhotoSettings> {
+  const [row] = await query<{
+    formal: string | null;
+    informal: string | null;
+  }>(
+    connection,
+    sql`SELECT mail_template_formal AS formal, mail_template_informal AS informal
+          FROM photo_settings WHERE tenant_id = ${tenantId}`,
+  );
+  return {
+    mailTemplateFormal: row?.formal ?? null,
+    mailTemplateInformal: row?.informal ?? null,
+  };
+}
+
+export async function savePhotoSettings(
+  pool: Pool,
+  tenantId: string,
+  actorId: string,
+  input: PhotoSettings,
+): Promise<PhotoSettings> {
+  return database(pool).transaction(async (tx) => {
+    await lockTenant(tx, tenantId);
+    await requireAdministrator(tx, tenantId, actorId);
+    for (const id of [input.mailTemplateFormal, input.mailTemplateInformal]) {
+      if (!id) continue;
+      const [template] = await query(
+        tx,
+        sql`SELECT 1 FROM mail_templates
+             WHERE tenant_id = ${tenantId} AND id = ${id} AND state = 'active'`,
+      );
+      if (!template) throw new PhotoDeliveryError('not_found');
+    }
+    await query(
+      tx,
+      sql`INSERT INTO photo_settings
+            (tenant_id, mail_template_formal, mail_template_informal, updated_at)
+          VALUES (${tenantId}, ${input.mailTemplateFormal}, ${input.mailTemplateInformal}, now())
+          ON CONFLICT (tenant_id) DO UPDATE
+            SET mail_template_formal = EXCLUDED.mail_template_formal,
+                mail_template_informal = EXCLUDED.mail_template_informal,
+                updated_at = EXCLUDED.updated_at`,
+    );
+    await appendAudit(
+      tx,
+      tenantId,
+      'photo.settings_updated',
+      actorId,
+      tenantId,
+    );
+    return photoSettings(tx, tenantId);
+  });
+}
+
+/**
+ * PORTAL-04b: queues the "Fotos verfügbar" mail from the template matching
+ * the main contact's form of address, through the mail outbox like every
+ * other mail. Without a usable address, link, template or account nothing
+ * is sent and the reason is returned for the event card.
+ */
+export async function queuePhotoMail(
+  pool: Pool,
+  tenantId: string,
+  eventId: string,
+  portalOrigin: string,
+): Promise<PhotoMailState> {
+  const { rows: contacts } = await pool.query<{
+    id: string;
+    email: string;
+    address_form: 'formal' | 'informal';
+  }>(
+    `SELECT c.id, c.email, c.address_form FROM event_contacts ec
+       JOIN contacts c ON c.tenant_id = ec.tenant_id AND c.id = ec.contact_id
+      WHERE ec.tenant_id = $1 AND ec.event_id = $2 AND ec.role = 'primary'`,
+    [tenantId, eventId],
+  );
+  const contact = contacts[0];
+  if (!contact?.email.trim()) return 'no_address';
+  const { rows: links } = await pool.query<{ token: string }>(
+    `SELECT token FROM portal_links
+      WHERE tenant_id = $1 AND event_id = $2 AND revoked_at IS NULL AND expires_at > now()
+      ORDER BY created_at DESC LIMIT 1`,
+    [tenantId, eventId],
+  );
+  if (!links[0] || !portalOrigin) return 'no_link';
+  const settings = await photoSettings(pool, tenantId);
+  const templateId =
+    contact.address_form === 'informal'
+      ? settings.mailTemplateInformal
+      : settings.mailTemplateFormal;
+  const { rows: templates } = templateId
+    ? await pool.query<{ subject: string; body_html: string }>(
+        `SELECT subject, body_html FROM mail_templates
+          WHERE tenant_id = $1 AND id = $2 AND state = 'active'`,
+        [tenantId, templateId],
+      )
+    : { rows: [] };
+  const template = templates[0];
+  if (!template) return 'no_template';
+  const { rows: accounts } = await pool.query<{
+    id: string;
+    username: string;
+  }>(
+    `SELECT id, username FROM mail_accounts
+      WHERE tenant_id = $1 AND enabled = true ORDER BY name, id LIMIT 1`,
+    [tenantId],
+  );
+  const account = accounts[0];
+  if (!account) return 'no_account';
+  const values: Partial<Record<MailPlaceholder, string>> = {
+    ...mailPlaceholderValues(
+      await loadMailValueSources(pool, tenantId, '', {
+        id: null,
+        grossMinor: 0,
+        contactId: contact.id,
+        eventId,
+      }),
+    ),
+    portalLink:
+      portalOrigin.replace(/\/+$/, '') + '/kundenportal/' + links[0].token,
+  };
+  const subject = resolveMailSubject(template.subject, values),
+    body = resolveMailPlaceholders(
+      template.body_html,
+      Object.fromEntries(
+        Object.entries(values).map(([name, value]) => [
+          name,
+          mailHtmlValue(value),
+        ]),
+      ),
+    );
+  if (subject.missing.length || body.missing.length) return 'incomplete';
+  const html = sanitizeMailHtml(body.text);
+  await pool.query(
+    `WITH created AS (
+       INSERT INTO mail_messages
+         (tenant_id, id, account_id, direction, folder, send_state, subject,
+          body_text, body_html, from_address, to_addresses, event_id, contact_id)
+       SELECT $1, $2, $3, 'out', 'drafts', 'scheduled', $4, $5, $6, $7, $8, $9, $10
+        WHERE NOT EXISTS (SELECT 1 FROM mail_outbox
+                           WHERE tenant_id = $1 AND idempotency_key = $11)
+       RETURNING id
+     )
+     INSERT INTO mail_outbox (tenant_id, id, message_id, idempotency_key)
+     SELECT $1, $12, id, $11 FROM created
+     ON CONFLICT (tenant_id, idempotency_key) DO NOTHING`,
+    [
+      tenantId,
+      randomUUID(),
+      account.id,
+      subject.subject.slice(0, 998),
+      mailBodyTextFromHtml(html),
+      html,
+      account.username,
+      contact.email,
+      eventId,
+      contact.id,
+      'photo-release:' + eventId,
+      randomUUID(),
+    ],
+  );
+  return 'queued';
+}
+
 /**
  * Handles requested releases. A delivery whose folder cannot be read is left
  * as requested and retried next round; the thrown error is reported.
@@ -374,6 +567,8 @@ export async function runPhotoDeliveryPass(
     store: StorageAdapter;
     limit?: number;
     limitBytes?: number;
+    /** PORTAL-04b: public origin of the customer links, for the mail. */
+    portalOrigin?: string;
   },
 ): Promise<number> {
   const { rows } = await pool.query<{
@@ -381,8 +576,9 @@ export async function runPhotoDeliveryPass(
     event_id: string;
     file_key: Buffer;
     path: string | null;
+    mail_state: PhotoMailState | null;
   }>(
-    `SELECT d.tenant_id, d.event_id, d.file_key, f.path
+    `SELECT d.tenant_id, d.event_id, d.file_key, f.path, d.mail_state
        FROM photo_deliveries d
        LEFT JOIN order_folders f ON f.tenant_id = d.tenant_id AND f.event_id = d.event_id
       WHERE d.state = 'scanning'
@@ -410,6 +606,19 @@ export async function runPhotoDeliveryPass(
         ? [delivery.tenant_id, delivery.event_id, problem]
         : [delivery.tenant_id, delivery.event_id],
     );
+    // The customer hears once; a reason that kept the mail back is retried
+    // with the next release.
+    if (problem || delivery.mail_state === 'queued') continue;
+    const mail = await queuePhotoMail(
+      pool,
+      delivery.tenant_id,
+      delivery.event_id,
+      options.portalOrigin ?? '',
+    );
+    await pool.query(
+      `UPDATE photo_deliveries SET mail_state = $3 WHERE tenant_id = $1 AND event_id = $2`,
+      [delivery.tenant_id, delivery.event_id, mail],
+    );
   }
   return rows.length;
 }
@@ -431,13 +640,21 @@ export function registerPhotoDeliveryRoutes(
         {
           type: 'object',
           additionalProperties: false,
-          required: ['state', 'problem', 'files', 'bytes', 'releasedAt'],
+          required: [
+            'state',
+            'problem',
+            'files',
+            'bytes',
+            'releasedAt',
+            'mail',
+          ],
           properties: {
             state: { type: 'string' },
             problem: { anyOf: [{ type: 'null' }, { type: 'string' }] },
             files: { type: 'integer' },
             bytes: { type: 'integer' },
             releasedAt: { anyOf: [{ type: 'null' }, { type: 'string' }] },
+            mail: { anyOf: [{ type: 'null' }, { type: 'string' }] },
           },
         },
       ],
@@ -479,6 +696,40 @@ export function registerPhotoDeliveryRoutes(
             request.params.id,
           ),
         };
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  // PORTAL-04b: which mail template goes to Sie and to Du customers.
+  const templateId = {
+      anyOf: [{ type: 'null' }, { type: 'string', format: 'uuid' }],
+    },
+    settings = {
+      type: 'object',
+      additionalProperties: false,
+      required: ['mailTemplateFormal', 'mailTemplateInformal'],
+      properties: {
+        mailTemplateFormal: templateId,
+        mailTemplateInformal: templateId,
+      },
+    };
+  app.get(
+    '/api/v1/settings/photos',
+    { schema: { response: { 200: settings } } },
+    async () => photoSettings(pool, tenantId),
+  );
+  app.put<{ Body: PhotoSettings }>(
+    '/api/v1/settings/photos',
+    { schema: { body: settings, response: { 200: settings } } },
+    async (request, reply) => {
+      try {
+        return await savePhotoSettings(
+          pool,
+          tenantId,
+          request.authSession!.userId,
+          request.body,
+        );
       } catch (error) {
         return failure(error, reply);
       }

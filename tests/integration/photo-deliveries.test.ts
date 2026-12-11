@@ -72,6 +72,9 @@ const gateway: GatewayKey = {
 };
 const eventId = randomUUID(),
   folderless = randomUUID(),
+  formalTemplate = randomUUID(),
+  informalTemplate = randomUUID(),
+  archivedTemplate = randomUUID(),
   path = '2031/FB 2031-06-14 Fictional Customer';
 let container: StartedPostgreSqlContainer,
   pool: Pool,
@@ -325,6 +328,11 @@ test('the portal shows a gallery, single photos and a streamed ZIP', async () =>
   expect(original.headers['content-type']).toBe('image/png');
   expect(original.headers['content-disposition']).toContain('IMG_0002.PNG');
   expect(original.rawPayload).toEqual(png);
+  // No logo stored yet.
+  expect(
+    (await gatewayApp.inject({ url: `/kundenportal/${token}/logo` }))
+      .statusCode,
+  ).toBe(404);
   const zip = await gatewayApp.inject({
     url: `/kundenportal/${token}/fotos.zip`,
   });
@@ -434,4 +442,178 @@ test('the folder loop reads releases and reports a failing photo store', async (
   await loop.stop();
   expect(reasons).toEqual(['photo_delivery_failed']);
   expect(await state()).toMatchObject({ state: 'released', files: 3 });
+});
+
+test('the settings name one active template for Sie and one for Du', async () => {
+  const settings = (method: 'GET' | 'PUT', payload?: unknown) =>
+    app.inject({
+      method,
+      url: '/api/v1/settings/photos',
+      headers,
+      ...(payload ? { payload } : {}),
+    });
+  expect((await settings('GET')).json()).toEqual({
+    mailTemplateFormal: null,
+    mailTemplateInformal: null,
+  });
+  for (const [id, name, state, subject, body] of [
+    [
+      formalTemplate,
+      'Fotos Sie',
+      'active',
+      'Ihre Fotos vom {{date}}',
+      '<p>{{greeting}}</p><p>Ihre Fotos: <a href="{{portalLink}}">Galerie</a></p>',
+    ],
+    [
+      informalTemplate,
+      'Fotos Du',
+      'active',
+      'Deine Fotos sind da',
+      '<p>{{greeting}}</p><p>Hier: {{portalLink}}</p>',
+    ],
+    [archivedTemplate, 'Alt', 'archived', 'Alt', '<p>Alt</p>'],
+  ] as const)
+    await pool.query(
+      `INSERT INTO mail_templates (tenant_id,id,name,subject,body_html,state) VALUES ($1,$2,$3,$4,$5,$6)`,
+      [tenantId, id, name, subject, body, state],
+    );
+  const refused = await settings('PUT', {
+    mailTemplateFormal: archivedTemplate,
+    mailTemplateInformal: null,
+  });
+  expect(refused.statusCode).toBe(404);
+  const saved = await settings('PUT', {
+    mailTemplateFormal: formalTemplate,
+    mailTemplateInformal: informalTemplate,
+  });
+  expect(saved.json()).toEqual({
+    mailTemplateFormal: formalTemplate,
+    mailTemplateInformal: informalTemplate,
+  });
+});
+
+test('the first release mails the main contact once, with the portal link', async () => {
+  const mails = async () =>
+    (
+      await pool.query<{
+        subject: string;
+        body_html: string;
+        to_addresses: string;
+      }>(
+        `SELECT subject, body_html, to_addresses FROM mail_messages
+          WHERE tenant_id = $1 AND event_id = $2`,
+        [tenantId, eventId],
+      )
+    ).rows;
+  const run = () =>
+    runPhotoDeliveryPass(pool, {
+      root,
+      store: photoStore,
+      portalOrigin: 'https://portal.example.invalid/',
+    });
+  await release();
+  await run();
+  expect(await state()).toMatchObject({
+    state: 'released',
+    mail: 'no_address',
+  });
+  const contact = randomUUID();
+  await pool.query(
+    `INSERT INTO contacts(tenant_id,id,kind,name,first_name,contact_person,street,postal_code,city,country,email,phone,mobile,phone_key,mobile_key,state,address_form)
+     VALUES ($1,$2,'private','Alex Beispiel','Alex','','','','','DE','alex.beispiel@example.invalid','','','','','active','informal')`,
+    [tenantId, contact],
+  );
+  await pool.query(
+    `INSERT INTO event_contacts (tenant_id,event_id,contact_id,role) VALUES ($1,$2,$3,'primary')`,
+    [tenantId, eventId, contact],
+  );
+  await release();
+  await run();
+  expect(await state()).toMatchObject({ mail: 'no_account' });
+  await pool.query(
+    `INSERT INTO mail_accounts (tenant_id,id,name,username,enabled,secret_ciphertext,secret_nonce,secret_tag)
+     VALUES ($1,$2,'Fictional mailbox','office@example.invalid',true,'\\x00','\\x00','\\x00')`,
+    [tenantId, randomUUID()],
+  );
+  await release();
+  await run();
+  expect(await state()).toMatchObject({ mail: 'queued' });
+  const [mail] = await mails();
+  expect(mail!.subject).toBe('Deine Fotos sind da');
+  expect(mail!.to_addresses).toBe('alex.beispiel@example.invalid');
+  expect(mail!.body_html).toContain(
+    `https://portal.example.invalid/kundenportal/${token}`,
+  );
+  expect(mail!.body_html).toContain('Alex');
+  // Reading the folder again never mails twice.
+  await release();
+  await run();
+  expect(await mails()).toHaveLength(1);
+});
+
+test('without a link or with an incomplete template no mail goes out', async () => {
+  await pool.query(
+    `UPDATE photo_deliveries SET mail_state = NULL WHERE tenant_id = $1 AND event_id = $2`,
+    [tenantId, eventId],
+  );
+  await pool.query(`DELETE FROM mail_outbox WHERE tenant_id = $1`, [tenantId]);
+  await release();
+  await runPhotoDeliveryPass(pool, { root, store: photoStore });
+  expect(await state()).toMatchObject({ mail: 'no_link' });
+  await pool.query(
+    `UPDATE contacts SET address_form = 'formal' WHERE tenant_id = $1`,
+    [tenantId],
+  );
+  await pool.query(
+    `UPDATE events SET event_date = NULL WHERE tenant_id = $1 AND id = $2`,
+    [tenantId, eventId],
+  );
+  await release();
+  await runPhotoDeliveryPass(pool, {
+    root,
+    store: photoStore,
+    portalOrigin: 'https://portal.example.invalid',
+  });
+  // The Sie template names {{date}}, which this event no longer has.
+  expect(await state()).toMatchObject({ mail: 'incomplete' });
+  await pool.query(
+    `UPDATE photo_settings SET mail_template_formal = NULL WHERE tenant_id = $1`,
+    [tenantId],
+  );
+  await release();
+  await runPhotoDeliveryPass(pool, {
+    root,
+    store: photoStore,
+    portalOrigin: 'https://portal.example.invalid',
+  });
+  expect(await state()).toMatchObject({ mail: 'no_template' });
+});
+
+test('the portal shows the document logo, shrunk for the web', async () => {
+  const logo = await sharp({
+    create: { width: 1200, height: 400, channels: 4, background: '#1d5191' },
+  })
+    .png()
+    .toBuffer();
+  await photoStore.put(`logo-${tenantId}.png`, logo);
+  await pool.query(
+    `INSERT INTO document_layouts(tenant_id,sender_name,sender_street,sender_postal_code,
+       sender_city,primary_color,text_color,font_family,logo_key,logo_media_type)
+     VALUES($1,'Fictional Photo Booth','Example Road 2','12345','Sampletown','#1d5191','#282828','sans',
+            $2,'image/png')`,
+    [tenantId, `logo-${tenantId}.png`],
+  );
+  await publish();
+  const page = await gatewayApp.inject({ url: `/kundenportal/${token}` });
+  expect(page.body).toContain(
+    `<img class="brand" src="/kundenportal/${token}/logo" alt="Fictional Photo Booth">`,
+  );
+  const served = await gatewayApp.inject({
+    url: `/kundenportal/${token}/logo`,
+  });
+  expect(served.headers['content-type']).toBe('image/png');
+  expect(await sharp(served.rawPayload).metadata()).toMatchObject({
+    width: 480,
+    height: 160,
+  });
 });

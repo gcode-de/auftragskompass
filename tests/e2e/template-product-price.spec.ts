@@ -215,6 +215,18 @@ async function stubTemplateApis(
         })
       : route.fulfill({ status: 405, body: '' }),
   );
+  await page.route('**/api/v1/settings/photos', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({
+          json: { mailTemplateFormal: null, mailTemplateInformal: null },
+        })
+      : route.fulfill({ status: 405, body: '' }),
+  );
+  await page.route('**/api/v1/mail-templates', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ json: [] })
+      : route.fulfill({ status: 405, body: '' }),
+  );
   await page.route('**/api/v1/document-templates/preview', async (route) => {
     if (route.request().method() !== 'POST') {
       await route.fulfill({ status: 405, body: '' });

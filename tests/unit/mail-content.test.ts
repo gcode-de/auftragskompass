@@ -127,6 +127,7 @@ test('the placeholder set is the document set plus the contact’s names, greeti
       'eventType',
       'location',
       'package',
+      'portalLink',
       'total',
     ].sort(),
   );

@@ -71,6 +71,7 @@ export type WorkerRuntimeDependencies = {
     root: string,
     store: StorageAdapter,
     photoStore?: StorageAdapter,
+    portalOrigin?: string,
   ): Loop;
   // Returned loops stop in reverse: the drain first, then sync, expiry, pool.
   startExpiry(pool: Pool, report: () => void): Loop & { stop(): Promise<void> };
@@ -123,8 +124,13 @@ export const workerRuntimeDependencies: WorkerRuntimeDependencies = {
     startMailboxSync(pool, report, 60000, { key, store }),
   startDigest: (pool, report, noticeOrigin) =>
     startTaskDigest(pool, report, { origin: noticeOrigin }),
-  startOrderFolders: (pool, report, root, store, photoStore) =>
-    startOrderFolders(pool, report, { root, store, photoStore }),
+  startOrderFolders: (pool, report, root, store, photoStore, portalOrigin) =>
+    startOrderFolders(pool, report, {
+      root,
+      store,
+      photoStore,
+      portalOrigin,
+    }),
   loadOptionConfig: (env) => loadWebsiteOptionConfig(env),
   optionDrainActive: (env) => loadWebsiteOptionDrainActivation(env),
   startDrain: (pool, dependencies, config, entry, error) =>
@@ -231,14 +237,14 @@ export async function startWorkerRuntime(
           env.AK_ORDER_FOLDER_ROOT,
           localStorageAdapter({ root: config.documentStorage }),
           // PORTAL-04a: the sealed photo copies the gateway reads.
-          ...(env.AK_PORTAL_PHOTO_STORAGE
-            ? [
-                localStorageAdapter({
-                  root: env.AK_PORTAL_PHOTO_STORAGE,
-                  maxBytes: photoFileMaxBytes + 1024,
-                }),
-              ]
-            : []),
+          env.AK_PORTAL_PHOTO_STORAGE
+            ? localStorageAdapter({
+                root: env.AK_PORTAL_PHOTO_STORAGE,
+                maxBytes: photoFileMaxBytes + 1024,
+              })
+            : undefined,
+          // PORTAL-04b: customer links in the "Fotos verfügbar" mail.
+          env.AK_GATEWAY_ORIGIN ?? '',
         )
       : null;
   const telegram = telegramKey

@@ -79,9 +79,22 @@ die Event-Akte zeigt die Karte „Auftragsordner“.
   versiegelte Portalinhalt; das Gateway liest den Speicher nur. Der
   Speicher ist eine reproduzierbare Kopie der NAS-Fotos und braucht kein
   eigenes Backup.
+- **Info-Mail (PORTAL-04b):** Unter Einstellungen → Vorlagen → „Fotos
+  verfügbar“ je eine Mail-Vorlage für Sie und für Du wählen. Nach dem
+  ersten erfolgreichen Einlesen geht die passende Vorlage einmal an den
+  Hauptkontakt (erstes aktives Mail-Konto, Postausgang). Der Platzhalter
+  `{{portalLink}}` (Kundenportal-Link) hat nur hier einen Wert; Signatur
+  und Anhänge der Vorlage werden nicht übernommen. Ohne E-Mail-Adresse,
+  gültigen Kundenportal-Link, Vorlage, Mail-Konto oder mit fehlenden
+  Platzhalterwerten bleibt die Mail aus; die Karte nennt den Grund, und
+  „Fotos neu einlesen“ versucht es erneut. Der Worker braucht dafür
+  `AK_GATEWAY_ORIGIN`.
+- **Logo:** Das Kundenportal zeigt das Logo der Dokumentvorlage
+  (verkleinert auf höchstens 480 × 160 px, auf weißem Grund).
 - **API:** `GET /api/v1/events/:id/photos` (Stand) und
   `POST /api/v1/events/:id/photos` (freigeben/neu einlesen; 409
-  `no_folder` ohne Auftragsordner). Migration 0131.
+  `no_folder` ohne Auftragsordner), `GET/PUT /api/v1/settings/photos`.
+  Migrationen 0131 und 0132.
 
 ### Einrichtung des Fotospeichers
 

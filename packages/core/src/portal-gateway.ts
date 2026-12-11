@@ -191,6 +191,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px soli
 .hint{margin:0;color:var(--muted);font-size:.875rem;font-weight:400}
 .notice{border-radius:12px;padding:.8rem 1rem;margin-bottom:1rem;border:1px solid var(--border);background:var(--surface)}.notice.error{border-color:light-dark(#b3261e,#f2b8b5)}
 li.upload{display:block}
+.brand{display:block;max-width:12rem;max-height:3.5rem;width:auto;height:auto;margin-bottom:.75rem;padding:.4rem .6rem;border-radius:8px;background:#fff}
 ${photoStyle}`;
 const styleHash =
   'sha256-' + createHash('sha256').update(style).digest('base64');
@@ -403,7 +404,13 @@ export function renderPortalPage(
       : '';
   return page(
     title,
-    `<header>${content.business ? `<p>${escapeHtml(content.business)}</p>` : ''}<h1>Ihre Veranstaltung</h1></header>${notice}
+    `<header>${
+      content.logo
+        ? `<img class="brand" src="/kundenportal/${token}/logo" alt="${escapeHtml(content.business)}">`
+        : content.business
+          ? `<p>${escapeHtml(content.business)}</p>`
+          : ''
+    }<h1>Ihre Veranstaltung</h1></header>${notice}
 ${bookingSection(token, content, extras.confirmation ?? null)}
 ${photoSection(token, content)}
 <section aria-labelledby="event-heading"><h2 id="event-heading">Veranstaltung</h2>${

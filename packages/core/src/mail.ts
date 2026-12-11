@@ -871,6 +871,130 @@ function toOutbox(row: OutboxQueryRow): MailOutboxRow {
   };
 }
 
+/** MAIL-EVENT-02: what a mail's placeholders may name; also PORTAL-04b. */
+export async function loadMailValueSources(
+  connection: Connection,
+  tenantId: string,
+  origin: string,
+  document: {
+    // MAIL-EVENT-02: null for a free mail - no total, no document link.
+    id: string | null;
+    grossMinor: number;
+    contactId: string | null;
+    eventId: string | null;
+  },
+): Promise<MailValueSources> {
+  let contact: MailValueSources['contact'] = null;
+  if (document.contactId) {
+    const result = (await reviewed(connection).execute(sql`
+      SELECT name, first_name, salutation, address_form, greeting,
+             CASE WHEN kind = 'company' THEN contact_person ELSE name END AS personal_name
+        FROM contacts
+       WHERE tenant_id=${tenantId} AND id=${document.contactId}::uuid`)) as {
+      rows: {
+        name: string;
+        first_name: string;
+        personal_name: string;
+        salutation: ContactSalutation;
+        address_form: AddressForm;
+        greeting: string;
+      }[];
+    };
+    const row = result.rows[0];
+    if (row)
+      contact = {
+        name: row.name,
+        firstName: row.first_name,
+        personalName: row.personal_name,
+        salutation: row.salutation,
+        addressForm: row.address_form,
+        greeting: row.greeting,
+      };
+  }
+  let event: MailValueSources['event'] = null;
+  if (document.eventId) {
+    const result = (await reviewed(connection).execute(sql`
+      SELECT name, event_date::text AS event_date, venue, venue_override,
+             location_id::text AS location_id,
+             event_type_id::text AS event_type_id,
+             package_id::text AS package_id
+        FROM events
+       WHERE tenant_id=${tenantId} AND id=${document.eventId}::uuid`)) as {
+      rows: {
+        name: string;
+        event_date: string | null;
+        venue: string | null;
+        venue_override: boolean;
+        location_id: string | null;
+        event_type_id: string | null;
+        package_id: string | null;
+      }[];
+    };
+    const row = result.rows[0];
+    if (row) {
+      let locationName: string | null = null;
+      if (row.location_id) {
+        const location = (await reviewed(connection).execute(sql`
+          SELECT name FROM locations
+           WHERE tenant_id=${tenantId} AND id=${row.location_id}::uuid`)) as {
+          rows: { name: string }[];
+        };
+        locationName = location.rows[0]?.name ?? null;
+      }
+      let eventTypeName: string | null = null,
+        packageName: string | null = null;
+      const kindIds = [row.event_type_id, row.package_id].filter(
+        (value): value is string => Boolean(value),
+      );
+      if (kindIds.length) {
+        // An explicit IN list, never an array parameter: drizzle's raw
+        // parameter serialisation cannot feed `::uuid[]` (it answers
+        // "cannot coerce" and used to 500 every real event with a type or
+        // package - the root of the long-unclear send refusals).
+        const names = (await reviewed(connection).execute(sql`
+          SELECT id::text AS id, name FROM master_data
+           WHERE tenant_id=${tenantId}
+             AND id IN (${sql.join(
+               kindIds.map((id) => sql`${id}::uuid`),
+               sql`, `,
+             )})`)) as {
+          rows: { id: string; name: string }[];
+        };
+        const byId = new Map(names.rows.map((entry) => [entry.id, entry.name]));
+        eventTypeName = row.event_type_id
+          ? (byId.get(row.event_type_id) ?? null)
+          : null;
+        packageName = row.package_id
+          ? (byId.get(row.package_id) ?? null)
+          : null;
+      }
+      event = {
+        name: row.name,
+        eventDate: row.event_date,
+        venue: row.venue,
+        venueOverride: row.venue_override,
+        locationName,
+        eventTypeName,
+        packageName,
+      };
+    }
+  }
+  const tenant = (await reviewed(connection).execute(sql`
+    SELECT timezone FROM tenants WHERE id=${tenantId}`)) as {
+    rows: { timezone: string }[];
+  };
+  return {
+    origin,
+    document: document.id
+      ? { id: document.id, grossMinor: document.grossMinor }
+      : null,
+    contact,
+    event,
+    timezone: tenant.rows[0]?.timezone ?? 'UTC',
+    salutation: await salutationSettingsOf(reviewed(connection), tenantId),
+  };
+}
+
 export function mailRepository(
   pool: Pool,
   tenantId: string,
@@ -992,128 +1116,10 @@ export function mailRepository(
   // MAIL-EDITOR-01: the placeholder values of one document, read from the
   // structured fields only - a first name never comes from the full name and
   // a missing field stays a missing value.
-  async function mailValueSources(
+  const mailValueSources = (
     connection: Connection,
-    document: {
-      // MAIL-EVENT-02: null for a free mail - no total, no document link.
-      id: string | null;
-      grossMinor: number;
-      contactId: string | null;
-      eventId: string | null;
-    },
-  ): Promise<MailValueSources> {
-    let contact: MailValueSources['contact'] = null;
-    if (document.contactId) {
-      const result = (await reviewed(connection).execute(sql`
-        SELECT name, first_name, salutation, address_form, greeting,
-               CASE WHEN kind = 'company' THEN contact_person ELSE name END AS personal_name
-          FROM contacts
-         WHERE tenant_id=${tenantId} AND id=${document.contactId}::uuid`)) as {
-        rows: {
-          name: string;
-          first_name: string;
-          personal_name: string;
-          salutation: ContactSalutation;
-          address_form: AddressForm;
-          greeting: string;
-        }[];
-      };
-      const row = result.rows[0];
-      if (row)
-        contact = {
-          name: row.name,
-          firstName: row.first_name,
-          personalName: row.personal_name,
-          salutation: row.salutation,
-          addressForm: row.address_form,
-          greeting: row.greeting,
-        };
-    }
-    let event: MailValueSources['event'] = null;
-    if (document.eventId) {
-      const result = (await reviewed(connection).execute(sql`
-        SELECT name, event_date::text AS event_date, venue, venue_override,
-               location_id::text AS location_id,
-               event_type_id::text AS event_type_id,
-               package_id::text AS package_id
-          FROM events
-         WHERE tenant_id=${tenantId} AND id=${document.eventId}::uuid`)) as {
-        rows: {
-          name: string;
-          event_date: string | null;
-          venue: string | null;
-          venue_override: boolean;
-          location_id: string | null;
-          event_type_id: string | null;
-          package_id: string | null;
-        }[];
-      };
-      const row = result.rows[0];
-      if (row) {
-        let locationName: string | null = null;
-        if (row.location_id) {
-          const location = (await reviewed(connection).execute(sql`
-            SELECT name FROM locations
-             WHERE tenant_id=${tenantId} AND id=${row.location_id}::uuid`)) as {
-            rows: { name: string }[];
-          };
-          locationName = location.rows[0]?.name ?? null;
-        }
-        let eventTypeName: string | null = null,
-          packageName: string | null = null;
-        const kindIds = [row.event_type_id, row.package_id].filter(
-          (value): value is string => Boolean(value),
-        );
-        if (kindIds.length) {
-          // An explicit IN list, never an array parameter: drizzle's raw
-          // parameter serialisation cannot feed `::uuid[]` (it answers
-          // "cannot coerce" and used to 500 every real event with a type or
-          // package - the root of the long-unclear send refusals).
-          const names = (await reviewed(connection).execute(sql`
-            SELECT id::text AS id, name FROM master_data
-             WHERE tenant_id=${tenantId}
-               AND id IN (${sql.join(
-                 kindIds.map((id) => sql`${id}::uuid`),
-                 sql`, `,
-               )})`)) as {
-            rows: { id: string; name: string }[];
-          };
-          const byId = new Map(
-            names.rows.map((entry) => [entry.id, entry.name]),
-          );
-          eventTypeName = row.event_type_id
-            ? (byId.get(row.event_type_id) ?? null)
-            : null;
-          packageName = row.package_id
-            ? (byId.get(row.package_id) ?? null)
-            : null;
-        }
-        event = {
-          name: row.name,
-          eventDate: row.event_date,
-          venue: row.venue,
-          venueOverride: row.venue_override,
-          locationName,
-          eventTypeName,
-          packageName,
-        };
-      }
-    }
-    const tenant = (await reviewed(connection).execute(sql`
-      SELECT timezone FROM tenants WHERE id=${tenantId}`)) as {
-      rows: { timezone: string }[];
-    };
-    return {
-      origin,
-      document: document.id
-        ? { id: document.id, grossMinor: document.grossMinor }
-        : null,
-      contact,
-      event,
-      timezone: tenant.rows[0]?.timezone ?? 'UTC',
-      salutation: await salutationSettingsOf(reviewed(connection), tenantId),
-    };
-  }
+    document: Parameters<typeof loadMailValueSources>[3],
+  ) => loadMailValueSources(connection, tenantId, origin, document);
 
   type FrozenFile = {
     libraryFileId: string;

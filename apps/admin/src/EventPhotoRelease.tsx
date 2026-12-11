@@ -9,6 +9,23 @@ type Delivery = {
   files: number;
   bytes: number;
   releasedAt: string | null;
+  mail:
+    | 'queued'
+    | 'no_address'
+    | 'no_link'
+    | 'no_template'
+    | 'no_account'
+    | 'incomplete'
+    | null;
+};
+const mails: Record<NonNullable<Delivery['mail']>, string> = {
+  queued: 'Die Info-Mail an den Kunden ist unterwegs.',
+  no_address: 'Keine Info-Mail: Der Hauptkontakt hat keine E-Mail-Adresse.',
+  no_link: 'Keine Info-Mail: Es gibt keinen gültigen Kundenportal-Link.',
+  no_template:
+    'Keine Info-Mail: Unter Einstellungen → Vorlagen ist keine Vorlage „Fotos verfügbar“ gewählt.',
+  no_account: 'Keine Info-Mail: Es ist kein Mail-Konto eingerichtet.',
+  incomplete: 'Keine Info-Mail: Der Vorlage fehlen Werte für Platzhalter.',
 };
 
 const problems: Record<NonNullable<Delivery['problem']>, string> = {
@@ -37,7 +54,9 @@ function summary(delivery: Delivery | null): string {
     return [problems[delivery.problem ?? 'unavailable'], shown]
       .filter(Boolean)
       .join(' ');
-  return shown;
+  return [shown, delivery.mail ? mails[delivery.mail] : '']
+    .filter(Boolean)
+    .join(' ');
 }
 
 export function EventPhotoRelease({

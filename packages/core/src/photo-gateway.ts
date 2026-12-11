@@ -128,6 +128,30 @@ export function registerPhotoGateway(
     );
   const missing = { error: 'not_found' };
 
+  // PORTAL-04b: the business logo from the sealed content.
+  app.get<{ Params: { token: string } }>(
+    '/kundenportal/:token/logo',
+    {
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      schema: {
+        params: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['token'],
+          properties: { token: { type: 'string', maxLength: 64 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const logo = (await open(request.params.token))?.content.logo;
+      if (!logo) return reply.code(404).send(missing);
+      return reply
+        .header('cache-control', 'private, max-age=3600')
+        .header('content-security-policy', "default-src 'none'; sandbox")
+        .type('image/png')
+        .send(Buffer.from(logo, 'base64'));
+    },
+  );
   app.get<{ Params: { name: string } }>(
     '/kundenportal/assets/:name',
     {

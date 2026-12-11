@@ -22,6 +22,8 @@ export const mailPlaceholders = [
   'greeting',
   'closing',
   'contactSalutation',
+  // PORTAL-04b: the customer link; only the photo mail has a value.
+  'portalLink',
 ] as const;
 export type MailPlaceholder = (typeof mailPlaceholders)[number];
 
