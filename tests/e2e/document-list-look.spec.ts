@@ -358,3 +358,59 @@ test('document rows stay readable without horizontal scrolling from 320 to 1440p
     ).violations,
   ).toEqual([]);
 });
+
+test('workspace tools stay together while phone search opens below them', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await open(page);
+  const toolbar = page.locator('.workspace-toolbar');
+  const search = toolbar.getByRole('button', { name: 'Suche öffnen' });
+  const input = toolbar.getByRole('searchbox', { name: 'Globale Suche' });
+  for (const name of ['Dokumente', 'Aufgaben', 'Einstellungen']) {
+    if (name === 'Einstellungen') await page.goto('/#settings');
+    if (name === 'Aufgaben') await page.goto('/#tasks');
+    const title = toolbar.getByRole('heading', { name: new RegExp(name) });
+    await expect(title).toBeVisible();
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.screenshot({
+        path: test.info().outputPath(`toolbar-${name}-${width}.png`),
+      });
+      const targets = await toolbar
+        .locator(
+          '.menu-trigger,.search-shortcut,.mail-bell-toggle,.theme-toggle',
+        )
+        .evaluateAll((nodes) =>
+          nodes.map((node) => node.getBoundingClientRect().toJSON()),
+        );
+      expect(targets).toHaveLength(4);
+      for (const rect of targets) {
+        expect(rect.width).toBeGreaterThanOrEqual(44);
+        expect(rect.height).toBeGreaterThanOrEqual(44);
+        expect(rect.y + rect.height / 2).toBeCloseTo(
+          targets[0].y + targets[0].height / 2,
+          0,
+        );
+      }
+      const heading = (await title.boundingBox())!;
+      expect(heading.height).toBeLessThanOrEqual(
+        name === 'Einstellungen' ? 64 : 44,
+      );
+      expect(
+        await title.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      expect(heading.x + heading.width).toBeLessThanOrEqual(targets[1].x);
+      await search.click();
+      await expect(input).toBeFocused();
+      expect((await input.boundingBox())!.y).toBeGreaterThanOrEqual(
+        targets[0].bottom,
+      );
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+      await page.keyboard.press('Escape');
+      await expect(search).toBeFocused();
+    }
+  }
+});

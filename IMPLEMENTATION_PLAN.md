@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-07 (SYS-02 / NF-09, Hauptnavigation) – `fix: keep mobile workspace tools on one row`.
+      Bei 320 bis 390 px stehen Menü, Seitentitel, Suche, Posteingang und
+      Farbschema zusammen. Die vier Ziele bleiben mindestens 44 px groß.
+      Lange Titel dürfen umbrechen. Die geöffnete Suche hat eine eigene Zeile.
+      Abnahme in Aufgaben, Dokumenten und Einstellungen mit Suche und Escape.
+
 - [x] DESIGN-06 (BKP026.b / TASKS-01 / NF-09) – `feat: bring urgent tasks into view on phones`.
       In der globalen Aufgabenliste bleiben Suche und Anlegen sofort verfügbar.
       Auf schmalen Bildschirmen lassen sich die fünf Auswahlfelder gemeinsam
