@@ -213,6 +213,8 @@ Bis einschließlich **900px**: Seitennavigation ausblenden, 44 × 44px großen S
 
 Ein eigener Anwendungskopf mit Marken-Hero existiert nicht mehr; die Seitenleiste trägt die Marke. Die Werkzeugleiste enthält den einzigen sichtbaren Seiten-H1 als echten `#events`-Link und die globale Suche. Bereichsflächen wiederholen diesen Titel nicht; nur eigenständige Unterabschnitte wie der Suchbereich führen eigene H2.
 
+**Dokumentübersicht (DESIGN-05)** richtet sich nach dem Platz neben den Filtern und der Navigation. Ab 59 rem bleiben alle Spalten sichtbar und Geldbeträge stehen rechtsbündig. Darunter ordnet sich dieselbe Tabellenzeile um. Unter 37 rem steht der Dokumentname neben dem Aktionsmenü, darunter folgen Datum und Betrag, Kunde, Event sowie Status, Frist und Zahlung. Die Spaltenüberschriften bleiben für Screenreader erhalten. Nummern und Währungsangaben werden zusammen gelesen.
+
 **Globale Suche (DESIGN-03)** ist in der Werkzeugleiste aller Arbeitsbereiche erreichbar. Ab 901 px trägt die Lupe den Text „Suche“ und den Tastaturhinweis ⌘ K beziehungsweise Strg K. Bis 900 px bleibt der Knopf 44 × 44 px groß. Das Kürzel öffnet oder fokussiert das Suchfeld, sofern gerade kein Text bearbeitet wird und kein Dialog oder Popover offen ist. Escape schließt das Feld und setzt den Fokus zurück auf den Auslöser. Erst das Absenden wechselt die Ansicht.
 
 Die Anmeldung ist eine eigene, maximal `30rem` breite Karte mit dem einzigen H1 „Anmelden bei AuftragsKompass“; der Anwendungsrahmen wird dafür maximal `65rem` breit und erhält `1.5rem` Innenabstand. Der sichtbare Arbeitsbereich folgt dem URL-Hash. Die globale Suche zeigt Events und Kontakte gemeinsam; Einstellungen haben eigene Unterbereiche.

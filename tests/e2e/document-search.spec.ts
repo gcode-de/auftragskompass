@@ -211,10 +211,15 @@ for (const theme of ['light', 'dark'] as const) {
     await page.keyboard.press('Tab');
     await expect(scrollRegion).toBeFocused();
     await expect(scrollRegion).toHaveCSS('outline-style', 'solid');
-    await page.keyboard.press('ArrowRight');
-    await expect
-      .poll(() => scrollRegion.evaluate((region) => region.scrollLeft))
-      .toBeGreaterThan(0);
+    // The compact rows now expose the last column without panning.
+    expect(
+      await scrollRegion.evaluate(
+        (region) => region.scrollWidth - region.clientWidth,
+      ),
+    ).toBe(0);
+    await expect(
+      scrollRegion.getByRole('button', { name: /Weitere Aktionen/ }).first(),
+    ).toBeInViewport({ ratio: 1 });
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Shift+Tab');

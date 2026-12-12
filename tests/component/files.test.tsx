@@ -288,7 +288,7 @@ test('mobile document search stays a draft until the filter sheet is applied', a
   const fetcher = pageFetcher({ '*': [finalRow] });
   vi.stubGlobal('fetch', fetcher);
   render(<FilesPanel />);
-  await screen.findByText('Rechnung RE-2031-0001');
+  await screen.findByRole('rowheader', { name: 'Rechnung RE-2031-0001' });
   fireEvent.click(screen.getByRole('button', { name: /Filter,/ }));
   const input = within(sheet()).getByRole('searchbox', {
     name: 'Dokumente durchsuchen',
@@ -338,7 +338,7 @@ test('rows show honest metadata, a real PDF link only when eligible and a native
     '/#event-33333333-3333-4333-8333-333333333333',
   );
   const finalRowElement = screen
-    .getByText('Rechnung RE-2031-0001')
+    .getByRole('rowheader', { name: 'Rechnung RE-2031-0001' })
     .closest('tr')!;
   const pdf = within(finalRowElement).getByRole('link', {
     name: 'Rechnung RE-2031-0001 als PDF öffnen',
@@ -379,9 +379,9 @@ test('rows name the customer, an accepted offer and the event type', async () =>
     }),
   );
   render(<FilesPanel />);
-  const offer = (await screen.findByText('Angebot AN-2031-0001')).closest(
-    'tr',
-  )!;
+  const offer = (
+    await screen.findByRole('rowheader', { name: 'Angebot AN-2031-0001' })
+  ).closest('tr')!;
   expect(within(offer).getByText('Fictional Customer')).toBeTruthy();
   expect(within(offer).getByText('Angenommen')).toBeTruthy();
   expect(
@@ -390,7 +390,9 @@ test('rows name the customer, an accepted offer and the event type', async () =>
     }),
   ).toBeTruthy();
   // An older answer without the new facts shows a dash and the bare name.
-  const invoice = screen.getByText('Rechnung RE-2031-0001').closest('tr')!;
+  const invoice = screen
+    .getByRole('rowheader', { name: 'Rechnung RE-2031-0001' })
+    .closest('tr')!;
   expect(
     within(invoice).getByText('—', { selector: 'td > span' }),
   ).toBeTruthy();
@@ -485,9 +487,11 @@ test('a slow older response never overwrites a newer one', async () => {
   choose('Status', 'final');
   await waitFor(() => expect(resolvers).toHaveLength(2));
   await act(async () => resolvers[1]!([finalRow]));
-  await screen.findByText('Rechnung RE-2031-0001');
+  await screen.findByRole('rowheader', { name: 'Rechnung RE-2031-0001' });
   await act(async () => resolvers[0]!([draft]));
-  expect(screen.getByText('Rechnung RE-2031-0001')).toBeTruthy();
+  expect(
+    screen.getByRole('rowheader', { name: 'Rechnung RE-2031-0001' }),
+  ).toBeTruthy();
   expect(screen.queryByText('Angebot · Entwurf')).toBeNull();
 });
 
@@ -764,7 +768,7 @@ test('a payment filter change returns to the first page and keeps unrelated stat
   const fetcher = pageFetcher({ '*': [finalRow] });
   vi.stubGlobal('fetch', fetcher);
   render(<FilesPanel />);
-  await screen.findByText('Rechnung RE-2031-0001');
+  await screen.findByRole('rowheader', { name: 'Rechnung RE-2031-0001' });
   expect(urlsOf(fetcher)[0]).toBe(
     '/api/v1/documents?include=metadata&limit=26&offset=50&payment=paid',
   );
@@ -809,7 +813,7 @@ test('the reset clears the payment filters and leaves global search alone', asyn
   const fetcher = pageFetcher({ '*': [partialInvoice] });
   vi.stubGlobal('fetch', fetcher);
   render(<FilesPanel />);
-  await screen.findByText('Rechnung RE-2031-0002');
+  await screen.findByRole('rowheader', { name: 'Rechnung RE-2031-0002' });
   fireEvent.click(screen.getByRole('button', { name: 'Filter zurücksetzen' }));
   await waitFor(() =>
     expect(urlsOf(fetcher).at(-1)).toBe(
@@ -828,7 +832,8 @@ test('a row shows its due day, the payment state and a late badge only when late
   const rows = await screen.findAllByRole('row');
   // Header plus four records.
   expect(rows).toHaveLength(5);
-  const rowOf = (number: string) => screen.getByText(number).closest('tr')!;
+  const rowOf = (number: string) =>
+    screen.getByRole('rowheader', { name: number }).closest('tr')!;
   const open = rowOf('Rechnung RE-2031-0001');
   expect(within(open).getByText('16.05.2031')).toBeTruthy();
   expect(within(open).getByText('Offen')).toBeTruthy();
@@ -882,9 +887,12 @@ test('the deadline badge colours the running, settled and lapsed deadline', asyn
     }),
   );
   render(<FilesPanel />);
-  await screen.findByText('Angebot AN-1');
+  await screen.findByRole('rowheader', { name: 'Angebot AN-1' });
   const badgeOf = (name: string) =>
-    screen.getByText(name).closest('tr')!.querySelector('.files-due')!;
+    screen
+      .getByRole('rowheader', { name: name })
+      .closest('tr')!
+      .querySelector('.files-due')!;
   expect(badgeOf('Angebot AN-1').textContent).toBe('Gültig bis 20.05.2031');
   expect(badgeOf('Angebot AN-1').getAttribute('data-tone')).toBe('open');
   expect(badgeOf('Angebot AN-2').getAttribute('data-tone')).toBe('ok');
@@ -901,12 +909,16 @@ test('the deadline badge colours the running, settled and lapsed deadline', asyn
   expect(badgeOf('Rechnung RE-2031-0003').getAttribute('data-tone')).toBe('ok');
   // The pill carries the event status for its dot; an older row has none.
   const pill = within(
-    screen.getByText('Angebot AN-1').closest('tr')!,
+    screen.getByRole('rowheader', { name: 'Angebot AN-1' }).closest('tr')!,
   ).getByRole('link', { name: 'Fictional Wedding' });
   expect(pill.className).toBe('files-event-pill');
   expect(pill.getAttribute('data-status')).toBe('booked');
   expect(
-    within(screen.getByText('Rechnung RE-2031-0001').closest('tr')!)
+    within(
+      screen
+        .getByRole('rowheader', { name: 'Rechnung RE-2031-0001' })
+        .closest('tr')!,
+    )
       .getByRole('link', { name: 'Fictional Wedding' })
       .hasAttribute('data-status'),
   ).toBe(false);
@@ -992,7 +1004,7 @@ test('an applied payment filter unfolds the quiet group instead of hiding it', a
   window.history.replaceState(null, '', '/?df_payment=partial');
   vi.stubGlobal('fetch', pageFetcher({ '*': [partialInvoice] }));
   render(<FilesPanel />);
-  await screen.findByText('Rechnung RE-2031-0002');
+  await screen.findByRole('rowheader', { name: 'Rechnung RE-2031-0002' });
   const quiet = document.querySelector<HTMLDetailsElement>(
     'details.files-filter-quiet',
   )!;
@@ -1112,7 +1124,9 @@ test('the table reads in the observed column order', async () => {
     'Aktionen',
   ]);
   // The state leads the row, the document name follows it.
-  const row = screen.getByText('Rechnung RE-2031-0001').closest('tr')!;
+  const row = screen
+    .getByRole('rowheader', { name: 'Rechnung RE-2031-0001' })
+    .closest('tr')!;
   const cells = within(row).getAllByRole('cell');
   expect(cells[0]!.textContent).toBe('Finalisiert');
 });

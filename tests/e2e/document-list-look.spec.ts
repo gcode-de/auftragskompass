@@ -282,3 +282,79 @@ test('the document overview reads like Bookitup in both themes', async ({
     ),
   ).toBe(true);
 });
+
+test('document rows stay readable without horizontal scrolling from 320 to 1440px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await open(page);
+  const documents = page.getByRole('region', {
+    name: 'Dokumente',
+    exact: true,
+  });
+  const shell = documents.locator('.files-table-shell');
+  await shell.waitFor({ state: 'visible' });
+  const lineCount = (locator: ReturnType<typeof page.locator>) =>
+    locator.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return new Set(Array.from(range.getClientRects(), (rect) => rect.top))
+        .size;
+    });
+  for (const width of [1440, 1280, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(shell).toBeVisible();
+    expect(
+      await shell.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth,
+      ),
+      `document table should fit at ${width}px`,
+    ).toBe(true);
+    for (const locator of [
+      documents.locator('.numeric').first(),
+      documents.getByText('RE-2031-0001', { exact: true }),
+      documents.locator('tbody time').first(),
+      documents.locator('.document-overdue').last(),
+    ]) {
+      expect(
+        await lineCount(locator),
+        `text should stay on one line at ${width}px`,
+      ).toBe(1);
+    }
+    if (width === 1440) {
+      expect(
+        await lineCount(documents.getByRole('columnheader', { name: 'Kunde' })),
+      ).toBe(1);
+    }
+    if (width === 390 || width === 320) {
+      await page.screenshot({
+        path: test.info().outputPath(`document-list-${width}.png`),
+        fullPage: true,
+      });
+    }
+  }
+
+  await page.setViewportSize({ width: 390, height: 900 });
+  const toggle = documents.getByRole('button', {
+    name: 'Weitere Aktionen: Rechnung RE-2031-0002',
+  });
+  if ((await page.locator('html').getAttribute('data-theme')) !== 'dark')
+    await page.getByRole('button', { name: /modus aktivieren/i }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  const pdf = documents.getByRole('link', {
+    name: 'Rechnung RE-2031-0002 als PDF öffnen',
+  });
+  await expect(pdf).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(pdf).toBeHidden();
+  await expect(toggle).toBeFocused();
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+});

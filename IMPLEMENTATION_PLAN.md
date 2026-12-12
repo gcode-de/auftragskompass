@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-05 (UI-BKP-05 / BKP019.e / NF-09) – `style: keep document amounts and actions readable across screen sizes`.
+      In der Dokumentübersicht bleiben Betrag mit Währung, Datum, Nummer und
+      Zahlungsstand lesbar. Auf schmalen Flächen sind alle Angaben und das
+      Aktionsmenü ohne seitliches Scrollen erreichbar. Abnahme mit fiktiven
+      Angeboten und Rechnungen von 320 bis 1440 px, Tastatur und beiden Themes.
+
 - [x] DESIGN-04 (BKP013 / NF-09) – `fix: keep mobile event controls clear of fixed navigation`.
       In der mobilen Eventakte bleiben fokussierte Felder zwischen Werkzeugleiste
       und Bereichsnavigation sichtbar. Fünf beschriftete Bereiche mit passenden

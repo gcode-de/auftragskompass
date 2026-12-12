@@ -700,15 +700,15 @@ export function FilesPanel({
       }
       aria-label={documentsOnly ? 'Dokumente' : 'Dateien'}
     >
-      <p className="files-subtitle">
-        {documentsOnly
-          ? 'Geschäftsdokumente aus Angeboten und Rechnungen.'
-          : 'Geschäftsdokumente aus Angeboten und Rechnungen. Hochgeladene Dateien stehen in der Dateibibliothek darunter.'}
-      </p>
-      {documentsOnly && (
+      {documentsOnly ? (
         <p className="files-subtitle">
           Neue Angebote legst du im Event unter „Dateien“ an.{' '}
           <a href="#events">Zur Eventübersicht</a>
+        </p>
+      ) : (
+        <p className="files-subtitle">
+          Geschäftsdokumente aus Angeboten und Rechnungen. Hochgeladene Dateien
+          stehen in der Dateibibliothek darunter.
         </p>
       )}
       <div className="files-layout">
@@ -903,7 +903,15 @@ export function FilesPanel({
                 <tbody>
                   {rows.map((row) => {
                     const href = eventHref(row.eventId),
-                      due = deadline(row);
+                      due = deadline(row),
+                      title = row.number ? (
+                        <>
+                          {kindLabels[row.kind]}{' '}
+                          <span className="files-number">{row.number}</span>
+                        </>
+                      ) : (
+                        rowName(row)
+                      );
                     return (
                       <tr key={row.id} id={'file-' + row.id}>
                         <td>
@@ -939,10 +947,10 @@ export function FilesPanel({
                                 row.id,
                               )}
                             >
-                              {rowName(row)}
+                              {title}
                             </a>
                           ) : (
-                            rowName(row)
+                            title
                           )}
                         </th>
                         <td>

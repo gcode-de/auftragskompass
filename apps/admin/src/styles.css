@@ -6799,35 +6799,139 @@ fieldset.inquiry-style-group > legend {
     grid-column: 2;
     grid-row: 1;
   }
-  /* Measured at 1280 px: the column leaves 684 px for eight observed columns.
-     Only from here does the table shrink its type and padding instead of
-     scrolling inside the shell; the German compounds hyphenate, so nothing is
-     cut off and the page itself never scrolls sideways. */
-  .files-table {
-    font-size: 0.85rem;
+}
+/* The navigation and filters can each resize the results independently. */
+.files-table-shell {
+  container-type: inline-size;
+}
+.files-table {
+  font-size: 0.875rem;
+}
+.files-table th,
+.files-table td {
+  padding-inline: 0.45rem;
+  overflow-wrap: anywhere;
+}
+.files-table tbody th {
+  min-width: 15ch;
+}
+.files-number {
+  display: inline-block;
+  max-width: 100%;
+}
+.files-table .document-overdue,
+.files-table time {
+  white-space: nowrap;
+}
+.files-table .numeric,
+.files-table thead th:nth-child(5) {
+  text-align: right;
+}
+@container (width < 59rem) {
+  .files-table,
+  .files-table tbody {
+    display: block;
+    min-width: 0;
   }
-  .files-table th,
-  .files-table td {
-    padding: 0.45rem 0.5rem;
-    /* German compound nouns such as "Rechnungskorrektur" hyphenate instead of
-       forcing the whole table wider than its track. */
-    hyphens: auto;
-    -webkit-hyphens: auto;
+  .files-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
   }
-  .files-table thead th {
-    white-space: normal;
+  .files-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto 44px;
+    grid-template-areas:
+      'name name amount menu'
+      'customer event date date'
+      'state due payment payment';
+    align-items: center;
+    gap: 0.45rem 0.75rem;
+    padding: 0.65rem 0.5rem;
+    border-top: 1px solid var(--border);
+  }
+  .files-table tbody :is(td, th) {
+    min-width: 0;
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+  .files-table tbody th {
+    grid-area: name;
+    font-size: 1rem;
+  }
+  .files-table td:first-child {
+    grid-area: state;
+  }
+  .files-table td:nth-child(3) {
+    grid-area: customer;
+  }
+  .files-table td:nth-child(4) {
+    grid-area: date;
+    color: var(--muted);
   }
   .files-table .numeric {
-    white-space: normal;
-    overflow-wrap: anywhere;
+    grid-area: amount;
+    font-weight: 650;
+    font-size: 1rem;
   }
-  .files-table td:last-child {
+  .files-table td:nth-child(6) {
+    grid-area: due;
+  }
+  .files-event-cell {
+    grid-area: event;
+  }
+  .files-event-pill {
+    max-width: 100%;
+    min-height: 36px;
+  }
+  .files-payment-cell {
+    grid-area: payment;
+  }
+  .files-menu-cell {
+    grid-area: menu;
+  }
+  .files-table .row-menu-toggle {
+    width: 44px;
+    height: 44px;
+  }
+  .files-table td:not(.files-event-cell):has(> .muted:only-child) {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+@container (width < 37rem) {
+  .files-table tbody tr {
+    grid-template-columns: minmax(0, 1fr) auto 44px;
+    grid-template-areas:
+      'name name menu'
+      'date amount amount'
+      'customer customer customer'
+      'event event event'
+      'state state state'
+      'due payment payment';
+    gap: 0.25rem 0.4rem;
+    padding: 0.65rem 0.25rem 0.95rem;
+  }
+  .files-payment-cell {
+    text-align: right;
+  }
+  .files-table .files-due {
     white-space: normal;
   }
-  .files-table tbody th,
-  .files-table .files-event-cell,
-  .files-table .files-payment-cell {
-    overflow-wrap: normal;
+}
+@media (max-width: 600px) {
+  .files-receivables {
+    gap: 0.25rem 0.5rem;
+    margin-bottom: 0;
+    padding-bottom: 0.25rem;
+    border-bottom: 0;
+  }
+  .files-receivables .tertiary-action {
+    padding-inline: 0.25rem;
+    font-size: 0.8125rem;
   }
 }
 /* The standalone document index is a flat workspace. The library keeps its own frame. */
@@ -6972,14 +7076,6 @@ fieldset.inquiry-style-group > legend {
   }
   .document-template-actions {
     justify-content: flex-start;
-  }
-}
-@media (max-width: 900px) {
-  .files-table {
-    min-width: 32rem;
-  }
-  .documents-workspace .files-table tbody th {
-    min-width: 8rem;
   }
 }
 /* UI-BKP-02: like Bookitup the event list sits directly on the canvas -
