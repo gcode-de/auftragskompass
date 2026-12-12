@@ -8,6 +8,13 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-02 (BKP007 / UI-BKP-02) – `style: bring event details and actions into view`.
+      Eventliste und Ansichtswechsel für Büro und Smartphone. Die erste Karte
+      beginnt auf 390 px Breite vor 275 px, das Zeilenmenü sitzt neben dem
+      Event und bleibt bei 320 px mindestens 44 px groß. Datum, Status, Ort,
+      Filter, Kalender und Tastaturbedienung bleiben erhalten. Helle und dunkle
+      Darstellung in Chromium prüfen.
+
 - [x] DESIGN-01 (Weiterentwicklung von BKP005) – `style: refine shared admin surfaces and controls`.
       Gemeinsame Flächen, Schriftbild, Fokus, Aktionen und Eingabefelder in beiden
       Farbschemata. Abnahme an synthetischen Listen, Formularen und Dialogen

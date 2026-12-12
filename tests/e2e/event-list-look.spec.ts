@@ -110,18 +110,18 @@ test('the event list reads like Bookitup in both themes', async ({ page }) => {
   ).toBe('5px');
   // The card shows no action icons; the actions sit behind the row menu.
   await expect(card.getByRole('button')).toHaveCount(1);
-  await card.getByLabel('Weitere Aktionen: Fiktive Firmenfeier').click();
-  await expect(
-    card.getByRole('button', {
-      name: 'Event duplizieren: Fiktive Firmenfeier',
-    }),
-  ).toBeVisible();
+  const menuToggle = card.getByLabel('Weitere Aktionen: Fiktive Firmenfeier');
+  await menuToggle.focus();
+  await page.keyboard.press('Enter');
+  const duplicate = card.getByRole('button', {
+    name: 'Event duplizieren: Fiktive Firmenfeier',
+  });
+  await expect(duplicate).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(duplicate).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(
-    card.getByRole('button', {
-      name: 'Event duplizieren: Fiktive Firmenfeier',
-    }),
-  ).toHaveCount(0);
+  await expect(duplicate).toHaveCount(0);
+  await expect(menuToggle).toBeFocused();
   for (const theme of ['light', 'dark'] as const) {
     if ((await page.locator('html').getAttribute('data-theme')) !== theme)
       await page.getByRole('button', { name: /modus aktivieren/i }).click();
@@ -137,6 +137,37 @@ test('the event list reads like Bookitup in both themes', async ({ page }) => {
       path: test.info().outputPath(`event-list-1440-${theme}.png`),
       fullPage: true,
     });
+    for (const width of [320, 390, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.screenshot({
+        path: test.info().outputPath(`event-list-${width}-${theme}.png`),
+        fullPage: true,
+      });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+      const responsiveCard = list.locator('.event-card').first();
+      expect((await responsiveCard.boundingBox())?.y).toBeLessThan(275);
+      const menuBox = await responsiveCard
+        .locator('.row-menu-toggle')
+        .boundingBox();
+      expect(menuBox?.width).toBeGreaterThanOrEqual(44);
+      expect(menuBox?.height).toBeGreaterThanOrEqual(44);
+    }
+    await page.setViewportSize({ width: 390, height: 900 });
+    const phoneCard = list.locator('.event-card').first();
+    const [cardBox, titleBox, menuBox] = await Promise.all([
+      phoneCard.boundingBox(),
+      phoneCard.locator('.event-title').boundingBox(),
+      phoneCard.locator('.row-menu-toggle').boundingBox(),
+    ]);
+    expect(cardBox?.y).toBeLessThan(275);
+    expect(
+      Math.abs(
+        menuBox!.y + menuBox!.height / 2 - titleBox!.y - titleBox!.height / 2,
+      ),
+    ).toBeLessThan(36);
+    await page.setViewportSize({ width: 1440, height: 1000 });
   }
   // Choosing "Abgesagt" adds the cancelled event; the choice is in the URL.
   const status = page.getByRole('group', { name: 'Buchungsstatus' });

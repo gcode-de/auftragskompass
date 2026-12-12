@@ -1326,6 +1326,7 @@ export function EventPanel({
   // UI-BKP-08: on wide screens the page head (title, removed events, plus)
   // tops the light context column like Bookitup; narrow screens keep it
   // above the list.
+  const otherList = viewingRemoved ? 'Aktive Events' : 'Entfernte Events';
   const heading = (
     <div className="section-heading" hidden={showingDetail}>
       {showHeading && <h2>Events</h2>}
@@ -1340,6 +1341,7 @@ export function EventPanel({
         <button
           type="button"
           className="tertiary-action"
+          aria-label={otherList + ' anzeigen'}
           disabled={busy || removedBusy}
           onClick={() => {
             if (viewingRemoved) {
@@ -1351,9 +1353,7 @@ export function EventPanel({
             }
           }}
         >
-          {viewingRemoved
-            ? 'Aktive Events anzeigen'
-            : 'Entfernte Events anzeigen'}
+          {otherList}
         </button>
         <button
           ref={createTrigger}
@@ -1380,10 +1380,10 @@ export function EventPanel({
   );
   return (
     <section id="events" aria-label="Events" aria-busy={loading}>
-      {!wide && heading}
       {!showingDetail && showViewNavigation && (
         <EventViewNavigation view="events" />
       )}
+      {!wide && heading}
       <div className="event-layout">
         {wide ? (
           <aside
