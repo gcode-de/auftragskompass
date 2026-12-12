@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-09 (BKP022 / MAIL-UI-04 / NF-09) – `feat: open events directly from incoming website inquiries`.
+      Im Mailordner „Anfragen“ zeigen geschlossene Zeilen Formularwerte
+      und Eingangszeit. Verknüpfte Events sind ohne Aufklappen erreichbar.
+      Die vollständige Originalanfrage bleibt per Tastatur zugänglich.
+      Abnahme mit und ohne Verknüpfung, langen Werten, 320, 390 und 1440 px.
+
 - [x] DESIGN-08 (BKP022 / MAIL-UI-04 / NF-09) – `feat: show mail content first on phones`.
       Bis 540 px wechseln Nutzer den Mailordner über eine kompakte Auswahl
       neben „Neue Mail“. Zähler, Fehlermeldungen, Entwurfsschutz und Rückkehr

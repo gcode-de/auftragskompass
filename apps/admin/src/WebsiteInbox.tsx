@@ -78,19 +78,27 @@ export function WebsiteInbox({
             <li key={item.id}>
               <details className="website-inquiry">
                 <summary>
-                  {item.original.fields
-                    .slice(0, 2)
-                    .map((field) => field.value)
-                    .join(' ')}
+                  <strong>
+                    {item.original.fields
+                      .slice(0, 2)
+                      .map((field) => field.value.trim())
+                      .filter(Boolean)
+                      .join(' ') || 'Website-Anfrage'}
+                  </strong>
+                  <time dateTime={item.original.receivedAt}>
+                    {new Intl.DateTimeFormat('de-DE', {
+                      dateStyle: 'short',
+                      timeStyle: 'short',
+                      timeZone,
+                    }).format(new Date(item.original.receivedAt))}
+                  </time>
                 </summary>
-                {item.eventId && (
-                  <a href={'#event-' + item.eventId}>Zum Event</a>
-                )}
                 <OriginalInquiryContents
                   original={item.original}
                   timeZone={timeZone}
                 />
               </details>
+              {item.eventId && <a href={'#event-' + item.eventId}>Zum Event</a>}
             </li>
           ))}
         </ul>

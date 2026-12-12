@@ -213,6 +213,8 @@ Bis einschließlich **900px**: Seitennavigation ausblenden, 44 × 44px großen S
 
 Ein eigener Anwendungskopf mit Marken-Hero existiert nicht mehr; die Seitenleiste trägt die Marke. Die Werkzeugleiste enthält den einzigen sichtbaren Seiten-H1 als echten `#events`-Link und die globale Suche. Bereichsflächen wiederholen diesen Titel nicht; nur eigenständige Unterabschnitte wie der Suchbereich führen eigene H2.
 
+**Website-Anfragen (DESIGN-09)** zeigen im Postfach die ersten beiden Formularwerte auf höchstens zwei Zeilen sowie die Eingangszeit. „Zum Event“ ist unabhängig von der aufklappbaren Originalanfrage und bleibt beim Öffnen an derselben Stelle. Bei fehlender Verknüpfung nutzt die Vorschau die volle Breite.
+
 **Mobile Mailordner (DESIGN-08)** stehen bis 540 px als native Auswahl rechts neben „Neue Mail“. Zahlen in Klammern zeigen offene Einträge im jeweiligen Ordner an. Die Auswahl nutzt denselben Ordnerwechsel mit Entwurfsschutz wie die Seitenleiste. Kontofehler bleiben direkt darunter sichtbar. Der Lesebereich folgt ohne zusätzliche Navigationszeilen.
 
 **Mobile Kopfzeile (DESIGN-07)** hält die vier Funktionen in einer Zeile. Auf kleinen Geräten verringert sich der Abstand, jedes Symbol behält mindestens 44 × 44 px. Lange Überschriften wie „Einstellungen“ dürfen sich auf zwei Zeilen verteilen. Nur die geöffnete Suche beansprucht eine eigene Zeile.

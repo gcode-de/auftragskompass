@@ -314,3 +314,90 @@ test('the bell lists open mails and leads to the event', async ({
     await expect(entry).toBeHidden();
   }
 });
+
+test('website inquiries expose linked events and receipt times before expansion', async ({
+  page,
+}, info) => {
+  const eventId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const receivedAt = '2030-07-12T10:00:00Z';
+  await page.route('**/auth/me', (route) =>
+    route.fulfill({
+      headers: { 'x-auth-mode': 'password' },
+      json: { email: 'fictional@example.invalid', csrfToken: 'synthetic' },
+    }),
+  );
+  await page.route('**/api/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/v1/events')
+      return route.fulfill({ json: { events: [], timeZone: 'Europe/Berlin' } });
+    if (path === '/api/v1/website-inquiries')
+      return route.fulfill({
+        json: {
+          items: [
+            'Fiktive Hochzeit',
+            'Fiktive Sommerfeier',
+            'Fiktiv' + 'x'.repeat(65),
+          ].map((value, index) => ({
+            id: 'synthetic-' + index,
+            eventId: index === 0 ? eventId : null,
+            original: {
+              formId: 'fiktiv',
+              formVersion: 1,
+              receivedAt,
+              privacyNotice: 'Fiktiver Hinweis',
+              privacyUrl: 'https://example.invalid/privacy',
+              fields: [
+                { label: 'Anlass', value },
+                { label: 'Ort', value: 'Musterstadt' },
+                { label: 'Nachricht', value: 'Ist die Fotobox noch frei?' },
+              ],
+            },
+          })),
+          total: 3,
+          limit: 25,
+          offset: 0,
+        },
+      });
+    return route.fulfill({ json: [] });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#postfach');
+  await page
+    .getByRole('combobox', { name: 'Mailordner auswählen' })
+    .selectOption('Anfragen');
+  const list = page.locator('.website-inbox-mail');
+  const summary = list.locator('summary').first();
+  const link = list.getByRole('link', { name: 'Zum Event' });
+  await expect(summary).toBeVisible();
+  for (const width of [390, 320, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.screenshot({ path: info.outputPath(`anfragen-${width}.png`) });
+    await expect(summary.locator('time')).toHaveAttribute(
+      'datetime',
+      receivedAt,
+    );
+    await expect(link).toHaveAttribute('href', '#event-' + eventId);
+    await expect(link).toBeVisible();
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const action = (await link.boundingBox())!;
+    const label = (await summary.boundingBox())!;
+    expect(label.x + label.width).toBeLessThanOrEqual(action.x);
+    await summary.focus();
+    await page.keyboard.press('Tab');
+    await expect(link).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Enter');
+    const message = list.getByText('Ist die Fotobox noch frei?').first();
+    await expect(message).toBeVisible();
+    expect((await link.boundingBox())!.y).toBeCloseTo(action.y, 0);
+    expect(
+      await list.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBe(0);
+    await page.keyboard.press('Enter');
+    await expect(message).toBeHidden();
+  }
+  expect(
+    (await new AxeBuilder({ page }).include('.website-inbox-mail').analyze())
+      .violations,
+  ).toEqual([]);
+});

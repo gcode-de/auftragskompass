@@ -14,6 +14,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { MailWorkspace } from '../../apps/admin/src/MailWorkspace.js';
+import { WebsiteInbox } from '../../apps/admin/src/WebsiteInbox.js';
 
 afterEach(() => {
   cleanup();
@@ -1229,6 +1230,97 @@ test('website inquiries have their own folder and reload with the list', async (
     await screen.findByText('Website-Anfragen konnten nicht geladen werden.'),
   ).toBeTruthy();
   expect(reads).toBe(2);
+});
+
+test('mailbox inquiry previews show names, received time and a sibling event link', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        items: [
+          {
+            id: 'fictional-preview',
+            eventId: 'fictional-event',
+            original: {
+              receivedAt: '2030-06-15T08:00:00Z',
+              fields: [
+                { label: 'Vorname', value: 'Fiktiva' },
+                { label: 'Nachname', value: 'Muster' },
+                { label: 'Telefon', value: 'Nicht Teil der Vorschau' },
+              ],
+            },
+          },
+          {
+            id: 'fictional-empty-preview',
+            eventId: null,
+            original: {
+              receivedAt: '2030-06-16T08:00:00Z',
+              fields: [
+                { label: 'Vorname', value: '' },
+                { label: 'Nachname', value: '   ' },
+              ],
+            },
+          },
+        ],
+        total: 2,
+        offset: 0,
+        limit: 25,
+      }),
+    ),
+  );
+  render(
+    <WebsiteInbox
+      csrfToken="csrf"
+      mailbox
+      timeZone="Europe/Berlin"
+      onImported={vi.fn().mockResolvedValue(undefined)}
+    />,
+  );
+
+  await waitFor(() =>
+    expect(document.querySelectorAll('.website-inquiry summary')).toHaveLength(
+      2,
+    ),
+  );
+  const [summary, emptySummary] = Array.from(
+    document.querySelectorAll('.website-inquiry summary'),
+  );
+  expect(summary).toBeTruthy();
+  expect(emptySummary).toBeTruthy();
+  const detailSummary = summary!;
+  expect(detailSummary.querySelector('strong')?.textContent).toBe(
+    'Fiktiva Muster',
+  );
+  expect(detailSummary.textContent).not.toContain('Nicht Teil der Vorschau');
+  const received = detailSummary.querySelector('time')!;
+  expect(received.getAttribute('dateTime')).toBe('2030-06-15T08:00:00Z');
+  expect(received.textContent).toBe(
+    new Intl.DateTimeFormat('de-DE', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+      timeZone: 'Europe/Berlin',
+    }).format(new Date('2030-06-15T08:00:00Z')),
+  );
+
+  const details = detailSummary.closest('details')!;
+  const link = screen.getByRole('link', { name: 'Zum Event' });
+  const listItem = details.closest('li')!;
+  expect(link.closest('details')).toBeNull();
+  expect(link.closest('li')).toBe(listItem);
+  expect(
+    details.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(emptySummary!.querySelector('strong')?.textContent).toBe(
+    'Website-Anfrage',
+  );
+  expect(emptySummary!.querySelector('time')?.getAttribute('dateTime')).toBe(
+    '2030-06-16T08:00:00Z',
+  );
+  expect(
+    within(emptySummary!.closest('li')!).queryByRole('link', {
+      name: 'Zum Event',
+    }),
+  ).toBeNull();
 });
 
 // MAIL-UI-03: more than one page of website inquiries can be paged through;

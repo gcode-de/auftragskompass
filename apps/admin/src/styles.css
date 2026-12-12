@@ -8241,7 +8241,73 @@ input[type='checkbox'].switch:disabled {
 }
 .website-inbox-mail > ul {
   margin: 0;
-  padding-inline-start: 1rem;
+  padding: 0;
+  list-style: none;
+}
+.website-inbox-mail li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.website-inbox-mail details {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+.website-inbox-mail details:has(+ a) summary {
+  margin-inline-end: 6.5rem;
+}
+.website-inbox-mail summary strong {
+  font-weight: 650;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.website-inbox-mail summary {
+  display: grid;
+  grid-template-columns: 1.15rem minmax(0, 1fr);
+  gap: 0.15rem 0.4rem;
+  color: var(--ink);
+  padding-block: 0.875rem;
+}
+.website-inbox-mail summary::-webkit-details-marker {
+  display: none;
+}
+.website-inbox-mail summary::before {
+  content: '';
+  grid-row: 1 / 3;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin: 0.4rem 0 0 0.15rem;
+  border-right: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  transform: rotate(-45deg);
+}
+.website-inbox-mail details[open] summary::before {
+  transform: rotate(45deg);
+}
+.website-inbox-mail summary time,
+.website-inbox-mail dt {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.8125rem;
+}
+.website-inbox-mail li > a {
+  grid-area: 1 / 1;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 0.5rem;
+  padding-inline: 0.5rem;
+}
+.website-inbox-mail dd {
+  margin: 0.125rem 0 0.75rem;
+}
+.website-inbox-mail summary:hover strong {
+  text-decoration: underline;
 }
 /* MAIL-UI-01: the list row - who and date on one line, the subject below
    (strong while open), the event as a quiet third line. */
