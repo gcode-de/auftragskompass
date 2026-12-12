@@ -2310,6 +2310,32 @@ test('event actions stay compact and available in each section', async () => {
   expect(remove.className).toContain('danger-link');
 });
 
+test('event area buttons use decorative icons without changing their names', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json(detail)),
+  );
+  render(
+    <EventDetails
+      id={event.id}
+      csrfToken="synthetic"
+      statuses={statuses}
+      onChanged={async () => {}}
+      onEdit={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  const nav = await screen.findByRole('navigation', {
+    name: 'Bereiche des Events',
+  });
+  const labels = ['Details', 'Ressourcen', 'Dateien', 'E-Mails', 'Aufgaben'];
+  for (const label of labels) {
+    const button = within(nav).getByRole('button', { name: label });
+    expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(button.getAttribute('aria-label')).toBeNull();
+  }
+});
+
 test('event removal is confirmed, versioned and refuses unsaved drafts', async () => {
   const confirm = vi.fn(() => true),
     onRemoved = vi.fn();

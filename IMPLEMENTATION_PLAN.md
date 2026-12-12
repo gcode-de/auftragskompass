@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-04 (BKP013 / NF-09) – `fix: keep mobile event controls clear of fixed navigation`.
+      In der mobilen Eventakte bleiben fokussierte Felder zwischen Werkzeugleiste
+      und Bereichsnavigation sichtbar. Fünf beschriftete Bereiche mit passenden
+      Symbolen, eindeutiger Auswahl und mindestens 44 px großen Zielen prüfen.
+      Abnahme bei 320 und 390 px, mit Tastatur, Gestenbereich und beiden Themes.
+
 - [x] DESIGN-03 (SYS-02 / NF-09, Hauptnavigation) – `feat: make global search accessible from every workspace`.
       Die Suche nach Events und Kontakten erhält auf breiten Bildschirmen eine
       lesbare Beschriftung mit Tastenkürzel. Strg+K und ⌘K fokussieren die Suche

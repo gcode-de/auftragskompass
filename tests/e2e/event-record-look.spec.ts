@@ -902,3 +902,56 @@ test('a finalized offer can be invoiced from the mobile event record', async ({
   ).toBeVisible();
   await expect(recipient).toBeHidden();
 });
+
+test('mobile event fields stay clear of both fixed bars when tabbing', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 620 });
+  await openRecord(page);
+  const eventType = page.getByRole('combobox', {
+    name: 'Eventart',
+    exact: true,
+  });
+  const eventPackage = page.getByRole('combobox', {
+    name: 'Fotobox-Paket',
+    exact: true,
+  });
+  const menu = page.getByRole('navigation', { name: 'Bereiche des Events' });
+  const header = page.locator('.workspace-toolbar');
+  for (const width of [320, 390]) {
+    if (width === 390)
+      await page
+        .getByRole('button', { name: 'Dunkelmodus aktivieren' })
+        .click();
+    await page.setViewportSize({ width, height: 620 });
+    await expect(menu.getByRole('button')).toHaveCount(5);
+    for (const button of await menu.getByRole('button').all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    // Place the next field inside the viewport, but underneath the fixed bar.
+    await eventType.focus();
+    await eventPackage.evaluate((el) =>
+      window.scrollBy(0, el.getBoundingClientRect().bottom - innerHeight + 8),
+    );
+    await page.keyboard.press('Tab');
+    await expect(eventPackage).toBeFocused();
+    await page.screenshot({
+      path: test.info().outputPath('focus-' + width + '.png'),
+    });
+    const field = (await eventPackage.boundingBox())!;
+    expect(field.y + field.height).toBeLessThanOrEqual(
+      (await menu.boundingBox())!.y - 2,
+    );
+    await eventType.evaluate((el) =>
+      window.scrollBy(0, el.getBoundingClientRect().top - 8),
+    );
+    await page.keyboard.press('Shift+Tab');
+    await expect(eventType).toBeFocused();
+    const bar = (await header.boundingBox())!;
+    expect((await eventType.boundingBox())!.y).toBeGreaterThanOrEqual(
+      bar.y + bar.height + 2,
+    );
+  }
+});

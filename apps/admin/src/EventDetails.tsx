@@ -83,13 +83,33 @@ type Detail = {
 // Details also holds the notes and the logbook, Ressourcen keeps the atomic
 // assignment surface, Dateien owns the documents and E-Mails the event's mail.
 type Area = 'details' | 'resources' | 'files' | 'mails' | 'tasks';
-const areas: { value: Area; label: string }[] = [
-  { value: 'details', label: 'Details' },
-  { value: 'resources', label: 'Ressourcen' },
-  { value: 'files', label: 'Dateien' },
-  { value: 'mails', label: 'E-Mails' },
+const areas: { value: Area; label: string; icon: string }[] = [
+  {
+    value: 'details',
+    label: 'Details',
+    icon: 'M6 3.75h8l4 4V20.25H6zM14 3.75v4h4M9 12h6m-6 3.5h6',
+  },
+  {
+    value: 'resources',
+    label: 'Ressourcen',
+    icon: 'M12 3.75a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 0 0 0-4.5ZM5.25 15.75a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 0 0 0-4.5Zm13.5 0a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 0 0 0-4.5ZM12 8.25v3m0 0H7.5v4.5m4.5-4.5h4.5v4.5',
+  },
+  {
+    value: 'files',
+    label: 'Dateien',
+    icon: 'M3.75 7.25h6l1.75 2h8.75v9.5H3.75zM3.75 7.25V5.5h6l1.75 1.75',
+  },
+  {
+    value: 'mails',
+    label: 'E-Mails',
+    icon: 'M3.75 5.75h16.5v12.5H3.75zM4.25 6.5 12 12.25 19.75 6.5',
+  },
   // TASKS-01: the event's own tasks beside its other work areas.
-  { value: 'tasks', label: 'Aufgaben' },
+  {
+    value: 'tasks',
+    label: 'Aufgaben',
+    icon: 'M9 6.5h10M9 12h10M9 17.5h10M4.5 6.5l1 1 1.75-2M4.5 12l1 1 1.75-2M4.5 17.5l1 1 1.75-2',
+  },
 ];
 const correctableStatusConflicts = new Set([
   'import_review_required',
@@ -1042,6 +1062,18 @@ export function EventDetails({
                     heading.current?.scrollIntoView?.();
                   }}
                 >
+                  <svg
+                    aria-hidden="true"
+                    focusable="false"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d={entry.icon} />
+                  </svg>
                   {entry.label}
                 </button>
               ))}

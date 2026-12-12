@@ -5274,6 +5274,17 @@ a.offer-draft-preview {
 /* H036: the record's section navigation is a quiet tier of its own. The
    current section pairs its tint with a heavier weight and a visible border,
    so the state never rests on colour alone. */
+.record-navigation button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.record-navigation svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
 .record-navigation button,
 .nav-action {
   min-height: 44px;
@@ -5308,23 +5319,31 @@ a.offer-draft-preview {
     margin: 0;
     padding: 0.5rem 0.5rem var(--record-nav-bottom-padding);
     display: grid;
-    /* BKP013.1, UI-PARITY-02, TASKS-01: every work area stays on one row so
-       none is hidden behind a sideways scroll; labels may wrap instead of
-       overflowing. */
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
+    /* Give the long German labels space even at 320px. */
+    grid-template-columns: 1fr 1.35fr 1fr 1fr 1.15fr;
+    column-gap: 0.125rem;
     background: var(--surface);
     border-top: 1px solid var(--border);
   }
   .record-navigation button {
-    /* H036: the compact section navigation stays on the 44px floor; its own
-       padding already keeps the glyphs inside the target. */
-    height: 44px;
+    flex-direction: column;
+    gap: 0.1875rem;
+    padding: 0.375rem 0;
     font-size: 0.72rem;
-    line-height: 1.15;
-    padding: 0.5rem 0.1rem;
+    line-height: 1.2;
     overflow-wrap: anywhere;
-    hyphens: auto;
+    color: var(--muted);
+  }
+  .record-navigation button[aria-current] {
+    border-color: transparent;
+    color: var(--selected-ink);
+    font-weight: 750;
+  }
+  .record-navigation button[aria-current] svg {
+    stroke-width: 2;
+  }
+  html:has(.event-record) {
+    scroll-padding-block: 5rem calc(6rem + env(safe-area-inset-bottom));
   }
   .app-shell:has(.event-record) {
     padding-bottom: calc(6rem + env(safe-area-inset-bottom));
