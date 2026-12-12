@@ -2,51 +2,55 @@
 name: AuftragsKompass
 description: Interne Verwaltungsoberfläche für den lokalen Fotobox-Betrieb
 colors:
-  surface: 'light-dark(#ffffff, #1e1d1b)'
-  canvas: 'light-dark(#f5f4f1, #141312)'
-  ink: 'light-dark(#20211f, #e8e4df)'
-  muted: 'light-dark(#5d5c58, #b0aaa2)'
-  accent: 'light-dark(#3d6b58, #9dc1af)'
-  border: 'light-dark(#dbd8d2, #3b3833)'
-  action-ink: 'light-dark(#ffffff, #12201b)'
-  action-hover: 'light-dark(#2f5749, #b2d2c1)'
-  hover-surface: 'light-dark(#efede8, #2a2825)'
-  field-surface: 'light-dark(#fbfaf8, #191817)'
-  field-border: 'light-dark(#8f8a82, #7d776f)'
-  focus: 'light-dark(#20695a, #9fd3ba)'
-  status-surface: 'light-dark(#f1efec, #242220)'
-  alert-surface: 'light-dark(#fdf0ed, #3d2523)'
-  alert-ink: 'light-dark(#a3312a, #f6bcb2)'
-  table-surface: 'light-dark(#f3f1ed, #242220)'
-  selection: 'light-dark(#dcd9d3, #3a3733)'
-  selection-ink: 'light-dark(#1d1c1a, #f0ece7)'
-  selected-surface: 'light-dark(#eeece7, #302d29)'
-  selected-ink: 'light-dark(#33544a, #e8e4df)'
-  disabled-surface: 'light-dark(#e9e6e0, #262421)'
-  disabled-ink: 'light-dark(#6b665f, #a9a29a)'
-  sidebar: '#1b1a18'
-  sidebar-ink: '#eae6e0'
-  sidebar-focus: '#cfd8d0'
-  sidebar-active: '#2f3a34'
-  sidebar-hover: '#2a2825'
-  sidebar-link: '#c6c1ba'
-  sidebar-muted: '#a8a29a'
-  sidebar-selected-ink: '#ffffff'
-  backdrop: '#0b0a09aa'
-  scrim: 'light-dark(#1b1a1866, #0b0a09cc)'
-  menu-close-border: '#6f6a63'
+  surface: 'light-dark(#ffffff, #1d2027)'
+  canvas: 'light-dark(#f5f6f8, #101216)'
+  filled-field: 'light-dark(#eef1f5, #2a303b)'
+  ink: 'light-dark(#191e28, #f1f3f8)'
+  muted: 'light-dark(#565f6f, #adb6c6)'
+  accent: 'light-dark(#1d5191, #6ea8ec)'
+  border: 'light-dark(#dce1e8, #393f4b)'
+  action: 'light-dark(#1d5191, #2a64ab)'
+  quiet-ink: 'light-dark(#1d5191, #9cc4f4)'
+  action-ink: 'light-dark(#ffffff, #ffffff)'
+  action-hover: 'light-dark(#143e76, #235791)'
+  hover-surface: 'light-dark(#edf1f6, #292e38)'
+  field-surface: 'light-dark(#ffffff, #22242a)'
+  field-border: 'light-dark(#808997, #808ba0)'
+  focus: 'light-dark(#065cb9, #92c5ff)'
+  status-surface: 'light-dark(#f1f1f1, #24252c)'
+  alert-surface: 'light-dark(#fff0f0, #3a1d1f)'
+  alert-ink: 'light-dark(#c62f2d, #ff9c9a)'
+  danger-ink: 'light-dark(#b32931, #ff7a78)'
+  table-surface: 'light-dark(#f3f5f8, #181b22)'
+  selection: 'light-dark(#dfe7f1, #23324a)'
+  selection-ink: 'light-dark(#1a1a1a, #f0f2f8)'
+  selected-surface: 'light-dark(#e5effd, #213451)'
+  selected-ink: 'light-dark(#1a4983, #9cc4f4)'
+  disabled-surface: 'light-dark(#ececec, #1e1f24)'
+  disabled-ink: 'light-dark(#5e5e5e, #9a9db0)'
+  sidebar: 'light-dark(#ffffff, #141517)'
+  sidebar-ink: 'light-dark(#282828, #e8eaf2)'
+  sidebar-focus: 'light-dark(#1d5191, #6ea8ec)'
+  sidebar-active: 'light-dark(#deebfc, #213958)'
+  sidebar-hover: 'light-dark(#eef1f5, #272c35)'
+  sidebar-link: 'light-dark(#424e60, #c8d0dd)'
+  sidebar-muted: 'light-dark(#6e6e6e, #9a9db0)'
+  sidebar-selected-ink: 'light-dark(#1a4983, #9cc4f4)'
+  backdrop: 'rgb(40 40 40 / 0.55)'
+  scrim: 'light-dark(rgb(40 40 40 / 0.4), rgb(0 0 0 / 0.7))'
+  menu-close-border: 'light-dark(#8c8c8c, #6b6e82)'
   calendar-ink: '#111827'
-  status-inquiry: 'light-dark(#6b665f, #a9a29a)'
-  status-option: 'light-dark(#8a5a12, #e0b45c)'
-  status-booked: 'light-dark(#2f5749, #9dc1af)'
-  status-hold: 'light-dark(#6a4b8a, #c9aee6)'
-  status-cancelled: 'light-dark(#8f8a82, #7d776f)'
-  status-blocked: 'light-dark(#8f8a82, #7d776f)'
-  status-unavailable: 'light-dark(#8f8a82, #7d776f)'
-  status-conflict: 'light-dark(#a3312a, #f6bcb2)'
+  status-inquiry: 'light-dark(#1d5191, #6ea8ec)'
+  status-option: '#fda632'
+  status-booked: 'light-dark(#4ebf46, #66e06f)'
+  status-hold: '#fda632'
+  status-cancelled: '#b7b7b7'
+  status-blocked: '#b7b7b7'
+  status-unavailable: '#b7b7b7'
+  status-conflict: 'light-dark(#d23b39, #ff7a78)'
 typography:
   body:
-    fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    fontFamily: 'Nunito Sans Variable, Nunito Sans, system-ui, -apple-system, Segoe UI, sans-serif'
     lineHeight: 1.5
   headline:
     fontSize: '1.5rem'
@@ -75,11 +79,12 @@ typography:
     fontSize: '0.8rem'
     fontWeight: 400
   label:
-    fontWeight: 550
+    fontSize: '0.8125rem'
+    fontWeight: 600
   button:
     fontWeight: 600
 rounded:
-  control: '0.4rem'
+  control: '9px'
   sidebar-link: '0.5rem'
   fieldset: '0.65rem'
   workspace: '0.75rem'
@@ -91,27 +96,27 @@ spacing:
   mobile-workspace-padding: '1rem'
 components:
   button-primary:
-    backgroundColor: '{colors.accent}'
+    backgroundColor: '{colors.action}'
     textColor: '{colors.action-ink}'
     rounded: '{rounded.control}'
     padding: '0.6rem 1rem'
     typography: '{typography.button}'
   button-secondary:
     backgroundColor: 'transparent'
-    textColor: '#33544a / #cdc7bf'
-    border: '1px solid #8f8a82 / #757067'
+    textColor: '{colors.quiet-ink}'
+    border: '1px solid #808997 / #808ba0'
     rounded: '{rounded.control}'
     padding: '0.6rem 1rem'
   button-tertiary:
     backgroundColor: 'transparent'
-    textColor: '#33544a / #cdc7bf'
+    textColor: '{colors.quiet-ink}'
     border: 'none'
     rounded: '{rounded.control}'
     padding: '0.6rem 1rem'
   button-disabled:
     backgroundColor: '{colors.disabled-surface}'
     textColor: '{colors.disabled-ink}'
-    border: '1px dashed #8f8a82 / #757067'
+    border: '1px dashed #808997 / #808ba0'
     rounded: '{rounded.control}'
     padding: '0.6rem 1rem'
   button-primary-hover:
@@ -123,8 +128,8 @@ components:
     padding: '0.6rem 1rem'
   theme-toggle:
     backgroundColor: 'transparent'
-    textColor: '#33544a / #cdc7bf'
-    border: '1px solid #8f8a82 / #757067'
+    textColor: '{colors.quiet-ink}'
+    border: '1px solid #808997 / #808ba0'
     rounded: '{rounded.control}'
     padding: '0.6rem 1rem'
   theme-toggle-pressed:
@@ -132,7 +137,7 @@ components:
     textColor: '{colors.selected-ink}'
   record-navigation:
     backgroundColor: 'transparent'
-    textColor: '#33544a / #cdc7bf'
+    textColor: '{colors.quiet-ink}'
     padding: '0 0 1rem'
   record-navigation-current:
     backgroundColor: '{colors.selected-surface}'
@@ -146,7 +151,7 @@ components:
     backgroundColor: '{colors.surface}'
     textColor: '{colors.ink}'
     rounded: '{rounded.control}'
-    padding: '0.6rem 0.7rem'
+    padding: '0.5rem 0.75rem'
   workspace:
     backgroundColor: '{colors.surface}'
     rounded: '{rounded.workspace}'
@@ -162,7 +167,7 @@ components:
 
 ## Overview
 
-Die interne Verwaltungsoberfläche unterstützt den Inhaber eines lokal betriebenen Fotobox-Unternehmens. Die Oberfläche verwendet neutrale Flächen in einem hellen Offwhite beziehungsweise einem dunklen Anthrazit, eine anthrazitfarbene Seitennavigation und ein entsättigtes Grün ausschließlich als kleinen Marken- und Aktionsakzent. Diese Dokumentation beschreibt den implementierten Zustand; sie legt keine neue Markenrichtung fest.
+Im Büro stehen Anfragen und Events im Mittelpunkt. Unterwegs zählen Datum, Status und Ort auf den ersten Blick. Die Navigation bleibt in beiden Farbschemata dezent, Blau kennzeichnet Interaktionen.
 
 **Key Characteristics:**
 
@@ -185,18 +190,18 @@ Bestandsabgleich; eine PDF-Vorschau wird nach einem Upload neu erzeugt.
 
 Maßgeblich ist der eine `:root`-Block in `src/styles.css`. Die Frontmatter bewahrt die exakten Farbpaare als `light-dark(Hellwert, Dunkelwert)`; die erste Farbe gehört zum Hellmodus, die zweite zum Dunkelmodus. `color-scheme: light dark` übernimmt zunächst die Systempräferenz; `data-theme="light"` beziehungsweise `"dark"` setzt das explizite Farbschema. Native Formelemente folgen diesem Schema.
 
-Die Palette wurde in BKP005 neutralisiert. Die folgenden Werte sind die tatsächlich ausgelieferten; Kontraste prüfen `tests/component/action-hierarchy.test.tsx` und `tests/e2e/shell.spec.ts` für beide Themes.
+DESIGN-01 behält die Buchungsfarben bei. Die Kontrasttests in tests/component/action-hierarchy.test.tsx und tests/e2e/shell.spec.ts prüfen beide Farbschemata.
 
-- `surface`, `canvas`, `ink`, `muted` und `border` steuern Arbeitsflächen, Hintergrund, Text und Trennung. Der Hellmodus ist ein neutrales Offwhite mit klaren Flächenstufen (`surface` `#ffffff`, `canvas` `#f5f4f1`, `field-surface` `#fbfaf8`, `table-surface` `#f3f1ed`), der Dunkelmodus ein neutrales Anthrazit (`canvas` `#141312`, `surface` `#1e1d1b`, `field-surface` `#191817`, `hover-surface` `#2a2825`, `table-surface` `#242220`). Keiner dieser Werte trägt einen Grünstich.
-- `accent`, `action`, `action-border`, `action-ink` und `action-hover` bilden Aktionen ab. Das Grün ist entsättigt (`#3d6b58` im Hellmodus, `#9dc1af` im Dunkelmodus mit dunkler Schrift `#12201b`) und bleibt auf Links, die eine primäre Aktion, den Fokus und die aktive Navigationszeile beschränkt. `hover-surface`, `status-surface`, `selected-surface`/`selected-ink` und `selection`/`selection-ink` sind neutrale Tönungen.
+- Die Arbeitsfläche liegt eine Helligkeitsstufe hinter den Karten. Suchfelder erhalten eine eigene Fläche zwischen Karte und Trennlinie.
+- Blau verbindet Links, aktive Navigation und primäre Aktionen. Der Fokus hat einen eigenen, kontrastreichen Blauton. Primäre Aktionen reagieren auch im Dunkelmodus auf Hover.
 - `field-surface`, `field-border`, `alert-surface` und `alert-ink` erhalten Form- und Rückmeldungskontraste. `alert-ink` bleibt die rote Fehlerfarbe und dient auch als Fehlerrand. `status-surface` ist neutral, damit eine Rückmeldung nicht allein über die Flächenfarbe wirkt. `disabled-surface`/`disabled-ink` tragen den deaktivierten Zustand mit lesbarer Schrift.
 - `focus`, `sidebar-focus`, `quiet-ink`, `quiet-action-border`, `field-border` und `menu-close-border` halten Fokusringe und Bediengrenzen bei mindestens 3:1 zur angrenzenden Fläche; `quiet-ink` erreicht auf allen Flächen mindestens 4,5:1.
-- Die Seitennavigation ist in beiden Darstellungen ein Anthrazit (`#1b1a18`) mit neutralen Links (`#c6c1ba`) und neutralem Hover (`#2a2825`). Nur die aktive Zeile bleibt leicht grün getönt (`#2f3a34`) und wird zusätzlich durch Gewicht und `aria-current` getragen. `backdrop` (mobiles Menü, `#0b0a09aa`) und `scrim` (Dialoge, `light-dark(#1b1a1866, #0b0a09cc)`) sind neutrale Abdunklungen.
+- Die Seitenleiste folgt dem Farbschema. Gewicht und `aria-current` kennzeichnen zusätzlich den aktiven Bereich.
 - `--calendar-ink` (`#111827`) bleibt die feste dunkle Schrift auf den pastellfarbenen Kalender- und Belegungszuständen beider Darstellungen; die Zustände selbst bleiben semantisch getrennt und werden stets zusätzlich benannt.
 
 ## Typography
 
-Durchgehend die Systemschrift aus der Frontmatter; keine externe Schrift. Die Grundschriftgröße ist nicht ausdrücklich festgelegt und folgt dem Browserstandard. Überschriften verwenden Zeilenhöhe 1.2 und Laufweite −0.025em. Die globale h1-Größe ist `clamp(1.8rem, 4vw, 2.6rem)`; die Anmeldung und der Bereichstitel in der Werkzeugleiste setzen `1.5rem`, mobil `1.15rem`. h2 ist grundsätzlich `1.5rem`, innerhalb eines Arbeitsbereichs `1.25rem`. Die Bereichsbezeichnung verwendet `1.5rem` und Gewicht 650, bis einschließlich 900px `1.15rem`. Kopfuntertitel: `0.875rem`; Kontobereich und Navigationsuntertitel: `0.8rem`; Tabellen: `0.9rem`. Tabellenzellen, Tabellenköpfe und Zeitangaben verwenden `font-variant-numeric: tabular-nums`.
+Lokal eingebundene Nunito Sans Variable, Grundschrift 14 px mit 21 px Zeilenhöhe. Feldbeschriftungen verwenden 13 px bei Gewicht 600. Überschriften balancieren mehrzeilige Texte.
 
 ## Layout
 
@@ -218,11 +223,11 @@ Bis einschließlich 600px liegt die Aktennavigation unten fest: fünf gleich bre
 
 ## Elevation & Depth
 
-Arbeitsflächen und Seitennavigation verwenden keine Schatten. Umrandungen und Flächenfarben schaffen Trennung. Die Anmeldung behält `0 0.25rem 1rem #20304408`; der generische Navigationsstil enthält `0 0.25rem 1rem #2030440d`, während Haupt- und Einstellungsnavigation diesen Schatten abschalten. Das native modale Menü liegt im Top Layer mit der neutralen Hintergrundabdunklung `backdrop` (`#0b0a09aa`); die Formulardialoge verwenden `scrim` (`light-dark(#1b1a1866, #0b0a09cc)`).
+Karten erhalten einen kurzen Kontaktschatten und einen weichen zweiten Schatten. Seitenflächen verwenden `shadow-aside`, modale Dialoge `shadow-dialog` und `scrim`.
 
 ## Shapes
 
-Kontrollen: `0.4rem`; Navigationslinks der Seitenleiste: `0.5rem`; Feldgruppen: `0.65rem`; Arbeitsflächen: `0.75rem`; Anmeldung: `1rem`, bis 600px `0.65rem`. Eingaben, Auswahlfelder, Textflächen, Knöpfe und Navigationslinks haben mindestens **44px** Höhe. Checkboxen und Radioknöpfe selbst sind `1.25rem` groß; ihre umgebenden Labels sind mindestens 44px hoch. Der Suchlink ist als `inline-flex` vertikal ausgerichtet und mindestens 44px hoch.
+Gemeinsame Eingabefelder und Knöpfe verwenden 9 px Radius, Karten 10 px. Bis 600 px verwenden die gemeinsamen Textfelder 1 rem Schriftgröße. Reguläre Aktionen und die Labels von Checkboxen haben mindestens 44 px Höhe.
 
 ## Components
 

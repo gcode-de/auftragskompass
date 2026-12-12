@@ -171,3 +171,14 @@ test('the accent is the Bookitup blue in both themes', () => {
   }
   expect(themed('accent').light).toBe('#1d5191');
 });
+
+test('search fields and the canvas stay distinct from cards in both themes', () => {
+  for (const mode of ['light', 'dark'] as const) {
+    const surfaces = ['surface', 'canvas', 'filled-field'].map(
+      (token) => themed(token)[mode],
+    );
+    expect(new Set(surfaces).size).toBe(3);
+    expect(themed('filled-field')[mode]).not.toBe(themed('border')[mode]);
+    expect(themed('action-hover')[mode]).not.toBe(themed('action')[mode]);
+  }
+});

@@ -177,6 +177,46 @@ test('master data disclosure stays usable on mobile and desktop in both themes',
   }
 });
 
+test('mobile login and master data fields avoid iOS zoom and keep touch targets', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    document.body.innerHTML = `<main><section class="login-card"><h1>Anmeldung</h1><form><label>E-Mail<input type="email"></label><button>Anmelden</button></form></section><section class="workspace-page"><details class="master-data-editor" open><summary>Stammdaten</summary><form><label>Bezeichnung<input></label><label>Aktiv<input type="checkbox"></label><button>Speichern</button></form></details></section></main>`;
+  });
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const theme of ['light', 'dark']) {
+      await page
+        .locator('html')
+        .evaluate((el, value) => el.setAttribute('data-theme', value), theme);
+      const fieldSizes = await page
+        .locator(
+          '.login-card input[type="email"], .master-data-editor input:not([type="checkbox"])',
+        )
+        .evaluateAll((fields) =>
+          fields.map((field) =>
+            Number.parseFloat(getComputedStyle(field).fontSize),
+          ),
+        );
+      expect(fieldSizes).toHaveLength(2);
+      expect(fieldSizes.every((size) => size >= 16)).toBe(true);
+      const targetHeights = await page
+        .locator('.login-card button, .master-data-editor button')
+        .evaluateAll((buttons) =>
+          buttons.map((button) => button.getBoundingClientRect().height),
+        );
+      expect(targetHeights).toHaveLength(2);
+      expect(targetHeights.every((height) => height >= 44)).toBe(true);
+      expect(
+        await page
+          .locator('.master-data-editor input[type="checkbox"]')
+          .evaluate((field) => field.getBoundingClientRect().height),
+      ).toBeLessThan(44);
+    }
+  }
+});
+
 test('product rows keep their details and actions usable in both themes', async ({
   page,
 }) => {

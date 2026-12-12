@@ -6,6 +6,14 @@
 
 **Neue Session:** Zuerst die [Projektübergabe mit Funktionsstand und Skill-Vorgaben](docs/handoff.md) lesen und den tatsächlichen Repository-/Betriebsstand verifizieren.
 
+## Responsive Administration (12.12.2026, eigener Stage-Branch)
+
+- [x] DESIGN-01 (Weiterentwicklung von BKP005) – `style: refine shared admin surfaces and controls`.
+      Gemeinsame Flächen, Schriftbild, Fokus, Aktionen und Eingabefelder in beiden
+      Farbschemata. Abnahme an synthetischen Listen, Formularen und Dialogen
+      von 320 bis 1440 px, mit Kontrastprüfung, Tastatur und Touch-Zielgrößen.
+      Statussemantik, Routen und gespeicherte Präferenzen bleiben erhalten.
+
 ## Auftragsordner und Fotoübergabe (Nutzauftrag 11.12.2026)
 
 Entscheidungen: Auftragsordner auf dem Synology-NAS unter

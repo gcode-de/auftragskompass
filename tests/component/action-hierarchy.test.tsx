@@ -1826,6 +1826,7 @@ test('the neutral palette keeps AA text and 3:1 boundaries in both themes', () =
     ['selected-ink', 'selected-surface', 4.5],
     ['selection-ink', 'selection', 4.5],
     ['alert-ink', 'alert-surface', 4.5],
+    ['danger-ink', 'canvas', 4.5],
     ['disabled-ink', 'disabled-surface', 4.5],
     ['disabled-ink', 'surface', 4.5],
     ['sidebar-ink', 'sidebar', 4.5],

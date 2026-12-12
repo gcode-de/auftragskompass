@@ -13,52 +13,50 @@
   color-scheme: light dark;
   color: var(--ink);
   background: var(--canvas);
-  /* UI-BKP-01: the palette measured in Bookitup on 25.11.2026 (light and
-     dark, docs/bookitup-parity/ui-runtime-2026-11-25.md). One blue for links,
-     the primary action and the active navigation; white cards on a near-white
-     canvas, thin grey borders and soft shadows instead of nested frames. Small
-     greys are darkened where the reference falls below WCAG AA. */
-  --surface: light-dark(#ffffff, #1b1d21);
-  --canvas: light-dark(#fbfbfb, #0e0f12);
-  --ink: light-dark(#282828, #d5d7e0);
-  --muted: light-dark(#666666, #9a9db0);
+  /* DESIGN-01: separate the paper, workspace and inset controls.
+     Booking colours remain independent of interaction states. */
+  --surface: light-dark(#ffffff, #1d2027);
+  --canvas: light-dark(#f5f6f8, #101216);
+  --ink: light-dark(#191e28, #f1f3f8);
+  --muted: light-dark(#565f6f, #adb6c6);
   --accent: light-dark(#1d5191, #6ea8ec);
-  --border: light-dark(#e2e2e2, #363944);
+  --border: light-dark(#dce1e8, #393f4b);
   --action-ink: light-dark(#ffffff, #ffffff);
-  --action-hover: light-dark(#1a4983, #2a64ab);
-  --hover-surface: light-dark(#f1f1f1, #1e1f24);
+  --action-hover: light-dark(#143e76, #235791);
+  --hover-surface: light-dark(#edf1f6, #292e38);
   --field-surface: light-dark(#ffffff, #22242a);
-  --field-border: light-dark(#8c8c8c, #6b6e82);
-  --filled-field: light-dark(#e2e2e2, #24252d);
-  --focus: light-dark(#1d5191, #6ea8ec);
+  --field-border: light-dark(#808997, #808ba0);
+  --filled-field: light-dark(#eef1f5, #2a303b);
+  --focus: light-dark(#065cb9, #92c5ff);
   --status-surface: light-dark(#f1f1f1, #24252c);
   --alert-surface: light-dark(#fff0f0, #3a1d1f);
   --alert-ink: light-dark(#c62f2d, #ff9c9a);
-  --danger-ink: light-dark(#d23b39, #ff7a78);
-  --table-surface: light-dark(#f7f7f7, #1a1b20);
+  --danger-ink: light-dark(#b32931, #ff7a78);
+  --table-surface: light-dark(#f3f5f8, #181b22);
   --selection: light-dark(#dfe7f1, #23324a);
   --selection-ink: light-dark(#1a1a1a, #f0f2f8);
-  --selected-surface: light-dark(#e8eef4, #1d2a3d);
+  --selected-surface: light-dark(#e5effd, #213451);
   --selected-ink: light-dark(#1a4983, #9cc4f4);
   --disabled-surface: light-dark(#ececec, #1e1f24);
   --disabled-ink: light-dark(#5e5e5e, #9a9db0);
-  --section-band: light-dark(#f1f1f1, #050509);
-  --shadow-card: 0 1px 3px rgb(0 0 0 / 0.05), 0 1px 2px rgb(0 0 0 / 0.1);
-  --shadow-aside: 0 0 8px rgb(0 0 0 / 0.15);
+  --section-band: light-dark(#e9edf3, #191d25);
+  --shadow-card:
+    0 1px 2px rgb(15 31 56 / 0.08), 0 4px 14px rgb(15 31 56 / 0.04);
+  --shadow-aside: 2px 6px 24px rgb(12 22 38 / 0.12);
   --shadow-dialog:
     0 1px 3px rgb(0 0 0 / 0.05), 0 28px 23px -7px rgb(0 0 0 / 0.05),
     0 12px 12px -7px rgb(0 0 0 / 0.04);
   --radius-card: 10px;
-  --radius-field: 4px;
+  --radius-field: 9px;
   --brand-stripe: linear-gradient(88deg, #ff6b69 0%, #ffba5e 100%);
   /* The navigation rail follows the theme like Bookitup's: white with a grey
      hover in light, near-black in dark; the active row is the blue tint. */
   --sidebar: light-dark(#ffffff, #141517);
   --sidebar-ink: light-dark(#282828, #e8eaf2);
-  --sidebar-link: light-dark(#282828, #d5d7e0);
+  --sidebar-link: light-dark(#424e60, #c8d0dd);
   --sidebar-muted: light-dark(#6e6e6e, #9a9db0);
-  --sidebar-active: light-dark(#e8eef4, #1d2a3d);
-  --sidebar-hover: light-dark(#f1f1f1, #1e1f24);
+  --sidebar-active: light-dark(#deebfc, #213958);
+  --sidebar-hover: light-dark(#eef1f5, #272c35);
   --sidebar-focus: light-dark(#1d5191, #6ea8ec);
   --sidebar-selected-ink: light-dark(#1a4983, #9cc4f4);
   --menu-close-border: light-dark(#8c8c8c, #6b6e82);
@@ -87,7 +85,7 @@
   --action: light-dark(#1d5191, #2a64ab);
   --action-border: light-dark(#1d5191, #6ea8ec);
   --quiet-ink: light-dark(#1d5191, #9cc4f4);
-  --quiet-action-border: light-dark(#8c8c8c, #6b6e82);
+  --quiet-action-border: light-dark(#808997, #808ba0);
   --layer-sticky: 5;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -116,6 +114,7 @@ h3,
 h4 {
   line-height: 1.2;
   letter-spacing: -0.025em;
+  text-wrap: balance;
 }
 h1 {
   margin: 0;
@@ -246,13 +245,13 @@ legend {
   font-weight: 700;
   padding: 0 0 0.5rem;
 }
-/* Bookitup's field label: small, medium weight, grey, directly above. */
+/* Keep labels readable above both filled and outlined controls. */
 label {
   display: grid;
   gap: 0.25rem;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   line-height: 1.5;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--muted);
   min-width: 0;
 }
@@ -333,6 +332,18 @@ textarea {
   border-radius: var(--radius-field);
   color: var(--ink);
   background: var(--field-surface);
+}
+@media (max-width: 600px) {
+  :where(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+    font-size: 1rem;
+  }
+  label
+    > :is(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+    font-size: 1rem;
+  }
+  :where(.login-card, .master-data-editor) button {
+    min-height: 44px;
+  }
 }
 input[type='checkbox'],
 input[type='radio'] {
