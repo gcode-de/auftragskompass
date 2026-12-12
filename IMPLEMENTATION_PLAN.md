@@ -84,10 +84,18 @@ danach; alle Mails als Du- und Sie-Vorlage. Siehe
       an das Gateway. Abnahme: Integration (Galerie, ZIP, getrennte Token,
       Inhalt ohne Kundendaten, ein aktiver Link, Ersatz, Mail mit beiden
       Links). Commit `feat: share photos through a guest gallery link`.
-- [ ] **PORTAL-06b — Galerie-Link verwalten.** Event-Akte: Galerie-Link
-      anzeigen, kopieren, sperren und neu erzeugen; im Portal kann der Kunde
-      den Gast-Link selbst sperren und neu erzeugen. Abnahme: Integration
-      und Komponente.
+- [x] **PORTAL-06b — Galerie-Link verwalten.** Die Fotokarte der
+      Event-Akte zeigt den Galerie-Link mit Kopieren, Öffnen, „Neu
+      erzeugen“ und „Sperren“ (mit Rückfrage), API
+      `GET/POST/DELETE /api/v1/events/:id/gallery`. Ein gesperrter Link wird
+      nicht automatisch ersetzt, nur ein abgelaufener. Im Portal sperrt der
+      Kunde den Gast-Link selbst: Der Gateway nimmt die alte Galerie sofort
+      offline, die Anfrage wartet (Gateway-Migration 0009) und kommt mit der
+      Upload-Abholung in den Kern, der einen neuen Link ausstellt. Abnahme:
+      Integration (Anzeigen, Erneuern, Sperren bleibt gesperrt, fremder
+      Ursprung, Galerie-Token, Kundensperre bis neuer Link), Komponente
+      (Kopieren, Rückfrage, Fehler, Karte). Commit
+      `feat: manage and renew the guest gallery link`.
 
 ## Ressourcen einfacher zuweisen (Nutzauftrag 07.12.2026)
 

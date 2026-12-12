@@ -24,7 +24,11 @@ import {
   processGatewayOperation,
   GatewayOperationError,
 } from './gateway-operations.js';
-import { openPortalData, sealPortalData } from './portal-crypto.js';
+import {
+  openPortalData,
+  portalTokenHash,
+  sealPortalData,
+} from './portal-crypto.js';
 import {
   portalEventLimit,
   portalFileLimit,
@@ -90,6 +94,8 @@ const validAck = compile({
       confirmationIds: { type: 'array', maxItems: 3, items: uuid },
       // PORTAL-05b: optional, so an older core keeps working.
       extensionLinkIds: { type: 'array', maxItems: 5, items: uuid },
+      // PORTAL-06b: optional as well.
+      renewalLinkIds: { type: 'array', maxItems: 5, items: uuid },
     },
   },
 });
@@ -129,6 +135,22 @@ export async function pendingPortalConfirmation(
   } catch {
     return null;
   }
+}
+
+/** PORTAL-06b: whether the guest gallery is online right now. */
+export async function galleryOnline(
+  pool: Pool,
+  tenantId: string,
+  galleryToken: string | undefined,
+  at: Date,
+): Promise<boolean> {
+  if (!galleryToken) return false;
+  const { rowCount } = await pool.query(
+    `SELECT 1 FROM ak_gateway_portals
+      WHERE tenant_id = $1 AND token_hash = $2 AND expires_at > $3`,
+    [tenantId, portalTokenHash(galleryToken), at],
+  );
+  return Boolean(rowCount);
 }
 
 /** PORTAL-05b: an extension the core has not fetched yet. */
@@ -320,6 +342,48 @@ export function registerPortalUploadGateway(
              VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
             [tenantId, portal.linkId, now()],
           );
+        return reply.code(303).redirect(`/kundenportal/${token}#fotos-bereich`);
+      },
+    );
+
+    // PORTAL-06b: the customer blocks the guest link. The gallery goes
+    // offline at once; the core issues a new link when it fetches the request.
+    scope.post<{ Params: { token: string } }>(
+      '/kundenportal/:token/galerie/erneuern',
+      {
+        config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+        schema: {
+          params: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['token'],
+            properties: { token: { type: 'string', maxLength: 64 } },
+          },
+        },
+      },
+      async (request, reply) => {
+        const token = request.params.token;
+        const portal = await open(token);
+        if (!portal || !request.isMultipart())
+          return reply.code(404).send({ error: 'not_found' });
+        try {
+          for await (const part of request.parts())
+            if (part.type === 'file') await drain(part.file);
+        } catch {
+          return reply.code(400).send({ error: 'invalid_request' });
+        }
+        const gallery = portal.content.galleryToken;
+        if (gallery) {
+          await pool.query(
+            `DELETE FROM ak_gateway_portals WHERE tenant_id = $1 AND token_hash = $2`,
+            [tenantId, portalTokenHash(gallery)],
+          );
+          await pool.query(
+            `INSERT INTO ak_gateway_gallery_renewals (tenant_id, link_id, received_at)
+             VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+            [tenantId, portal.linkId, now()],
+          );
+        }
         return reply.code(303).redirect(`/kundenportal/${token}#fotos-bereich`);
       },
     );
@@ -667,8 +731,21 @@ export function registerPortalUploadGateway(
                      ORDER BY received_at, link_id LIMIT 5`,
                 )
               ).rows as { link_id: string; received_at: Date }[];
+              // PORTAL-06b: and waiting guest link renewals.
+              const renewals = (
+                await run(
+                  tx,
+                  sql`SELECT link_id, received_at FROM ak_gateway_gallery_renewals
+                     WHERE tenant_id = ${tenantId}
+                     ORDER BY received_at, link_id LIMIT 5`,
+                )
+              ).rows as { link_id: string; received_at: Date }[];
               result = {
                 extensions: extensions.map((row) => ({
+                  linkId: row.link_id,
+                  receivedAt: new Date(row.received_at).toISOString(),
+                })),
+                renewals: renewals.map((row) => ({
                   linkId: row.link_id,
                   receivedAt: new Date(row.received_at).toISOString(),
                 })),
@@ -729,7 +806,14 @@ export function registerPortalUploadGateway(
               uploadIds: string[];
               confirmationIds: string[];
               extensionLinkIds?: string[];
+              renewalLinkIds?: string[];
             };
+            const renewed = await run(
+              tx,
+              sql`DELETE FROM ak_gateway_gallery_renewals
+                 WHERE tenant_id = ${tenantId}
+                   AND link_id::text IN (SELECT jsonb_array_elements_text(${JSON.stringify(ids.renewalLinkIds ?? [])}::jsonb))`,
+            );
             const extended = await run(
               tx,
               sql`DELETE FROM ak_gateway_photo_extensions
@@ -751,7 +835,8 @@ export function registerPortalUploadGateway(
             const count =
               (removed.rowCount ?? 0) +
               (confirmed.rowCount ?? 0) +
-              (extended.rowCount ?? 0);
+              (extended.rowCount ?? 0) +
+              (renewed.rowCount ?? 0);
             result = { removed: count };
             return count;
           },

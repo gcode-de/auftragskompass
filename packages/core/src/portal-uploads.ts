@@ -29,6 +29,7 @@ import type { PortalUploadMeta } from './portal-upload-gateway.js';
 import type { StorageAdapter } from './storage.js';
 import { receivePortalConfirmation } from './portal-booking.js';
 import { receivePhotoExtension } from './photo-retention.js';
+import { receiveGalleryRenewal } from './gallery-links.js';
 
 type ReviewedSql = {
   execute: (
@@ -207,13 +208,21 @@ export async function collectPortalUploads(
   );
   const batch = answer.uploads,
     confirmations = answer.confirmations ?? [],
-    extensions = answer.extensions ?? [];
+    extensions = answer.extensions ?? [],
+    renewals = answer.renewals ?? [];
   if (
     !validBatch(batch) ||
     !validConfirmations(confirmations) ||
-    !validExtensions(extensions)
+    !validExtensions(extensions) ||
+    !validExtensions(renewals)
   )
     throw new GatewayOperationError('invalid_result');
+  // PORTAL-06b: a blocked guest link gets its successor before the ack.
+  const renewed: string[] = [];
+  for (const entry of renewals as { linkId: string; receivedAt: string }[]) {
+    await receiveGalleryRenewal(pool, tenantId, entry);
+    renewed.push(entry.linkId);
+  }
   // PORTAL-05b: photo extensions are tiny and applied (or found stale)
   // before they are acknowledged.
   const extended: string[] = [];
@@ -324,7 +333,7 @@ export async function collectPortalUploads(
     });
     handled.push(upload.uploadId);
   }
-  if (handled.length || confirmed.length || extended.length)
+  if (handled.length || confirmed.length || extended.length || renewed.length)
     await exchange(
       'portal.uploads.ack',
       'portal-uploads-ack',
@@ -333,9 +342,10 @@ export async function collectPortalUploads(
         uploadIds: handled,
         confirmationIds: confirmed,
         ...(extended.length ? { extensionLinkIds: extended } : {}),
+        ...(renewed.length ? { renewalLinkIds: renewed } : {}),
       },
     );
-  return handled.length + confirmed.length + extended.length;
+  return handled.length + confirmed.length + extended.length + renewed.length;
 }
 
 /** RFC 6266: an ASCII fallback and the exact UTF-8 name. */
