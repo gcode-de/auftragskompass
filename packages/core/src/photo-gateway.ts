@@ -78,6 +78,7 @@ export const photoStyle = `
 #fotos img{display:block;width:100%;height:100%;object-fit:cover}
 .extend{display:grid;gap:.6rem;margin-bottom:1rem}.extend p{margin:0}
 .share{display:grid;gap:.6rem;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--border)}.share p{margin:0;text-wrap:pretty}.share h3{font-size:1rem;margin:0}
+.share .renew{margin-top:.4rem;gap:.5rem}.share button.quiet{background:transparent;color:var(--accent);border:1px solid var(--border)}
 `;
 
 const megabytes = (bytes: number) =>
@@ -102,6 +103,7 @@ export function photoSection(
   token: string,
   content: PortalContent,
   extensionPending = false,
+  galleryOnline = false,
 ): string {
   const files = content.photos?.files ?? [];
   if (!files.length) return '';
@@ -129,10 +131,13 @@ export function photoSection(
         ? `<form class="extend" method="post" action="${base}/verlaengern" enctype="multipart/form-data"><p>Brauchen Sie mehr Zeit? Sie können die Fotos einmalig 30 Tage länger behalten.</p><button type="submit">Um 30 Tage verlängern</button></form>`
         : '';
   // PORTAL-06a: the customer passes the photos on without the portal.
-  const share =
-    !content.gallery && content.galleryToken
-      ? `<div class="share"><h3>Mit Gästen teilen</h3><p>Über diesen Link sehen Ihre Gäste nur die Fotos, keine Dokumente und keine Angaben zu Ihrer Buchung.</p><p><a href="/galerie/${content.galleryToken}" data-share-link>Galerie für Gäste öffnen</a></p><button type="button" data-share-button hidden>Link teilen</button></div>`
-      : '';
+  // PORTAL-06b: and blocks the guest link when it reached the wrong people.
+  const gallery = content.gallery ? undefined : content.galleryToken;
+  const share = !gallery
+    ? ''
+    : galleryOnline
+      ? `<div class="share"><h3>Mit Gästen teilen</h3><p>Über diesen Link sehen Ihre Gäste nur die Fotos, keine Dokumente und keine Angaben zu Ihrer Buchung.</p><p><a href="/galerie/${gallery}" data-share-link>Galerie für Gäste öffnen</a></p><button type="button" data-share-button hidden>Link teilen</button><form class="renew" method="post" action="/kundenportal/${token}/galerie/erneuern" enctype="multipart/form-data"><p class="hint">Ist der Link bei den falschen Personen gelandet? Dann sperren Sie ihn. Sie erhalten hier einen neuen Link.</p><button type="submit" class="quiet">Gast-Link sperren und neu erzeugen</button></form></div>`
+      : '<div class="share"><h3>Mit Gästen teilen</h3><p role="status">Der Gast-Link wird gerade erstellt. Bitte laden Sie die Seite in einigen Minuten neu.</p></div>';
   return `<section id="fotos-bereich" aria-labelledby="photos-heading"><h2 id="photos-heading">${content.gallery ? 'Alle Fotos' : 'Fotos'}</h2>${extend}
 <div class="photos-actions"><a class="download" href="${base}.zip" download>Alle Fotos herunterladen (ZIP)</a><span class="meta">${files.length} ${files.length === 1 ? 'Foto' : 'Fotos'} · ${megabytes(bytes)}${deletes ? ` · verfügbar bis ${deletes}` : ''}</span></div>
 <div id="fotos">${items}</div>${share}</section>`;

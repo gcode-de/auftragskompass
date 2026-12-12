@@ -11,6 +11,11 @@ import { database, type Connection } from './database.js';
 import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
 import { newPortalToken } from './portal-crypto.js';
+import {
+  galleryUrl,
+  renewGalleryLink,
+  revokeGalleryLink,
+} from './gallery-links.js';
 import { printLayoutState } from './print-layout.js';
 import { portalPhotos, type PortalPhotos } from './photo-deliveries.js';
 import {
@@ -304,6 +309,11 @@ function linkRow(row: {
 
 export const portalLinkColumns = sql`id, scope, event_id, token, created_at, expires_at, revoked_at, delivered_hash`;
 
+/** PORTAL-06b: the shareable photo link as the administration sees it. */
+export type GalleryView = {
+  gallery: { url: string; createdAt: string; published: boolean } | null;
+};
+
 export type PortalView = {
   link: {
     url: string;
@@ -431,6 +441,51 @@ export function portalRepository(
       booking: await portalBookingView(connection, tenantId, eventId),
     };
   }
+  async function galleryView(
+    connection: Connection,
+    eventId: string,
+  ): Promise<GalleryView> {
+    await requireEvent(connection, eventId);
+    const [row] = await query<Parameters<typeof linkRow>[0]>(
+      connection,
+      sql`SELECT ${portalLinkColumns} FROM portal_links
+           WHERE tenant_id = ${tenantId} AND event_id = ${eventId}
+             AND scope = 'gallery' AND revoked_at IS NULL AND expires_at > ${now()}`,
+    );
+    if (!row) return { gallery: null };
+    const current = linkRow(row),
+      content = await galleryContent(connection, tenantId, eventId);
+    return {
+      gallery: {
+        url: galleryUrl(options.gatewayOrigin, current.token),
+        createdAt: current.createdAt.toISOString(),
+        published:
+          content !== null &&
+          current.deliveredHash ===
+            portalContentHash(current.token, current.expiresAt, content),
+      },
+    };
+  }
+  async function changeGallery(
+    actorId: string,
+    eventId: string,
+    renew: boolean,
+  ) {
+    if (renew && !options.gatewayOrigin) throw new PortalError('unavailable');
+    return db.transaction(async (tx) => {
+      await lockTenant(tx, tenantId);
+      await requireAdministrator(tx, tenantId, actorId);
+      await requireEvent(tx, eventId);
+      await (renew ? renewGalleryLink : revokeGalleryLink)(
+        tx,
+        tenantId,
+        eventId,
+        actorId,
+        now(),
+      );
+      return galleryView(tx, eventId);
+    });
+  }
   async function revokeActive(connection: Connection, eventId: string) {
     return query<{ id: string }>(
       connection,
@@ -442,6 +497,12 @@ export function portalRepository(
   }
   return {
     view: (eventId: string) => view(pool, eventId),
+    gallery: (eventId: string) => galleryView(pool, eventId),
+    /** PORTAL-06b: a new gallery link; the old one stops working. */
+    renewGallery: (actorId: string, eventId: string) =>
+      changeGallery(actorId, eventId, true),
+    revokeGallery: (actorId: string, eventId: string) =>
+      changeGallery(actorId, eventId, false),
     /** Creates the event's link; an existing one is revoked first. */
     async create(actorId: string, eventId: string) {
       if (!options.gatewayOrigin) throw new PortalError('unavailable');
@@ -679,6 +740,49 @@ export function registerPortalRoutes(
       });
     throw error;
   }
+  // PORTAL-06b: show, renew and block the shareable photo link.
+  const galleryPath = '/api/v1/events/:id/gallery',
+    gallerySchema = {
+      type: 'object',
+      additionalProperties: false,
+      required: ['gallery'],
+      properties: {
+        gallery: {
+          anyOf: [
+            { type: 'null' },
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['url', 'createdAt', 'published'],
+              properties: {
+                url: { type: 'string' },
+                createdAt: { type: 'string' },
+                published: { type: 'boolean' },
+              },
+            },
+          ],
+        },
+      },
+    };
+  for (const method of ['GET', 'POST', 'DELETE'] as const)
+    app.route<{ Params: { id: string } }>({
+      method,
+      url: galleryPath,
+      schema: { params, response: { 200: gallerySchema } },
+      handler: async (request, reply) => {
+        try {
+          const { id } = request.params,
+            actor = request.authSession!.userId;
+          return await (method === 'GET'
+            ? repo.gallery(id)
+            : method === 'POST'
+              ? repo.renewGallery(actor, id)
+              : repo.revokeGallery(actor, id));
+        } catch (error) {
+          return failure(error, reply);
+        }
+      },
+    });
   const path = '/api/v1/events/:id/portal';
   registerPortalBookingRoutes(app, pool, tenantId, {
     view: (eventId) => repo.view(eventId),

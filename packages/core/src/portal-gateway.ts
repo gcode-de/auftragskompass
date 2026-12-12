@@ -36,6 +36,7 @@ import {
   type PortalDocumentKind,
 } from './portal.js';
 import {
+  galleryOnline,
   pendingPhotoExtension,
   pendingPortalConfirmation,
   pendingPortalUploads,
@@ -369,6 +370,7 @@ export function renderPortalPage(
     error?: PortalUploadError;
     confirmation?: { name: string; confirmedAt: string } | null;
     extensionPending?: boolean;
+    galleryOnline?: boolean;
   } = {},
 ): string {
   const { event } = content;
@@ -416,7 +418,12 @@ export function renderPortalPage(
     title,
     `<header>${brand(token, content)}<h1>Ihre Veranstaltung</h1></header>${notice}
 ${bookingSection(token, content, extras.confirmation ?? null)}
-${photoSection(token, content, extras.extensionPending ?? false)}
+${photoSection(
+  token,
+  content,
+  extras.extensionPending ?? false,
+  extras.galleryOnline ?? false,
+)}
 <section aria-labelledby="event-heading"><h2 id="event-heading">Veranstaltung</h2>${
       rows.length
         ? `<dl>${rows.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join('')}</dl>`
@@ -737,6 +744,12 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
               pool,
               tenantId,
               portal.linkId,
+            ),
+            galleryOnline: await galleryOnline(
+              pool,
+              tenantId,
+              portal.content.galleryToken,
+              now(),
             ),
             sent: Number(request.query.gesendet) || 0,
             ...(error ? { error } : {}),

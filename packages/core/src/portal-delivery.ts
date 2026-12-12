@@ -91,8 +91,7 @@ export async function deliverPortals(
        AND d.deleted_at IS NULL
        AND NOT EXISTS (SELECT 1 FROM portal_links l
                         WHERE l.tenant_id = d.tenant_id AND l.event_id = d.event_id
-                          AND l.scope = 'gallery' AND l.revoked_at IS NULL
-                          AND l.expires_at > ${at})
+                          AND l.scope = 'gallery' AND l.expires_at > ${at})
      LIMIT 50`)) as { rows: { event_id: string }[] };
   for (const { event_id } of unshared)
     await ensureGalleryLink(pool, tenantId, event_id, null, at);

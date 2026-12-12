@@ -8315,6 +8315,34 @@ input[type='checkbox'].switch:disabled {
 .event-folder-retention input {
   width: 5.5rem;
 }
+/* PORTAL-06b: the guest gallery link below the photo release. */
+.event-folder-gallery {
+  display: grid;
+  gap: 0.4rem;
+  justify-self: stretch;
+}
+.event-folder-gallery .gallery-link {
+  display: grid;
+  gap: 0.25rem;
+}
+.event-folder-gallery .gallery-link span,
+.event-folder-gallery .gallery-state {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.event-folder-gallery .gallery-link input {
+  width: 100%;
+  min-height: 36px;
+}
+.event-folder-gallery .gallery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.event-folder-gallery .gallery-actions a {
+  color: var(--accent);
+}
 .event-aside-folder .event-folder-photos p {
   margin: 0;
   text-wrap: pretty;

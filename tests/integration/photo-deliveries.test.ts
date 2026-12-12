@@ -448,9 +448,9 @@ test('the gallery link shows only the photos and opens nothing else', async () =
   // Releasing again keeps the one gallery link.
   await release();
   expect(await galleryToken()).toBe(gallery);
-  // A lost gallery link is replaced on the next publication.
+  // An expired gallery link is replaced on the next publication.
   await pool.query(
-    `UPDATE portal_links SET revoked_at = now()
+    `UPDATE portal_links SET expires_at = now() - interval '1 minute'
       WHERE tenant_id = $1 AND event_id = $2 AND scope = 'gallery'`,
     [tenantId, eventId],
   );
@@ -464,6 +464,119 @@ test('the gallery link shows only the photos and opens nothing else', async () =
     (await gatewayApp.inject({ url: `/galerie/${renewed}` })).statusCode,
   ).toBe(200);
   await pass();
+});
+
+test('the operator copies, renews and blocks the gallery link', async () => {
+  const route = `/api/v1/events/${eventId}/gallery`;
+  const shown = await app.inject({ url: route, headers });
+  expect(shown.statusCode).toBe(200);
+  const first = shown.json().gallery;
+  expect(first.url).toBe(`${gatewayOrigin}/galerie/${await galleryToken()}`);
+  expect(first.published).toBe(true);
+  expect(
+    (
+      await app.inject({
+        url: `/api/v1/events/${randomUUID()}/gallery`,
+        headers,
+      })
+    ).statusCode,
+  ).toBe(404);
+  const renewed = await app.inject({ method: 'POST', url: route, headers });
+  expect(renewed.statusCode).toBe(200);
+  expect(renewed.json().gallery.url).not.toBe(first.url);
+  expect(renewed.json().gallery.published).toBe(false);
+  await publish();
+  expect(
+    (await gatewayApp.inject({ url: first.url.slice(gatewayOrigin.length) }))
+      .statusCode,
+  ).toBe(404);
+  const blocked = await app.inject({ method: 'DELETE', url: route, headers });
+  expect(blocked.json()).toEqual({ gallery: null });
+  // A blocked link stays blocked: neither publishing nor reading again
+  // issues a new one, and the portal offers no guest link.
+  await publish();
+  await release();
+  await pass();
+  await publish();
+  expect((await app.inject({ url: route, headers })).json()).toEqual({
+    gallery: null,
+  });
+  expect(
+    (await gatewayApp.inject({ url: `/kundenportal/${token}` })).body,
+  ).not.toContain('Mit Gästen teilen');
+  const again = await app.inject({ method: 'POST', url: route, headers });
+  expect(again.json().gallery.url).toContain('/galerie/');
+  const audit = await pool.query<{ action: string }>(
+    `SELECT action FROM audit_events
+      WHERE tenant_id = $1 AND action IN ('portal.created', 'portal.revoked')`,
+    [tenantId],
+  );
+  expect(audit.rows.length).toBeGreaterThanOrEqual(5);
+  await publish();
+});
+
+test('the customer blocks the guest link and gets a new one', async () => {
+  const renew = (portalToken: string, origin?: string) => {
+    const boundary = '----fictional' + randomUUID().replace(/-/g, '');
+    return gatewayApp.inject({
+      method: 'POST',
+      url: `/kundenportal/${portalToken}/galerie/erneuern`,
+      payload: Buffer.from(`--${boundary}--\r\n`),
+      headers: {
+        'content-type': `multipart/form-data; boundary=${boundary}`,
+        ...(origin ? { origin } : {}),
+      },
+    });
+  };
+  const portal = async () =>
+    (await gatewayApp.inject({ url: `/kundenportal/${token}` })).body;
+  const old = await galleryToken();
+  expect(await portal()).toContain(
+    `action="/kundenportal/${token}/galerie/erneuern"`,
+  );
+  // A gallery token or a foreign site cannot block anything.
+  expect((await renew(old)).statusCode).toBe(404);
+  expect((await renew(token, 'https://evil.example.invalid')).statusCode).toBe(
+    403,
+  );
+  expect((await gatewayApp.inject({ url: `/galerie/${old}` })).statusCode).toBe(
+    200,
+  );
+  const clicked = await renew(token);
+  expect(clicked.statusCode).toBe(303);
+  expect(clicked.headers.location).toBe(`/kundenportal/${token}#fotos-bereich`);
+  // The old gallery is gone at once; the portal says a new one is coming.
+  expect((await gatewayApp.inject({ url: `/galerie/${old}` })).statusCode).toBe(
+    404,
+  );
+  const waiting = await portal();
+  expect(waiting).toContain('Der Gast-Link wird gerade erstellt.');
+  expect(waiting).not.toContain(`/galerie/${old}`);
+  await publish();
+  expect(
+    await collectPortalUploads(
+      pool,
+      tenantId,
+      null,
+      { origin: gatewayOrigin, requestKey: core, responseKeys: [gateway] },
+      photoStore,
+    ),
+  ).toBe(1);
+  expect(
+    (
+      await gatewayPool.query(
+        'SELECT 1 FROM ak_gateway_gallery_renewals WHERE tenant_id = $1',
+        [tenantId],
+      )
+    ).rowCount,
+  ).toBe(0);
+  const fresh = await galleryToken();
+  expect(fresh).not.toBe(old);
+  await publish();
+  expect(await portal()).toContain(`href="/galerie/${fresh}" data-share-link`);
+  expect(
+    (await gatewayApp.inject({ url: `/galerie/${fresh}` })).statusCode,
+  ).toBe(200);
 });
 
 test('reading again follows the folder: removed, replaced and added photos', async () => {
@@ -981,7 +1094,8 @@ test('one click in the portal keeps the photos 30 days longer, once', async () =
   // A second extension of the same release is refused.
   const [link] = (
     await pool.query<{ id: string }>(
-      'SELECT id FROM portal_links WHERE tenant_id = $1 AND event_id = $2',
+      `SELECT id FROM portal_links
+        WHERE tenant_id = $1 AND event_id = $2 AND scope = 'portal'`,
       [tenantId, eventId],
     )
   ).rows;

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { EventGuestGallery } from './EventGuestGallery.js';
 
 // PORTAL-04a: the photos in the order folder's "Fotos" go to the customer
 // portal on request. The worker reads the folder, so the state is polled
@@ -209,6 +210,7 @@ export function EventPhotoRelease({
           </button>
         </form>
       )}
+      {live && <EventGuestGallery eventId={eventId} csrfToken={csrfToken} />}
     </div>
   );
 }
