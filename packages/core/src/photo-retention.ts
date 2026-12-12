@@ -138,6 +138,7 @@ export async function receivePhotoExtension(
                  retention_mail_state = NULL
             FROM portal_links l
            WHERE l.tenant_id = ${tenantId} AND l.id = ${entry.linkId}
+             AND l.scope = 'portal'
              AND d.tenant_id = l.tenant_id AND d.event_id = l.event_id
              AND d.warned_at IS NOT NULL AND d.extended_at IS NULL
              AND d.deleted_at IS NULL

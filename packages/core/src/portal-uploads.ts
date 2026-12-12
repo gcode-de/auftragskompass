@@ -250,7 +250,8 @@ export async function collectPortalUploads(
     const [link] = (
       await db.execute(
         sql`SELECT token, event_id FROM portal_links
-             WHERE tenant_id = ${tenantId} AND id = ${upload.linkId}`,
+             WHERE tenant_id = ${tenantId} AND id = ${upload.linkId}
+               AND scope = 'portal'`,
       )
     ).rows as { token: string; event_id: string }[];
     const meta = link
