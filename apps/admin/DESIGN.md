@@ -213,6 +213,8 @@ Bis einschließlich **900px**: Seitennavigation ausblenden, 44 × 44px großen S
 
 Ein eigener Anwendungskopf mit Marken-Hero existiert nicht mehr; die Seitenleiste trägt die Marke. Die Werkzeugleiste enthält den einzigen sichtbaren Seiten-H1 als echten `#events`-Link und die globale Suche. Bereichsflächen wiederholen diesen Titel nicht; nur eigenständige Unterabschnitte wie der Suchbereich führen eigene H2.
 
+**Globale Suche (DESIGN-03)** ist in der Werkzeugleiste aller Arbeitsbereiche erreichbar. Ab 901 px trägt die Lupe den Text „Suche“ und den Tastaturhinweis ⌘ K beziehungsweise Strg K. Bis 900 px bleibt der Knopf 44 × 44 px groß. Das Kürzel öffnet oder fokussiert das Suchfeld, sofern gerade kein Text bearbeitet wird und kein Dialog oder Popover offen ist. Escape schließt das Feld und setzt den Fokus zurück auf den Auslöser. Erst das Absenden wechselt die Ansicht.
+
 Die Anmeldung ist eine eigene, maximal `30rem` breite Karte mit dem einzigen H1 „Anmelden bei AuftragsKompass“; der Anwendungsrahmen wird dafür maximal `65rem` breit und erhält `1.5rem` Innenabstand. Der sichtbare Arbeitsbereich folgt dem URL-Hash. Die globale Suche zeigt Events und Kontakte gemeinsam; Einstellungen haben eigene Unterbereiche.
 
 Eventlisten gruppieren Einträge nach Monat und Jahr oder unter „Ohne Datum“. Die Monatsüberschrift und die Anzahl stehen auf einer Grundlinie mit 0,5 rem Abstand. Auf der Eventseite ist die Monatsüberschrift eine h2, in der Suche eine h3.

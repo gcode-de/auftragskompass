@@ -190,3 +190,36 @@ test('the event list reads like Bookitup in both themes', async ({ page }) => {
     fullPage: true,
   });
 });
+
+test('global search is labelled on desktop and compact on phones', async ({
+  page,
+}) => {
+  await open(page);
+  const trigger = page.getByRole('button', { name: 'Suche öffnen' });
+  const input = page.getByRole('searchbox', { name: 'Globale Suche' });
+  await expect(trigger).toBeVisible();
+  await expect(trigger.getByText('Suche', { exact: true })).toBeVisible();
+  await expect(trigger.locator('kbd')).toBeVisible();
+  const menu = page.getByLabel('Weitere Aktionen: Fiktive Firmenfeier');
+  await menu.click();
+  await page.keyboard.press('Control+k');
+  await expect(input).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  await expect(input).toBeFocused();
+  await input.fill('Fiktive Hochzeit');
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(trigger.locator('kbd')).toBeHidden();
+    await expect(trigger).toHaveCSS('width', '44px');
+    await trigger.click();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('Fiktive Hochzeit');
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await page.getByRole('button', { name: 'Suche schließen' }).click();
+  }
+});

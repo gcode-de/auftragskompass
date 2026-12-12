@@ -31,6 +31,24 @@ function sidebarPreference(): boolean {
   }
 }
 
+function searchShortcutBlocked(target: EventTarget | null) {
+  return (
+    (target instanceof Element &&
+      target.closest(
+        'input, select, textarea, [contenteditable]:not([contenteditable="false"])',
+      )) ||
+    document.querySelector(
+      'dialog[open], [role="dialog"][aria-modal="true"]:not([hidden])',
+    ) ||
+    (window.CSS?.supports?.('selector(:popover-open)') &&
+      document.querySelector(':popover-open'))
+  );
+}
+
+function searchShortcutLabel() {
+  return /mac|iphone|ipad|ipod/i.test(navigator.platform) ? '⌘ K' : 'Strg K';
+}
+
 const links = [
   [
     'events',
@@ -409,6 +427,30 @@ export function Navigation({ account }: { account?: ReactNode }) {
     }
   }, [searchOpen]);
 
+  useEffect(() => {
+    function openSearch(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing ||
+        event.key.toLowerCase() !== 'k' ||
+        event.ctrlKey === event.metaKey ||
+        event.altKey ||
+        event.shiftKey ||
+        searchShortcutBlocked(event.target)
+      )
+        return;
+      event.preventDefault();
+      if (searchOpen) searchInput.current?.focus({ preventScroll: true });
+      else {
+        restoreSearchFocus.current = false;
+        setSearchOpen(true);
+      }
+    }
+    document.addEventListener('keydown', openSearch);
+    return () => document.removeEventListener('keydown', openSearch);
+  }, [searchOpen]);
+
   function closeMenu() {
     dialog.current!.close();
     setOpen(false);
@@ -652,6 +694,7 @@ export function Navigation({ account }: { account?: ReactNode }) {
               type="button"
               className="search-shortcut icon-action tier-quiet-icon"
               aria-label="Suche öffnen"
+              aria-keyshortcuts="Control+k Meta+k"
               title="Suche öffnen"
               aria-expanded={false}
               onClick={() => {
@@ -670,6 +713,8 @@ export function Navigation({ account }: { account?: ReactNode }) {
                 <circle cx="11" cy="11" r="7" />
                 <path d="m16 16 5 5" />
               </svg>
+              <span>Suche</span>
+              <kbd aria-hidden="true" data-key={searchShortcutLabel()} />
             </button>
           )}
         </div>

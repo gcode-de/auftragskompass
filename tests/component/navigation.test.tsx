@@ -670,6 +670,61 @@ test('global search expands from an icon, keeps a draft on close and submits wit
   );
 });
 
+test.each([
+  ['MacIntel', '⌘ K'],
+  ['Win32', 'Strg K'],
+])(
+  'search shortcut on %s opens or refocuses without navigation',
+  (platform, key) => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+    render(<Workspace />);
+    const trigger = screen.getByRole('button', { name: 'Suche öffnen' });
+    expect(trigger.getAttribute('aria-keyshortcuts')).toBe('Control+k Meta+k');
+    expect(trigger.querySelector('kbd')?.dataset.key).toBe(key);
+    expect(fireEvent.keyDown(trigger, { key: 'k', ctrlKey: true })).toBe(false);
+    const input = screen.getByLabelText('Globale Suche');
+    expect(document.activeElement).toBe(input);
+    input.blur();
+    expect(fireEvent.keyDown(document, { key: 'K', metaKey: true })).toBe(
+      false,
+    );
+    expect(document.activeElement).toBe(input);
+  },
+);
+
+test('the shortcut preserves editing, dialogs and modified keystrokes', () => {
+  render(
+    <>
+      <Workspace />
+      <input />
+      <textarea />
+      <select />
+      <div contentEditable="true" />
+    </>,
+  );
+  const chord = { key: 'k', ctrlKey: true };
+  for (const field of Array.from(
+    document.querySelectorAll('input, textarea, select, [contenteditable]'),
+  ))
+    expect(fireEvent.keyDown(field, chord)).toBe(true);
+  for (const extra of [
+    { repeat: true },
+    { isComposing: true },
+    { shiftKey: true },
+    { altKey: true },
+    { metaKey: true },
+    { ctrlKey: false },
+    { key: 'j' },
+  ])
+    expect(fireEvent.keyDown(document, { ...chord, ...extra })).toBe(true);
+  const claimed = new KeyboardEvent('keydown', { ...chord, cancelable: true });
+  claimed.preventDefault();
+  fireEvent(document, claimed);
+  render(<dialog open />);
+  expect(fireEvent.keyDown(document, chord)).toBe(true);
+  expect(screen.queryByLabelText('Globale Suche')).toBeNull();
+});
+
 test('sidebar collapse still works when browser storage is blocked', () => {
   const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
     throw new Error('blocked');

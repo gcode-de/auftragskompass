@@ -8,6 +8,13 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-03 (SYS-02 / NF-09, Hauptnavigation) – `feat: make global search accessible from every workspace`.
+      Die Suche nach Events und Kontakten erhält auf breiten Bildschirmen eine
+      lesbare Beschriftung mit Tastenkürzel. Strg+K und ⌘K fokussieren die Suche
+      auch nach einem Bereichswechsel. Eingabefelder, Editoren, offene Dialoge
+      und ungespeicherte Eingaben bleiben geschützt. Escape bringt den Fokus
+      zurück. Mobil bleibt der kompakte Suchknopf erhalten.
+
 - [x] DESIGN-02 (BKP007 / UI-BKP-02) – `style: bring event details and actions into view`.
       Eventliste und Ansichtswechsel für Büro und Smartphone. Die erste Karte
       beginnt auf 390 px Breite vor 275 px, das Zeilenmenü sitzt neben dem
