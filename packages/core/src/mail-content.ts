@@ -24,6 +24,8 @@ export const mailPlaceholders = [
   'contactSalutation',
   // PORTAL-04b: the customer link; only the photo mail has a value.
   'portalLink',
+  // PORTAL-06a: the shareable photo link; only the photo mails have a value.
+  'galleryLink',
   // PORTAL-05a: when the portal photos are deleted; only photo warnings.
   'photoDeadline',
 ] as const;

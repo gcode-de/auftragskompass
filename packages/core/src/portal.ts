@@ -68,14 +68,20 @@ export type PortalContent = {
   logoVersion?: string | null;
   /** The logo itself, shrunk for the web as base64 PNG; added on delivery. */
   logo?: string | null;
+  /** PORTAL-06a: set only on the shareable photo link's content. */
+  gallery?: true;
+  /** PORTAL-06a: the shareable photo link, shown beside the photos. */
+  galleryToken?: string;
 };
 export type PortalUploadArea = 'layout' | 'other';
 /** PORTAL-02 limits, user decision 10.12.2026. */
 export const portalFileLimit = 50 * 1024 * 1024,
   portalEventLimit = 1024 * 1024 * 1024;
 
+export type PortalLinkScope = 'portal' | 'gallery';
 export type PortalLinkRow = {
   id: string;
+  scope: PortalLinkScope;
   eventId: string;
   token: string;
   createdAt: Date;
@@ -143,6 +149,15 @@ export async function portalContent(
      WHERE e.tenant_id = ${tenantId} AND e.id = ${eventId} AND e.deleted_at IS NULL`,
   );
   if (!event) return null;
+  const photos = await portalPhotos(connection, tenantId, eventId);
+  const [gallery] = photos
+    ? await query<{ token: string }>(
+        connection,
+        sql`SELECT token FROM portal_links
+             WHERE tenant_id = ${tenantId} AND event_id = ${eventId}
+               AND scope = 'gallery' AND revoked_at IS NULL AND expires_at > now()`,
+      )
+    : [];
   const documents = await query<{
     id: string;
     kind: PortalDocumentKind;
@@ -205,8 +220,46 @@ export async function portalContent(
     })),
     uploadedBytes: Number(total?.bytes ?? 0),
     booking: await portalBookingContent(connection, tenantId, eventId),
-    photos: await portalPhotos(connection, tenantId, eventId),
+    photos,
     logoVersion: event.logo_version,
+    ...(gallery ? { galleryToken: gallery.token } : {}),
+  };
+}
+
+/** PORTAL-06a: what the shareable photo link shows: the date, the logo and
+ * the photos. No documents, uploads, place, times or booking. */
+export async function galleryContent(
+  connection: Connection,
+  tenantId: string,
+  eventId: string,
+): Promise<PortalContent | null> {
+  const full = await portalContent(connection, tenantId, eventId);
+  if (!full) return null;
+  return {
+    version: 1,
+    gallery: true,
+    business: full.business,
+    event: {
+      date: full.event.date,
+      startsAt: null,
+      endsAt: null,
+      timeZone: full.event.timeZone,
+      place: null,
+    },
+    documents: [],
+    printLayout: false,
+    uploads: [],
+    uploadedBytes: 0,
+    photos: full.photos
+      ? {
+          key: full.photos.key,
+          files: full.photos.files,
+          ...(full.photos.deletesAt
+            ? { deletesAt: full.photos.deletesAt }
+            : {}),
+        }
+      : null,
+    logoVersion: full.logoVersion ?? null,
   };
 }
 
@@ -229,6 +282,7 @@ export function portalExpiry(
 
 function linkRow(row: {
   id: string;
+  scope: PortalLinkScope;
   event_id: string;
   token: string;
   created_at: Date;
@@ -238,6 +292,7 @@ function linkRow(row: {
 }): PortalLinkRow {
   return {
     id: row.id,
+    scope: row.scope,
     eventId: row.event_id,
     token: row.token,
     createdAt: new Date(row.created_at),
@@ -247,7 +302,7 @@ function linkRow(row: {
   };
 }
 
-export const portalLinkColumns = sql`id, event_id, token, created_at, expires_at, revoked_at, delivered_hash`;
+export const portalLinkColumns = sql`id, scope, event_id, token, created_at, expires_at, revoked_at, delivered_hash`;
 
 export type PortalView = {
   link: {
@@ -307,7 +362,7 @@ export function portalRepository(
       connection,
       sql`SELECT ${portalLinkColumns} FROM portal_links
            WHERE tenant_id = ${tenantId} AND event_id = ${eventId}
-             AND revoked_at IS NULL AND expires_at > ${now()}`,
+             AND scope = 'portal' AND revoked_at IS NULL AND expires_at > ${now()}`,
     );
     const documents = await query<{
       id: string;
@@ -381,7 +436,7 @@ export function portalRepository(
       connection,
       sql`UPDATE portal_links SET revoked_at = ${now()}
            WHERE tenant_id = ${tenantId} AND event_id = ${eventId}
-             AND revoked_at IS NULL
+             AND scope = 'portal' AND revoked_at IS NULL
        RETURNING id`,
     );
   }

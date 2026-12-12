@@ -9,6 +9,7 @@ import { sql } from 'drizzle-orm';
 import AjvCompiler from '@fastify/ajv-compiler';
 import {
   photoHead,
+  photoPrefix,
   photoSection,
   photoStyle,
   registerPhotoGateway,
@@ -351,6 +352,13 @@ ${booking.withdrawalUrl ? `<p class="hint">${link(booking.withdrawalUrl, 'Widerr
 <button type="submit">Verbindlich buchen</button></form></section>`;
 }
 
+const brand = (token: string, content: PortalContent) =>
+  content.logo
+    ? `<img class="brand" src="${photoPrefix(content)}/${token}/logo" alt="${escapeHtml(content.business)}">`
+    : content.business
+      ? `<p>${escapeHtml(content.business)}</p>`
+      : '';
+
 export function renderPortalPage(
   token: string,
   content: PortalContent,
@@ -406,13 +414,7 @@ export function renderPortalPage(
       : '';
   return page(
     title,
-    `<header>${
-      content.logo
-        ? `<img class="brand" src="/kundenportal/${token}/logo" alt="${escapeHtml(content.business)}">`
-        : content.business
-          ? `<p>${escapeHtml(content.business)}</p>`
-          : ''
-    }<h1>Ihre Veranstaltung</h1></header>${notice}
+    `<header>${brand(token, content)}<h1>Ihre Veranstaltung</h1></header>${notice}
 ${bookingSection(token, content, extras.confirmation ?? null)}
 ${photoSection(token, content, extras.extensionPending ?? false)}
 <section aria-labelledby="event-heading"><h2 id="event-heading">Veranstaltung</h2>${
@@ -427,6 +429,31 @@ ${photoSection(token, content, extras.extensionPending ?? false)}
     }</section>
 ${uploadSections(token, content, extras.pending ?? [])}
 <footer>Dieser Link ist persönlich und gültig bis ${new Intl.DateTimeFormat('de-DE', { dateStyle: 'long', timeZone: event.timeZone }).format(expiresAt)}.</footer>`,
+    photoHead(content),
+  );
+}
+
+// PORTAL-06a: the page behind the shareable photo link. It shows the logo,
+// the date and the photos; the sealed content holds nothing else.
+export function renderGalleryPage(token: string, content: PortalContent) {
+  const day = content.event.date
+    ? new Intl.DateTimeFormat('de-DE', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date(content.event.date + 'T12:00:00Z'))
+    : null;
+  const title = day ? `Fotos vom ${day}` : 'Fotos';
+  return page(
+    title,
+    `<header>${brand(token, content)}<h1>${escapeHtml(title)}</h1></header>
+${
+  content.photos?.files.length
+    ? photoSection(token, content)
+    : '<section><p class="empty">Die Fotos sind nicht mehr verfügbar.</p></section>'
+}
+<footer>Bitte geben Sie diesen Link nur an Gäste der Veranstaltung weiter.</footer>`,
     photoHead(content),
   );
 }
@@ -634,6 +661,16 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
       return null;
     }
   }
+  // PORTAL-06a: a gallery token opens only the gallery, a customer token
+  // only the portal; neither reaches the other's pages or actions.
+  const openPortal = async (token: string) => {
+    const opened = await open(token);
+    return opened && !opened.content.gallery ? opened : null;
+  };
+  const openGallery = async (token: string) => {
+    const opened = await open(token);
+    return opened?.content.gallery ? opened : null;
+  };
   const html = (
     reply: import('fastify').FastifyReply,
     status: number,
@@ -671,7 +708,7 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
       },
     },
     async (request, reply) => {
-      const portal = await open(request.params.token);
+      const portal = await openPortal(request.params.token);
       if (!portal) return html(reply, 404, unavailablePage());
       const error = portalUploadErrors.find(
         (code) => code === request.query.fehler,
@@ -716,9 +753,29 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
     now,
     checkKeys,
     probe,
-    open,
+    open: openPortal,
   });
-  registerPhotoGateway(app, { open, store: options.photoStore });
+  app.get<{ Params: { token: string } }>(
+    '/galerie/:token',
+    {
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      schema: { params: tokenParams },
+    },
+    async (request, reply) => {
+      const gallery = await openGallery(request.params.token);
+      if (!gallery) return html(reply, 404, unavailablePage());
+      return html(
+        reply,
+        200,
+        renderGalleryPage(request.params.token, gallery.content),
+      );
+    },
+  );
+  registerPhotoGateway(app, {
+    open: openPortal,
+    openGallery,
+    store: options.photoStore,
+  });
   app.get<{ Params: { token: string; fileId: string } }>(
     '/kundenportal/:token/files/:fileId',
     {
@@ -736,7 +793,7 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
       },
     },
     async (request, reply) => {
-      const portal = await open(request.params.token);
+      const portal = await openPortal(request.params.token);
       const document = portal?.content.documents.find(
         (entry) => entry.id === request.params.fileId,
       );

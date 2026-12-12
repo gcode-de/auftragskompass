@@ -353,7 +353,7 @@ export async function receivePortalConfirmation(
 ): Promise<boolean> {
   const [link] = await query<{ token: string; event_id: string }>(
     pool,
-    sql`SELECT token, event_id FROM portal_links WHERE tenant_id = ${tenantId} AND id = ${entry.linkId}`,
+    sql`SELECT token, event_id FROM portal_links WHERE tenant_id = ${tenantId} AND id = ${entry.linkId} AND scope = 'portal'`,
   );
   if (!link) return false;
   const plain = openPortalData(link.token, entry.linkId, entry.data);

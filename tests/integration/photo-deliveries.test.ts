@@ -26,6 +26,7 @@ import {
   type PortalView,
 } from '../../packages/core/src/portal.js';
 import { deliverPortals } from '../../packages/core/src/portal-delivery.js';
+import { galleryContent } from '../../packages/core/src/portal.js';
 import { createInquiryGateway } from '../../packages/core/src/inquiry-gateway.js';
 import { migrateGateway } from '../../packages/core/src/gateway-operations.js';
 import type { GatewayKey } from '../../packages/core/src/gateway-message.js';
@@ -228,6 +229,16 @@ async function publish() {
     photoStore,
   );
 }
+async function galleryToken() {
+  const { rows } = await pool.query<{ token: string }>(
+    `SELECT token FROM portal_links
+      WHERE tenant_id = $1 AND event_id = $2 AND scope = 'gallery'
+        AND revoked_at IS NULL`,
+    [tenantId, eventId],
+  );
+  expect(rows).toHaveLength(1);
+  return rows[0]!.token;
+}
 async function files() {
   const { rows } = await pool.query<{
     id: string;
@@ -387,6 +398,74 @@ test('a wrong token, a foreign id or an unknown variant reaches no photo', async
   ).toBe(400);
 });
 
+test('the gallery link shows only the photos and opens nothing else', async () => {
+  const gallery = await galleryToken();
+  await publish();
+  // The customer portal offers the guest link beside the photos.
+  const portal = await gatewayApp.inject({ url: `/kundenportal/${token}` });
+  expect(portal.body).toContain('Mit Gästen teilen');
+  expect(portal.body).toContain(`href="/galerie/${gallery}" data-share-link`);
+  const page = await gatewayApp.inject({ url: `/galerie/${gallery}` });
+  expect(page.statusCode).toBe(200);
+  expect(page.body).toContain('Fotos vom 14. Juni 2031');
+  expect(page.body).toContain(`/galerie/${gallery}/fotos.zip`);
+  expect(page.body).toContain('/kundenportal/assets/galerie.js');
+  for (const hidden of ['Dokumente', 'Dateien', 'verlaengern', 'Mit Gästen'])
+    expect(page.body).not.toContain(hidden);
+  expect(page.headers['content-security-policy']).toContain(
+    "frame-ancestors 'none'",
+  );
+  const [big] = await files();
+  const view = await gatewayApp.inject({
+    url: `/galerie/${gallery}/fotos/${big!.id}/gross`,
+  });
+  expect(view.statusCode).toBe(200);
+  const zip = await gatewayApp.inject({ url: `/galerie/${gallery}/fotos.zip` });
+  expect(zip.statusCode).toBe(200);
+  expect(zip.rawPayload.includes(jpeg)).toBe(true);
+  // The sealed gallery content holds no documents, place, times or booking.
+  const content = (await galleryContent(pool, tenantId, eventId))!;
+  expect(content).toMatchObject({
+    gallery: true,
+    documents: [],
+    uploads: [],
+    event: { place: null, startsAt: null, endsAt: null },
+  });
+  expect(content.booking).toBeUndefined();
+  expect(content.galleryToken).toBeUndefined();
+  expect(content.photos?.extendable).toBeUndefined();
+  // Neither token opens the other's pages, files or actions.
+  for (const url of [
+    `/kundenportal/${gallery}`,
+    `/kundenportal/${gallery}/fotos.zip`,
+    `/kundenportal/${gallery}/fotos/${big!.id}/gross`,
+    `/kundenportal/${gallery}/files/${randomUUID()}`,
+    `/galerie/${token}`,
+    `/galerie/${token}/fotos.zip`,
+    `/galerie/${'x'.repeat(43)}`,
+  ])
+    expect((await gatewayApp.inject({ url })).statusCode, url).toBe(404);
+  // Releasing again keeps the one gallery link.
+  await release();
+  expect(await galleryToken()).toBe(gallery);
+  // A lost gallery link is replaced on the next publication.
+  await pool.query(
+    `UPDATE portal_links SET revoked_at = now()
+      WHERE tenant_id = $1 AND event_id = $2 AND scope = 'gallery'`,
+    [tenantId, eventId],
+  );
+  await publish();
+  const renewed = await galleryToken();
+  expect(renewed).not.toBe(gallery);
+  expect(
+    (await gatewayApp.inject({ url: `/galerie/${gallery}` })).statusCode,
+  ).toBe(404);
+  expect(
+    (await gatewayApp.inject({ url: `/galerie/${renewed}` })).statusCode,
+  ).toBe(200);
+  await pass();
+});
+
 test('reading again follows the folder: removed, replaced and added photos', async () => {
   const [big, small] = await files();
   await unlink(join(photos(), 'IMG_0002.PNG'));
@@ -485,7 +564,7 @@ test('the settings name one active template for Sie and one for Du', async () =>
       'Fotos Du',
       'active',
       'Deine Fotos sind da',
-      '<p>{{greeting}}</p><p>Hier: {{portalLink}}</p>',
+      '<p>{{greeting}}</p><p>Hier: {{portalLink}}</p><p>Für Gäste: {{galleryLink}}</p>',
     ],
     [archivedTemplate, 'Alt', 'archived', 'Alt', '<p>Alt</p>'],
   ] as const)
@@ -572,6 +651,10 @@ test('the first release mails the main contact once, with the portal link', asyn
   expect(mail!.to_addresses).toBe('alex.beispiel@example.invalid');
   expect(mail!.body_html).toContain(
     `https://portal.example.invalid/kundenportal/${token}`,
+  );
+  // PORTAL-06a: the shareable photo link travels beside the portal link.
+  expect(mail!.body_html).toContain(
+    `https://portal.example.invalid/galerie/${await galleryToken()}`,
   );
   expect(mail!.body_html).toContain('Alex');
   // Reading the folder again never mails twice.

@@ -13,6 +13,7 @@ import { sql } from 'drizzle-orm';
 import { database, type Connection } from './database.js';
 import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
+import { ensureGalleryLink, galleryUrl } from './gallery-links.js';
 import type { StorageAdapter } from './storage.js';
 import { loadMailValueSources } from './mail.js';
 import { formatDocumentDate } from './document-totals.js';
@@ -311,6 +312,8 @@ export async function requestPhotoRelease(
              AND deleted_at IS NOT NULL`,
     );
     await appendAudit(tx, tenantId, 'photo.released', actorId, eventId);
+    // PORTAL-06a: the photos get their own shareable link with the release.
+    await ensureGalleryLink(tx, tenantId, eventId, actorId, new Date());
     return (await photoDeliveryView(tx, tenantId, eventId))!;
   });
 }
@@ -606,11 +609,19 @@ export async function queuePhotoMail(
   if (!contact?.email.trim()) return 'no_address';
   const { rows: links } = await pool.query<{ token: string }>(
     `SELECT token FROM portal_links
-      WHERE tenant_id = $1 AND event_id = $2 AND revoked_at IS NULL AND expires_at > now()
+      WHERE tenant_id = $1 AND event_id = $2 AND scope = 'portal'
+        AND revoked_at IS NULL AND expires_at > now()
       ORDER BY created_at DESC LIMIT 1`,
     [tenantId, eventId],
   );
   if (!links[0] || !portalOrigin) return 'no_link';
+  // PORTAL-06a: the shareable photo link, for {{galleryLink}}.
+  const { rows: galleries } = await pool.query<{ token: string }>(
+    `SELECT token FROM portal_links
+      WHERE tenant_id = $1 AND event_id = $2 AND scope = 'gallery'
+        AND revoked_at IS NULL AND expires_at > now()`,
+    [tenantId, eventId],
+  );
   const settings = await photoSettings(pool, tenantId);
   const templateId = settings[
     templateColumns[kind][
@@ -651,6 +662,9 @@ export async function queuePhotoMail(
       : {}),
     portalLink:
       portalOrigin.replace(/\/+$/, '') + '/kundenportal/' + links[0].token,
+    ...(galleries[0]
+      ? { galleryLink: galleryUrl(portalOrigin, galleries[0].token) }
+      : {}),
   };
   const subject = resolveMailSubject(template.subject, values),
     body = resolveMailPlaceholders(

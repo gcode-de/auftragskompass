@@ -38,6 +38,21 @@ lightbox.on('uiRegister', () => {
   });
 });
 lightbox.init();
+// PORTAL-06a: share the guest link, or copy it where sharing is missing.
+const share = document.querySelector('[data-share-button]');
+const target = document.querySelector('[data-share-link]');
+if (share && target && (navigator.share || navigator.clipboard)) {
+  share.hidden = false;
+  share.addEventListener('click', async () => {
+    const url = new URL(target.getAttribute('href'), location.href).href;
+    if (navigator.share) {
+      await navigator.share({ title: 'Fotos', url }).catch(() => {});
+      return;
+    }
+    await navigator.clipboard.writeText(url);
+    share.textContent = 'Link kopiert';
+  });
+}
 `;
 const assets: Record<string, { type: string; body: Buffer }> = {
   'galerie.js': { type: 'text/javascript', body: Buffer.from(gallery) },
@@ -62,6 +77,7 @@ export const photoStyle = `
 #fotos a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 #fotos img{display:block;width:100%;height:100%;object-fit:cover}
 .extend{display:grid;gap:.6rem;margin-bottom:1rem}.extend p{margin:0}
+.share{display:grid;gap:.6rem;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--border)}.share p{margin:0;text-wrap:pretty}.share h3{font-size:1rem;margin:0}
 `;
 
 const megabytes = (bytes: number) =>
@@ -78,6 +94,10 @@ export function photoHead(content: PortalContent): string {
     : '';
 }
 
+/** PORTAL-06a: the customer portal and the shareable gallery link. */
+export const photoPrefix = (content: PortalContent) =>
+  content.gallery ? '/galerie' : '/kundenportal';
+
 export function photoSection(
   token: string,
   content: PortalContent,
@@ -85,7 +105,7 @@ export function photoSection(
 ): string {
   const files = content.photos?.files ?? [];
   if (!files.length) return '';
-  const base = `/kundenportal/${token}/fotos`,
+  const base = `${photoPrefix(content)}/${token}/fotos`,
     bytes = files.reduce((sum, file) => sum + file.sizeBytes, 0),
     // PORTAL-05a: the planned deletion date of the portal copies.
     deletes = content.photos?.deletesAt
@@ -101,14 +121,21 @@ export function photoSection(
     )
     .join('');
   // PORTAL-05b: after the first warning one click keeps them 30 days longer.
-  const extend = extensionPending
-    ? '<p class="notice" role="status">Verlängerung angefragt: Die Fotos bleiben 30 Tage länger verfügbar.</p>'
-    : content.photos?.extendable
-      ? `<form class="extend" method="post" action="${base}/verlaengern" enctype="multipart/form-data"><p>Brauchen Sie mehr Zeit? Sie können die Fotos einmalig 30 Tage länger behalten.</p><button type="submit">Um 30 Tage verlängern</button></form>`
+  const extend = content.gallery
+    ? ''
+    : extensionPending
+      ? '<p class="notice" role="status">Verlängerung angefragt: Die Fotos bleiben 30 Tage länger verfügbar.</p>'
+      : content.photos?.extendable
+        ? `<form class="extend" method="post" action="${base}/verlaengern" enctype="multipart/form-data"><p>Brauchen Sie mehr Zeit? Sie können die Fotos einmalig 30 Tage länger behalten.</p><button type="submit">Um 30 Tage verlängern</button></form>`
+        : '';
+  // PORTAL-06a: the customer passes the photos on without the portal.
+  const share =
+    !content.gallery && content.galleryToken
+      ? `<div class="share"><h3>Mit Gästen teilen</h3><p>Über diesen Link sehen Ihre Gäste nur die Fotos, keine Dokumente und keine Angaben zu Ihrer Buchung.</p><p><a href="/galerie/${content.galleryToken}" data-share-link>Galerie für Gäste öffnen</a></p><button type="button" data-share-button hidden>Link teilen</button></div>`
       : '';
-  return `<section id="fotos-bereich" aria-labelledby="photos-heading"><h2 id="photos-heading">Fotos</h2>${extend}
+  return `<section id="fotos-bereich" aria-labelledby="photos-heading"><h2 id="photos-heading">${content.gallery ? 'Alle Fotos' : 'Fotos'}</h2>${extend}
 <div class="photos-actions"><a class="download" href="${base}.zip" download>Alle Fotos herunterladen (ZIP)</a><span class="meta">${files.length} ${files.length === 1 ? 'Foto' : 'Fotos'} · ${megabytes(bytes)}${deletes ? ` · verfügbar bis ${deletes}` : ''}</span></div>
-<div id="fotos">${items}</div></section>`;
+<div id="fotos">${items}</div>${share}</section>`;
 }
 
 const variants: Record<string, PhotoVariant> = {
@@ -125,51 +152,14 @@ type Opened = { content: PortalContent } | null;
 export function registerPhotoGateway(
   app: FastifyInstance,
   options: {
+    /** Opens a customer link; never a gallery link. */
     open: (token: string) => Promise<Opened>;
+    /** PORTAL-06a: opens a gallery link; never a customer link. */
+    openGallery: (token: string) => Promise<Opened>;
     store: StorageAdapter | undefined;
   },
 ) {
-  const { open, store } = options;
-  const photos = async (token: string) => {
-    const portal = await open(token);
-    const delivery = portal?.content.photos;
-    return store && delivery?.files.length
-      ? { key: Buffer.from(delivery.key, 'base64'), files: delivery.files }
-      : null;
-  };
-  const read = async (key: Buffer, file: PortalPhoto, variant: PhotoVariant) =>
-    openPhoto(
-      key,
-      file.id,
-      variant,
-      await store!.read(photoKey(file.id, variant)),
-    );
-  const missing = { error: 'not_found' };
-
-  // PORTAL-04b: the business logo from the sealed content.
-  app.get<{ Params: { token: string } }>(
-    '/kundenportal/:token/logo',
-    {
-      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
-      schema: {
-        params: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['token'],
-          properties: { token: { type: 'string', maxLength: 64 } },
-        },
-      },
-    },
-    async (request, reply) => {
-      const logo = (await open(request.params.token))?.content.logo;
-      if (!logo) return reply.code(404).send(missing);
-      return reply
-        .header('cache-control', 'private, max-age=3600')
-        .header('content-security-policy', "default-src 'none'; sandbox")
-        .type('image/png')
-        .send(Buffer.from(logo, 'base64'));
-    },
-  );
+  const { store } = options;
   app.get<{ Params: { name: string } }>(
     '/kundenportal/assets/:name',
     {
@@ -191,9 +181,62 @@ export function registerPhotoGateway(
         .send(asset.body);
     },
   );
+  for (const [prefix, open] of [
+    ['/kundenportal', options.open],
+    ['/galerie', options.openGallery],
+  ] as const)
+    registerPhotoRoutes(app, prefix, open, store);
+}
+
+function registerPhotoRoutes(
+  app: FastifyInstance,
+  prefix: string,
+  open: (token: string) => Promise<Opened>,
+  store: StorageAdapter | undefined,
+) {
+  const photos = async (token: string) => {
+    const portal = await open(token);
+    const delivery = portal?.content.photos;
+    return store && delivery?.files.length
+      ? { key: Buffer.from(delivery.key, 'base64'), files: delivery.files }
+      : null;
+  };
+  const read = async (key: Buffer, file: PortalPhoto, variant: PhotoVariant) =>
+    openPhoto(
+      key,
+      file.id,
+      variant,
+      await store!.read(photoKey(file.id, variant)),
+    );
+  const missing = { error: 'not_found' };
+
+  // PORTAL-04b: the business logo from the sealed content.
+  app.get<{ Params: { token: string } }>(
+    `${prefix}/:token/logo`,
+    {
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      schema: {
+        params: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['token'],
+          properties: { token: { type: 'string', maxLength: 64 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const logo = (await open(request.params.token))?.content.logo;
+      if (!logo) return reply.code(404).send(missing);
+      return reply
+        .header('cache-control', 'private, max-age=3600')
+        .header('content-security-policy', "default-src 'none'; sandbox")
+        .type('image/png')
+        .send(Buffer.from(logo, 'base64'));
+    },
+  );
 
   app.get<{ Params: { token: string; fileId: string; variant: string } }>(
-    '/kundenportal/:token/fotos/:fileId/:variant',
+    `${prefix}/:token/fotos/:fileId/:variant`,
     {
       // A gallery loads many thumbnails at once.
       config: { rateLimit: { max: 1200, timeWindow: '1 minute' } },
@@ -233,7 +276,7 @@ export function registerPhotoGateway(
   );
 
   app.get<{ Params: { token: string } }>(
-    '/kundenportal/:token/fotos.zip',
+    `${prefix}/:token/fotos.zip`,
     {
       config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
       schema: {

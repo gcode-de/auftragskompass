@@ -157,11 +157,11 @@ Teststand wurde dies eingerichtet. Seit 11.12.2026 ist die App unter
 `https://app.fotobox-bw.de` erreichbar (Cloudflare-Tunnel → Caddy). Die Zone
 `fotobox-bw.de` liegt dafür bei Cloudflare; Website und Mail bleiben beim
 Webhoster (Einträge „Nur DNS“). `AK_AUTH_ORIGIN`, `AK_GATEWAY_ORIGIN` und
-`AK_INQUIRY_WIDGET_URL` zeigen auf die neue Adresse. Die alte Adresse
-`https://auftragskompass.samuelgesang.de` bedient weiter `/public/*`, `/sync/*`,
-`/kundenportal/*`, `/feeds/v1/*` und `/inquiry-widget/*`, damit Website-Formular,
-Kalender-Abos und verschickte Portal-Links funktionieren; alle anderen Pfade
-leiten mit 308 auf die neue Adresse um.
+`AK_INQUIRY_WIDGET_URL` zeigen auf die neue Adresse. Caddy leitet dort
+`/public/*`, `/sync/*`, `/kundenportal/*` und `/galerie/*` (Galerie-Link für
+Gäste, PORTAL-06a) an den Gateway, alles andere an die Oberfläche. Die alte
+Adresse `https://auftragskompass.samuelgesang.de` antwortet seit 11.12.2026
+testweise mit 410 und dem Hinweis auf die neue Adresse.
 Die Route und beide Homer-Einträge sind im
 [Infrastruktur-Repository dokumentiert](https://github.com/gcode-de/proxmox-automation/blob/main/docs/auftragskompass-routing.md).
 

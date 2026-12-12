@@ -72,6 +72,22 @@ danach; alle Mails als Du- und Sie-Vorlage. Siehe
       bis Kern, fremder Ursprung, doppelter Klick, zweite Verlängerung,
       neue letzte Warnung). Commit
       `feat: let customers keep their photos longer`.
+- [x] **PORTAL-06a — Galerie-Link für Gäste.** Nutzauftrag 12.12.2026:
+      Mit der Fotofreigabe bekommt das Event einen zweiten Link
+      `/galerie/<Token>` (Zeile in `portal_links`, `scope = 'gallery'`,
+      Migration 0135). Sein versiegelter Inhalt hat nur Datum, Logo und
+      Fotos; keine Dokumente, Uploads, Ort, Uhrzeiten, Buchung oder
+      Verlängerung. Galerie-Token öffnen nur die Galerie, Portal-Token nur
+      das Portal. Das Portal zeigt „Mit Gästen teilen“ mit Teilen/Kopieren;
+      Fotomails kennen `{{galleryLink}}`. Freigaben vor PORTAL-06a bekommen
+      den Link bei der nächsten Veröffentlichung. Caddy leitet `/galerie/*`
+      an das Gateway. Abnahme: Integration (Galerie, ZIP, getrennte Token,
+      Inhalt ohne Kundendaten, ein aktiver Link, Ersatz, Mail mit beiden
+      Links). Commit `feat: share photos through a guest gallery link`.
+- [ ] **PORTAL-06b — Galerie-Link verwalten.** Event-Akte: Galerie-Link
+      anzeigen, kopieren, sperren und neu erzeugen; im Portal kann der Kunde
+      den Gast-Link selbst sperren und neu erzeugen. Abnahme: Integration
+      und Komponente.
 
 ## Ressourcen einfacher zuweisen (Nutzauftrag 07.12.2026)
 

@@ -13,11 +13,14 @@ import {
   postInquiryGatewayPacket,
   type InquirySyncOptions,
 } from './website-inquiry-http.js';
+import { ensureGalleryLink } from './gallery-links.js';
 import {
+  galleryContent,
   portalContent,
   portalContentHash,
   portalLinkColumns,
   type PortalLinkRow,
+  type PortalLinkScope,
 } from './portal.js';
 import { portalTokenHash, sealPortalData } from './portal-crypto.js';
 import { readDocumentPdf } from './document-artifacts.js';
@@ -54,6 +57,7 @@ async function portalLogo(
 
 type Row = {
   id: string;
+  scope: PortalLinkScope;
   event_id: string;
   token: string;
   created_at: Date;
@@ -80,6 +84,18 @@ export async function deliverPortals(
   const config = inquirySyncOptions(options),
     db = database(pool) as unknown as ReviewedSql;
   const at = config.now();
+  // PORTAL-06a: photos released before the gallery link existed get one.
+  const { rows: unshared } = (await db.execute(sql`
+    SELECT d.event_id FROM photo_deliveries d
+     WHERE d.tenant_id = ${tenantId} AND d.released_at IS NOT NULL
+       AND d.deleted_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM portal_links l
+                        WHERE l.tenant_id = d.tenant_id AND l.event_id = d.event_id
+                          AND l.scope = 'gallery' AND l.revoked_at IS NULL
+                          AND l.expires_at > ${at})
+     LIMIT 50`)) as { rows: { event_id: string }[] };
+  for (const { event_id } of unshared)
+    await ensureGalleryLink(pool, tenantId, event_id, null, at);
   const { rows } = (await db.execute(sql`
     SELECT ${portalLinkColumns} FROM portal_links
      WHERE tenant_id = ${tenantId}
@@ -91,6 +107,7 @@ export async function deliverPortals(
     if (delivered >= limit) break;
     const link: PortalLinkRow = {
       id: row.id,
+      scope: row.scope,
       eventId: row.event_id,
       token: row.token,
       createdAt: new Date(row.created_at),
@@ -99,9 +116,11 @@ export async function deliverPortals(
       deliveredHash: row.delivered_hash,
     };
     const active = !link.revokedAt && link.expiresAt > at;
-    const content = active
-      ? await portalContent(pool, tenantId, link.eventId)
-      : null;
+    const content = !active
+      ? null
+      : link.scope === 'gallery'
+        ? await galleryContent(pool, tenantId, link.eventId)
+        : await portalContent(pool, tenantId, link.eventId);
     const hash =
       content === null
         ? null

@@ -68,9 +68,16 @@ export const mailPlaceholderOffers = [
   {
     name: 'portalLink',
     label: 'Kundenportal-Link',
-    meaning: 'Link zu Galerie und Download',
+    meaning: 'Persönlicher Link zu Dokumenten und Fotos',
     description:
-      'Ersetzt durch den Kundenportal-Link der Veranstaltung. Nur die Mail „Fotos verfügbar“ setzt ihn ein; in anderen Mails bleibt die Stelle sichtbar.',
+      'Ersetzt durch den Kundenportal-Link der Veranstaltung. Nur die Fotomails setzen ihn ein; in anderen Mails bleibt die Stelle sichtbar.',
+  },
+  {
+    name: 'galleryLink',
+    label: 'Galerie-Link für Gäste',
+    meaning: 'Link nur zu den Fotos, zum Weitergeben',
+    description:
+      'Ersetzt durch den Galerie-Link der Veranstaltung. Er zeigt nur die Fotos, keine Dokumente, und darf an Gäste weitergegeben werden. Nur die Fotomails setzen ihn ein; in anderen Mails bleibt die Stelle sichtbar.',
   },
   {
     name: 'photoDeadline',
