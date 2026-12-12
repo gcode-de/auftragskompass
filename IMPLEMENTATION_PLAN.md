@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-08 (BKP022 / MAIL-UI-04 / NF-09) – `feat: show mail content first on phones`.
+      Bis 540 px wechseln Nutzer den Mailordner über eine kompakte Auswahl
+      neben „Neue Mail“. Zähler, Fehlermeldungen, Entwurfsschutz und Rückkehr
+      zur Nachricht bleiben erhalten. Abnahme bei 320 und 390 px sowie im
+      dreispaltigen Postfach mit Tastatur, Ordnerwechsel und axe.
+
 - [x] DESIGN-07 (SYS-02 / NF-09, Hauptnavigation) – `fix: keep mobile workspace tools on one row`.
       Bei 320 bis 390 px stehen Menü, Seitentitel, Suche, Posteingang und
       Farbschema zusammen. Die vier Ziele bleiben mindestens 44 px groß.

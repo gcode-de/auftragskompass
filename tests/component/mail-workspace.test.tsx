@@ -20,6 +20,61 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test('the mobile folder selector shows counts and protects an unsaved draft', async () => {
+  const messageRequests: string[] = [];
+  const fetcher = vi.fn(async (url: string) => {
+    if (url === '/api/v1/mail/folder-counts')
+      return Response.json({ open: 2, other: 3, planned: 1 });
+    if (url.startsWith('/api/v1/website-inquiries'))
+      return Response.json({ items: [], total: 0, offset: 0, limit: 25 });
+    if (url.includes('/api/v1/mail/messages?')) {
+      messageRequests.push(url);
+      return Response.json([]);
+    }
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+  vi.stubGlobal('confirm', confirm);
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+
+  const selector = await screen.findByRole('combobox', {
+    name: 'Mailordner auswählen',
+  });
+  expect(selector.className).toContain('mail-folder-select');
+  expect((selector as HTMLSelectElement).value).toBe('Posteingang');
+  expect(screen.getByRole('option', { name: 'Unerledigt (2)' })).toBeTruthy();
+  expect(screen.getByRole('option', { name: 'Sonstige (3)' })).toBeTruthy();
+  expect(screen.getByRole('option', { name: 'Geplant (1)' })).toBeTruthy();
+  expect(screen.getByRole('option', { name: 'Ohne Eventbezug' })).toBeTruthy();
+
+  fireEvent.change(selector, { target: { value: 'Gesendet' } });
+  await waitFor(() =>
+    expect(messageRequests.some((url) => url.includes('folder=sent'))).toBe(
+      true,
+    ),
+  );
+  fireEvent.change(selector, { target: { value: 'Posteingang' } });
+  await screen.findByRole('heading', { name: 'Posteingang' });
+  fireEvent.click(screen.getByRole('button', { name: 'Neue Mail' }));
+  fireEvent.change(screen.getByLabelText('Empfänger'), {
+    target: { value: 'fictional@example.invalid' },
+  });
+
+  fireEvent.change(selector, { target: { value: 'Gesendet' } });
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText('Empfänger')).toHaveProperty(
+    'value',
+    'fictional@example.invalid',
+  );
+  expect((selector as HTMLSelectElement).value).toBe('Posteingang');
+
+  fireEvent.change(selector, { target: { value: 'Gesendet' } });
+  await screen.findByRole('heading', { name: 'Gesendet' });
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(screen.queryByLabelText('Empfänger')).toBeNull();
+});
+
 test('the mailbox opens in the inbox and switches to server-filtered folders', async () => {
   const fetcher = vi.fn(async (url: string) => {
     if (url.startsWith('/api/v1/website-inquiries'))

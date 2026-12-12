@@ -703,6 +703,23 @@ export function MailWorkspace({
         >
           Neue Mail
         </button>
+        <select
+          className="mail-folder-select"
+          aria-label="Mailordner auswählen"
+          value={folder}
+          disabled={busy}
+          onChange={(event) => switchFolder(event.target.value as Folder)}
+        >
+          {folders.map(([value, , countKey]) => {
+            const count = countKey ? counts[countKey] : undefined;
+            return (
+              <option key={value} value={value}>
+                {value}
+                {typeof count === 'number' && count > 0 ? ` (${count})` : ''}
+              </option>
+            );
+          })}
+        </select>
         {folders.map(([value, , countKey]) => {
           const count = countKey ? counts[countKey] : undefined;
           return (

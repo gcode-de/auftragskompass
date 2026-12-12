@@ -102,11 +102,34 @@ test('the mailbox has its own main navigation and returns from the mobile reader
   await expect(
     page.getByText('Hallo, hier ist das fiktive Angebot.'),
   ).toBeVisible();
+  const folders = page.getByRole('combobox', { name: 'Mailordner auswählen' });
+  await expect(folders).toBeHidden();
   await page.screenshot({ path: info.outputPath('postfach-desktop.png') });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(mail).toBeHidden();
   await page.screenshot({ path: info.outputPath('postfach-mobil.png') });
   const back = page.getByRole('button', { name: 'Zurück', exact: true });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const body = page.getByText('Hallo, hier ist das fiktive Angebot.');
+    expect((await body.boundingBox())!.y).toBeLessThan(430);
+    await expect(folders).toHaveValue('Gesendet');
+    expect((await folders.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(
+      page.getByRole('button', { name: 'Neue Mail', exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .include('.mail-workspace')
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
   // MAIL-UI-02: in the reader's action row the button is a flex item, so
   // inline-flex computes as flex; icon and label stay in one row either way.
   await expect(back).toHaveCSS('display', /flex$/);
@@ -114,6 +137,13 @@ test('the mailbox has its own main navigation and returns from the mobile reader
   await back.click();
   await expect(mail).toBeVisible();
   await expect(mail).toBeFocused();
+  await folders.focus();
+  await page.keyboard.type('po');
+  await expect(folders).toHaveValue('Posteingang');
+  await expect(
+    page.getByRole('button', { name: /Unerledigt: Fiktive Kundin/ }),
+  ).toBeVisible();
+  await page.screenshot({ path: info.outputPath('postfach-eingang-320.png') });
 });
 
 // IMAP-03a: an unassigned incoming mail, its suggestion and "Event zuweisen" in
