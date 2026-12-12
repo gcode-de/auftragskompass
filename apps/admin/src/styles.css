@@ -4270,7 +4270,51 @@ carries the alert colour and its cause, never colour alone. */
   justify-content: end;
   gap: 0.25rem;
 }
+.task-filter-toggle {
+  display: none;
+}
 @media (max-width: 40rem) {
+  .workspace-page:has(> .task-board) {
+    overflow: visible;
+    border-radius: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+  }
+  .task-filters > div:first-child label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .workspace-page > .task-board .task-actions .tertiary-action {
+    padding-inline: 0.5rem;
+  }
+  .task-filters {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 0.65rem;
+  }
+  .task-filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding-inline: 0.75rem;
+  }
+  .task-filter-toggle svg {
+    width: 18px;
+    height: 18px;
+  }
+  .task-filter-toggle[aria-expanded='true'] {
+    background: var(--status-inquiry-surface);
+    color: var(--status-inquiry-ink);
+  }
+  .task-filter-toggle[aria-expanded='false'] ~ div {
+    display: none;
+  }
+  .task-filter-toggle ~ div {
+    grid-column: 1 / -1;
+  }
   .task-row {
     grid-template-columns: auto minmax(0, 1fr);
   }

@@ -203,6 +203,7 @@ export function TaskBoard({
   const [items, setItems] = useState<TaskItem[] | null>(null),
     [status, setStatus] = useState<StatusFilter>('open'),
     [q, setQ] = useState(''),
+    [filtersExpanded, setFiltersExpanded] = useState(false),
     [due, setDue] = useState<DueFilter>('all'),
     [origin, setOrigin] = useState('all'),
     [type, setType] = useState(''),
@@ -484,6 +485,12 @@ export function TaskBoard({
       ),
     ),
   ].sort((a, b) => a.localeCompare(b, 'de'));
+  const activeFilterCount =
+    Number(status !== 'open') +
+    Number(due !== 'all') +
+    Number(origin !== 'all') +
+    Number(type !== '') +
+    Number(sort !== 'due');
   const shown = items
     ? arrange(items, today, { q, due, origin, type }, eventId ? 'due' : sort)
     : [];
@@ -601,6 +608,26 @@ export function TaskBoard({
                 onChange={(event) => setQ(event.target.value)}
               />
             </div>
+            <button
+              type="button"
+              className="secondary-action task-filter-toggle"
+              aria-expanded={filtersExpanded}
+              title="Filter und Sortierung"
+              onClick={() => setFiltersExpanded((expanded) => !expanded)}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M4 5h16l-6.5 7.5v5L10.5 20v-7.5z" />
+              </svg>
+              Filter{activeFilterCount > 0 ? ` ${activeFilterCount}` : ''}
+            </button>
             {select(
               'status',
               'Status',

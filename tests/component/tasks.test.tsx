@@ -151,6 +151,55 @@ function api(
   return { calls, fetcher };
 }
 
+test('task filters collapse behind a count that excludes search', async () => {
+  api([task('a', { title: 'Kamera prüfen', eventTypeName: 'Hochzeit' })], []);
+  render(<TaskBoard csrfToken="csrf" today={today} />);
+  await screen.findByText('Kamera prüfen');
+
+  const filters = screen.getByRole('group', { name: 'Aufgaben filtern' });
+  const toggle = within(filters).getByRole('button', { name: 'Filter' });
+  expect(toggle.className).toContain('task-filter-toggle');
+  expect(toggle.getAttribute('title')).toBe('Filter und Sortierung');
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  for (const label of [
+    'Status',
+    'Fällig',
+    'Herkunft',
+    'Eventart',
+    'Sortieren nach',
+  ])
+    expect(screen.getByLabelText(label)).toBeTruthy();
+
+  fireEvent.change(screen.getByLabelText('Suche'), {
+    target: { value: 'Kamera' },
+  });
+  expect(toggle.textContent?.trim()).toBe('Filter');
+  expect(toggle.textContent).not.toMatch(/\d/);
+  fireEvent.change(screen.getByLabelText('Status'), {
+    target: { value: 'done' },
+  });
+  fireEvent.change(screen.getByLabelText('Sortieren nach'), {
+    target: { value: 'title' },
+  });
+  fireEvent.change(screen.getByLabelText('Eventart'), {
+    target: { value: 'Hochzeit' },
+  });
+  expect(toggle.textContent?.trim()).toBe('Filter 3');
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect((screen.getByLabelText('Status') as HTMLSelectElement).value).toBe(
+    'done',
+  );
+  expect(
+    (screen.getByLabelText('Sortieren nach') as HTMLSelectElement).value,
+  ).toBe('title');
+  expect((screen.getByLabelText('Eventart') as HTMLSelectElement).value).toBe(
+    'Hochzeit',
+  );
+});
+
 test('the main list merges tasks and due reminders into due groups', async () => {
   api([
     task('later', { dueDate: '2031-07-30', title: 'Bilder übermitteln' }),

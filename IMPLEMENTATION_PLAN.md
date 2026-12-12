@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-06 (BKP026.b / TASKS-01 / NF-09) – `feat: bring urgent tasks into view on phones`.
+      In der globalen Aufgabenliste bleiben Suche und Anlegen sofort verfügbar.
+      Auf schmalen Bildschirmen lassen sich die fünf Auswahlfelder gemeinsam
+      einblenden. Änderungen bleiben beim Zuklappen sichtbar gezählt und
+      wirksam. Abnahme mit Tastatur, 320, 390 und 1280 px und im Event-Reiter.
+
 - [x] DESIGN-05 (UI-BKP-05 / BKP019.e / NF-09) – `style: keep document amounts and actions readable across screen sizes`.
       In der Dokumentübersicht bleiben Betrag mit Währung, Datum, Nummer und
       Zahlungsstand lesbar. Auf schmalen Flächen sind alle Angaben und das
