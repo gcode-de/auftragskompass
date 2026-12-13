@@ -8858,11 +8858,58 @@ input[type='checkbox'].switch:disabled {
   margin-top: 0.5rem;
   padding-inline: 0.5rem;
 }
+.website-inbox-reader {
+  display: none;
+}
 .website-inbox-mail dd {
   margin: 0.125rem 0 0.75rem;
 }
 .website-inbox-mail summary:hover strong {
   text-decoration: underline;
+}
+@media (min-width: 901px) {
+  .mail-workspace-list:has(.website-inbox-mail[data-split]) {
+    grid-column: 2 / -1;
+  }
+
+  .website-inbox-mail[data-split] {
+    display: grid;
+    grid-template-columns: minmax(16rem, 40%) minmax(0, 1fr);
+    align-items: start;
+    gap: 1.25rem;
+  }
+
+  .website-inbox-mail[data-split] > ul {
+    min-width: 0;
+  }
+
+  .website-inbox-reader {
+    position: sticky;
+    top: 1rem;
+    display: block;
+    min-width: 0;
+    max-height: calc(100dvh - 2rem);
+    overflow: auto;
+    overflow-wrap: anywhere;
+    padding: 1.25rem;
+    background: var(--canvas);
+    border-radius: var(--radius-card);
+  }
+  .website-inbox-reader > h3 {
+    margin: 0 0 0.5rem;
+  }
+  .website-inbox-reader dd {
+    margin: 0.2rem 0 1rem;
+    white-space: pre-wrap;
+  }
+  .website-inbox-mail li:has(details[open]) {
+    background: var(--selected-surface);
+    border-radius: var(--radius-field);
+  }
+  .website-inbox-reader > p {
+    margin: 0;
+    color: var(--muted);
+  }
 }
 /* MAIL-UI-01: the list row - who and date on one line, the subject below
    (strong while open), the event as a quiet third line. */

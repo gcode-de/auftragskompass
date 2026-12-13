@@ -21,6 +21,9 @@ export function WebsiteInbox({
   onImported: () => Promise<void>;
 }) {
   const sequence = useRef(0);
+  const readerId = useId();
+  const [wide, setWide] = useState(false),
+    [selectedId, setSelectedId] = useState<string | null>(null);
   const [page, setPage] = useState<Page | null>(null),
     [loading, setLoading] = useState(false),
     [failed, setFailed] = useState(false),
@@ -37,7 +40,12 @@ export function WebsiteInbox({
       );
       if (!response.ok) throw new Error();
       const value = (await response.json()) as Page;
-      if (current === sequence.current) setPage(value);
+      if (current === sequence.current) {
+        setPage(value);
+        setSelectedId((id) =>
+          value.items.some((item) => item.id === id) ? id : null,
+        );
+      }
     } catch {
       if (current === sequence.current) setFailed(true);
     } finally {
@@ -50,6 +58,14 @@ export function WebsiteInbox({
   useEffect(() => {
     void load();
   }, [revision]);
+  useEffect(() => {
+    if (!mailbox || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(min-width: 901px)');
+    const update = () => setWide(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, [mailbox]);
   useAutoRefresh(
     () => void load(),
     () => loading,
@@ -59,6 +75,7 @@ export function WebsiteInbox({
       ++sequence.current;
     };
   }, []);
+  const selectedItem = page?.items.find((item) => item.id === selectedId);
   // MAIL-UI-04: in the mailbox the inquiries are their own folder
   // "Anfragen", listed open (before: one closed line above the mails).
   if (mailbox) {
@@ -72,12 +89,23 @@ export function WebsiteInbox({
       return loading ? <p role="status">Anfragen werden geladen …</p> : null;
     if (page.total === 0) return <p>Keine Website-Anfragen.</p>;
     return (
-      <div className="website-inbox-mail">
+      <div className="website-inbox-mail" data-split={wide || undefined}>
         <ul>
           {page.items.map((item) => (
             <li key={item.id}>
-              <details className="website-inquiry">
-                <summary>
+              <details
+                className="website-inquiry"
+                open={selectedId === item.id}
+              >
+                <summary
+                  aria-controls={wide ? readerId : undefined}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    setSelectedId((current) =>
+                      current === item.id ? null : item.id,
+                    );
+                  }}
+                >
                   <strong>
                     {item.original.fields
                       .slice(0, 2)
@@ -93,15 +121,36 @@ export function WebsiteInbox({
                     }).format(new Date(item.original.receivedAt))}
                   </time>
                 </summary>
-                <OriginalInquiryContents
-                  original={item.original}
-                  timeZone={timeZone}
-                />
+                {!wide && (
+                  <OriginalInquiryContents
+                    original={item.original}
+                    timeZone={timeZone}
+                  />
+                )}
               </details>
               {item.eventId && <a href={'#event-' + item.eventId}>Zum Event</a>}
             </li>
           ))}
         </ul>
+        {wide && (
+          <aside
+            key={selectedId}
+            id={readerId}
+            className="website-inbox-reader"
+            aria-label="Originalanfrage"
+            tabIndex={0}
+          >
+            <h3>Originalanfrage</h3>
+            {selectedItem ? (
+              <OriginalInquiryContents
+                original={selectedItem.original}
+                timeZone={timeZone}
+              />
+            ) : (
+              <p>Wähle eine Anfrage aus, um die Originalangaben zu lesen.</p>
+            )}
+          </aside>
+        )}
         {page.total > page.limit && (
           <div className="form-actions">
             <button

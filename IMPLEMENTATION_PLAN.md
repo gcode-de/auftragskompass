@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-28 (BKP022 / MAIL-UI-04 / NF-09) – `feat: read website inquiries alongside the inbox list`.
+      Am Schreibtisch öffnet die Auswahl die Originalanfrage in einem
+      Lesebereich neben der Liste. Beim Wechsel bleiben die Zeilen stabil.
+      Schmal erscheint der Inhalt unter seiner Zeile. Abnahme per Tastatur,
+      Größenwechsel, Direktlink, lange Inhalte und unveränderte Originaldaten.
+
 - [x] DESIGN-27 (BKP013 / EV-04 / NF-09) – `feat: bring event status and schedule into the mobile opening view`.
       Die mobile Eventakte bündelt Status, Speichern und Bearbeiten.
       Bei 390 × 844 ist der Terminbeginn über der festen Navigation

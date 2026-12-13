@@ -382,6 +382,8 @@ test('website inquiries expose linked events and receipt times before expansion'
     const action = (await link.boundingBox())!;
     const label = (await summary.boundingBox())!;
     expect(label.x + label.width).toBeLessThanOrEqual(action.x);
+    const second = list.locator('summary').nth(1);
+    const before = (await second.boundingBox())!;
     await summary.focus();
     await page.keyboard.press('Tab');
     await expect(link).toBeFocused();
@@ -389,6 +391,30 @@ test('website inquiries expose linked events and receipt times before expansion'
     await page.keyboard.press('Enter');
     const message = list.getByText('Ist die Fotobox noch frei?').first();
     await expect(message).toBeVisible();
+    if (width === 1440) {
+      await page.screenshot({ path: info.outputPath('inquiry-open.png') });
+      const detail = (await message.boundingBox())!;
+      expect(detail.x).toBeGreaterThan(action.x + action.width);
+      expect((await second.boundingBox())!.y).toBeCloseTo(before.y, 0);
+      await second.press('Enter');
+      await expect(list.locator('dd:visible').first()).toHaveText(
+        'Fiktive Sommerfeier',
+      );
+      await expect(summary).toBeVisible();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(list.locator('dd:visible').first()).toHaveText(
+        'Fiktive Sommerfeier',
+      );
+      expect(
+        (await list.locator('dd:visible').first().boundingBox())!.y,
+      ).toBeGreaterThan((await second.boundingBox())!.y);
+      await second.press('Enter');
+      await page.setViewportSize({ width, height: 844 });
+      await summary.press('Enter');
+      await expect(message).toBeVisible();
+    } else {
+      expect((await second.boundingBox())!.y).toBeGreaterThan(before.y);
+    }
     expect((await link.boundingBox())!.y).toBeCloseTo(action.y, 0);
     expect(
       await list.evaluate((node) => node.scrollWidth - node.clientWidth),

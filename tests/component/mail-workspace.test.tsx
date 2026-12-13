@@ -1326,6 +1326,11 @@ test('mailbox inquiry previews show names, received time and a sibling event lin
 // MAIL-UI-03: more than one page of website inquiries can be paged through;
 // each end of the range disables its own direction.
 test('website inquiries page through older and newer entries', async () => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
   const offsets: string[] = [];
   vi.stubGlobal(
     'fetch',
@@ -1357,6 +1362,10 @@ test('website inquiries page through older and newer entries', async () => {
   render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: 'Anfragen' }));
   await screen.findAllByText('Fiktiv 0');
+  const inquiryReader = () =>
+    within(screen.getByRole('complementary', { name: 'Originalanfrage' }));
+  fireEvent.click(document.querySelector('.website-inquiry summary')!);
+  await inquiryReader().findByText('Fiktiv 0');
   const newer = screen.getByRole('button', { name: 'Neuere Anfragen' }),
     older = screen.getByRole('button', { name: 'Ältere Anfragen' });
   expect(newer).toHaveProperty('disabled', true);
@@ -1368,6 +1377,11 @@ test('website inquiries page through older and newer entries', async () => {
   ).toHaveProperty('disabled', true);
   fireEvent.click(screen.getByRole('button', { name: 'Neuere Anfragen' }));
   await screen.findAllByText('Fiktiv 0');
+  expect(inquiryReader().queryByText('Fiktiv 0')).toBeNull();
+  expect(document.querySelector('.website-inquiry')).toHaveProperty(
+    'open',
+    false,
+  );
   expect(offsets).toEqual(['0', '25', '0']);
 });
 

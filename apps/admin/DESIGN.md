@@ -247,6 +247,8 @@ Ein eigener Anwendungskopf mit Marken-Hero existiert nicht mehr; die Seitenleist
 
 **Mobile Buchungsleiste (DESIGN-27)** Unter 64 rem liegen Statuswahl, Speichern und der Stift gemeinsam vor dem Termin. Die Überschriften bleiben für assistive Technik verfügbar. Website-Anfragen und Hinweise zur Ressourcenkorrektur erhalten die volle Breite.
 
+**Originalanfragen im Postfach (DESIGN-28)** Ab 901 px bleibt die Liste beim Öffnen einer Anfrage stehen. Der Lesebereich rechts folgt der Auswahl. Schmalere Fenster zeigen das Original unter dem gewählten Eintrag. Der direkte Eventlink funktioniert unabhängig von der Auswahl. Beim Seitenwechsel werden nicht mehr enthaltene Anfragen geschlossen.
+
 **Mobile Kontaktakte (DESIGN-10)** zeigt bis 40 rem die lesbaren Daten mit mindestens 44 px hohen Telefon- und Mail-Links. Die Suche und der Export stehen in der über „Kontakte“ erreichbaren Liste. Der Stift öffnet den Dialog. „Kontaktdaten bearbeiten“ öffnet die Direktbearbeitung in der Akte. Solange Änderungen offen sind oder eine Prüfung erfordern, bleibt sie sichtbar. Am Schreibtisch stehen die Felder direkt bereit.
 
 **Website-Anfragen (DESIGN-09)** zeigen im Postfach die ersten beiden Formularwerte auf höchstens zwei Zeilen sowie die Eingangszeit. „Zum Event“ ist unabhängig von der aufklappbaren Originalanfrage und bleibt beim Öffnen an derselben Stelle. Bei fehlender Verknüpfung nutzt die Vorschau die volle Breite.
