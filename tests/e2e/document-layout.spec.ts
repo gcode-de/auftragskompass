@@ -662,6 +662,43 @@ test('document layout setup, preview, conflict recovery, and persistence work in
           expect(result.violations, `${theme} at ${width}px`).toEqual([]);
         }
       }
+      await page.setViewportSize({ width: 1280, height: 660 });
+      const first = settingsNavigation.getByRole('link', {
+        name: 'Stammdaten',
+        exact: true,
+      });
+      const last = settingsNavigation.getByRole('link', {
+        name: 'Passwort & Account',
+      });
+      await page.evaluate(() =>
+        window.scrollTo(0, document.documentElement.scrollHeight),
+      );
+      await page.screenshot({
+        path: testInfo.outputPath(`settings-end-${theme}.png`),
+      });
+      await expect(settingsNavigation).toBeInViewport({
+        ratio: 0.98,
+        timeout: 1400,
+      });
+      await expect(
+        settingsNavigation.locator('a[aria-current="page"]'),
+      ).toBeInViewport({ ratio: 1, timeout: 1400 });
+      const links = settingsNavigation.getByRole('link');
+      await expect(links).toHaveCount(17);
+      await first.focus();
+      for (let i = 1; i < 17; i++) await page.keyboard.press('Tab');
+      await expect(last).toBeFocused();
+      await expect(last).toBeInViewport({ ratio: 1 });
+      await last.press('Enter');
+      await expect(last).toHaveAttribute('aria-current', 'page');
+      await expect(last).toBeInViewport({ ratio: 1 });
+      await expect(
+        page.getByRole('heading', { name: 'Einstellungen', level: 1 }),
+      ).toBeInViewport();
+      await page.goBack();
+      await expect(layout.getByLabel('Absendername')).toHaveValue(
+        'Fictional Layout Studio',
+      );
       // UI-PARITY-01: the grouped link column needs 1100px; below it the
       // labeled select carries the same groups.
       await page.setViewportSize({ width: 1099, height: 844 });

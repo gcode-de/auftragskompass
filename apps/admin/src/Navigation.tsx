@@ -258,10 +258,39 @@ export function useWorkspaceRoute() {
 }
 export function SettingsNavigation() {
   const route = useWorkspaceRoute();
+  const navigation = useRef<HTMLElement | null>(null);
   const current = settingsHashes[route as keyof typeof settingsHashes];
   const selected = '#' + (current ?? 'settings');
+  useEffect(() => {
+    if (!isSettingsRoute(route)) return;
+    const nav = navigation.current!;
+    const active = nav.querySelector<HTMLElement>('a[aria-current="page"]');
+    if (!active) return;
+    // Keep the link visible across changes of orientation or viewport height.
+    // Only the navigation scrolls on resize, never the form being edited.
+    function reveal() {
+      if (!active || !active.offsetHeight) return;
+      const top = active.offsetTop;
+      if (
+        top < nav.scrollTop ||
+        top + active.offsetHeight > nav.scrollTop + nav.clientHeight
+      )
+        nav.scrollTop = top - (nav.clientHeight - active.offsetHeight) / 2;
+    }
+    if (active.offsetHeight)
+      document
+        .querySelector<HTMLElement>('.workspace-heading')
+        ?.scrollIntoView?.({ block: 'start' });
+    reveal();
+    window.addEventListener('resize', reveal);
+    return () => window.removeEventListener('resize', reveal);
+  }, [route]);
   return (
-    <nav className="settings-navigation" aria-label="Einstellungen">
+    <nav
+      className="settings-navigation"
+      aria-label="Einstellungen"
+      ref={navigation}
+    >
       <div className="settings-navigation-links">
         {settingsGroups.map((group) => {
           const links = group.links.map(([hash, label]) => (

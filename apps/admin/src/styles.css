@@ -944,6 +944,7 @@ a.workspace-title:hover {
     grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
     gap: 1.5rem;
     align-items: start;
+    overflow-x: clip;
   }
   #settings > :not(.settings-navigation) {
     grid-column: 2;
@@ -951,6 +952,13 @@ a.workspace-title:hover {
     min-width: 0;
   }
   .settings-navigation {
+    position: sticky;
+    top: 1rem;
+    /* Leave room for the workspace heading before scrolling. */
+    max-height: max(10rem, calc(100dvh - 9.5rem));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    align-self: start;
     grid-column: 1;
     grid-row: 1;
     padding: 0 1rem 0 0;

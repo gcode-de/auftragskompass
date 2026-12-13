@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-21 (BKP018.1b / UI-PARITY-01 / NF-09) – `fix: keep settings navigation reachable in long desktop forms`.
+      Auf dem Desktop bleibt die Bereichsauswahl beim Scrollen in langen
+      Einstellungen erreichbar. Alle 17 Links bleiben per Tastatur zugänglich.
+      Ein Wechsel zeigt den Anfang des Zielbereichs, ohne Eingaben zu verwerfen.
+      Die mobile Auswahl und Browser-Zurück bleiben funktionsfähig.
+
 - [x] DESIGN-20 (BKP016 / AG-02 / NF-09) – `feat: save document drafts from the keyboard without losing focus`.
       Strg+S oder ⌘S speichert gültige Änderungen innerhalb des Entwurfs
       über das vorhandene Formular. Kein zweiter Auftrag durch Tastenwiederholung.

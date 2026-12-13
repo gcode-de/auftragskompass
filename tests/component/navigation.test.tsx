@@ -233,6 +233,46 @@ test('settings navigation groups its areas like Bookitup in links and select', a
   expect(select.value).toBe('#settings-resources');
 });
 
+test('desktop settings keep the selected link visible without scrolling the page on resize', () => {
+  window.history.replaceState(null, '', '/#settings-security');
+  const height = vi
+    .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+    .mockReturnValue(44);
+  const top = vi
+    .spyOn(HTMLElement.prototype, 'offsetTop', 'get')
+    .mockReturnValue(800);
+  const scroll = vi.fn();
+  try {
+    render(
+      <>
+        <h1
+          className="workspace-heading"
+          ref={(el) => {
+            if (el) el.scrollIntoView = scroll;
+          }}
+        >
+          Einstellungen
+        </h1>
+        <SettingsNavigation />
+      </>,
+    );
+    const nav = screen.getByRole('navigation', { name: 'Einstellungen' });
+    expect(scroll).toHaveBeenCalledWith({ block: 'start' });
+    expect(nav.scrollTop).toBeGreaterThan(0);
+    nav.scrollTop = 0;
+    fireEvent.resize(window);
+    expect(nav.scrollTop).toBeGreaterThan(0);
+    expect(scroll).toHaveBeenCalledTimes(1);
+    height.mockReturnValue(0);
+    nav.scrollTop = 0;
+    fireEvent.resize(window);
+    expect(nav.scrollTop).toBe(0);
+  } finally {
+    height.mockRestore();
+    top.mockRestore();
+  }
+});
+
 test('the retired locations link redirects to events without a new history entry or query loss', () => {
   window.history.replaceState(null, '', '/?q=Fictional#locations');
   const before = window.history.length;
