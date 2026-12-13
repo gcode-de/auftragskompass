@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-20 (BKP016 / AG-02 / NF-09) – `feat: save document drafts from the keyboard without losing focus`.
+      Strg+S oder ⌘S speichert gültige Änderungen innerhalb des Entwurfs
+      über das vorhandene Formular. Kein zweiter Auftrag durch Tastenwiederholung.
+      Der Fokus kehrt zur Eingabe zurück, wenn er nicht bewusst gewechselt
+      wurde. Prüfung mit Tastatur, ungültigen Werten und beiden Modifikatortasten.
+
 - [x] DESIGN-19 (BKP013 / EA-01 / NF-09) – `feat: jump to contact and location from mobile event details`.
       In den mobilen Eventdetails führt eine Aktion im Kopf direkt zu Kontakt
       und Ort. Die vorhandene Gruppe öffnet sich, der Tastaturfokus folgt.

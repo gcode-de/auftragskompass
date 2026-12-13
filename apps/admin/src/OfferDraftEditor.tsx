@@ -16,6 +16,7 @@ import { registerUnsavedChanges } from './unsaved-changes.js';
 import { exactMinorUnits } from './FilesPanel.js';
 import { formatHundredths, parseHundredths } from './decimal.js';
 import { convertMinor } from './price-basis.js';
+import { Snackbar } from './Snackbar.js';
 import { DiscountField } from './DiscountField.js';
 import { PositionRemoveDialog } from './PositionRemoveDialog.js';
 import { useSmallBusiness, zeroRate } from './small-business.js';
@@ -799,6 +800,7 @@ export function OfferDraftEditor({
     [detail, setDetail] = useState<DraftDetail | null>(null),
     [loading, setLoading] = useState(false),
     [saving, setSaving] = useState(false),
+    [savedByKey, setSavedByKey] = useState(false),
     [legacy, setLegacy] = useState(false),
     [conflict, setConflict] = useState(false),
     [uncertain, setUncertain] = useState(false),
@@ -831,6 +833,7 @@ export function OfferDraftEditor({
     }),
     draggedLine = useRef(''),
     pendingMoveFocus = useRef<HTMLButtonElement | null>(null),
+    shortcutFocus = useRef<HTMLElement | null>(null),
     removeButtonRefs = useRef(new Map<string, HTMLButtonElement>()),
     request = useRef(0),
     lineSequence = useRef(0),
@@ -1512,6 +1515,7 @@ export function OfferDraftEditor({
     )
       return;
     busyRef.current = true;
+    setSavedByKey(false);
     setSaving(true);
     callbacks.current.onBusyChange(true);
     setMessage('');
@@ -1624,6 +1628,7 @@ export function OfferDraftEditor({
         paymentTermDays: saved.paymentTermDays ?? null,
         dueDate: saved.dueDate ?? null,
       });
+      setSavedByKey(Boolean(shortcutFocus.current));
       setMessage('Änderungen gespeichert.');
     } catch {
       setUncertain(true);
@@ -1636,6 +1641,40 @@ export function OfferDraftEditor({
       setSaving(false);
       callbacks.current.onBusyChange(false);
     }
+  }
+
+  // The field is temporarily disabled while the PUT is outstanding. Wait
+  // for React to re-enable it and respect a focus move during the request.
+  useEffect(() => {
+    if (saving) return;
+    const restore = shortcutFocus.current;
+    shortcutFocus.current = null;
+    if (restore?.isConnected && document.activeElement === document.body)
+      restore.focus({ preventScroll: true });
+  }, [saving, message]);
+
+  function saveShortcut(event: KeyboardEvent<HTMLFormElement>) {
+    if (
+      event.key.toLowerCase() !== 's' ||
+      (!event.ctrlKey && !event.metaKey) ||
+      event.altKey ||
+      event.shiftKey ||
+      event.nativeEvent.isComposing ||
+      (event.target instanceof Element &&
+        event.target.closest('dialog[open], [role="dialog"]'))
+    )
+      return;
+    event.preventDefault();
+    if (event.repeat || saveDisabled) return;
+    const active = document.activeElement;
+    shortcutFocus.current =
+      active instanceof HTMLInputElement ||
+      active instanceof HTMLTextAreaElement ||
+      active instanceof HTMLSelectElement
+        ? active
+        : null;
+    event.currentTarget.requestSubmit();
+    if (!busyRef.current) shortcutFocus.current = null;
   }
 
   function escape(event: KeyboardEvent<HTMLElement>) {
@@ -1673,6 +1712,8 @@ export function OfferDraftEditor({
             form={formId}
             className="primary-action"
             disabled={saveDisabled}
+            aria-keyshortcuts="Control+S Meta+S"
+            title="Speichern (Strg+S oder ⌘+S)"
           >
             Speichern
           </button>
@@ -1691,7 +1732,11 @@ export function OfferDraftEditor({
           </a>
         )}
       </div>
-      <p role={error ? 'alert' : 'status'}>{message}</p>
+      {savedByKey && !error && !needsSave ? (
+        <Snackbar message={message} />
+      ) : (
+        <p role={error ? 'alert' : 'status'}>{message}</p>
+      )}
       {finalizing && <p role="status">Dokument wird finalisiert …</p>}
       {legacy && (
         <p className="document-hint">
@@ -1702,7 +1747,11 @@ export function OfferDraftEditor({
       )}
       {detail && (
         <>
-          <form id={formId} onSubmit={(event) => void save(event)}>
+          <form
+            id={formId}
+            onSubmit={(event) => void save(event)}
+            onKeyDown={saveShortcut}
+          >
             {/* EDITOR-LAYOUT-01: the head fields are one named group instead of
                 a loose grid, so a narrow editor stacks them without squeezing a
                 label or a value. */}
@@ -2488,6 +2537,8 @@ export function OfferDraftEditor({
                 type="submit"
                 className="primary-action"
                 disabled={saveDisabled}
+                aria-keyshortcuts="Control+S Meta+S"
+                title="Speichern (Strg+S oder ⌘+S)"
               >
                 {saving ? 'Wird gespeichert …' : 'Änderungen speichern'}
               </button>

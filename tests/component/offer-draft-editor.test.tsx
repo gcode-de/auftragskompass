@@ -568,6 +568,114 @@ test('the header save targets the draft form and shares its disabled guards', as
   expect((invalidHeaderSave as HTMLButtonElement).disabled).toBe(true);
 });
 
+test('Ctrl or Meta+S saves a draft in its form and restores focus', async () => {
+  const { calls } = setup();
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Angebot Entwurf bearbeiten',
+    }),
+  );
+  const field = await screen.findByLabelText('Betreff'),
+    head = document.querySelector<HTMLElement>('.offer-draft-editor-heading')!;
+  fireEvent.change(field, { target: { value: 'Per Tastatur gespeichert' } });
+  const headerSave = within(head).getByRole('button', { name: 'Speichern' }),
+    footerSave = screen.getByRole('button', { name: 'Änderungen speichern' });
+  for (const button of [headerSave, footerSave]) {
+    expect(button.getAttribute('aria-keyshortcuts')).toBe('Control+S Meta+S');
+    expect(button.getAttribute('title')).toMatch(/Strg\+S/);
+  }
+
+  function shortcut(target: HTMLElement, options: KeyboardEventInit = {}) {
+    const event = new KeyboardEvent('keydown', {
+      key: 's',
+      bubbles: true,
+      cancelable: true,
+      ...options,
+    });
+    if (options.isComposing !== undefined)
+      Object.defineProperty(event, 'isComposing', {
+        value: options.isComposing,
+      });
+    fireEvent(target, event);
+    return event;
+  }
+
+  const saves = () =>
+    calls.filter(
+      (call) => call.url.endsWith('/draft') && call.method === 'PUT',
+    );
+  field.focus();
+  expect(
+    shortcut(field, { ctrlKey: true, repeat: true }).defaultPrevented,
+  ).toBe(true);
+  for (const options of [
+    { ctrlKey: true, altKey: true },
+    { ctrlKey: true, shiftKey: true },
+    { ctrlKey: true, isComposing: true },
+  ])
+    expect(shortcut(field, options).defaultPrevented).toBe(false);
+  expect(saves()).toHaveLength(0);
+  expect(shortcut(field, { ctrlKey: true }).defaultPrevented).toBe(true);
+  await screen.findByText('Änderungen gespeichert.');
+  await waitFor(() => expect(document.activeElement).toBe(field));
+  expect(saves()).toHaveLength(1);
+  expect(shortcut(field, { metaKey: true }).defaultPrevented).toBe(true);
+  fireEvent.change(screen.getByLabelText('Gültigkeit in Tagen'), {
+    target: { value: '999' },
+  });
+  expect(shortcut(field, { ctrlKey: true }).defaultPrevented).toBe(true);
+  expect(saves()).toHaveLength(1);
+  expect(shortcut(head, { ctrlKey: true }).defaultPrevented).toBe(false);
+});
+
+test('keyboard save does not steal focus after the user moves elsewhere', async () => {
+  let releaseSave!: (response: Response) => void;
+  const pendingSave = new Promise<Response>((resolve) => {
+    releaseSave = resolve;
+  });
+  const { calls } = setup({ put: () => pendingSave });
+  render(
+    <>
+      <button type="button">Elsewhere</button>
+      <EventDocuments {...props} />
+    </>,
+  );
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Angebot Entwurf bearbeiten',
+    }),
+  );
+  const subject = await screen.findByLabelText('Betreff');
+  fireEvent.change(subject, { target: { value: 'Per Tastatur gespeichert' } });
+  subject.focus();
+  const shortcut = new KeyboardEvent('keydown', {
+    key: 's',
+    metaKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  fireEvent(subject, shortcut);
+  expect(shortcut.defaultPrevented).toBe(true);
+  await waitFor(() =>
+    expect(
+      calls.some(
+        (call) => call.url.endsWith('/draft') && call.method === 'PUT',
+      ),
+    ).toBe(true),
+  );
+  const edited = {
+    ...content,
+    subject: 'Per Tastatur gespeichert',
+  };
+  const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
+  elsewhere.focus();
+  expect(document.activeElement).toBe(elsewhere);
+  releaseSave(Response.json(detail(edited, 2)));
+  await screen.findByText('Änderungen gespeichert.');
+  expect(document.activeElement).toBe(elsewhere);
+});
+
 test('without a template an offer is created blank, empty stays calm, and the first saved position reloads', async () => {
   const { calls } = setup({ template: null, documents: [] });
   const view = render(<EventDocuments {...props} />);

@@ -1707,7 +1707,25 @@ async function offerDraftScenario(browser: Browser) {
           `/api/v1/documents/${blankCreated.id}/draft` &&
         request.method() === 'PUT',
     );
-    await editor.getByRole('button', { name: 'Änderungen speichern' }).click();
+    const price = editor
+      .getByRole('group', { name: 'Position 1', exact: true })
+      .getByLabel('Einzelpreis (Brutto) in Euro');
+    await price.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await price.focus();
+    await page.screenshot({
+      path: test.info().outputPath('draft-before-save.png'),
+    });
+    await price.press('Control+s');
+    await expect(editor.getByRole('status')).toContainText(
+      'Änderungen gespeichert.',
+      { timeout: 3000 },
+    );
+    await expect(price).toBeFocused();
+    await expect(price).toBeInViewport({ ratio: 1 });
+    await expect(editor.getByRole('status')).toBeInViewport({ timeout: 1500 });
+    await page.screenshot({
+      path: test.info().outputPath('draft-after-save.png'),
+    });
     // DOC-PRODUCT-01.5: a draft saved without a discount names all three halves
     // as null instead of omitting them silently.
     expect((await blankSaveRequest).postDataJSON()).toMatchObject({
@@ -1715,9 +1733,6 @@ async function offerDraftScenario(browser: Browser) {
       totalDiscountValue: null,
       totalDiscountNote: null,
     });
-    await expect(editor.getByRole('status')).toContainText(
-      'Änderungen gespeichert.',
-    );
     expect(
       (
         await pool.query<{

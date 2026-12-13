@@ -231,6 +231,8 @@ Ein eigener Anwendungskopf mit Marken-Hero existiert nicht mehr; die Seitenleist
 
 **Kontakt und Ort (DESIGN-19)** Unter 64 rem springt eine Aktion neben „Zurück“ direkt zur geöffneten Kontaktgruppe der Eventdetails. Der Fokus liegt auf der Überschrift zum Ein- und Ausklappen, direkt unter der Kopfleiste. Telefon, E-Mail und Anschrift bleiben in der vorhandenen Akte. Der Sprung verändert weder den URL-Verlauf noch den aktiven Bereich.
 
+**Entwurf per Tastatur (DESIGN-20)** In den Formularfeldern speichert Strg+S oder ⌘S gültige Änderungen. Die Speichertasten geben den Kurzbefehl als Titel und über aria-keyshortcuts an. Eine kurze Bestätigung erscheint auch mitten in langen Entwürfen. Wenn die Eingabe während des Speicherns den Fokus verliert, erhält sie ihn ohne Scrollen zurück, sofern der Nutzer kein anderes Element gewählt hat.
+
 **Mobile Kontaktakte (DESIGN-10)** zeigt bis 40 rem die lesbaren Daten mit mindestens 44 px hohen Telefon- und Mail-Links. Die Suche und der Export stehen in der über „Kontakte“ erreichbaren Liste. Der Stift öffnet den Dialog. „Kontaktdaten bearbeiten“ öffnet die Direktbearbeitung in der Akte. Solange Änderungen offen sind oder eine Prüfung erfordern, bleibt sie sichtbar. Am Schreibtisch stehen die Felder direkt bereit.
 
 **Website-Anfragen (DESIGN-09)** zeigen im Postfach die ersten beiden Formularwerte auf höchstens zwei Zeilen sowie die Eingangszeit. „Zum Event“ ist unabhängig von der aufklappbaren Originalanfrage und bleibt beim Öffnen an derselben Stelle. Bei fehlender Verknüpfung nutzt die Vorschau die volle Breite.
