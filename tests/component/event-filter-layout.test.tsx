@@ -181,6 +181,47 @@ test('the filter groups form one context column left of the results', async () =
   expect(within(context).getByTestId('inquiry-count').textContent).toBe('1');
 });
 
+test('desktop filter controls retain keyboard focus while synchronizing the URL', async () => {
+  vi.stubGlobal('fetch', mocker());
+  render(<EventPanel csrfToken="csrf" />);
+  await screen.findByRole('link', { name: /Synthetic event/ });
+
+  async function activateAndKeepFocus(control: HTMLElement, expected: RegExp) {
+    control.focus();
+    fireEvent.click(control);
+    expect(document.activeElement).toBe(control);
+    await waitFor(() => expect(window.location.search).toMatch(expected));
+  }
+
+  await activateAndKeepFocus(
+    screen.getByRole('button', { name: 'Gebucht' }),
+    /statuses=inquiry/,
+  );
+  await activateAndKeepFocus(
+    screen.getByRole('button', { name: /Anfragen/ }),
+    /^$/,
+  );
+  await activateAndKeepFocus(
+    screen.getByRole('button', { name: 'Dieser Monat' }),
+    /from=/,
+  );
+  await activateAndKeepFocus(
+    screen.getByRole('radio', { name: /Ohne Datum/ }),
+    /undated=true/,
+  );
+
+  const search = screen.getByLabelText('Events suchen');
+  fireEvent.change(search, { target: { value: 'synthetic query' } });
+  await activateAndKeepFocus(
+    screen.getByRole('button', { name: 'Events filtern' }),
+    /q=synthetic\+query/,
+  );
+  await activateAndKeepFocus(
+    screen.getByRole('button', { name: 'Eventfilter zurücksetzen' }),
+    /^$/,
+  );
+});
+
 test('the mobile access names the active criteria and resets the applied filter', async () => {
   mobileLayout();
   shimDialog();

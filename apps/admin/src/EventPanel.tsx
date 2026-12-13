@@ -1049,7 +1049,10 @@ export function EventPanel({
   // one draft until „Ergebnisse anzeigen“.
   function filterPanel(mobile: boolean) {
     const drafting = mobile && filterDraft !== null,
-      values = (drafting && filterDraft) || appliedFilterValues(urlSearch);
+      values = (drafting && filterDraft) || appliedFilterValues(urlSearch),
+      appliedControlsKey = mobile
+        ? 'event-filter-draft'
+        : urlSearch + ':' + timeZone;
     const choose = (patch: Partial<FilterValues>) => {
       if (drafting) setFilterDraft({ ...values, ...patch });
       else updateUrlSearch({ ...values, ...patch });
@@ -1081,18 +1084,13 @@ export function EventPanel({
       );
     }
     return (
-      <form
-        className="event-filter-form"
-        // The column re-initialises from the applied URL after every write; the
-        // sheet must not remount while its draft is being edited.
-        key={mobile ? 'event-filter-draft' : urlSearch + ':' + timeZone}
-        onSubmit={applyFilters}
-      >
+      <form className="event-filter-form" onSubmit={applyFilters}>
         <fieldset disabled={busy || !timeZone}>
           <legend>Eventfilter</legend>
           <label>
             Events suchen
             <input
+              key={'event-filter-search:' + appliedControlsKey}
               ref={filterSearch}
               placeholder="Events durchsuchen"
               name="q"
@@ -1201,6 +1199,7 @@ export function EventPanel({
               available inside „Eigener Zeitraum“. The sheet opens the group
               imperatively so a re-render never folds it back. */}
           <details
+            key={'event-filter-range:' + appliedControlsKey}
             className="custom-range"
             ref={mobile ? rangeDetails : undefined}
             open={
@@ -1283,6 +1282,7 @@ export function EventPanel({
           <label>
             Nach Eventart filtern
             <select
+              key={'event-filter-type:' + appliedControlsKey}
               name="eventTypeId"
               value={drafting ? values.eventTypeId : undefined}
               defaultValue={drafting ? undefined : values.eventTypeId}

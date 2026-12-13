@@ -191,6 +191,12 @@ test('the event list reads like Bookitup in both themes', async ({ page }) => {
   await cancelled.press('Space');
   await expect(cancelled).toHaveAttribute('aria-pressed', 'true');
   await expect(list.getByText('Fiktiv abgesagt')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('status-focus.png') });
+  await expect(cancelled).toBeFocused({ timeout: 1500 });
+  await page.keyboard.press('Shift+Tab');
+  await expect(
+    status.getByRole('button', { name: 'Nicht verfügbar' }),
+  ).toBeFocused();
   expect(new URL(page.url()).searchParams.get('statuses')).toBe(
     'inquiry,option,booked,cancelled',
   );
@@ -240,4 +246,39 @@ test('global search is labelled on desktop and compact on phones', async ({
     ).toBeLessThanOrEqual(width);
     await page.getByRole('button', { name: 'Suche schließen' }).click();
   }
+});
+
+test('desktop filters keep keyboard focus and restore applied fields from history', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 768 });
+  await open(page);
+  const filters = page.getByRole('complementary', { name: 'Eventfilter' });
+  const search = filters.getByLabel('Events suchen', { exact: true });
+  const apply = filters.getByRole('button', {
+    name: 'Events filtern',
+    exact: true,
+  });
+  const reset = filters.getByRole('button', {
+    name: 'Eventfilter zurücksetzen',
+  });
+  await search.fill('Fiktive Hochzeit');
+  await apply.press('Enter');
+  await expect(page).toHaveURL(/q=Fiktive\+Hochzeit/);
+  await expect(apply).toBeFocused();
+  await reset.press('Enter');
+  await expect(search).toHaveValue('');
+  await expect(reset).toBeFocused();
+  await page.goBack();
+  await expect(search).toHaveValue('Fiktive Hochzeit');
+  const next = filters.getByRole('button', { name: 'Nächster Monat' });
+  await next.press('Space');
+  await expect(next).toHaveAttribute('aria-pressed', 'true');
+  await expect(next).toBeFocused();
+  const chronological = filters.getByRole('radio', { name: 'Chronologisch' });
+  await chronological.press('ArrowDown');
+  const undated = filters.getByRole('radio', { name: /Ohne Datum/ });
+  await expect(undated).toBeChecked();
+  await expect(undated).toBeFocused();
+  await expect(next).toHaveAttribute('aria-pressed', 'false');
 });

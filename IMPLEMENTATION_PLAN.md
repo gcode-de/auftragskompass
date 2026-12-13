@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-16 (BKP007 / UI-BKP-02 / NF-09) – `fix: retain keyboard focus when combining event filters`.
+      Die Tastatur bleibt nach Auswahl in der Filterspalte beim ausgelösten
+      Status, Zeitraum oder Sortierfeld. URL, Zurück-Navigation, Übernahme
+      freier Eingaben und mobile Filterentwürfe bleiben funktionsfähig.
+
 - [x] DESIGN-15 (BKP007 / UI-BKP-02 / NF-09) – `style: keep booking filters in view on laptop screens`.
       Bei einer Fensterhöhe von 768 px bleiben alle fünf Buchungsstatus
       ohne Scrollen erreichbar. Zeitraum und Status sind klar gruppiert.
