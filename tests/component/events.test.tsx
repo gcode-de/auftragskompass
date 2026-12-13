@@ -1583,9 +1583,7 @@ test('a start makes the business date read-only and derived while date-only and 
   await findRow();
   const date = () => screen.getByLabelText('Eventdatum') as HTMLInputElement;
   expect(date().readOnly).toBe(false);
-  expect(
-    screen.getByText(/Ohne Datum bleibt das Event undatiert/),
-  ).toBeTruthy();
+  expect(screen.getByText(/Uhrzeiten unter „Weitere Angaben“/)).toBeTruthy();
   fireEvent.change(screen.getByLabelText('Eventname'), {
     target: { value: 'Synthetic date only' },
   });
@@ -1633,9 +1631,7 @@ test('a start makes the business date read-only and derived while date-only and 
     target: { value: '' },
   });
   expect(date().readOnly).toBe(false);
-  expect(
-    screen.getByText(/Ohne Datum bleibt das Event undatiert/),
-  ).toBeTruthy();
+  expect(screen.getByText(/Uhrzeiten unter „Weitere Angaben“/)).toBeTruthy();
 });
 
 test('duplicating an event preserves every advanced value for editing', async () => {

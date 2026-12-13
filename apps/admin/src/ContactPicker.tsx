@@ -97,6 +97,7 @@ export function ContactPicker({
   search,
   idPrefix,
   label = 'Kunde suchen',
+  compact = false,
   value,
   selected,
   hiddenName,
@@ -110,6 +111,7 @@ export function ContactPicker({
   // A prefix keeps every id unique when two forms share the document.
   idPrefix: string;
   label?: string;
+  compact?: boolean;
   value: string;
   selected: ContactHit | null;
   hiddenName: string;
@@ -134,6 +136,7 @@ export function ContactPicker({
         <input
           ref={input}
           name="contactSearch"
+          placeholder={compact ? 'Name, Ort oder Kontaktdaten' : undefined}
           type="search"
           maxLength={200}
           autoComplete="off"
@@ -148,7 +151,9 @@ export function ContactPicker({
           }}
         />
       </label>
-      <p id={helpId}>Sucht nach Name, Ansprechpartner, Ort und Kontaktdaten.</p>
+      <p id={helpId} className={compact ? 'sr-only' : undefined}>
+        Sucht nach Name, Ansprechpartner, Ort und Kontaktdaten.
+      </p>
       <input type="hidden" name={hiddenName} value={value} />
       <p className="contact-picker-current">
         <span>
@@ -160,7 +165,9 @@ export function ContactPicker({
                   ? ' (Archiviert/Inaktiv)'
                   : ''
               }`
-            : 'Kein Kunde ausgewählt – das Event bleibt ohne Kundenbezug.'}
+            : compact
+              ? 'Kein Kunde ausgewählt'
+              : 'Kein Kunde ausgewählt – das Event bleibt ohne Kundenbezug.'}
         </span>
         {value && (
           <button

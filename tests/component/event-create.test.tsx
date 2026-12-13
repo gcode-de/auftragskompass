@@ -190,12 +190,20 @@ test('a date-only create stores the business date and never invents midnight', a
   await openCreate();
   expect(
     screen.getByText(
-      'Datum, Kunde oder Eventart genügen. Alles Weitere ist optional.',
+      'Für den Start reicht ein Datum, ein Kunde oder die Eventart.',
     ),
   ).toBeTruthy();
   expect(
     screen.getByLabelText('Eventdatum').getAttribute('aria-describedby'),
   ).toBe('event-create-date-help');
+  const picker = screen.getByLabelText('Kunde suchen');
+  expect(picker.getAttribute('placeholder')).toBe(
+    'Name, Ort oder Kontaktdaten',
+  );
+  expect(
+    document.getElementById(picker.getAttribute('aria-describedby')!)
+      ?.textContent,
+  ).toContain('Ansprechpartner');
   const ids = Array.from(document.querySelectorAll('[id]'), (element) =>
     element.getAttribute('id'),
   );

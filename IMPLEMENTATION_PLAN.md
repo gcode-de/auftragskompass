@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-17 (BKP012 / EA-02 / NF-09) – `style: bring new event actions into reach on small screens`.
+      Beim Anlegen sind Datum, Kundensuche, Eventart und Speichern auf
+      kleinen Bildschirmen ohne unnötiges Scrollen erreichbar. Zusätzliche
+      Angaben und Kontaktanlage bleiben tastaturbedienbar. Prüfung bei
+      320, 390 und 1280 px in beiden Farbschemata.
+
 - [x] DESIGN-16 (BKP007 / UI-BKP-02 / NF-09) – `fix: retain keyboard focus when combining event filters`.
       Die Tastatur bleibt nach Auswahl in der Filterspalte beim ausgelösten
       Status, Zeitraum oder Sortierfeld. URL, Zurück-Navigation, Übernahme

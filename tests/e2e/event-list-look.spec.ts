@@ -282,3 +282,68 @@ test('desktop filters keep keyboard focus and restore applied fields from histor
   await expect(undated).toBeFocused();
   await expect(next).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('new event keeps its main controls in reach on small screens', async ({
+  page,
+}) => {
+  await open(page);
+  const trigger = page.getByRole('button', {
+    name: 'Event anlegen',
+    exact: true,
+  });
+  const dialog = page.getByRole('dialog', { name: 'Neues Event' });
+  for (const theme of ['light', 'dark']) {
+    if ((await page.locator('html').getAttribute('data-theme')) !== theme)
+      await page.getByRole('button', { name: /modus aktivieren/i }).click();
+    for (const [width, height] of [
+      [1280, 720],
+      [390, 680],
+      [320, 568],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await trigger.click();
+      await expect(dialog.getByLabel('Eventdatum')).toBeFocused();
+      await page.screenshot({
+        path: test.info().outputPath(`new-event-${width}-${theme}.png`),
+      });
+      expect
+        .soft(await dialog.evaluate((el) => el.scrollHeight - el.clientHeight))
+        .toBeLessThanOrEqual(1);
+      expect(
+        await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      const save = dialog.getByRole('button', { name: 'Event speichern' });
+      await expect(save).toBeInViewport({ ratio: 1 });
+      for (const control of [
+        save,
+        dialog.getByLabel('Kunde suchen'),
+        dialog.getByRole('combobox', { name: 'Eventart' }),
+        dialog.getByRole('button', { name: 'Dialog schließen' }),
+      ])
+        expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(
+          44,
+        );
+      const advanced = dialog.locator('summary').first();
+      await expect(advanced).toHaveCSS('display', 'list-item', {
+        timeout: 1000,
+      });
+      await advanced.press('Enter');
+      await expect(
+        dialog.getByLabel('Eventname', { exact: true }),
+      ).toBeVisible();
+      await advanced.press('Enter');
+      if (width === 320)
+        expect(
+          (
+            await new AxeBuilder({ page })
+              .include('.event-create-dialog')
+              .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+              .analyze()
+          ).violations,
+        ).toEqual([]);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(trigger).toBeFocused();
+    }
+  }
+});

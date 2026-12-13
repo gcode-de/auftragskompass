@@ -327,7 +327,7 @@ export function EventCreateDialog({
       <header className="event-create-header" hidden={view === 'contact'}>
         <div>
           <h2 id="event-create-title">Neues Event</h2>
-          <p>Datum, Kunde oder Eventart genügen. Alles Weitere ist optional.</p>
+          <p>Für den Start reicht ein Datum, ein Kunde oder die Eventart.</p>
         </div>
         <button
           type="button"
@@ -374,7 +374,7 @@ export function EventCreateDialog({
           <p id="event-create-date-help">
             {dateDerived
               ? 'Wird aus dem Beginn übernommen. Um das Datum zu ändern, den Beginn ändern.'
-              : 'Ohne Datum bleibt das Event undatiert. Uhrzeiten sind optional und stehen unter „Weitere Angaben“.'}
+              : 'Uhrzeiten unter „Weitere Angaben“.'}
           </p>
           {scheduleErrors.eventDate && (
             <p
@@ -387,6 +387,7 @@ export function EventCreateDialog({
           )}
           <ContactPicker
             idPrefix="event-create"
+            compact
             search={contactSearch}
             value={primaryContactId}
             selected={chosen}
