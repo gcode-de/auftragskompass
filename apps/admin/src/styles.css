@@ -1025,6 +1025,7 @@ a.workspace-title:hover {
   color: var(--muted);
 }
 .document-layout-form fieldset {
+  display: block;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -1038,6 +1039,17 @@ a.workspace-title:hover {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   gap: 0.75rem 1rem;
+}
+.document-layout-sender,
+.document-layout-footer {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.document-layout-sender {
+  margin-bottom: 0.75rem;
+}
+#document-tax-number-help {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
 }
 .document-layout-fields label {
   display: grid;
@@ -1117,6 +1129,15 @@ a.workspace-title:hover {
   .document-layout-summary div {
     grid-template-columns: 1fr;
     gap: 0.15rem;
+  }
+  .document-layout-sender {
+    grid-template-columns: minmax(0, 35fr) minmax(0, 65fr);
+  }
+  .document-layout-sender > label:nth-child(-n + 2) {
+    grid-column: 1 / -1;
+  }
+  .document-layout-footer {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .mobile-menu {

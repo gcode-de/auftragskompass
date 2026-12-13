@@ -841,7 +841,7 @@ export function DocumentLayoutPanel({
           >
             <fieldset disabled={disabled}>
               <legend>Absender</legend>
-              <div className="document-layout-fields">
+              <div className="document-layout-fields document-layout-sender">
                 <label>
                   Absendername
                   <input
@@ -974,7 +974,7 @@ export function DocumentLayoutPanel({
                   bleiben frei. Die Bankverbindung erscheint auf allen Belegen
                   als vierte Spalte.
                 </p>
-                <div className="document-layout-fields">
+                <div className="document-layout-fields document-layout-footer">
                   {footerFields.map((field) => (
                     <label key={field}>
                       {footerColumns[field]}

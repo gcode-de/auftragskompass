@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-14 (BKP018 / DV-04 / NF-09) – `fix: group document layout settings by available width`.
+      In den Einstellungen passen Absender und Geschäftsfußzeile auf breiten
+      Flächen in jeweils zwei Zeilen. Auf dem Handy stehen Postleitzahl und Ort
+      nebeneinander, längere Eingaben behalten die volle Breite. Abnahme per
+      Chromium mit beiden Farbschemata, Tastaturreihenfolge und Überlaufprüfung.
+
 - [x] DESIGN-13 (BKP016 / AG-02 / NF-09) – `feat: save document drafts from the editor header`.
       In geänderten Entwürfen tritt „Speichern“ oben an die Stelle der
       gesperrten Vorschau. Beide Speicherwege verwenden dasselbe Formular

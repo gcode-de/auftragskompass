@@ -547,6 +547,45 @@ test('document layout setup, preview, conflict recovery, and persistence work in
         await page.setViewportSize({ width, height: 844 });
         await expect(layout.getByLabel('Mittlere Spalte')).toBeVisible();
         await expect(layout.getByLabel('Rechte Spalte')).toBeVisible();
+        const [sender, street, postal, city, left, middle, right, bank] =
+          await Promise.all(
+            [
+              'Absendername',
+              'Straße',
+              'Postleitzahl',
+              'Ort',
+              'Linke Spalte',
+              'Mittlere Spalte',
+              'Rechte Spalte',
+              'Bankverbindung',
+            ].map(async (name) => {
+              const box = (await layout.getByLabel(name).boundingBox())!;
+              expect(box.height).toBeGreaterThanOrEqual(44);
+              return box;
+            }),
+          );
+        const taxLabel = await layout
+          .getByText('Steuernummer / USt-IdNr', { exact: true })
+          .boundingBox();
+        expect(taxLabel!.y - (city!.y + city!.height)).toBeGreaterThanOrEqual(
+          10,
+        );
+        expect(postal!.y).toBeCloseTo(city!.y, 0);
+        expect(postal!.x + postal!.width).toBeLessThan(city!.x);
+        if (width === 1280) {
+          expect(sender!.y).toBeCloseTo(street!.y, 0);
+          expect(left!.y).toBeCloseTo(middle!.y, 0);
+          expect(right!.y).toBeCloseTo(bank!.y, 0);
+          expect(left!.y).toBeLessThan(right!.y);
+        } else if (width <= 390) {
+          expect(city!.width).toBeGreaterThan(postal!.width);
+          expect(sender!.y).toBeLessThan(street!.y);
+          expect(left!.y).toBeLessThan(middle!.y);
+          await layout.getByLabel('Postleitzahl').press('Tab');
+          await expect(layout.getByLabel('Ort')).toBeFocused();
+          await layout.getByLabel('Ort').blur();
+          await page.evaluate(() => window.scrollTo(0, 0));
+        }
         if (width <= 900) {
           await expect(settingsSelect).toBeVisible();
           await expect(
