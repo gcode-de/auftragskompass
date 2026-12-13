@@ -921,12 +921,42 @@ async function offerDraftScenario(browser: Browser) {
     await totalDiscount
       .getByLabel('Anmerkung zum Gesamtrabatt (optional)')
       .fill('Fictional total discount');
+    const draftHeader = editor.locator('.offer-draft-editor-heading');
+    const saveAtTop = draftHeader.getByRole('button', {
+      name: 'Speichern',
+      exact: true,
+    });
+    for (const width of [1280, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      if (width >= 390) {
+        expect(
+          (await draftHeader.locator('h5').boundingBox())!.height,
+        ).toBeLessThan(32);
+      }
+      await draftHeader.evaluate((node) =>
+        window.scrollBy(0, node.getBoundingClientRect().top - 98),
+      );
+      await page.screenshot({
+        path: test.info().outputPath(`save-draft-${width}.png`),
+      });
+      expect(
+        await draftHeader.evaluate(
+          (node) => node.scrollWidth - node.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(1);
+    }
+    await expect(saveAtTop).toBeEnabled({ timeout: 3000 });
+    expect((await saveAtTop.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     const draftSaveRequest = page.waitForRequest(
       (request) =>
         new URL(request.url()).pathname ===
           `/api/v1/documents/${draftId}/draft` && request.method() === 'PUT',
     );
-    await editor.getByRole('button', { name: 'Änderungen speichern' }).click();
+    await saveAtTop.press('Enter');
+    await expect(
+      draftHeader.getByRole('link', { name: 'Vorschau', exact: true }),
+    ).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 900 });
     const savedDraft = (await draftSaveRequest).postDataJSON() as {
       lines: Array<Record<string, unknown>>;
       totalDiscountKind: string | null;

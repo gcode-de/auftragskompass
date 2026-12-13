@@ -4996,6 +4996,12 @@ a.offer-draft-preview {
   font-weight: 600;
   text-decoration: none;
 }
+/* Keep the title in place when the action switches between preview and save. */
+.offer-draft-editor-heading > .primary-action {
+  min-width: 5.75rem;
+  margin: 0;
+  padding-inline: 0.625rem;
+}
 .offer-draft-editor-heading h5 {
   margin: 0.25rem 0;
   font-size: 1rem;

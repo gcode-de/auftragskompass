@@ -509,10 +509,10 @@ test('a draft opens focused with editable saved positions and previews only pers
     target: { value: 'Noch nicht gespeichert' },
   });
   expect(screen.queryByRole('link', { name: 'Vorschau öffnen' })).toBeNull();
-  // An unsaved draft disables the head preview as well.
+  // An unsaved draft replaces preview with a form-associated save action.
   expect(
-    within(head as HTMLElement).getByRole('button', { name: 'Vorschau' }),
-  ).toHaveProperty('disabled', true);
+    within(head as HTMLElement).getByRole('button', { name: 'Speichern' }),
+  ).toHaveProperty('disabled', false);
   expect(
     screen.getByText('Bitte zuerst speichern, damit die Vorschau stimmt.'),
   ).toBeTruthy();
@@ -521,6 +521,51 @@ test('a draft opens focused with editable saved positions and previews only pers
   ).toHaveProperty('disabled', true);
   expect(hasUnsavedChanges()).toBe(true);
   expect(calls.some((call) => call.url.endsWith('/preview'))).toBe(false);
+});
+
+test('the header save targets the draft form and shares its disabled guards', async () => {
+  const { calls } = setup();
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Angebot Entwurf bearbeiten',
+    }),
+  );
+  await screen.findByLabelText('Betreff');
+
+  const head = document.querySelector<HTMLElement>(
+    '.offer-draft-editor-heading',
+  )!;
+  expect(within(head).getByRole('link', { name: 'Vorschau' })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Betreff'), {
+    target: { value: 'Fiktives geändertes Angebot' },
+  });
+  const headerSave = within(head).getByRole('button', { name: 'Speichern' });
+  const form = document.querySelector<HTMLFormElement>(
+    '.offer-draft-editor form',
+  )!;
+  expect(form.id).not.toBe('');
+  expect(headerSave.getAttribute('form')).toBe(form.id);
+  expect((headerSave as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(headerSave);
+  await screen.findByText('Änderungen gespeichert.');
+  expect(
+    calls.some(
+      (call) =>
+        call.url.endsWith('/draft') &&
+        call.method === 'PUT' &&
+        (call.body as { subject?: string }).subject ===
+          'Fiktives geändertes Angebot',
+    ),
+  ).toBe(true);
+
+  fireEvent.change(screen.getByLabelText('Gültigkeit in Tagen'), {
+    target: { value: '999' },
+  });
+  const invalidHeaderSave = within(head).getByRole('button', {
+    name: 'Speichern',
+  });
+  expect((invalidHeaderSave as HTMLButtonElement).disabled).toBe(true);
 });
 
 test('without a template an offer is created blank, empty stays calm, and the first saved position reloads', async () => {

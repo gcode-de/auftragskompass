@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-13 (BKP016 / AG-02 / NF-09) – `feat: save document drafts from the editor header`.
+      In geänderten Entwürfen tritt „Speichern“ oben an die Stelle der
+      gesperrten Vorschau. Beide Speicherwege verwenden dasselbe Formular
+      und dieselben Prüfungen. Nach erfolgreicher Speicherung ist die
+      Vorschau wieder verfügbar. Abnahme per Tastatur, mobil und am Desktop.
+
 - [x] DESIGN-12 (BKP009 / RE-02 / NF-09) – `fix: separate resource names from stock in responsive lists`.
       Ressourcennamen und Bestand bleiben optisch getrennt. Auch lange Werte,
       Kategorie, Zustand und eine Sperre sind vollständig erkennbar. Jede

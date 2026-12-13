@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   type FormEvent,
@@ -790,6 +791,7 @@ export function OfferDraftEditor({
   onProtectedChange,
   onSavedMetadata,
 }: Props) {
+  const formId = useId();
   const [values, setValues] = useState<DraftValues | null>(null),
     [baseline, setBaseline] = useState<DraftValues | null>(null),
     [lineValues, setLineValues] = useState<DraftLineValues[]>([]),
@@ -911,6 +913,18 @@ export function OfferDraftEditor({
         }
       }),
     isBlocked = conflict || uncertain;
+  const saveDisabled =
+    !values ||
+    !needsSave ||
+    !validDays ||
+    !validDocumentDay ||
+    !validServiceDay ||
+    !validPaymentTerm ||
+    !validTotalDiscount ||
+    !validLines ||
+    busy ||
+    loading ||
+    isBlocked;
   const savedDiscount = detail ? savedTotalDiscount(detail) : null;
   const [liveTotals, setLiveTotals] = useState<LiveTotals | null>(null),
     [liveFailed, setLiveFailed] = useState(false);
@@ -1639,7 +1653,7 @@ export function OfferDraftEditor({
       onKeyDown={escape}
     >
       {/* UI-BKP-06: Bookitup's editor head - the way back as a breadcrumb
-          "Dateien / …", the preview as the one blue action on the right. */}
+          "Dateien / …", save changes before offering a preview. */}
       <div className="offer-draft-editor-heading">
         <p className="offer-draft-breadcrumb">
           <button
@@ -1653,7 +1667,16 @@ export function OfferDraftEditor({
           <span aria-hidden="true">/</span>
         </p>
         <h5 id={'offer-editor-' + documentId}>{editorHeading(kind)}</h5>
-        {dirty || legacy || busy || loading || isBlocked || !validLines ? (
+        {detail && needsSave ? (
+          <button
+            type="submit"
+            form={formId}
+            className="primary-action"
+            disabled={saveDisabled}
+          >
+            Speichern
+          </button>
+        ) : dirty || legacy || busy || loading || isBlocked || !validLines ? (
           <button type="button" className="primary-action" disabled>
             Vorschau
           </button>
@@ -1679,7 +1702,7 @@ export function OfferDraftEditor({
       )}
       {detail && (
         <>
-          <form onSubmit={(event) => void save(event)}>
+          <form id={formId} onSubmit={(event) => void save(event)}>
             {/* EDITOR-LAYOUT-01: the head fields are one named group instead of
                 a loose grid, so a narrow editor stacks them without squeezing a
                 label or a value. */}
@@ -2464,19 +2487,7 @@ export function OfferDraftEditor({
               <button
                 type="submit"
                 className="primary-action"
-                disabled={
-                  !values ||
-                  !needsSave ||
-                  !validDays ||
-                  !validDocumentDay ||
-                  !validServiceDay ||
-                  !validPaymentTerm ||
-                  !validTotalDiscount ||
-                  !validLines ||
-                  busy ||
-                  loading ||
-                  isBlocked
-                }
+                disabled={saveDisabled}
               >
                 {saving ? 'Wird gespeichert …' : 'Änderungen speichern'}
               </button>
