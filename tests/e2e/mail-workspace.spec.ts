@@ -69,6 +69,15 @@ test('the mailbox has its own main navigation and returns from the mobile reader
         ],
       });
     }
+    if (url.pathname.startsWith('/api/v1/mail/messages/00000000-')) {
+      expect(route.request().method()).toBe('GET');
+      return route.fulfill({
+        json: {
+          bodyText: 'Fiktiver Eingang ' + url.pathname.slice(-1),
+          cc: '',
+        },
+      });
+    }
     if (url.pathname === '/api/v1/mail/messages/' + id)
       return route.fulfill({
         json: { bodyText: 'Hallo, hier ist das fiktive Angebot.', cc: '' },
@@ -144,6 +153,42 @@ test('the mailbox has its own main navigation and returns from the mobile reader
     page.getByRole('button', { name: /Unerledigt: Fiktive Kundin/ }),
   ).toBeVisible();
   await page.screenshot({ path: info.outputPath('postfach-eingang-320.png') });
+  const first = page.getByRole('button', {
+    name: /Unerledigt: Fiktive Kundin/,
+  });
+  await first.click();
+  const reader = page.getByRole('article', { name: 'Gewählte Mail' });
+  await expect(reader.getByText('Fiktiver Eingang 3')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('read-mobile.png') });
+  const previous = reader.getByRole('button', { name: 'Vorherige Mail' });
+  const next = reader.getByRole('button', { name: 'Nächste Mail' });
+  await expect(previous).toBeDisabled({ timeout: 1500 });
+  await expect(reader.getByText('1 von 3')).toBeVisible();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const action of [previous, next]) {
+      const box = (await action.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
+  await page.setViewportSize({ width: 320, height: 844 });
+  await next.click();
+  await expect(reader.getByText('Fiktiver Eingang 2')).toBeVisible();
+  await next.press('Enter');
+  await expect(reader.getByText('Fiktiver Eingang 1')).toBeVisible();
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await expect(reader.getByText('2 von 3')).toBeVisible();
+  await back.click();
+  await expect(
+    page.getByRole('button', { name: /Anfrage Firmenfeier/ }),
+  ).toBeFocused();
+  await expect(first).toBeVisible();
 });
 
 // IMAP-03a: an unassigned incoming mail, its suggestion and "Event zuweisen" in

@@ -536,6 +536,18 @@ export function MailWorkspace({
   const visible = groups.flatMap(({ key, rows: members }) =>
     expanded.has(key) ? members : members.slice(0, 1),
   );
+  const selectedIndex = visible.findIndex((row) => row.id === selected?.id);
+  function navigateRelative(delta: number) {
+    if (busy || assigning || creatingContact || draft) return false;
+    const next = visible[selectedIndex < 0 ? 0 : selectedIndex + delta];
+    if (!next) return false;
+    const button = document.querySelector<HTMLButtonElement>(
+      `[data-mail-id="${CSS.escape(next.id)}"]`,
+    );
+    if (!button) return false;
+    void open(next, button);
+    return true;
+  }
   const keys = useRef<(event: KeyboardEvent) => void>(() => undefined);
   keys.current = (event) => {
     if (
@@ -558,16 +570,8 @@ export function MailWorkspace({
       return;
     const key = event.key.toLowerCase();
     if (key === 'j' || key === 'k') {
-      const at = visible.findIndex((row) => row.id === selected?.id);
-      const next = visible[at === -1 ? 0 : at + (key === 'j' ? 1 : -1)] ?? null;
-      const button = next
-        ? document.querySelector<HTMLButtonElement>(
-            `[data-mail-id="${CSS.escape(next.id)}"]`,
-          )
-        : null;
-      if (!next || !button) return;
-      event.preventDefault();
-      void open(next, button);
+      const delta = key === 'j' ? 1 : -1;
+      if (navigateRelative(delta)) event.preventDefault();
     } else if (
       key === 'e' &&
       selected?.direction === 'in' &&
@@ -995,7 +999,62 @@ export function MailWorkspace({
               <>
                 {/* MAIL-UI-02: the actions on top of the mail, as in Bookitup. */}
                 <div className="mail-reader-actions">
-                  <BackButton disabled={busy} onClick={() => closeReader()} />
+                  {folder !== 'Entwürfe' &&
+                  selectedIndex >= 0 &&
+                  visible.length > 1 ? (
+                    <div className="mail-reader-navigation">
+                      <BackButton
+                        disabled={busy}
+                        onClick={() => closeReader()}
+                      />
+                      <div className="mail-reader-steps">
+                        <span aria-live="polite" aria-atomic="true">
+                          {selectedIndex + 1} von {visible.length}
+                        </span>
+                        {[
+                          {
+                            delta: -1,
+                            label: 'Vorherige Mail',
+                            path: 'M15 18l-6-6 6-6',
+                          },
+                          {
+                            delta: 1,
+                            label: 'Nächste Mail',
+                            path: 'M9 18l6-6-6-6',
+                          },
+                        ].map(({ delta, label, path }) => (
+                          <button
+                            key={delta}
+                            type="button"
+                            className="mail-reader-step"
+                            aria-label={label}
+                            title={label}
+                            disabled={
+                              busy ||
+                              assigning ||
+                              !!creatingContact ||
+                              !visible[selectedIndex + delta]
+                            }
+                            onClick={() => navigateRelative(delta)}
+                          >
+                            <svg
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              aria-hidden="true"
+                            >
+                              <path d={path} />
+                            </svg>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <BackButton disabled={busy} onClick={() => closeReader()} />
+                  )}
                   {detail &&
                     (folder === 'Entwürfe' ||
                       (selected.sendState === 'failed' &&

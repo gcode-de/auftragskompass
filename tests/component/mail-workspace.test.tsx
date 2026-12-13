@@ -1443,6 +1443,16 @@ test('folders show their open numbers and the keyboard walks and finishes mails'
   ).toBeTruthy();
   fireEvent.keyDown(window, { key: 'k' });
   await screen.findByRole('heading', { name: 'Erste Frage' });
+  const previous = screen.getByRole('button', { name: 'Vorherige Mail' });
+  const next = screen.getByRole('button', { name: 'Nächste Mail' });
+  expect(previous).toHaveProperty('disabled', true);
+  fireEvent.click(next);
+  await screen.findByRole('heading', { name: 'Zweite Frage' });
+  expect(screen.getByText('2 von 2')).toBeTruthy();
+  expect(next).toHaveProperty('disabled', true);
+  fireEvent.click(previous);
+  await screen.findByRole('heading', { name: 'Erste Frage' });
+  expect(screen.getByText('1 von 2')).toBeTruthy();
   // A key typed into a field is text, not a command.
   const search = document.createElement('input');
   document.body.append(search);

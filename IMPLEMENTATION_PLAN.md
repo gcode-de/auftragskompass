@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-29 (BKP022 / MAIL-UI-04 / NF-09) – `feat: navigate consecutive messages inside the mail reader`.
+      Pfeile und Positionsanzeige erschließen die sichtbaren Nachrichten
+      einer Postfachseite direkt im Lesebereich. Die Grenzen respektieren
+      Gruppierung und Entwürfe. Abnahme per Touch und Tastatur, mit
+      Rückkehr zur richtigen Zeile und ohne Änderung des Bearbeitungsstands.
+
 - [x] DESIGN-28 (BKP022 / MAIL-UI-04 / NF-09) – `feat: read website inquiries alongside the inbox list`.
       Am Schreibtisch öffnet die Auswahl die Originalanfrage in einem
       Lesebereich neben der Liste. Beim Wechsel bleiben die Zeilen stabil.
