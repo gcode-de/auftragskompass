@@ -988,6 +988,20 @@ export function EventPanel({
       entries: group.entries.map((entry) => entry.row),
     }));
   const visibleGroups = viewingRemoved ? [] : groups;
+  const agendaStatuses = statuses.map((entry) => entry.code);
+  const agendaSelectedStatuses = selectedStatuses(urlSearch, agendaStatuses);
+  const inquiryOnly =
+    agendaSelectedStatuses.size === 1 && agendaSelectedStatuses.has('inquiry');
+  const agendaDatePreset = activeDatePreset(urlSearch, now, timeZone);
+  const upcomingRange = datePresetRange('upcoming', now, timeZone);
+  function toggleAgendaInquiries() {
+    updateUrlSearch({ status: '', statuses: inquiryOnly ? '' : 'inquiry' });
+  }
+  function toggleAgendaUpcoming() {
+    if (agendaDatePreset === 'upcoming')
+      updateUrlSearch({ from: '', to: '', undated: '' });
+    else if (upcomingRange) updateUrlSearch({ ...upcomingRange, undated: '' });
+  }
   // A modal sheet makes the list behind it inert, so it is opened only in the
   // narrow frame and closes again when the column returns.
   useEffect(() => {
@@ -1428,13 +1442,41 @@ export function EventPanel({
                   {activeCriteria}
                 </span>
               </button>
+              <button
+                type="button"
+                aria-pressed={inquiryOnly}
+                disabled={busy || !timeZone}
+                onClick={toggleAgendaInquiries}
+              >
+                Anfragen
+              </button>
+              <button
+                type="button"
+                aria-pressed={agendaDatePreset === 'upcoming'}
+                disabled={busy || !timeZone}
+                onClick={toggleAgendaUpcoming}
+              >
+                Ab heute
+              </button>
               {activeCriteria > 0 && (
                 <button
                   type="button"
-                  className="tertiary-action"
+                  className="agenda-reset"
+                  aria-label="Zurücksetzen"
+                  title="Zurücksetzen"
                   onClick={() => updateUrlSearch(emptyEventFilters)}
                 >
-                  Zurücksetzen
+                  <svg
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M3 4v6h6M3.3 10a9 9 0 1 1 2.2 8.3" />
+                  </svg>
                 </button>
               )}
             </div>

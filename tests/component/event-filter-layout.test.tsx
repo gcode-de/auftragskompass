@@ -742,3 +742,28 @@ test('the desktop column keeps writing each choice immediately', async () => {
   expect(pushes).toHaveBeenCalledTimes(4);
   expect(window.location.search).toBe('');
 });
+
+test('mobile agenda shortcuts preserve the search and replace only incompatible dates', async () => {
+  mobileLayout();
+  shimDialog();
+  window.history.replaceState(null, '', '/?q=Synthetic&undated=true');
+  vi.stubGlobal('fetch', mocker());
+  render(<EventPanel csrfToken="csrf" />);
+  await screen.findByRole('link', { name: /Synthetic event/ });
+  const inquiry = screen.getByRole('button', { name: /^Anfragen/ });
+  const upcoming = screen.getByRole('button', { name: 'Ab heute' });
+  const pushes = vi.spyOn(window.history, 'pushState');
+  fireEvent.click(inquiry);
+  expect(pushes).toHaveBeenCalledTimes(1);
+  expect(window.location.search).toContain('undated=true');
+  expect(window.location.search).toContain('statuses=inquiry');
+  fireEvent.click(upcoming);
+  expect(pushes).toHaveBeenCalledTimes(2);
+  expect(window.location.search).not.toContain('undated');
+  expect(window.location.search).toMatch(/from=\d{4}-\d{2}-\d{2}/);
+  expect(window.location.search).toContain('statuses=inquiry');
+  fireEvent.click(inquiry);
+  fireEvent.click(upcoming);
+  expect(window.location.search).toBe('?q=Synthetic');
+  expect(sheet().open).toBe(false);
+});

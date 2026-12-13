@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-25 (BKP007.3 / EV-04 / NF-09) – `feat: filter mobile events by inquiry and upcoming dates in one tap`.
+      Auf dem Telefon schalten „Anfragen“ und „Ab heute“ direkt
+      in der Agenda den jeweiligen Filter ein und aus. Beide Filter lassen
+      sich kombinieren. Suche, andere Kriterien, Abbrechen im Filterdialog
+      und der Zurück-Weg bleiben erhalten. Abnahme ab 320 px und per Tastatur.
+
 - [x] DESIGN-24 (BKP014 / EV-04 / NF-09) – `feat: group events into a responsive monthly agenda`.
       Eine zusammenhängende Monatsagenda löst die einzelnen Schattenkarten ab.
       Datum, Zeit, Anlass, Ort, Status und Belegung bilden am Schreibtisch

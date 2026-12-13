@@ -439,3 +439,62 @@ test('long contact names stay inside event cards across layout changes', async (
     }
   }
 });
+
+test('mobile agenda combines inquiry and upcoming views without opening filters', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await open(page);
+  await expect(page.getByText('Fiktive Hochzeit')).toBeVisible();
+  const bar = page.locator('.event-filter-access');
+  const inquiry = bar.getByRole('button', { name: /^Anfragen/ });
+  const upcoming = bar.getByRole('button', { name: 'Ab heute' });
+  await page.screenshot({
+    path: test.info().outputPath('quick-views.png'),
+    fullPage: true,
+  });
+  await expect(inquiry).toBeVisible({ timeout: 1500 });
+  await inquiry.press('Space');
+  await expect(inquiry).toHaveAttribute('aria-pressed', 'true');
+  await expect(inquiry).toBeFocused();
+  await expect(page).toHaveURL(/statuses=inquiry/);
+  await expect(page.getByText('Fiktive Firmenfeier')).toHaveCount(0);
+  await upcoming.click();
+  await expect(page).toHaveURL(/from=\d{4}-\d{2}-\d{2}/);
+  await expect(inquiry).toHaveAttribute('aria-pressed', 'true');
+  await expect(upcoming).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const button of await bar.getByRole('button').all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+    const positions = await bar.getByRole('button').evaluateAll((buttons) =>
+      buttons.map((button) => ({
+        top: button.getBoundingClientRect().top,
+        overflow: button.scrollWidth - button.clientWidth,
+      })),
+    );
+    expect(new Set(positions.map(({ top }) => top)).size).toBe(1);
+    expect(positions.every(({ overflow }) => overflow <= 1)).toBe(true);
+    await page.screenshot({
+      path: test.info().outputPath('quick-active-' + width + '.png'),
+    });
+  }
+  await bar.getByRole('button', { name: /^Filter/ }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: /^Anfragen/ }).click();
+  await page.keyboard.press('Escape');
+  await expect(inquiry).toHaveAttribute('aria-pressed', 'true');
+  await upcoming.click();
+  await expect(page).not.toHaveURL(/from=/);
+  await page.goBack();
+  await expect(upcoming).toHaveAttribute('aria-pressed', 'true');
+  await inquiry.click();
+  await expect(page).not.toHaveURL(/statuses=/);
+  await expect(upcoming).toHaveAttribute('aria-pressed', 'true');
+  await bar.getByRole('button', { name: 'Zurücksetzen' }).click();
+  await expect(upcoming).toHaveAttribute('aria-pressed', 'false');
+});
