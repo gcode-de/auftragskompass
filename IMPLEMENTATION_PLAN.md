@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-27 (BKP013 / EV-04 / NF-09) – `feat: bring event status and schedule into the mobile opening view`.
+      Die mobile Eventakte bündelt Status, Speichern und Bearbeiten.
+      Bei 390 × 844 ist der Terminbeginn über der festen Navigation
+      sichtbar. Abnahme bei 320 und 390 px ohne verkleinerte Aktionen.
+
 - [x] DESIGN-26 (BKP013 / EV-04 / NF-09) – `feat: organize event details around a booking action bar`.
       Status und Speichern stehen am Schreibtisch direkt über den
       zusammengehörigen Stammdaten. Beginn und Ende stehen nebeneinander,

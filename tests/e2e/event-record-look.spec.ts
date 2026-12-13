@@ -675,6 +675,23 @@ test('the list clears old deep links and opens the top of a simpler mobile event
   );
   await expect(title).not.toBeFocused();
   await page.screenshot({ path: test.info().outputPath('event-on-open.png') });
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const overview = record.locator('.event-detail-overview');
+    expect((await overview.boundingBox())!.height).toBeLessThan(180);
+    for (const action of await overview.getByRole('button').all()) {
+      const box = (await action.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+    const start = (await record.getByLabel('Terminbeginn').boundingBox())!;
+    const dock = (await record.locator('.record-navigation').boundingBox())!;
+    expect(start.y + start.height).toBeLessThanOrEqual(dock.y);
+    if (width === 390) {
+      const end = (await record.getByLabel('Terminende').boundingBox())!;
+      expect(end.y + end.height).toBeLessThanOrEqual(dock.y);
+    }
+  }
   // WebKit on macOS uses Option-Tab for links and buttons by default.
   await page.keyboard.press(
     test.info().project.use.browserName === 'webkit' &&

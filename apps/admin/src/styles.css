@@ -4199,6 +4199,86 @@ summary {
 /* UI-BKP-03: below 64rem the record reads top to bottom; the rare actions
    move below the work area instead of sitting at the top. */
 @media (max-width: 63.99rem) {
+  /* DESIGN-27: put the booking controls on one compact surface before the
+     event fields, without changing their form or focus order. */
+  .event-detail-overview {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    align-items: start;
+    gap: 0.35rem 0.5rem;
+    padding: 0.55rem;
+  }
+  .event-detail-overview > .card-head {
+    display: contents;
+  }
+  #event-panel-details,
+  .event-detail-overview > form legend,
+  .event-detail-overview > .card-head > h4 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .event-detail-overview > .card-head > button {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: end;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .event-detail-overview > .website-inquiry {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+    margin: 0;
+  }
+  .event-detail-overview > form {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    margin: 0;
+    align-self: end;
+  }
+  .event-detail-overview > form > fieldset {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: end;
+    gap: 0.35rem;
+    padding: 0;
+    margin: 0;
+    border: 0;
+  }
+  .event-detail-overview > form > fieldset > label {
+    min-width: 0;
+  }
+  .event-detail-overview > form > fieldset > label select {
+    min-height: 44px;
+  }
+  .event-detail-overview > form > fieldset > button {
+    min-height: 44px;
+    margin: 0;
+  }
+  .event-detail-overview > .secondary-action {
+    grid-column: 1 / -1;
+    min-height: 44px;
+    margin: 0;
+    padding-block: 0.35rem;
+    white-space: normal;
+    text-align: center;
+  }
+  .event-detail-overview > .website-inquiry > summary {
+    min-height: 44px;
+    padding-block: 0.75rem;
+  }
+  .event-detail-overview > .website-inquiry > p {
+    margin-block: 0.25rem 0.5rem;
+  }
   .event-record-top-actions {
     display: flex;
     align-items: center;
