@@ -3071,6 +3071,48 @@ summary {
   gap: 0;
   margin: 0 0 0.75rem;
 }
+@media (min-width: 1024px) {
+  .event-context .event-filter-form > fieldset,
+  .event-context .event-sorting {
+    gap: 0.25rem;
+  }
+  .event-context .event-filter-form > fieldset > label:last-of-type,
+  .event-context .event-filter-actions {
+    margin-inline: 0.625rem;
+  }
+  .event-context .event-sorting label,
+  .event-context .event-quick-filters .quick-filter {
+    padding-left: 1.5rem;
+  }
+  .event-context .event-sorting label.sort-choice-active::before,
+  .event-context .event-quick-filters .quick-filter-active::before {
+    left: 0.75rem;
+  }
+  .event-context .date-presets,
+  .event-context .status-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.25rem;
+    padding-inline: 0.375rem;
+  }
+  .event-context .date-presets .date-preset,
+  .event-context .status-choices .status-choice {
+    min-width: 0;
+    padding-inline: 1.125rem 0.125rem;
+    border-radius: var(--radius-field);
+    overflow-wrap: anywhere;
+  }
+  .event-context
+    :is(.date-preset-active, .status-choice[aria-pressed='true'])::before {
+    left: 0.375rem;
+  }
+  .event-context .status-choices > .filter-heading {
+    padding-left: 0.25rem;
+    grid-column: 1 / -1;
+  }
+  .event-context .status-choices > .status-choice:last-child:nth-child(even) {
+    grid-column: 1 / -1;
+  }
+}
 /* Booking status: a coloured marker and a tinted row when chosen, like
    Bookitup; the text keeps AA contrast through the darker status ink. */
 .status-choice[aria-pressed='true'] {

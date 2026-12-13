@@ -1281,7 +1281,7 @@ export function EventPanel({
             );
           })()}
           <label>
-            Filtereventart
+            Nach Eventart filtern
             <select
               name="eventTypeId"
               value={drafting ? values.eventTypeId : undefined}

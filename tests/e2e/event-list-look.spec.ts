@@ -137,6 +137,22 @@ test('the event list reads like Bookitup in both themes', async ({ page }) => {
       path: test.info().outputPath(`event-list-1440-${theme}.png`),
       fullPage: true,
     });
+    for (const width of [1280, 1024]) {
+      await page.setViewportSize({ width, height: 768 });
+      await page.screenshot({
+        path: test.info().outputPath(`filters-${width}-${theme}.png`),
+      });
+      const choices = column.locator('.status-choice');
+      await expect(choices).toHaveCount(5);
+      for (const choice of await choices.all()) {
+        const box = (await choice.boundingBox())!;
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.y + box.height).toBeLessThanOrEqual(768);
+      }
+      expect(
+        await column.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBe(0);
+    }
     for (const width of [320, 390, 768]) {
       await page.setViewportSize({ width, height: 900 });
       await page.screenshot({
@@ -171,7 +187,9 @@ test('the event list reads like Bookitup in both themes', async ({ page }) => {
   }
   // Choosing "Abgesagt" adds the cancelled event; the choice is in the URL.
   const status = page.getByRole('group', { name: 'Buchungsstatus' });
-  await status.getByRole('button', { name: 'Abgesagt' }).click();
+  const cancelled = status.getByRole('button', { name: 'Abgesagt' });
+  await cancelled.press('Space');
+  await expect(cancelled).toHaveAttribute('aria-pressed', 'true');
   await expect(list.getByText('Fiktiv abgesagt')).toBeVisible();
   expect(new URL(page.url()).searchParams.get('statuses')).toBe(
     'inquiry,option,booked,cancelled',

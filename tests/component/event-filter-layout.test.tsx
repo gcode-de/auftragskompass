@@ -167,11 +167,11 @@ test('the filter groups form one context column left of the results', async () =
       .getByRole('link', { name: 'Liste' })
       .getAttribute('aria-current'),
   ).toBe('page');
-  // The existing controls keep their labels and their meanings.
+  // The status, event type and sort controls have accessible names.
   expect(
     within(context).getByRole('group', { name: 'Buchungsstatus' }),
   ).toBeTruthy();
-  expect(within(context).getByLabelText('Filtereventart')).toBeTruthy();
+  expect(within(context).getByLabelText('Nach Eventart filtern')).toBeTruthy();
   expect(
     within(context)
       .getByRole('group', { name: 'Sortieren' })

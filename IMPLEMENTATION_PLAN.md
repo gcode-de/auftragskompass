@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-15 (BKP007 / UI-BKP-02 / NF-09) – `style: keep booking filters in view on laptop screens`.
+      Bei einer Fensterhöhe von 768 px bleiben alle fünf Buchungsstatus
+      ohne Scrollen erreichbar. Zeitraum und Status sind klar gruppiert.
+      44-px-Ziele, Auswahlmarkierung, Tastatur und mobiler Filter bleiben erhalten.
+
 - [x] DESIGN-14 (BKP018 / DV-04 / NF-09) – `fix: group document layout settings by available width`.
       In den Einstellungen passen Absender und Geschäftsfußzeile auf breiten
       Flächen in jeweils zwei Zeilen. Auf dem Handy stehen Postleitzahl und Ort

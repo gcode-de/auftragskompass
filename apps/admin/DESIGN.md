@@ -221,6 +221,8 @@ Ein eigener Anwendungskopf mit Marken-Hero existiert nicht mehr; die Seitenleist
 
 **Dokumentlayout (DESIGN-14)** Absender und Geschäftsfußzeile nutzen je zwei Spalten. Bis 38 rem nehmen Name, Straße und die Textfelder der Fußzeile jeweils eine ganze Zeile ein. Postleitzahl und Ort teilen sich eine Zeile im Verhältnis 35 zu 65. Die Steuernummer hat einen eigenen Abschnitt mit direkt zugeordnetem Hinweis.
 
+**Eventfilter am Schreibtisch (DESIGN-15)** Ab 1024 px stehen Zeiträume und Buchungsstatus in zwei Spalten. Die Beschriftungen beginnen auf einer Linie mit den Sortieroptionen. Ein aktiver Filter bleibt an Markierung und Fettdruck erkennbar. Alle fünf Status bleiben bei 768 px Fensterhöhe und Standardtext ohne Scrollen erreichbar. „Nach Eventart filtern“ benennt die Auswahl auch im mobilen Filter.
+
 **Mobile Kontaktakte (DESIGN-10)** zeigt bis 40 rem die lesbaren Daten mit mindestens 44 px hohen Telefon- und Mail-Links. Die Suche und der Export stehen in der über „Kontakte“ erreichbaren Liste. Der Stift öffnet den Dialog. „Kontaktdaten bearbeiten“ öffnet die Direktbearbeitung in der Akte. Solange Änderungen offen sind oder eine Prüfung erfordern, bleibt sie sichtbar. Am Schreibtisch stehen die Felder direkt bereit.
 
 **Website-Anfragen (DESIGN-09)** zeigen im Postfach die ersten beiden Formularwerte auf höchstens zwei Zeilen sowie die Eingangszeit. „Zum Event“ ist unabhängig von der aufklappbaren Originalanfrage und bleibt beim Öffnen an derselben Stelle. Bei fehlender Verknüpfung nutzt die Vorschau die volle Breite.
