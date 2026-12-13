@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-10 (BKP011 / KO-01 / NF-09) – `feat: bring related events and contact actions into mobile reach`.
+      Die mobile Kontaktakte zeigt zuerst die gespeicherten Angaben und
+      verknüpften Events. Die Direktbearbeitung öffnet auf Wunsch, bleibt bei
+      ungespeicherten Änderungen sichtbar und ist am Desktop immer verfügbar.
+      Abnahme bei 320, 390 und 1280 px mit Tastatur, Kontaktlinks und Escape.
+
 - [x] DESIGN-09 (BKP022 / MAIL-UI-04 / NF-09) – `feat: open events directly from incoming website inquiries`.
       Im Mailordner „Anfragen“ zeigen geschlossene Zeilen Formularwerte
       und Eingangszeit. Verknüpfte Events sind ohne Aufklappen erreichbar.

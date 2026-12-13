@@ -17,7 +17,7 @@ test('contact field Escape cancels and blur saves normalized values', async ({
     country: 'DE',
     email: '',
     phone: '',
-    mobile: '',
+    mobile: '+49 000 123456',
     state: 'active',
   };
   let writes = 0;
@@ -37,6 +37,17 @@ test('contact field Escape cancels and blur saves normalized values', async ({
       };
       return route.fulfill({ json: row });
     }
+    if (path === `/api/v1/contacts/${id}/events`)
+      return route.fulfill({
+        json: [
+          {
+            id: '55555555-5555-4555-8555-555555555555',
+            name: 'Fiktive Feier',
+            eventDate: '2031-07-12',
+            status: 'booked',
+          },
+        ],
+      });
     if (path === '/api/v1/contacts') return route.fulfill({ json: [row] });
     if (path === `/api/v1/contacts/${id}`) return route.fulfill({ json: row });
     if (path === '/api/v1/events')
@@ -73,7 +84,13 @@ test('contact field Escape cancels and blur saves normalized values', async ({
   await expect(
     page.getByRole('link', { name: 'fictional@example.invalid' }),
   ).toBeVisible();
-  for (const width of [320, 1280]) {
+  const related = page.getByRole('link', { name: 'Fiktive Feier' });
+  const toggle = editor.getByRole('button', {
+    name: 'Kontaktdaten bearbeiten',
+  });
+  await expect(related).toBeVisible();
+  for (const width of [390, 320, 1280]) {
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.setViewportSize({ width, height: 900 });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
@@ -82,6 +99,31 @@ test('contact field Escape cancels and blur saves normalized values', async ({
       path: test.info().outputPath(`contact-inline-${width}.png`),
       fullPage: true,
     });
+    if (width === 1280) {
+      await expect(toggle).toBeHidden();
+      await expect(email).toBeVisible();
+      continue;
+    }
+    expect((await related.boundingBox())!.y).toBeLessThan(800);
+    for (const link of [
+      page.locator('.contact-record a[href^="mailto:"]'),
+      page.locator('.contact-record a[href^="tel:"]'),
+    ]) {
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    await expect(email).toBeHidden();
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(email).toBeVisible();
+    await email.fill('invalid');
+    await email.press('Tab');
+    await expect(email).toBeVisible();
+    await expect(toggle).toBeDisabled();
+    await email.press('Escape');
+    await expect(toggle).toBeEnabled();
+    await toggle.click();
+    await expect(email).toBeHidden();
+    expect(writes).toBe(1);
   }
   await email.fill('invalid');
   page.once('dialog', (dialog) => dialog.dismiss());

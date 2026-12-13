@@ -73,6 +73,7 @@ export function ContactInlineEditor({
   const [invalid, setInvalid] = useState<Partial<Record<keyof Input, boolean>>>(
     {},
   );
+  const [expanded, setExpanded] = useState(false);
   function clearInvalid(key: keyof Input) {
     setInvalid((current) => ({ ...current, [key]: false }));
   }
@@ -124,6 +125,12 @@ export function ContactInlineEditor({
     read,
     onConfirmed,
   });
+  const protectedContent =
+    save.dirty ||
+    Object.values(invalid).some(Boolean) ||
+    save.status === 'review' ||
+    save.status === 'paused';
+  const isExpanded = expanded || protectedContent;
   useLayoutEffect(() => {
     onDirtyChange?.(save.dirty);
   });
@@ -176,6 +183,26 @@ export function ContactInlineEditor({
   return (
     <section aria-label="Kontaktdaten direkt bearbeiten">
       <h3>Kontaktdaten bearbeiten</h3>
+      <button
+        type="button"
+        className="contact-inline-toggle secondary-action"
+        aria-expanded={isExpanded}
+        disabled={protectedContent}
+        onClick={() => setExpanded((current) => !current)}
+      >
+        Kontaktdaten bearbeiten
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d={isExpanded ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />
+        </svg>
+      </button>
       <p>
         Änderungen werden beim Verlassen eines Feldes gespeichert. Escape
         verwirft die aktuelle Eingabe.

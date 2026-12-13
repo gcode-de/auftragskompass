@@ -2253,6 +2253,55 @@ time {
   font-size: 1.125rem;
   font-weight: 700;
 }
+.contact-inline-toggle {
+  display: none;
+}
+@media (max-width: 40rem) {
+  #contacts[data-record] .contacts-context {
+    display: none;
+  }
+  .contact-record-crumbs {
+    position: static;
+  }
+  .contact-record dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.125rem;
+  }
+  .contact-record dt {
+    font-size: 0.8125rem;
+  }
+  .contact-record dd > a,
+  .contact-event-list a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    overflow-wrap: anywhere;
+  }
+  .contact-record-address h3 {
+    margin-top: 0;
+  }
+  .contact-record > section:has(.contact-inline-toggle) {
+    padding: 0.3rem 0.6rem;
+  }
+  .contact-record > section:has(.contact-inline-toggle) > h3,
+  .contact-inline-toggle[aria-expanded='false'] ~ * {
+    display: none;
+  }
+  .contact-inline-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    border: 0;
+    padding-inline: 0.5rem;
+    text-align: left;
+  }
+  .contact-inline-toggle svg {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex-shrink: 0;
+  }
+}
 .contact-event-tabs {
   display: flex;
   gap: 1.25rem;

@@ -473,12 +473,12 @@ test('the record keeps one quiet breadcrumb back and an icon edit action', async
   await screen.findByText('Synthetic Company');
   const details = await openRecord();
   const buttons = within(details).getAllByRole('button');
-  // The removal action stays in the footer alongside quiet record controls.
+  // The mobile disclosure is the only secondary action in the record.
   expect(
-    buttons.filter((button) =>
-      (button.getAttribute('class') ?? '').includes('secondary-action'),
-    ),
-  ).toHaveLength(0);
+    buttons.filter((button) => button.classList.contains('secondary-action')),
+  ).toEqual([
+    within(details).getByRole('button', { name: 'Kontaktdaten bearbeiten' }),
+  ]);
   expect(
     buttons
       .filter((button) =>

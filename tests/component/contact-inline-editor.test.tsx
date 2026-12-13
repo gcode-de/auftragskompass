@@ -28,6 +28,42 @@ const contact = {
   mobile: '',
   state: 'active',
 };
+test('contact details disclosure expands on demand and cannot hide a dirty value', () => {
+  vi.stubGlobal('fetch', vi.fn());
+  render(
+    <ContactInlineEditor
+      contact={contact}
+      csrfToken="synthetic"
+      onConfirmed={vi.fn()}
+    />,
+  );
+  const heading = screen.getByRole('heading', {
+    name: 'Kontaktdaten bearbeiten',
+  });
+  const toggle = screen.getByRole('button', {
+    name: 'Kontaktdaten bearbeiten',
+  });
+  expect(heading.nextElementSibling).toBe(toggle);
+  expect(toggle.className).toContain('contact-inline-toggle');
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(toggle.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+  const name = screen.getByLabelText('Name / Firma') as HTMLInputElement;
+  fireEvent.change(name, { target: { value: 'Unsaved name' } });
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect((toggle as HTMLButtonElement).disabled).toBe(true);
+  expect(name.value).toBe('Unsaved name');
+  fireEvent.keyDown(name, { key: 'Escape' });
+  expect(name.value).toBe('Synthetic');
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect((toggle as HTMLButtonElement).disabled).toBe(false);
+});
+
 test('Escape cancels a field; a later blur saves and adopts the returned version', async () => {
   const fetcher = vi.fn(
     async (_input: RequestInfo | URL, options?: RequestInit) =>
