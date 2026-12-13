@@ -498,3 +498,43 @@ test('mobile agenda combines inquiry and upcoming views without opening filters'
   await bar.getByRole('button', { name: 'Zurücksetzen' }).click();
   await expect(upcoming).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('applied criteria can be read and removed individually from the agenda', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await page.goto(
+    '/?q=Fiktiv&statuses=booked&from=2031-12-01&to=2032-12-31#events',
+  );
+  await expect(page.getByText('Fiktive Firmenfeier')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('criteria.png') });
+  const group = page.getByRole('group', { name: 'Aktive Eventfilter' });
+  await expect(group).toBeVisible({ timeout: 1500 });
+  await expect(group.getByRole('button')).toHaveCount(3);
+  await expect(group).toContainText('Gebucht');
+  await expect(group).toContainText('01.12.2031');
+  await expect(group).toContainText('31.12.2032');
+  await group.getByRole('button', { name: /Fiktiv/ }).press('Enter');
+  await expect(group.getByRole('button', { name: /01.12.2031/ })).toBeFocused();
+  await expect(page).not.toHaveURL(/q=/);
+  await expect(page).toHaveURL(/statuses=booked/);
+  await expect(page).toHaveURL(/to=2032-12-31/);
+  await page.goBack();
+  await expect(group).toContainText('Fiktiv');
+  await group.getByRole('button', { name: /Gebucht/ }).click();
+  await expect(page).not.toHaveURL(/statuses=/);
+  await group.getByRole('button', { name: /01.12.2031/ }).click();
+  await expect(page).not.toHaveURL(/from=|to=/);
+  await expect(page).toHaveURL(/q=Fiktiv/);
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto('/?q=' + 'Fiktiv'.repeat(16) + '&status=inquiry#events');
+  await expect(group.getByRole('button')).toHaveCount(1);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(group.getByRole('button')).toHaveCount(2);
+  await group.getByRole('button', { name: /Anfrage/ }).click();
+  await expect(page).not.toHaveURL(/status=/);
+});

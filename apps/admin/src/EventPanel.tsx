@@ -230,6 +230,7 @@ export function EventPanel({
     filterDrawer = useRef<HTMLDialogElement>(null),
     filterTrigger = useRef<HTMLButtonElement>(null),
     filterSearch = useRef<HTMLInputElement>(null),
+    eventResults = useRef<HTMLDivElement>(null),
     rangeDetails = useRef<HTMLDetailsElement>(null);
   currentSearch.current = urlSearch;
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -988,12 +989,68 @@ export function EventPanel({
       entries: group.entries.map((entry) => entry.row),
     }));
   const visibleGroups = viewingRemoved ? [] : groups;
-  const agendaStatuses = statuses.map((entry) => entry.code);
-  const agendaSelectedStatuses = selectedStatuses(urlSearch, agendaStatuses);
-  const inquiryOnly =
-    agendaSelectedStatuses.size === 1 && agendaSelectedStatuses.has('inquiry');
+  const inquiryOnly = statusView.size === 1 && statusView.has('inquiry');
   const agendaDatePreset = activeDatePreset(urlSearch, now, timeZone);
   const upcomingRange = datePresetRange('upcoming', now, timeZone);
+  const activeEventFilters: { label: string; clear: Partial<FilterValues> }[] =
+    [];
+  const {
+    q,
+    from,
+    to,
+    status,
+    statuses: codes,
+    eventTypeId,
+  } = appliedFilterValues(urlSearch);
+  if (q.trim())
+    activeEventFilters.push({ label: 'Suche: ' + q.trim(), clear: { q: '' } });
+  if (
+    (wide || agendaDatePreset !== 'upcoming') &&
+    (from || to || undatedOnly)
+  ) {
+    const date = (value: string) =>
+      value.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3.$2.$1');
+    const label = undatedOnly
+      ? 'Ohne Datum'
+      : from && to
+        ? date(from) + ' – ' + date(to)
+        : from
+          ? 'Ab ' + date(from)
+          : 'Bis ' + date(to);
+    activeEventFilters.push({
+      label,
+      clear: { from: '', to: '', undated: '' },
+    });
+  }
+  if ((status || codes) && (wide || !inquiryOnly) && statuses.length) {
+    const labels = statuses
+      .filter((entry) => statusView.has(entry.code))
+      .map((entry) => entry.label);
+    activeEventFilters.push({
+      label: 'Status: ' + (labels.join(', ') || 'Keiner'),
+      clear: { status: '', statuses: '' },
+    });
+  }
+  if (eventTypeId)
+    activeEventFilters.push({
+      label:
+        'Eventart: ' +
+        (types.find((type) => type.id === eventTypeId)?.name ??
+          'Nicht verfügbar'),
+      clear: { eventTypeId: '' },
+    });
+  function removeActiveFilter(index: number, clear: Partial<FilterValues>) {
+    updateUrlSearch(clear);
+    requestAnimationFrame(() => {
+      const buttons = eventResults.current?.querySelectorAll<HTMLButtonElement>(
+        '.event-active-filters button',
+      );
+      const target = buttons?.length
+        ? buttons[Math.min(index, buttons.length - 1)]
+        : (filterTrigger.current ?? filterSearch.current);
+      target?.focus();
+    });
+  }
   function toggleAgendaInquiries() {
     updateUrlSearch({ status: '', statuses: inquiryOnly ? '' : 'inquiry' });
   }
@@ -1524,7 +1581,37 @@ export function EventPanel({
             </dialog>
           </>
         )}
-        <div className="event-results">
+        <div className="event-results" ref={eventResults}>
+          {!showingDetail &&
+            !viewingRemoved &&
+            activeEventFilters.length > 0 && (
+              <div
+                className="event-active-filters"
+                role="group"
+                aria-label="Aktive Eventfilter"
+              >
+                {activeEventFilters.map((filter, index) => (
+                  <button
+                    key={filter.label}
+                    type="button"
+                    aria-label={`${filter.label} entfernen`}
+                    onClick={() => removeActiveFilter(index, filter.clear)}
+                  >
+                    <span>{filter.label}</span>
+                    <svg
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                    >
+                      <path d="m7 7 10 10M17 7 7 17" />
+                    </svg>
+                  </button>
+                ))}
+              </div>
+            )}
           {editing && draft && (
             <details className="event-editor" ref={editor}>
               <summary>Event bearbeiten</summary>

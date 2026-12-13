@@ -767,3 +767,34 @@ test('mobile agenda shortcuts preserve the search and replace only incompatible 
   expect(window.location.search).toBe('?q=Synthetic');
   expect(sheet().open).toBe(false);
 });
+
+test('applied filters explain and clear undated events, event types and selected statuses', async () => {
+  mobileLayout();
+  shimDialog();
+  const base = mocker();
+  vi.stubGlobal('fetch', (url: string) =>
+    url === '/api/v1/master-data/event_type'
+      ? Response.json([{ id: 'fictional-type', name: 'Fiktive Feier' }])
+      : base(url),
+  );
+  window.history.replaceState(
+    null,
+    '',
+    '/?undated=true&eventTypeId=fictional-type&statuses=inquiry,booked&q=Synthetic',
+  );
+  render(<EventPanel csrfToken="csrf" />);
+  const filters = within(
+    await screen.findByRole('group', { name: 'Aktive Eventfilter' }),
+  );
+  const type = await filters.findByRole('button', { name: /Fiktive Feier/ });
+  fireEvent.click(type);
+  expect(window.location.search).not.toContain('eventTypeId');
+  fireEvent.click(filters.getByRole('button', { name: /Ohne Datum/ }));
+  expect(window.location.search).not.toContain('undated');
+  fireEvent.click(filters.getByRole('button', { name: /Gebucht/ }));
+  expect(window.location.search).toBe('?q=Synthetic');
+  fireEvent.click(filters.getByRole('button', { name: /Synthetic/ }));
+  expect(
+    screen.queryByRole('group', { name: 'Aktive Eventfilter' }),
+  ).toBeNull();
+});

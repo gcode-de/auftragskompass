@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-31 (BKP007.3 / EV-04 / NF-09) – `feat: show and remove applied event filters from the agenda`.
+      Die Agenda zeigt angewandte Such-, Status-, Datums- und Artfilter
+      in Klartext. Ein Klick entfernt nur das gewählte Kriterium.
+      Schnellansichten werden mobil nicht doppelt gezeigt. Abnahme per
+      Tastatur, Zurück, langer Suche, Einzelstatus und Zeitraum.
+
 - [x] DESIGN-30 (BKP022 / MAIL-UI-04 / NF-09) – `feat: put message content before mailbox administration`.
       Die gelesene Mail beginnt mit Navigation, Betreff, Absender und Text.
       Antworten und Bearbeiten folgen direkt unter der Nachricht.
