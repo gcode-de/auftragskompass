@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-26 (BKP013 / EV-04 / NF-09) – `feat: organize event details around a booking action bar`.
+      Status und Speichern stehen am Schreibtisch direkt über den
+      zusammengehörigen Stammdaten. Beginn und Ende stehen nebeneinander,
+      Kontakt und Ort bleiben in der Kontextspalte. Abnahme bei 1440 px,
+      mit schmaler Rückfallansicht, Hell- und Dunkelmodus.
+
 - [x] DESIGN-25 (BKP007.3 / EV-04 / NF-09) – `feat: filter mobile events by inquiry and upcoming dates in one tap`.
       Auf dem Telefon schalten „Anfragen“ und „Ab heute“ direkt
       in der Agenda den jeweiligen Filter ein und aus. Beide Filter lassen

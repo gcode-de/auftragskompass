@@ -4920,7 +4920,7 @@ async function signInScenario(
       ).toHaveText('Anfrage');
       // Wide frames keep contact and place beside the main information.
       const [mainBox, asideBox] = await Promise.all([
-        openRecord.locator('.event-detail-main').boundingBox(),
+        openRecord.locator('.event-detail-primary').boundingBox(),
         openRecord.locator('.event-detail-aside').boundingBox(),
       ]);
       if (width === 1280)

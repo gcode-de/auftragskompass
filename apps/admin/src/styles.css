@@ -4117,33 +4117,83 @@ summary {
     min-width: 0;
   }
 }
-@media (min-width: 90rem) {
-  /* UI-BKP-03: the fields left, status, notes and logbook in the middle,
-     contacts and place on the right - Bookitup's record grid. */
+@media (min-width: 76rem) {
+  /* DESIGN-26: a booking action row above the editable schedule. */
   .event-detail-layout {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(15rem, 0.8fr);
-    /* The tall field card spans both rows; the flexible second row takes its
-       surplus, so status and notes stay stacked without a gap. */
-    grid-template-rows: auto 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 27%);
+    grid-template-rows: auto auto 1fr;
   }
   .event-detail-main {
     display: contents;
   }
   .event-detail-primary {
     grid-column: 1;
-    grid-row: 1 / span 2;
+    grid-row: 2 / span 2;
   }
-  .event-detail-overview {
+  .event-detail-aside {
     grid-column: 2;
-    grid-row: 1;
+    grid-row: 1 / span 2;
   }
   .event-detail-stack {
     grid-column: 2;
-    grid-row: 2;
+    grid-row: 3;
   }
-  .event-detail-aside {
-    grid-column: 3;
-    grid-row: 1 / span 2;
+  .event-detail-overview {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 1rem;
+    align-items: end;
+  }
+  .event-detail-overview > :not(.card-head, form),
+  .event-detail-overview > .website-inquiry + form {
+    grid-column: 1 / -1;
+  }
+  .event-detail-overview > .card-head {
+    margin: 0;
+    gap: 0.5rem;
+  }
+  .event-detail-overview > .card-head h4 {
+    margin: 0;
+  }
+  .event-detail-overview > form {
+    margin: 0;
+    min-width: 0;
+  }
+  .event-detail-overview > form legend {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .event-detail-overview > form > fieldset {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 0.75rem;
+    padding: 0;
+    margin: 0;
+    border: 0;
+  }
+  .event-detail-overview > form > fieldset:has(label + label) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .event-inline-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .event-inline-fields > label:last-child,
+  .event-inline-fields > fieldset {
+    grid-column: 1 / -1;
+  }
+  .event-inline-fields > fieldset[aria-label='Termin'] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .event-inline-fields > fieldset[aria-label='Termin'] > legend,
+  .event-inline-fields > fieldset[aria-label='Termin'] > .event-panel-hint,
+  .event-inline-fields > fieldset[aria-label='Termin'] > p[role='alert'] {
+    grid-column: 1 / -1;
   }
 }
 /* UI-BKP-03: below 64rem the record reads top to bottom; the rare actions

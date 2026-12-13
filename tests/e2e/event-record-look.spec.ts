@@ -28,7 +28,7 @@ const event = {
   cancellationReasonId: null,
 };
 
-async function openRecord(page: Page, withOffer = false) {
+async function openRecord(page: Page, withOffer = false, withInquiry = false) {
   const offerId = '11111111-2222-4111-8111-111111111111';
   const offer = {
     id: offerId,
@@ -131,7 +131,7 @@ async function openRecord(page: Page, withOffer = false) {
               eventVersion: 3,
             },
           ],
-          websiteInquiryAvailable: false,
+          websiteInquiryAvailable: withInquiry,
         },
       });
     if (path === '/api/v1/mail/messages')
@@ -222,7 +222,7 @@ test('the event record reads like Bookitup in both themes', async ({
   expect(
     await remove.evaluate((el) => getComputedStyle(el).backgroundColor),
   ).toBe('rgba(0, 0, 0, 0)');
-  // Fields, then status/notes/logbook, then the shadowed contact column.
+  // Booking actions above paired fields, with the contact pane alongside.
   const [fields, status, aside] = await Promise.all(
     [
       '.event-detail-primary',
@@ -230,10 +230,29 @@ test('the event record reads like Bookitup in both themes', async ({
       '.event-detail-aside',
     ].map(async (selector) => (await record.locator(selector).boundingBox())!),
   );
-  expect(fields!.x).toBeLessThan(status!.x);
-  expect(status!.x).toBeLessThan(aside!.x);
-  // Status sits on top of notes and logbook in the middle column.
-  expect(Math.abs(status!.y - fields!.y)).toBeLessThan(2);
+  expect(status!.x).toBeCloseTo(fields!.x, 0);
+  expect(status!.y + status!.height).toBeLessThanOrEqual(fields!.y);
+  expect(status!.height).toBeLessThan(140);
+  expect(fields!.x + fields!.width).toBeLessThan(aside!.x);
+  expect(aside!.y).toBeCloseTo(status!.y, 0);
+  const begin = (await record
+    .getByLabel('Terminbeginn', { exact: true })
+    .boundingBox())!;
+  const end = (await record
+    .getByLabel('Terminende', { exact: true })
+    .boundingBox())!;
+  expect(begin.y).toBeCloseTo(end.y, 0);
+  expect(begin.x + begin.width).toBeLessThan(end.x);
+  const save = (await record
+    .getByRole('button', { name: 'Status speichern' })
+    .boundingBox())!;
+  const change = (await record.getByLabel('Status des Events').boundingBox())!;
+  expect(save.x).toBeGreaterThan(change.x + change.width);
+  expect(Math.abs(save.y - change.y)).toBeLessThan(5);
+  const notes = (await record.locator('.event-detail-stack').boundingBox())!;
+  expect(notes.x).toBeCloseTo(aside!.x, 0);
+  expect(notes.y).toBeGreaterThanOrEqual(aside!.y + aside!.height);
+  expect(notes.y).toBeLessThan(fields!.y + fields!.height);
   const contact = record.locator('.event-aside-contact');
   expect(
     await contact.evaluate((el) => getComputedStyle(el).boxShadow),
@@ -282,7 +301,7 @@ test('the event record reads like Bookitup in both themes', async ({
       fullPage: true,
     });
   }
-  for (const width of [1024, 390]) {
+  for (const width of [1280, 1216, 1024, 390]) {
     await page.setViewportSize({ width, height: 900 });
     // On every width the rare actions come after the areas' content.
     if (width === 390)
@@ -1005,4 +1024,21 @@ test('mobile contact shortcut opens the existing panel and puts the phone in rea
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(shortcut).toBeHidden();
   await expect(phone).toBeVisible();
+});
+
+test('website inquiry and booking controls share the full working width', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openRecord(page, false, true);
+  const original = page.locator('.website-inquiry');
+  await expect(original).toBeVisible();
+  const booking = page.locator('.event-detail-overview form');
+  expect((await booking.boundingBox())!.width).toBeCloseTo(
+    (await original.boundingBox())!.width,
+    0,
+  );
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(1280);
 });

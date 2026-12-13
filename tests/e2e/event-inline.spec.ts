@@ -151,9 +151,10 @@ test('event details save fields on blur and Escape discards the current edit', a
       const first = await page.locator('.event-detail-primary').boundingBox();
       const middle = await page.locator('.event-detail-overview').boundingBox();
       const aside = await page.locator('.event-detail-aside').boundingBox();
-      expect(first!.x).toBeLessThan(middle!.x);
-      expect(middle!.x).toBeLessThan(aside!.x);
-      expect(Math.abs(first!.y - aside!.y)).toBeLessThan(2);
+      expect(first!.x).toBeCloseTo(middle!.x, 0);
+      expect(middle!.x + middle!.width).toBeLessThan(aside!.x);
+      expect(middle!.y + middle!.height).toBeLessThan(first!.y);
+      expect(Math.abs(middle!.y - aside!.y)).toBeLessThan(2);
     }
     await page.screenshot({
       path: test.info().outputPath(`event-inline-${width}.png`),
