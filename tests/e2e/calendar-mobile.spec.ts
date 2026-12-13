@@ -277,6 +277,29 @@ test('the month grid stays readable and the day agenda complete at every width',
       // 720 CSS px is the layout proxy for a 1440 window at 200 % browser
       // zoom; a pinch-zoom gesture is not covered by any viewport test.
       await page.setViewportSize({ width, height: 900 });
+      if (width <= 390) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.screenshot({
+          path: test.info().outputPath(`month-${width}-${theme}.png`),
+        });
+        const first = region.locator('.calendar-day-button').first();
+        expect((await first.boundingBox())!.y).toBeLessThan(440);
+        const context = (await region
+          .locator('.calendar-context')
+          .boundingBox())!;
+        const controls = region
+          .getByRole('group', { name: 'Kalenderzeitraum' })
+          .getByRole('button');
+        for (const button of await controls.all()) {
+          const rect = (await button.boundingBox())!;
+          expect(rect.height).toBeGreaterThanOrEqual(44);
+          expect(rect.width).toBeGreaterThanOrEqual(44);
+          expect(rect.y).toBeLessThan(context.y + context.height);
+          expect(rect.y + rect.height).toBeGreaterThan(context.y);
+        }
+        await expect(region.locator('.calendar-legend')).toBeVisible();
+        await expect(region.locator(':scope > .calendar-hint')).toBeVisible();
+      }
       const grid = await readGrid(page);
       const where = `@${width} ${theme}`;
       expect(grid.theme, where).toBe(theme);

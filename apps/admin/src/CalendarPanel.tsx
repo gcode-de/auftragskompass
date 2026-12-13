@@ -483,7 +483,11 @@ export function CalendarPanel() {
               <path d="M9 6l6 6-6 6" />
             </svg>
           </button>
-          <p className="calendar-context" aria-live="polite">
+          <p
+            className="calendar-context"
+            data-view={loadedView}
+            aria-live="polite"
+          >
             <strong>{heading ? heading.title : viewLabel(view)}</strong>{' '}
             <span>
               {heading ? heading.range : plainDateText(selectedDate())}
@@ -515,10 +519,6 @@ export function CalendarPanel() {
       {loading && <p>Kalender wird geladen …</p>}
       {data && (
         <>
-          <p className="calendar-hint">
-            Verfügbarkeiten werden beim Buchen erneut geprüft. Events ohne Datum
-            stehen in der Eventliste.
-          </p>
           {data.pendingPromises > 0 && (
             <p role="alert">
               {data.pendingPromises} ungeprüfte Bestandszusagen: Der
@@ -707,6 +707,10 @@ export function CalendarPanel() {
               )}
             </section>
           )}
+          <p className="calendar-hint">
+            Verfügbarkeiten werden beim Buchen erneut geprüft. Events ohne Datum
+            stehen in der Eventliste.
+          </p>
           {/* H037: native, uncontrolled disclosure. The browser owns the
               open state, so mouse, keyboard, programmatic `open` and the
               `toggle` event all agree; the content stays mounted and is

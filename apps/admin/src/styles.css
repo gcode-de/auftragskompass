@@ -6514,21 +6514,65 @@ fieldset.inquiry-style-group > legend {
   margin-bottom: 0.5rem;
 }
 @media (max-width: 30rem) {
+  #calendar {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
   .calendar-toolbar {
-    align-items: stretch;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 0.35rem 0.5rem;
+    margin-block: 0 0.5rem;
   }
   .calendar-navigation {
-    flex-basis: 100%;
+    grid-column: 1 / -1;
+    flex: none;
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 0.15rem;
   }
+  .calendar-context {
+    order: -1;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    gap: 0;
+    margin: 0;
+  }
+  .calendar-context strong {
+    font-size: 0.95rem;
+  }
+  .calendar-context span {
+    font-size: 0.75rem;
+  }
+  #calendar > h2,
+  .calendar-context[data-view='month'] span,
+  .calendar-context[data-view='day'] span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .calendar-view-field select,
   .calendar-date-field input {
     width: 100%;
+  }
+  .calendar-legend {
+    margin: 0.2rem 0 0.4rem;
+  }
+  .calendar-legend ul {
+    gap: 0.15rem 0.45rem;
   }
   /* BKP008: seven columns need every pixel at 320. The cell keeps a 44-px
      height and fills its column; the section drops to its own quiet padding
      instead of the generic one. */
-  #calendar {
-    padding-inline: 0.5rem;
-  }
   .calendar-grid,
   .calendar-weekday-head ol {
     gap: 2px;
@@ -6539,8 +6583,15 @@ fieldset.inquiry-style-group > legend {
   .calendar-day-button {
     padding: 0.2rem 0;
   }
+  .calendar-events[data-view='month'] .calendar-grid {
+    row-gap: 0.4rem;
+  }
+  .calendar-grid > li,
   .calendar-weekday-head li {
-    font-size: 0.62rem;
+    margin: 0;
+  }
+  .calendar-weekday-head li {
+    font-size: 0.75rem;
     letter-spacing: 0.02em;
   }
 }

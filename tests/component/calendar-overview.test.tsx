@@ -313,6 +313,13 @@ test('the toolbar keeps its geometry and accessible names on narrow widths', asy
   render(<CalendarPanel />);
   await findRange('Oktober 2030');
   const toolbar = document.querySelector('.calendar-toolbar')!;
+  expect(
+    toolbar.querySelector('.calendar-context')?.getAttribute('data-view'),
+  ).toBe('month');
+  expect(
+    document.querySelector('.calendar-resources')?.previousElementSibling
+      ?.textContent,
+  ).toContain('Verfügbarkeiten werden beim Buchen erneut geprüft');
   for (const control of [
     'Vorheriger Zeitraum',
     'Heute im Kalender',

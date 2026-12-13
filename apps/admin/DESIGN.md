@@ -213,6 +213,8 @@ Bis einschließlich **900px**: Seitennavigation ausblenden, 44 × 44px großen S
 
 Ein eigener Anwendungskopf mit Marken-Hero existiert nicht mehr; die Seitenleiste trägt die Marke. Die Werkzeugleiste enthält den einzigen sichtbaren Seiten-H1 als echten `#events`-Link und die globale Suche. Bereichsflächen wiederholen diesen Titel nicht; nur eigenständige Unterabschnitte wie der Suchbereich führen eigene H2.
 
+**Kalender (DESIGN-11)** nutzt bis 30 rem die volle Breite. Die Periodenüberschrift steht neben der Navigation. Nur die Wochenansicht zeigt zusätzlich den Datumsbereich. Im Monatsraster folgen die Wochen mit gleichmäßigen Abständen. Der allgemeine Buchungshinweis steht vor der Ressourcenbelegung. Warnungen über ungeprüfte Zusagen bleiben vor den Kalenderdaten.
+
 **Mobile Kontaktakte (DESIGN-10)** zeigt bis 40 rem die lesbaren Daten mit mindestens 44 px hohen Telefon- und Mail-Links. Die Suche und der Export stehen in der über „Kontakte“ erreichbaren Liste. Der Stift öffnet den Dialog. „Kontaktdaten bearbeiten“ öffnet die Direktbearbeitung in der Akte. Solange Änderungen offen sind oder eine Prüfung erfordern, bleibt sie sichtbar. Am Schreibtisch stehen die Felder direkt bereit.
 
 **Website-Anfragen (DESIGN-09)** zeigen im Postfach die ersten beiden Formularwerte auf höchstens zwei Zeilen sowie die Eingangszeit. „Zum Event“ ist unabhängig von der aufklappbaren Originalanfrage und bleibt beim Öffnen an derselben Stelle. Bei fehlender Verknüpfung nutzt die Vorschau die volle Breite.

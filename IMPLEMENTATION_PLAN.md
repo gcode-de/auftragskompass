@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-11 (BKP008 / NF-09) – `style: bring the mobile month and its controls into view`.
+      Kalenderzeitraum und Navigation stehen auf schmalen Geräten zusammen.
+      Mehr Tage sind ohne Scrollen zu sehen. Kalenderdatum, Ansicht, Legende,
+      Buchungshinweis und Bestandswarnungen bleiben zugänglich. Abnahme per
+      Tastatur und in beiden Themes bei 320, 390, 720, 768, 1280 und 1440 px.
+
 - [x] DESIGN-10 (BKP011 / KO-01 / NF-09) – `feat: bring related events and contact actions into mobile reach`.
       Die mobile Kontaktakte zeigt zuerst die gespeicherten Angaben und
       verknüpften Events. Die Direktbearbeitung öffnet auf Wunsch, bleibt bei
