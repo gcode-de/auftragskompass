@@ -282,6 +282,7 @@ export function EventDetails({
     }
   }
   const wideRecord = useWideRecord();
+  const eventAside = useRef<HTMLDetailsElement>(null);
   const [locationTrigger, setLocationTrigger] =
     useState<HTMLButtonElement | null>(null);
   const [locationNotice, setLocationNotice] = useState('');
@@ -937,18 +938,49 @@ export function EventDetails({
       aria-label="Event-Details"
       aria-busy={loading}
     >
-      <BackButton
-        onClick={() => {
-          if (
-            hasRecordChanges() &&
-            !window.confirm(
-              'Bereich trotz ungespeicherter Eingaben verlassen? Laufende Speicherungen werden fortgesetzt.',
+      <div className="event-record-top-actions">
+        <BackButton
+          onClick={() => {
+            if (
+              hasRecordChanges() &&
+              !window.confirm(
+                'Bereich trotz ungespeicherter Eingaben verlassen? Laufende Speicherungen werden fortgesetzt.',
+              )
             )
-          )
-            return;
-          onClose();
-        }}
-      />
+              return;
+            onClose();
+          }}
+        />
+        {data && area === 'details' && !wideRecord && (
+          <button
+            type="button"
+            className="tertiary-action event-contact-reveal"
+            aria-label="Kontakt und Ort anzeigen"
+            onClick={() => {
+              const aside = eventAside.current,
+                summary = aside?.querySelector('summary');
+              if (!aside || !summary) return;
+              aside.open = true;
+              summary.focus({ preventScroll: true });
+              summary.scrollIntoView?.({ block: 'start' });
+            }}
+          >
+            <span>Kontakt und Ort</span>
+            <svg
+              aria-hidden="true"
+              focusable="false"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+        )}
+      </div>
       <Snackbar message={message} />
       {statusUncertain && (
         <button type="button" onClick={() => void reconcileStatus()}>
@@ -1362,7 +1394,11 @@ export function EventDetails({
                   </div>
                 </div>
                 <aside className="event-detail-aside">
-                  <details className="event-aside" open={wideRecord}>
+                  <details
+                    className="event-aside"
+                    open={wideRecord}
+                    ref={eventAside}
+                  >
                     <summary>Kontakt und Ort</summary>
                     <section className="event-aside-contact">
                       <h4>Kontakt</h4>

@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-19 (BKP013 / EA-01 / NF-09) – `feat: jump to contact and location from mobile event details`.
+      In den mobilen Eventdetails führt eine Aktion im Kopf direkt zu Kontakt
+      und Ort. Die vorhandene Gruppe öffnet sich, der Tastaturfokus folgt.
+      Kein neuer Verlaufseintrag, keine Doppelung der Daten oder Formulare.
+      Abnahme mit Tastatur und in beiden Farbschemata.
+
 - [x] DESIGN-18 (BKP023 / ET-04 / NF-09) – `feat: fold extra formatting tools in narrow mail editors`.
       Bei wenig Platz steht vor dem Mailtext eine Zeile mit Grundformaten
       und einer Schaltfläche für weitere Werkzeuge. Alle Formatierungen

@@ -955,3 +955,54 @@ test('mobile event fields stay clear of both fixed bars when tabbing', async ({
     );
   }
 });
+
+test('mobile contact shortcut opens the existing panel and puts the phone in reach', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await openRecord(page);
+  const record = page.getByRole('region', { name: 'Event-Details' });
+  const shortcut = record.getByRole('button', {
+    name: 'Kontakt und Ort anzeigen',
+  });
+  const section = record.locator('details.event-aside');
+  const summary = section.locator(':scope > summary');
+  const phone = section.getByRole('link', { name: '+49 30 000000' });
+  const url = page.url();
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 700 });
+    if (width === 320)
+      await page
+        .getByRole('button', { name: 'Dunkelmodus aktivieren' })
+        .click();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(summary).not.toBeInViewport();
+    await page.screenshot({
+      path: test.info().outputPath(`contact-start-${width}.png`),
+    });
+    await expect(shortcut).toBeInViewport({ ratio: 1, timeout: 1400 });
+    expect((await shortcut.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await shortcut.press('Enter');
+    await expect(summary).toBeFocused();
+    const bar = (await page.locator('.workspace-toolbar').boundingBox())!;
+    const start = (await summary.boundingBox())!.y;
+    expect(start).toBeGreaterThanOrEqual(bar.y + bar.height);
+    expect(start).toBeLessThanOrEqual(bar.y + bar.height + 32);
+    await expect(phone).toHaveAttribute('href', 'tel:+4930000000');
+    await expect(phone).toBeInViewport({ ratio: 1 });
+    await expect(page).toHaveURL(url);
+    const dock = record.locator('.record-navigation');
+    const box = (await phone.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(
+      (await dock.boundingBox())!.y,
+    );
+    await page.screenshot({
+      path: test.info().outputPath(`contact-open-${width}.png`),
+    });
+    await summary.press('Enter');
+    await expect(phone).toBeHidden();
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(shortcut).toBeHidden();
+  await expect(phone).toBeVisible();
+});

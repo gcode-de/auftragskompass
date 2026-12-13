@@ -418,8 +418,14 @@ test('the narrow frame offers contact and place as one deliberate disclosure', a
   expect(
     within(aside).getByText('Kontakt und Ort', { selector: 'summary' }),
   ).toBeTruthy();
-  aside.open = true;
-  fireEvent(aside, new Event('toggle'));
+  const summary = aside.querySelector('summary')!;
+  summary.scrollIntoView = vi.fn();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Kontakt und Ort anzeigen' }),
+  );
+  expect(aside.open).toBe(true);
+  expect(document.activeElement).toBe(summary);
+  expect(summary.scrollIntoView).toHaveBeenCalled();
   expect(within(aside).getByRole('heading', { name: 'Kontakt' })).toBeTruthy();
   expect(
     within(aside).getByRole('heading', { name: 'Ort / Adresse' }),

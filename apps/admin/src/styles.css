@@ -3756,6 +3756,17 @@ summary {
   margin: 0;
   overflow-wrap: anywhere;
 }
+.event-record-top-actions {
+  display: contents;
+}
+.event-contact-reveal {
+  display: none;
+}
+.event-contact-reveal > svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
 .event-record-facts {
   display: flex;
   flex-wrap: wrap;
@@ -4047,6 +4058,21 @@ summary {
 /* UI-BKP-03: below 64rem the record reads top to bottom; the rare actions
    move below the work area instead of sitting at the top. */
 @media (max-width: 63.99rem) {
+  .event-record-top-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .event-contact-reveal {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 0.5rem;
+  }
   .event-record-layout {
     display: flex;
     flex-direction: column;
@@ -4118,11 +4144,13 @@ summary {
   margin-block: 0.5rem 1.25rem;
 }
 .event-aside > summary {
-  display: flex;
-  align-items: center;
+  display: list-item;
   min-height: 44px;
   font-weight: 600;
   cursor: pointer;
+}
+.event-aside > summary:focus-visible {
+  outline-offset: -2px;
 }
 .event-record dl,
 .website-inbox dl {
