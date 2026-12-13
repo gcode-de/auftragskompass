@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-12 (BKP009 / RE-02 / NF-09) – `fix: separate resource names from stock in responsive lists`.
+      Ressourcennamen und Bestand bleiben optisch getrennt. Auch lange Werte,
+      Kategorie, Zustand und eine Sperre sind vollständig erkennbar. Jede
+      Zeile öffnet die Akte mit einem Tastaturziel und mindestens 44 px Höhe.
+      Abnahme bei 320, 390, 768 und 1280 px in beiden Themes.
+
 - [x] DESIGN-11 (BKP008 / NF-09) – `style: bring the mobile month and its controls into view`.
       Kalenderzeitraum und Navigation stehen auf schmalen Geräten zusammen.
       Mehr Tage sind ohne Scrollen zu sehen. Kalenderdatum, Ansicht, Legende,

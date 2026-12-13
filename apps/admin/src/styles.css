@@ -1379,9 +1379,7 @@ time {
   background: var(--field-surface);
 }
 .resource-summary {
-  display: flex;
   flex: 1 1 0;
-  flex-direction: column;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -1420,11 +1418,10 @@ time {
   font-size: 0.875rem;
 }
 /* Narrow: the name, then one muted line "1 Stück · Fotobox · Aktiv". */
-.resource-summary {
+.resource-summary > .resource-name-link {
   display: block;
-}
-.resource-summary > strong {
-  display: block;
+  margin-bottom: 0.2rem;
+  font-size: 1rem;
 }
 .resource-cell-quantity,
 .resource-cell-category {
@@ -1506,6 +1503,44 @@ time {
 .resource-intro {
   color: var(--muted);
 }
+@media (width < 48rem) {
+  .workspace-page > section#resources:not(:has(.resource-list-body[hidden])) {
+    background: transparent;
+    border: 0;
+    padding: 0;
+  }
+  .resource-filter-body .section-heading {
+    margin-bottom: 0.5rem;
+  }
+  .resource-filter-trigger {
+    margin-bottom: 0;
+  }
+  .resource-intro {
+    margin-top: 0;
+  }
+  .resource-list > .resource-row {
+    margin: 0;
+    gap: 0.15rem;
+    padding: 0.875rem 1.65rem 0.875rem 0.25rem;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+    background: var(--canvas);
+  }
+  .resource-list > .resource-row:hover {
+    background: var(--hover-surface);
+  }
+  .resource-row::before {
+    content: '';
+    position: absolute;
+    inset-inline-end: 0.65rem;
+    top: calc(50% - 0.25rem);
+    width: 0.45rem;
+    height: 0.45rem;
+    border-top: 2px solid var(--muted);
+    border-right: 2px solid var(--muted);
+    transform: rotate(45deg);
+  }
+}
 @media (min-width: 48rem) {
   .resource-list-head,
   .resource-row {
@@ -1535,10 +1570,12 @@ time {
   .resource-summary {
     display: contents;
   }
-  .resource-summary > strong {
+  .resource-summary > .resource-name-link {
     display: flex;
     align-items: center;
+    margin-bottom: 0;
     min-height: 44px;
+    min-width: 0;
   }
   .resource-summary > :is(.resource-cell-quantity, .resource-cell-category),
   .resource-cell-state {

@@ -215,6 +215,8 @@ Ein eigener Anwendungskopf mit Marken-Hero existiert nicht mehr; die Seitenleist
 
 **Kalender (DESIGN-11)** nutzt bis 30 rem die volle Breite. Die Periodenüberschrift steht neben der Navigation. Nur die Wochenansicht zeigt zusätzlich den Datumsbereich. Im Monatsraster folgen die Wochen mit gleichmäßigen Abständen. Der allgemeine Buchungshinweis steht vor der Ressourcenbelegung. Warnungen über ungeprüfte Zusagen bleiben vor den Kalenderdaten.
 
+**Ressourcenliste (DESIGN-12)** trennt unter 48 rem die Bezeichnung von der Zeile für Bestand, Kategorie und Zustand. Ein Pfeil kennzeichnet die Zeile als Link zur Akte. Auch in der Tabelle bleibt jede Zeile mindestens 44 px hoch. Der Name ist das einzige Tastaturziel pro Ressource.
+
 **Mobile Kontaktakte (DESIGN-10)** zeigt bis 40 rem die lesbaren Daten mit mindestens 44 px hohen Telefon- und Mail-Links. Die Suche und der Export stehen in der über „Kontakte“ erreichbaren Liste. Der Stift öffnet den Dialog. „Kontaktdaten bearbeiten“ öffnet die Direktbearbeitung in der Akte. Solange Änderungen offen sind oder eine Prüfung erfordern, bleibt sie sichtbar. Am Schreibtisch stehen die Felder direkt bereit.
 
 **Website-Anfragen (DESIGN-09)** zeigen im Postfach die ersten beiden Formularwerte auf höchstens zwei Zeilen sowie die Eingangszeit. „Zum Event“ ist unabhängig von der aufklappbaren Originalanfrage und bleibt beim Öffnen an derselben Stelle. Bei fehlender Verknüpfung nutzt die Vorschau die volle Breite.
