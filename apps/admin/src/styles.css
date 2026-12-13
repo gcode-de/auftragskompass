@@ -5332,7 +5332,6 @@ a.offer-draft-preview {
 }
 .offer-draft-positions-head > h6 {
   flex: 1 1 12rem;
-  margin: 0;
 }
 .offer-draft-basis {
   display: inline-flex;
@@ -5372,11 +5371,11 @@ a.offer-draft-preview {
   opacity: 0.6;
 }
 .offer-draft-positions h6 {
-  margin: 0.25rem 0 0.5rem;
+  margin: 0;
   padding: 0.55rem 0.75rem;
   border-radius: var(--radius-field);
-  background: var(--ink);
-  color: var(--surface);
+  background: light-dark(var(--ink), var(--filled-field));
+  color: light-dark(var(--surface), var(--ink));
   font-size: 0.95rem;
 }
 .offer-draft-positions > p:first-of-type {

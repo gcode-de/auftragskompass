@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-23 (BKP016 / AG-02 / NF-09) – `fix: keep draft pricing controls readable and easy to tap in both themes`.
+      Die Leiste „Positionen“ bleibt auch im Dunkelmodus dunkel.
+      Brutto und Netto bieten jeweils mindestens 44 px hohe Ziele.
+      Abnahme im leeren Angebot bei 320 und 1280 px in beiden Farbschemata.
+
 - [x] DESIGN-22 (BKP014 / EV-04 / NF-09) – `style: align schedule and resource details in wide event cards`.
       Auf breiten Eventkarten lassen sich Zeiten, Kontakt und zugewiesene
       Ressourcen an einer einheitlichen Position vergleichen. Schmale

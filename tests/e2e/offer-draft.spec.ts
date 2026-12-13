@@ -1556,6 +1556,35 @@ async function offerDraftScenario(browser: Browser) {
         expect(
           await page.evaluate(() => document.documentElement.scrollWidth),
         ).toBeLessThanOrEqual(width + 1);
+        const pricing = page.locator('.offer-draft-positions-head');
+        const heading = pricing.getByRole('heading', { name: 'Positionen' });
+        const colors = await heading.evaluate((el) => {
+          const { backgroundColor, color } = getComputedStyle(el);
+          return [backgroundColor, color].map((value) =>
+            Math.max(...(value.match(/\d+/g) ?? []).map(Number)),
+          );
+        });
+        expect.soft(colors[0]).toBeLessThan(128);
+        expect.soft(colors[1]).toBeGreaterThan(200);
+        if (width === 1280) {
+          const title = (await heading.boundingBox())!;
+          const group = (await pricing.getByRole('radiogroup').boundingBox())!;
+          expect(title.y + title.height / 2).toBeCloseTo(
+            group.y + group.height / 2,
+            0,
+          );
+        }
+        const choices = pricing.locator('label');
+        await expect(choices).toHaveCount(2);
+        for (const choice of await choices.all()) {
+          const box = (await choice.boundingBox())!;
+          expect.soft(box.height).toBeGreaterThanOrEqual(44);
+          expect.soft(box.width).toBeGreaterThanOrEqual(44);
+        }
+        if (theme === 'dark' && width === 320)
+          await pricing.screenshot({
+            path: test.info().outputPath('pricing-dark.png'),
+          });
         if (width === 320) {
           const emptyAccessibility = await new AxeBuilder({ page })
             .include('.offer-draft-editor')
