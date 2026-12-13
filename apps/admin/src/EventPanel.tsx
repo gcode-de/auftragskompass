@@ -1953,9 +1953,8 @@ export function EventPanel({
                                   {cardContact(row)}
                                 </span>
                               )}
-                              {/* BKP014.2: the assigned units stay a plain
-                              text line on the meta row — no second link, no
-                              new column. */}
+                              {/* BKP014.2: the assigned units stay plain
+                              text within the single event link. */}
                               <span className="event-resources">
                                 {resourceProjections[row.id] &&
                                 (!resourceProjections[row.id]!.resources ||

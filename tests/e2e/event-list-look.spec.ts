@@ -39,15 +39,43 @@ const event = (
   notesHtml: '',
 });
 const events = [
-  event(1, 'Fiktive Firmenfeier', 'booked', '2031-12-07', 'Fiktivhalle'),
-  event(2, 'Fiktive Hochzeit', 'inquiry', '2031-12-11', 'Musterhof'),
+  {
+    ...event(1, 'Fiktive Firmenfeier', 'booked', '2031-12-07', 'Fiktivhalle'),
+    startsAt: '2031-12-07T16:00:00Z',
+    endsAt: '2031-12-07T21:00:00Z',
+    primaryContactId: '00000000-0000-4000-8000-000000000010',
+    resources: {
+      assigned: 1,
+      booked: 1,
+      hold: 0,
+      conflict: false,
+      units: [
+        {
+          unitId: '00000000-0000-4000-8000-000000000011',
+          code: 'F1',
+          name: 'Fiktivbox',
+          ordinal: 1,
+          state: 'booked',
+          stale: false,
+          unitEnabled: true,
+          resourceState: 'active',
+          resourceBlocked: false,
+          conflict: false,
+        },
+      ],
+    },
+  },
+  {
+    ...event(2, 'Fiktive Hochzeit', 'inquiry', '2031-12-11', 'Musterhof'),
+    source: 'Website: Fiktive Anfrage',
+  },
   event(3, 'Fiktiver Winterball', 'option', '2031-12-12', ''),
   event(4, 'Fiktiv abgesagt', 'cancelled', '2031-12-20', 'Testsaal'),
   event(5, 'Fiktiv belegt', 'unavailable', '2032-02-20', ''),
   event(6, 'Fiktives Sommerfest', 'booked', '2032-07-02', 'Beispielort'),
 ];
 
-async function open(page: Page) {
+async function open(page: Page, contactName = 'Fiktiver Firmenkontakt') {
   await page.route('**/api/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/v1/events')
@@ -57,6 +85,10 @@ async function open(page: Page) {
           timeZone: 'Europe/Berlin',
           filterCounts: { undated: 0, inquiries: 1 },
         },
+      });
+    if (path === '/api/v1/contacts')
+      return route.fulfill({
+        json: [{ id: events[0]!.primaryContactId, name: contactName }],
       });
     if (path === '/api/v1/statuses') return route.fulfill({ json: statuses });
     return route.fulfill({ json: [] });
@@ -137,6 +169,24 @@ test('the event list reads like Bookitup in both themes', async ({ page }) => {
       path: test.info().outputPath(`event-list-1440-${theme}.png`),
       fullPage: true,
     });
+    const origin = list.locator('.event-source-quiet');
+    expect((await origin.boundingBox())!.width).toBeLessThan(100);
+    const time = card.locator('.event-time');
+    await expect(time).toHaveText('17:00–22:00 Uhr');
+    await expect(card.locator('.event-resources')).toContainText('Fiktivbox');
+    await expect(card.locator('.event-contact')).toContainText(
+      'Fiktiver Firmenkontakt',
+    );
+    const title = (await card.locator('.event-title').boundingBox())!;
+    const start = (await time.boundingBox())!;
+    expect(start.x).toBeGreaterThan(title.x + title.width);
+    for (const meta of await list.locator('.event-meta').all()) {
+      const box = (await meta.boundingBox())!;
+      expect(box.x).toBeCloseTo(start.x, 0);
+      expect(
+        await meta.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+    }
     for (const width of [1280, 1024]) {
       await page.setViewportSize({ width, height: 768 });
       await page.screenshot({
@@ -344,6 +394,30 @@ test('new event keeps its main controls in reach on small screens', async ({
       await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
       await expect(trigger).toBeFocused();
+    }
+  }
+});
+
+test('long contact names stay inside event cards across layout changes', async ({
+  page,
+}) => {
+  const contactName = 'FiktiverKontakt'.repeat(7);
+  await open(page, contactName);
+  const card = page.locator('.event-card').first();
+  const contact = card.locator('.event-contact');
+  await expect(contact).toHaveText(contactName);
+  for (const width of [1440, 1280, 1024, 900, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const meta = card.locator('.event-meta');
+    const box = (await meta.boundingBox())!;
+    const actions = (await card.locator('.row-menu-toggle').boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(actions.x + 1);
+    expect(
+      await meta.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    if (width <= 390) {
+      const place = (await card.locator('.event-place').boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(place.y + place.height);
     }
   }
 });

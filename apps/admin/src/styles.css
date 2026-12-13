@@ -3322,6 +3322,7 @@ summary {
   gap: 1rem;
 }
 .event-summary {
+  container: event-summary / inline-size;
   display: grid;
   grid-template-columns: 6rem minmax(0, 1fr);
   align-items: center;
@@ -3434,6 +3435,54 @@ summary {
   row-gap: 0.1rem;
   color: var(--muted);
   font-size: 0.75rem;
+}
+@container event-summary (min-width: 42rem) {
+  .event-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(14rem, 0.65fr);
+    grid-template-areas:
+      'status meta'
+      'type meta'
+      'title meta'
+      'place meta';
+    align-items: start;
+    gap: 0.2rem 1rem;
+  }
+  .event-body > .event-status {
+    grid-area: status;
+  }
+  .event-body > .event-type {
+    grid-area: type;
+  }
+  .event-body > .event-title {
+    grid-area: title;
+  }
+  .event-body > .event-place {
+    grid-area: place;
+  }
+  .event-body > .event-meta {
+    display: grid;
+    grid-area: meta;
+    grid-template-columns: minmax(0, 1fr);
+    align-self: center;
+    gap: 0.3rem;
+    min-width: 0;
+    font-size: 0.8125rem;
+    line-height: 1.35;
+  }
+  .event-meta > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .event-meta .event-time {
+    color: var(--ink);
+    font-size: 0.875rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+  .event-meta .event-source-quiet {
+    justify-self: start;
+  }
 }
 .event-meta:empty {
   display: none;

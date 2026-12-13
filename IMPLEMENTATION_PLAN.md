@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-22 (BKP014 / EV-04 / NF-09) – `style: align schedule and resource details in wide event cards`.
+      Auf breiten Eventkarten lassen sich Zeiten, Kontakt und zugewiesene
+      Ressourcen an einer einheitlichen Position vergleichen. Schmale
+      Karten stapeln die Daten weiterhin. Abnahme mit Uhrzeit, Tagesbuchung,
+      langen Werten, Tastatur und beiden Farbschemata.
+
 - [x] DESIGN-21 (BKP018.1b / UI-PARITY-01 / NF-09) – `fix: keep settings navigation reachable in long desktop forms`.
       Auf dem Desktop bleibt die Bereichsauswahl beim Scrollen in langen
       Einstellungen erreichbar. Alle 17 Links bleiben per Tastatur zugänglich.
