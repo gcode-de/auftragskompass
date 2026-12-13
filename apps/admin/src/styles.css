@@ -3218,10 +3218,16 @@ summary {
   font-weight: 400;
   color: var(--ink);
 }
-/* DESIGN-02: quiet month headings separate groups. Each card keeps the
-   written status, its colour marker and a dedicated menu target. */
+/* DESIGN-24: one paper surface per month, with quiet row rules instead of
+   individually elevated cards. */
 .event-month {
   margin-top: 1.5rem;
+}
+.event-month:has(> :is(h2, h3):not([hidden])) {
+  padding: 1rem 1.25rem 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
 }
 .event-results > .event-month:first-of-type {
   margin-top: 0.5rem;
@@ -3231,8 +3237,9 @@ summary {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.5rem;
-  margin: 0 0 0.75rem;
-  background: var(--canvas);
+  margin: 0 -1.25rem 0;
+  padding: 0.2rem 1.25rem 0.8rem;
+  border-bottom: 1px solid var(--border);
   font-size: 1.125rem;
   font-weight: 750;
   letter-spacing: -0.02em;
@@ -3250,11 +3257,10 @@ summary {
   list-style: none;
   padding: 0;
   margin: 0;
-  display: grid;
-  gap: 0.75rem;
+  display: block;
 }
 .event-list > li {
-  padding: 1rem 0;
+  padding: 1rem 0.25rem;
   margin: 0;
   border-bottom: 1px solid var(--border);
 }
@@ -3264,32 +3270,14 @@ summary {
 }
 .event-list > li.event-card {
   position: relative;
-  padding: 1rem;
-  border: 0;
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
+  padding: 0.875rem 0.25rem;
+}
+.event-list > li.event-card:last-child,
+.event-list > li.event-card:has(.event-record) {
+  border-bottom: 0;
 }
 .event-list > li.event-card:has(.event-record) {
   padding: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.event-list > li.event-card:has(.event-record)::before {
-  display: none;
-}
-.event-list > li.event-card:has(> .event-row:not([hidden])) {
-  padding-left: 2.25rem;
-}
-/* The status bar: 5px, rounded, inside the card's padding like Bookitup's
-   vertical divider. */
-.event-list > li.event-card:has(> .event-row:not([hidden]))::before {
-  content: '';
-  position: absolute;
-  inset: 1rem auto 1rem 1rem;
-  width: 5px;
-  border-radius: var(--radius-card);
-  background: var(--event-status-tone);
 }
 :is(.event-card, .event-record-head)[data-status='inquiry'] {
   --event-status-tone: var(--status-inquiry);
@@ -3324,7 +3312,7 @@ summary {
 .event-summary {
   container: event-summary / inline-size;
   display: grid;
-  grid-template-columns: 6rem minmax(0, 1fr);
+  grid-template-columns: 7rem minmax(0, 1fr);
   align-items: center;
   gap: 0.25rem 1.25rem;
   min-width: 0;
@@ -3336,7 +3324,7 @@ summary {
 /* A fixed date column keeps names aligned across single and double digits. */
 .event-date {
   display: grid;
-  grid-template-areas: 'day' 'label';
+  grid-template-areas: 'day' 'label' 'time';
   place-content: center;
   justify-items: center;
   gap: 0.25rem;
@@ -3362,14 +3350,21 @@ summary {
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+.event-date > .event-time {
+  grid-area: time;
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+}
 .event-body {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
   min-width: 0;
 }
-/* Status and type share the small grey line above the title; the bar carries
-   the colour, the written status keeps it readable without colour. */
 .event-status {
   display: inline-flex;
   align-items: center;
@@ -3378,17 +3373,27 @@ summary {
   font-weight: 700;
   color: var(--muted);
 }
-.event-card[data-status='booked'] .event-status {
-  color: var(--status-booked-ink);
-}
-.event-card[data-status='option'] .event-status {
-  color: var(--status-option-ink);
-}
-.event-card[data-status='inquiry'] .event-status {
-  color: var(--status-inquiry-ink);
-}
 .event-status-mark {
   display: none;
+}
+.event-body > .event-status {
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  background: var(--status-surface);
+}
+.event-card[data-status='booked'] .event-body > .event-status {
+  color: var(--status-booked-ink);
+  background: var(--status-booked-surface);
+}
+.event-card[data-status='inquiry'] .event-body > .event-status {
+  color: var(--status-inquiry-ink);
+  background: var(--status-inquiry-surface);
+}
+.event-card[data-status='option'] .event-body > .event-status {
+  color: var(--status-option-ink);
+  background: var(--status-option-surface);
 }
 .event-type {
   font-size: 0.75rem;
@@ -3436,6 +3441,7 @@ summary {
   color: var(--muted);
   font-size: 0.75rem;
 }
+
 @container event-summary (min-width: 42rem) {
   .event-body {
     display: grid;
@@ -3474,7 +3480,7 @@ summary {
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .event-meta .event-time {
+  .event-meta .event-day-label {
     color: var(--ink);
     font-size: 0.875rem;
     font-weight: 650;
@@ -8363,25 +8369,11 @@ input[type='checkbox'].switch:disabled {
   :is(#calendar, #events) > .event-view-choice a {
     padding-inline: 0.625rem;
   }
-  .event-list > li.event-card:has(> .event-row:not([hidden])) {
-    padding: 0.875rem 0.5rem 0.875rem 1.25rem;
-  }
-  .event-list > li.event-card:has(> .event-row:not([hidden]))::before {
-    inset: 0.875rem auto 0.875rem 0.625rem;
-  }
   .event-row {
     gap: 0.25rem;
   }
-  .event-summary {
-    grid-template-columns: 3.75rem minmax(0, 1fr);
-    column-gap: 0.75rem;
-  }
   .event-date {
-    padding-right: 0.5rem;
     align-content: start;
-  }
-  .event-date-day {
-    font-size: 1.625rem;
   }
   .event-actions {
     align-self: start;
@@ -8389,6 +8381,41 @@ input[type='checkbox'].switch:disabled {
   }
   .event-body {
     overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 767px) {
+  .event-month:has(> :is(h2, h3):not([hidden])) {
+    padding: 0.75rem 0.875rem 0;
+  }
+  .event-month > :is(h2, h3) {
+    margin-inline: -0.875rem;
+    padding-inline: 0.875rem;
+  }
+  .event-summary {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    column-gap: 0.75rem;
+  }
+  .event-date {
+    padding-right: 0.5rem;
+  }
+  .event-date-day {
+    font-size: 1.625rem;
+  }
+  .event-date > .event-time {
+    text-wrap: balance;
+  }
+}
+@media (max-width: 360px) {
+  .event-month:has(> :is(h2, h3):not([hidden])) {
+    padding-inline: 0.625rem;
+  }
+  .event-month > :is(h2, h3) {
+    margin-inline: -0.625rem;
+    padding-inline: 0.625rem;
+  }
+  .event-summary {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    column-gap: 0.55rem;
   }
 }
 @media (max-width: 360px) {

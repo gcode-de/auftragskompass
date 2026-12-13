@@ -239,6 +239,8 @@ Ein eigener Anwendungskopf mit Marken-Hero existiert nicht mehr; die Seitenleist
 
 **Preisbasis im Entwurf (DESIGN-23)** Die Leiste „Positionen“ nutzt im Dunkelmodus denselben dunklen Hintergrund wie die Auswahl der Preisbasis. Auf breiten Bildschirmen sind Überschrift und Auswahl vertikal zentriert. Die beiden Beschriftungen bleiben mindestens 44 px hoch.
 
+**Monatsagenda (DESIGN-24, ersetzt die Anordnung aus DESIGN-02 und DESIGN-22)** Ein Monat bildet eine durchgehende Liste mit Trennlinien. Datum und echte Uhrzeit stehen links zusammen. Tagesbuchungen behalten den ausgeschriebenen Hinweis. Die mittlere Spalte enthält Status, Anlass und Ort, rechts folgen auf breiten Zeilen Kontakt und Belegung. Das Aktionsmenü bleibt außerhalb des Links. Die Agenda umfasst nur die Übersicht, die offene Akte hat ihren eigenen Rahmen.
+
 **Mobile Kontaktakte (DESIGN-10)** zeigt bis 40 rem die lesbaren Daten mit mindestens 44 px hohen Telefon- und Mail-Links. Die Suche und der Export stehen in der über „Kontakte“ erreichbaren Liste. Der Stift öffnet den Dialog. „Kontaktdaten bearbeiten“ öffnet die Direktbearbeitung in der Akte. Solange Änderungen offen sind oder eine Prüfung erfordern, bleibt sie sichtbar. Am Schreibtisch stehen die Felder direkt bereit.
 
 **Website-Anfragen (DESIGN-09)** zeigen im Postfach die ersten beiden Formularwerte auf höchstens zwei Zeilen sowie die Eingangszeit. „Zum Event“ ist unabhängig von der aufklappbaren Originalanfrage und bleibt beim Öffnen an derselben Stelle. Bei fehlender Verknüpfung nutzt die Vorschau die volle Breite.

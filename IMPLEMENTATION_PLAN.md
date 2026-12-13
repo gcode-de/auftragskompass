@@ -8,6 +8,13 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-24 (BKP014 / EV-04 / NF-09) – `feat: group events into a responsive monthly agenda`.
+      Eine zusammenhängende Monatsagenda löst die einzelnen Schattenkarten ab.
+      Datum, Zeit, Anlass, Ort, Status und Belegung bilden am Schreibtisch
+      feste Lesespalten. Auf dem Telefon stehen Datum und Zeit zusammen.
+      Abnahme mit langen Werten, Tagesbuchungen, Aktionsmenü und beiden
+      Farbschemata bei 320 bis 1440 px.
+
 - [x] DESIGN-23 (BKP016 / AG-02 / NF-09) – `fix: keep draft pricing controls readable and easy to tap in both themes`.
       Die Leiste „Positionen“ bleibt auch im Dunkelmodus dunkel.
       Brutto und Netto bieten jeweils mindestens 44 px hohe Ziele.

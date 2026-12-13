@@ -183,8 +183,8 @@ test('a card keeps date, status, type, title and place in that reading order', a
   expect(link.querySelector('.event-place')?.textContent).toBe(
     'Fiktive Scheune am See',
   );
-  // The time stays on the meta line, not inside the title chain.
-  expect(link.querySelector('.event-meta')?.textContent).toContain(
+  // The timed slot stays with its date, separate from the title.
+  expect(link.querySelector('.event-date .event-time')?.textContent).toBe(
     '18:00–23:30 Uhr',
   );
   expect(link.querySelector('.event-title')?.textContent).not.toContain(

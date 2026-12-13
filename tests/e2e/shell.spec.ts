@@ -404,16 +404,21 @@ test('event months and cards keep their hierarchy across themes and widths', asy
         const h3 = document.querySelector('.event-month h3')!;
         const count = h2.querySelector('span')!;
         const card = document.querySelector('.event-card')!;
-        const panel = document.querySelector('.workspace-page > section')!;
+        function surface(el: Element) {
+          const color = getComputedStyle(el).backgroundColor;
+          return color === 'rgba(0, 0, 0, 0)'
+            ? getComputedStyle(el.closest('.event-month')!).backgroundColor
+            : color;
+        }
         return {
-          month2: getComputedStyle(h2).backgroundColor,
-          month3: getComputedStyle(h3).backgroundColor,
-          card: getComputedStyle(card).backgroundColor,
-          cardShadow: getComputedStyle(card).boxShadow,
+          month2: surface(h2),
+          month3: surface(h3),
+          card: surface(card),
+          separator: getComputedStyle(card).borderBottomWidth,
+          frame: getComputedStyle(card.closest('.event-month')!).borderTopWidth,
           cardText: getComputedStyle(card).color,
           monthText: getComputedStyle(h2).color,
           countText: getComputedStyle(count).color,
-          panel: getComputedStyle(panel).backgroundColor,
           titleWeight: getComputedStyle(h2).fontWeight,
           countWeight: getComputedStyle(count).fontWeight,
           overflow:
@@ -422,11 +427,10 @@ test('event months and cards keep their hierarchy across themes and widths', asy
         };
       });
       expect(values.month2).toBe(values.month3);
-      // UI-BKP-02: like Bookitup a white card on a white panel still stands
-      // apart through its shadow.
-      expect(values.card !== values.panel || values.cardShadow !== 'none').toBe(
-        true,
-      );
+      // The month owns the surface. Adjacent rows share a single divider.
+      expect(values.card).toBe(values.month2);
+      expect(values.separator).toBe('1px');
+      expect(values.frame).toBe('1px');
       expect(contrast(values.cardText, values.card)).toBeGreaterThanOrEqual(
         4.5,
       );

@@ -132,9 +132,8 @@ function useWideFilterLayout() {
   }, []);
   return wide;
 }
-// BKP014.1: the overview row reads as a card. Its date column, the written
-// status and the effective place use the same fields as before; nothing is
-// derived that the server did not state.
+// BKP014.1: the overview row uses the date, written status and effective place
+// already present in the event projection; nothing is inferred here.
 export function eventCardTime(
   event: {
     eventDate: string | null;
@@ -1901,6 +1900,11 @@ export function EventPanel({
                                     ' / ' +
                                     calendarMonthShort(row.eventDate)}
                                 </span>
+                                {row.startsAt && cardTime(row) && (
+                                  <span className="event-time">
+                                    {cardTime(row)}
+                                  </span>
+                                )}
                               </>
                             ) : (
                               <>
@@ -1943,8 +1947,8 @@ export function EventPanel({
                             <span className="event-meta">
                               {/* H037: a date-only booking keeps its date
                               without an invented clock time. */}
-                              {cardTime(row) && (
-                                <span className="event-time">
+                              {!row.startsAt && cardTime(row) && (
+                                <span className="event-day-label">
                                   {cardTime(row)}
                                 </span>
                               )}

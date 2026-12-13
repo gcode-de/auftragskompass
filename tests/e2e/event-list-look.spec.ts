@@ -133,13 +133,21 @@ test('the event list reads like Bookitup in both themes', async ({ page }) => {
       .evaluate((el) => el.getBoundingClientRect().width),
   ).toBeLessThanOrEqual(1);
   const card = list.locator('.event-card').first();
-  await expect(card).toHaveCSS('border-radius', '10px');
-  expect(await card.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe(
-    'none',
-  );
+  const month = list.locator('.event-month').first();
+  const next = month.locator('.event-card').nth(1);
+  await expect(card).toHaveCSS('box-shadow', 'none');
   expect(
-    await card.evaluate((el) => getComputedStyle(el, '::before').width),
-  ).toBe('5px');
+    await month.evaluate((el) => parseFloat(getComputedStyle(el).borderRadius)),
+  ).toBeGreaterThanOrEqual(12);
+  async function checkAgenda() {
+    const first = (await card.boundingBox())!;
+    const second = (await next.boundingBox())!;
+    expect(second.y).toBeCloseTo(first.y + first.height, 0);
+    const status = card.locator('.event-status');
+    expect(
+      await status.evaluate((el) => getComputedStyle(el).backgroundColor),
+    ).not.toBe('rgba(0, 0, 0, 0)');
+  }
   // The card shows no action icons; the actions sit behind the row menu.
   await expect(card.getByRole('button')).toHaveCount(1);
   const menuToggle = card.getByLabel('Weitere Aktionen: Fiktive Firmenfeier');
@@ -169,6 +177,7 @@ test('the event list reads like Bookitup in both themes', async ({ page }) => {
       path: test.info().outputPath(`event-list-1440-${theme}.png`),
       fullPage: true,
     });
+    await checkAgenda();
     const origin = list.locator('.event-source-quiet');
     expect((await origin.boundingBox())!.width).toBeLessThan(100);
     const time = card.locator('.event-time');
@@ -179,10 +188,12 @@ test('the event list reads like Bookitup in both themes', async ({ page }) => {
     );
     const title = (await card.locator('.event-title').boundingBox())!;
     const start = (await time.boundingBox())!;
-    expect(start.x).toBeGreaterThan(title.x + title.width);
+    expect(start.x + start.width).toBeLessThan(title.x);
+    const rightColumn = (await card.locator('.event-meta').boundingBox())!;
+    expect(rightColumn.x).toBeGreaterThan(title.x + title.width);
     for (const meta of await list.locator('.event-meta').all()) {
       const box = (await meta.boundingBox())!;
-      expect(box.x).toBeCloseTo(start.x, 0);
+      expect(box.x).toBeCloseTo(rightColumn.x, 0);
       expect(
         await meta.evaluate((el) => el.scrollWidth - el.clientWidth),
       ).toBeLessThanOrEqual(1);
@@ -214,6 +225,13 @@ test('the event list reads like Bookitup in both themes', async ({ page }) => {
       ).toBeLessThanOrEqual(width);
       const responsiveCard = list.locator('.event-card').first();
       expect((await responsiveCard.boundingBox())?.y).toBeLessThan(275);
+      await checkAgenda();
+      const date = (await card.locator('.event-date-day').boundingBox())!;
+      const hour = (await card.locator('.event-time').boundingBox())!;
+      expect(
+        Math.abs(date.x + date.width / 2 - hour.x - hour.width / 2),
+      ).toBeLessThan(3);
+      expect(hour.y).toBeGreaterThan(date.y);
       const menuBox = await responsiveCard
         .locator('.row-menu-toggle')
         .boundingBox();
