@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-32 (BKP023 / NF-09) – `feat: give mailbox drafts a focused writing surface`.
+      Im Postfach stehen Empfänger, Betreff, Schreibfläche und Versand im Vordergrund.
+      Versandzeit bei Bedarf öffnen, prüfen und entfernen. Bei 320, 390 und
+      1280 px ohne Seitenüberlauf mit Tastatur und Entwurf testen.
+
 - [x] DESIGN-31 (BKP007.3 / EV-04 / NF-09) – `feat: show and remove applied event filters from the agenda`.
       Die Agenda zeigt angewandte Such-, Status-, Datums- und Artfilter
       in Klartext. Ein Klick entfernt nur das gewählte Kriterium.

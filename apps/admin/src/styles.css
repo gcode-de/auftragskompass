@@ -9128,6 +9128,98 @@ input[type='checkbox'].switch:disabled {
   gap: 0.25rem;
 }
 
+/* DESIGN-32: when composing, the writing surface takes the whole workspace. */
+.mail-workspace-folders[hidden],
+.mail-workspace-list[hidden] {
+  display: none;
+}
+.mail-workspace:has(.mail-composer) .mail-workspace-reader {
+  grid-column: 1 / -1;
+  width: min(100%, 58rem);
+  justify-self: center;
+  padding: clamp(1rem, 3vw, 2rem);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.mail-composer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.25rem;
+}
+.mail-composer > .back-action {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+}
+.mail-composer-title {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  margin: 0;
+  font-size: 1.25rem;
+}
+.mail-composer > fieldset {
+  grid-column: 1 / -1;
+}
+.mail-workspace-reader .mail-composer fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+}
+.mail-workspace-reader .mail-composer-line {
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.mail-workspace-reader .mail-composer-line input {
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+.mail-workspace-reader .mail-composer-line input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.mail-composer .mail-body-editor {
+  min-height: 18rem;
+  padding: 1rem;
+  line-height: 1.65;
+}
+.mail-schedule-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+.mail-schedule-row label {
+  flex: 1 1 14rem;
+}
+.mail-composer .form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+}
+@media (max-width: 540px) {
+  .mail-workspace-reader .mail-composer-line {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .mail-composer .mail-body-editor {
+    min-height: 14rem;
+  }
+}
+
 @media (max-width: 900px) {
   .mail-workspace {
     grid-template-columns: minmax(8rem, 10rem) minmax(0, 1fr);

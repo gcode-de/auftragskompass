@@ -21,6 +21,53 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test('the composer focuses writing and scheduling can be opened and removed accessibly', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json([])),
+  );
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Neue Mail' }));
+
+  const composer = screen.getByRole('form');
+  expect(composer.className).toContain('mail-composer');
+  expect(screen.queryByRole('navigation', { name: 'Mailordner' })).toBeNull();
+  fireEvent.change(screen.getByLabelText('Empfänger'), {
+    target: { value: 'fest@example.invalid' },
+  });
+  fireEvent.change(screen.getByLabelText('Betreff'), {
+    target: { value: 'Fiktives Sommerfest' },
+  });
+  expect(screen.queryByLabelText('Versandzeit')).toBeNull();
+
+  const plan = screen.getByRole('button', { name: 'Versand planen' });
+  fireEvent.click(plan);
+  const time = screen.getByLabelText('Versandzeit');
+  await waitFor(() => expect(document.activeElement).toBe(time));
+  expect(screen.getByRole('button', { name: 'Senden planen' })).toHaveProperty(
+    'disabled',
+    true,
+  );
+  fireEvent.change(time, {
+    target: { value: '2032-04-06T09:15' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Planung entfernen' }));
+  expect(screen.queryByLabelText('Versandzeit')).toBeNull();
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Versand planen' }),
+    ),
+  );
+  expect(screen.getByLabelText('Empfänger')).toHaveProperty(
+    'value',
+    'fest@example.invalid',
+  );
+  expect(screen.getByLabelText('Betreff')).toHaveProperty(
+    'value',
+    'Fiktives Sommerfest',
+  );
+});
+
 test('the mobile folder selector shows counts and protects an unsaved draft', async () => {
   const messageRequests: string[] = [];
   const fetcher = vi.fn(async (url: string) => {
@@ -302,17 +349,20 @@ test('a mailbox page preserves older results, incoming metadata and unsaved edit
     '#event-synthetic-event',
   );
 
+  const folderSelector = screen.getByRole('combobox', {
+    name: 'Mailordner auswählen',
+  });
   fireEvent.click(screen.getByRole('button', { name: 'Neue Mail' }));
   expect(screen.getByLabelText('Empfänger')).toHaveProperty('value', '');
   fireEvent.change(screen.getByLabelText('Empfänger'), {
     target: { value: 'draft@example.invalid' },
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Gesendet' }));
+  fireEvent.change(folderSelector, { target: { value: 'Gesendet' } });
   expect(screen.getByLabelText('Empfänger')).toHaveProperty(
     'value',
     'draft@example.invalid',
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Gesendet' }));
+  fireEvent.change(folderSelector, { target: { value: 'Gesendet' } });
   expect(screen.queryByLabelText('Empfänger')).toBeNull();
   expect(confirm).toHaveBeenCalledTimes(2);
 });

@@ -497,3 +497,70 @@ test('website inquiries expose linked events and receipt times before expansion'
       .violations,
   ).toEqual([]);
 });
+
+test('mailbox drafts keep writing and delivery together', async ({ page }) => {
+  await page.route('**/api/**', (route) =>
+    route.fulfill({
+      json: route.request().url().includes('/events')
+        ? { events: [], timeZone: 'Europe/Berlin' }
+        : [],
+    }),
+  );
+  await page.route('**/auth/me', (route) =>
+    route.fulfill({
+      headers: { 'x-auth-mode': 'password' },
+      json: { email: 'fictional@example.invalid', csrfToken: 'synthetic' },
+    }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#postfach');
+  await page.getByRole('button', { name: 'Neue Mail', exact: true }).click();
+  const draft = page.getByRole('article', { name: 'Gewählte Mail' });
+  await draft.getByLabel('Empfänger').fill('fest@example.invalid');
+  await draft.getByLabel('Betreff').fill('Sommerfest im Juni');
+  await draft
+    .locator('.mail-body-editor')
+    .fill(
+      'Hallo Mia,\n\nder Termin im Juni ist frei. Passt euch der Aufbau ab 15 Uhr?',
+    );
+  await page.screenshot({ path: 'tests/test-results/mailbox-draft.png' });
+  const time = draft.getByLabel('Versandzeit');
+  await expect(time).toBeHidden({ timeout: 1500 });
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(
+      draft.getByRole('button', { name: 'Senden', exact: true }),
+    ).toBeInViewport({ ratio: 0.99 });
+    await page.screenshot({
+      path: test.info().outputPath(`draft-${width}.png`),
+    });
+    const body = (await draft.locator('.mail-body-editor').boundingBox())!;
+    expect(body.height).toBeGreaterThanOrEqual(180);
+    expect(body.width).toBeGreaterThan(width < 400 ? width - 100 : 480);
+    await expect(
+      page.getByRole('button', { name: 'Neue Mail', exact: true }),
+    ).toBeHidden();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
+  expect(
+    (await new AxeBuilder({ page }).include('.mail-workspace-reader').analyze())
+      .violations,
+  ).toEqual([]);
+  const plan = draft.getByRole('button', { name: 'Versand planen' });
+  await plan.press('Enter');
+  await expect(time).toBeFocused();
+  await expect(plan).toBeHidden();
+  await expect(
+    draft.getByRole('button', { name: 'Senden planen' }),
+  ).toBeDisabled();
+  await time.fill('2032-04-06T09:15');
+  await expect(
+    draft.getByRole('button', { name: 'Senden planen' }),
+  ).toBeVisible();
+  await draft.getByRole('button', { name: 'Planung entfernen' }).click();
+  await expect(time).toBeHidden();
+  await expect(plan).toBeFocused();
+  await expect(draft.getByLabel('Betreff')).toHaveValue('Sommerfest im Juni');
+});

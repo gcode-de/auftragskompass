@@ -188,6 +188,9 @@ export function MailWorkspace({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [sendAt, setSendAt] = useState('');
   const [planning, setPlanning] = useState(false);
+  const planningTrigger = useRef<HTMLButtonElement | null>(null);
+  const scheduleInput = useRef<HTMLInputElement | null>(null);
+  const restorePlanningFocus = useRef(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -293,6 +296,14 @@ export function MailWorkspace({
     () => registerUnsavedChanges(() => dirty.current || working.current, true),
     [],
   );
+  useEffect(() => {
+    if (planning) {
+      scheduleInput.current?.focus();
+    } else if (restorePlanningFocus.current) {
+      restorePlanningFocus.current = false;
+      planningTrigger.current?.focus();
+    }
+  }, [planning]);
   useEffect(() => {
     if (selected || draft) reader.current?.focus();
     else if (restoreFocusOnClose.current) {
@@ -419,6 +430,8 @@ export function MailWorkspace({
     if (working.current || (dirty.current && !window.confirm(discard))) return;
     dirty.current = false;
     setDraft(null);
+    setPlanning(false);
+    setSendAt('');
   }
 
   function beginEditing(trigger: HTMLButtonElement, newMail = false) {
@@ -698,7 +711,11 @@ export function MailWorkspace({
   );
   return (
     <section className="mail-workspace" aria-label="Postfach">
-      <nav className="mail-workspace-folders" aria-label="Mailordner">
+      <nav
+        className="mail-workspace-folders"
+        aria-label="Mailordner"
+        hidden={Boolean(draft)}
+      >
         <button
           type="button"
           className="primary-action"
@@ -762,6 +779,7 @@ export function MailWorkspace({
       <div
         className="mail-workspace-list"
         data-reading={Boolean(selected || draft)}
+        hidden={Boolean(draft)}
       >
         {/* MAIL-UI-02: folder, "Alle erledigt" and refresh in one row. */}
         <div className="mail-list-toolbar">
@@ -915,16 +933,18 @@ export function MailWorkspace({
           tabIndex={-1}
           aria-label="Gewählte Mail"
         >
-          {draft && <BackButton disabled={busy} onClick={closeDraft} />}
           {error && <p role="alert">{error}</p>}
           {draft ? (
             <form
+              className="mail-composer"
+              aria-label="Mail verfassen"
               onSubmit={(event) => {
                 event.preventDefault();
                 save(true);
               }}
             >
-              <h2>
+              <BackButton disabled={busy} onClick={closeDraft} />
+              <h2 className="mail-composer-title">
                 {draft.replyTo
                   ? 'Antworten'
                   : selected
@@ -932,7 +952,7 @@ export function MailWorkspace({
                     : 'Neue Mail'}
               </h2>
               <fieldset disabled={busy}>
-                <label>
+                <label className="mail-composer-line">
                   Empfänger
                   <input
                     value={draft.to}
@@ -943,7 +963,7 @@ export function MailWorkspace({
                     }}
                   />
                 </label>
-                <label>
+                <label className="mail-composer-line">
                   Betreff
                   <input
                     value={draft.subject}
@@ -965,17 +985,52 @@ export function MailWorkspace({
                     setDraft({ ...draft, bodyHtml });
                   }}
                 />
-                <label>
-                  Senden am (optional)
-                  <input
-                    type="datetime-local"
-                    value={sendAt}
-                    onChange={(event) => setSendAt(event.target.value)}
-                  />
-                </label>
+                {planning ? (
+                  <div className="mail-schedule-row">
+                    <label>
+                      Versandzeit
+                      <input
+                        ref={scheduleInput}
+                        type="datetime-local"
+                        required
+                        value={sendAt}
+                        onChange={(event) => {
+                          setSendAt(event.target.value);
+                          dirty.current = true;
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="tertiary-action"
+                      onClick={() => {
+                        setSendAt('');
+                        restorePlanningFocus.current = true;
+                        setPlanning(false);
+                      }}
+                    >
+                      Planung entfernen
+                    </button>
+                  </div>
+                ) : null}
                 <div className="form-actions">
-                  <button className="primary-action" type="submit">
-                    {sendAt ? 'Senden planen' : 'Senden'}
+                  {!planning && (
+                    <button
+                      ref={planningTrigger}
+                      className="secondary-action"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setPlanning(true)}
+                    >
+                      Versand planen
+                    </button>
+                  )}
+                  <button
+                    className="primary-action"
+                    type="submit"
+                    disabled={busy || (planning && !sendAt)}
+                  >
+                    {planning ? 'Senden planen' : 'Senden'}
                   </button>
                   <button
                     className="secondary-action"

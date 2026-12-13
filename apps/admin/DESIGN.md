@@ -255,6 +255,8 @@ Ein eigener Anwendungskopf mit Marken-Hero existiert nicht mehr; die Seitenleist
 
 **Aktive Filter (DESIGN-31)** Die Agenda zeigt Suchtext, Datum, Status und Eventart als einzeln entfernbare Kriterien. Ein Zeitraum ist ein Kriterium, ebenso eine Gruppe gewählter Status. Mobil vertreten aktive Schnellschalter die entsprechenden Kriterien. Nach dem Entfernen bleibt die Tastatur beim nächsten Filter oder kehrt zur Filtersteuerung zurück.
 
+**Mailentwurf im Postfach (DESIGN-32)** – Beim Schreiben, Antworten und Bearbeiten weichen Mailordner und Liste einer gemeinsamen Schreibfläche. Empfänger und Betreff stehen über dem Text. „Versand planen“ führt direkt zum Datum. Ohne Termin bleibt der geplante Versand gesperrt. „Planung entfernen“ behält den Text und legt den Fokus zurück auf die Planung.
+
 **Mobile Kontaktakte (DESIGN-10)** zeigt bis 40 rem die lesbaren Daten mit mindestens 44 px hohen Telefon- und Mail-Links. Die Suche und der Export stehen in der über „Kontakte“ erreichbaren Liste. Der Stift öffnet den Dialog. „Kontaktdaten bearbeiten“ öffnet die Direktbearbeitung in der Akte. Solange Änderungen offen sind oder eine Prüfung erfordern, bleibt sie sichtbar. Am Schreibtisch stehen die Felder direkt bereit.
 
 **Website-Anfragen (DESIGN-09)** zeigen im Postfach die ersten beiden Formularwerte auf höchstens zwei Zeilen sowie die Eingangszeit. „Zum Event“ ist unabhängig von der aufklappbaren Originalanfrage und bleibt beim Öffnen an derselben Stelle. Bei fehlender Verknüpfung nutzt die Vorschau die volle Breite.
