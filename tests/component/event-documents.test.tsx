@@ -5888,6 +5888,39 @@ test('the mail editor exposes accessible formatting and a described placeholder 
   expect(pickerToggle).toBe(document.activeElement);
 });
 
+test('Escape closes the extra mail tools first unless the toolbar is wide', async () => {
+  setup({ documents: [finalized] });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  const trigger = await screen.findByRole('button', {
+    name: 'Angebot AN-2030-0001 bereitstellen',
+  });
+  const dialog = await openMailSend(trigger);
+  const more = within(dialog).getByRole('button', {
+    name: 'Weitere Formatierungen',
+  });
+  expect(more.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(more);
+  expect(more.getAttribute('aria-expanded')).toBe('true');
+  const strike = within(dialog).getByRole('button', {
+    name: 'Durchgestrichen',
+  });
+  fireEvent.keyDown(strike, { key: 'Tab' });
+  expect(more.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.keyDown(strike, { key: 'Escape' });
+  expect(document.activeElement).toBe(more);
+  expect(more.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(more);
+  // After resizing to desktop Escape belongs to the dialog again.
+  more.style.display = 'none';
+  fireEvent.keyDown(strike, { key: 'Escape' });
+  expect(dialog.isConnected).toBe(false);
+});
+
 test('the mail editor toolbar is an icon toolbar with the expanded tool set', async () => {
   setup({ documents: [finalized] });
   render(

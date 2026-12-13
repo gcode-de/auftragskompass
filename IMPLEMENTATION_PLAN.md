@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-18 (BKP023 / ET-04 / NF-09) – `feat: fold extra formatting tools in narrow mail editors`.
+      Bei wenig Platz steht vor dem Mailtext eine Zeile mit Grundformaten
+      und einer Schaltfläche für weitere Werkzeuge. Alle Formatierungen
+      bleiben per Tastatur erreichbar. Breite Editoren zeigen die Werkzeuge
+      direkt. Abnahme per Chromium in beiden Farbschemata.
+
 - [x] DESIGN-17 (BKP012 / EA-02 / NF-09) – `style: bring new event actions into reach on small screens`.
       Beim Anlegen sind Datum, Kundensuche, Eventart und Speichern auf
       kleinen Bildschirmen ohne unnötiges Scrollen erreichbar. Zusätzliche

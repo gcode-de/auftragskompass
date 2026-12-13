@@ -4852,6 +4852,24 @@ carries the alert colour and its cause, never colour alone. */
   color: var(--action);
   background: var(--surface);
 }
+.mail-editor-more-tools {
+  display: none;
+}
+@media (max-width: 30rem) {
+  .mail-editor-more-tools svg {
+    stroke-width: 3.5;
+  }
+  .mail-editor-more-tools[aria-expanded='true'] {
+    color: var(--selected-ink);
+    background: var(--selected-surface);
+  }
+  .mail-editor-more-tools {
+    display: inline-flex;
+  }
+  .mail-editor-more-tools[aria-expanded='false'] ~ * {
+    display: none;
+  }
+}
 /* Tiptap's base rules, shipped here because the admin CSP refuses the
    <style> element the editor would inject (injectCSS: false). */
 .ProseMirror {

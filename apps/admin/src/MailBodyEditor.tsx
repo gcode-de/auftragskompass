@@ -207,6 +207,7 @@ const toolIconPaths = {
     'M4 9h2',
     'M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02',
   ],
+  more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
   link: [
     'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71',
     'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
@@ -347,8 +348,10 @@ export function MailBodyEditor({
   const [, force] = useReducer((count: number) => count + 1, 0),
     [notice, setNotice] = useState(''),
     [linkOpen, setLinkOpen] = useState(false),
+    [formatToolsOpen, setFormatToolsOpen] = useState(false),
     [href, setHref] = useState(''),
-    savedBodyPos = useRef<number | null>(null);
+    savedBodyPos = useRef<number | null>(null),
+    moreToolsButton = useRef<HTMLButtonElement>(null);
   // MAIL-UX-02: the document is replaced only on an explicit `replaceKey`
   // bump (template load, new draft) - never by a value echo. A stale render
   // that races the editor can therefore not reorder or truncate typed text,
@@ -400,6 +403,15 @@ export function MailBodyEditor({
         className="mail-editor-toolbar"
         role="group"
         aria-label="Text formatieren"
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || !formatToolsOpen) return;
+          const trigger = moreToolsButton.current;
+          if (!trigger || getComputedStyle(trigger).display === 'none') return;
+          event.preventDefault();
+          event.stopPropagation();
+          setFormatToolsOpen(false);
+          trigger.focus();
+        }}
       >
         <ToolButton
           icon="bold"
@@ -422,6 +434,18 @@ export function MailBodyEditor({
           disabled={disabled}
           onClick={() => run((e) => e.chain().focus().toggleUnderline().run())}
         />
+        <button
+          ref={moreToolsButton}
+          type="button"
+          className="mail-editor-tool mail-editor-more-tools"
+          aria-label="Weitere Formatierungen"
+          title="Weitere Formatierungen"
+          aria-expanded={formatToolsOpen}
+          disabled={disabled}
+          onClick={() => setFormatToolsOpen((open) => !open)}
+        >
+          <ToolIcon icon="more" />
+        </button>
         <ToolButton
           icon="strike"
           label="Durchgestrichen"

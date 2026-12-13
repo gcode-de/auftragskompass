@@ -689,6 +689,12 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
       await cycleDialog.screenshot({
         path: 'tests/test-results/mail-editor-dialog-1280-dark.png',
       });
+      await expect(
+        cycleDialog.getByRole('button', { name: 'Weitere Formatierungen' }),
+      ).toBeHidden();
+      await expect(
+        cycleDialog.getByRole('button', { name: 'Durchgestrichen' }),
+      ).toBeVisible();
       await cycleDialog.getByRole('button', { name: 'Abbrechen' }).click();
     }
     await page.setViewportSize({ width: 320, height: 720 });
@@ -697,6 +703,20 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
       await cycleDialog.screenshot({
         path: 'tests/test-results/mail-editor-dialog-320-dark.png',
       });
+      const more = cycleDialog.getByRole('button', {
+        name: 'Weitere Formatierungen',
+      });
+      const picker = cycleDialog.getByRole('button', {
+        name: 'Platzhalter einfügen',
+      });
+      await more.click();
+      await picker.press('Enter');
+      await expect(cycleDialog.getByRole('menu')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(picker).toBeFocused();
+      await expect(more).toHaveAttribute('aria-expanded', 'true');
+      await more.click();
+      await expect(picker).toBeHidden();
       await cycleDialog.getByRole('button', { name: 'Abbrechen' }).click();
     }
     await themeToggle(false);
@@ -748,6 +768,26 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
     await compose.screenshot({
       path: 'tests/test-results/mail-compose-dialog-320-light.png',
     });
+    const toolbar = compose.getByRole('group', { name: 'Text formatieren' });
+    await toolbar.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+    await compose.screenshot({
+      path: test.info().outputPath('mobile-format.png'),
+    });
+    expect((await toolbar.boundingBox())!.height).toBeLessThanOrEqual(48);
+    const more = toolbar.getByRole('button', {
+      name: 'Weitere Formatierungen',
+    });
+    const strike = toolbar.getByRole('button', { name: 'Durchgestrichen' });
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await expect(strike).toBeHidden();
+    await more.press('Enter');
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Tab');
+    await expect(strike).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(more).toBeFocused();
+    await expect(strike).toBeHidden();
+    await expect(compose).toBeVisible();
     await compose.getByRole('button', { name: 'Senden' }).click();
     await expect(compose).toBeHidden();
     expect(
