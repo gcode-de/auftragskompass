@@ -1013,7 +1013,7 @@ test('"Alle erledigt" stops at a failure, says so and still reloads', async () =
   expect(calls.filter((call) => call === 'list')).toHaveLength(2);
 });
 
-test('the reader shows its actions above the mail and the event as a link', async () => {
+test('the reader keeps event context above the message and actions below', async () => {
   vi.stubGlobal('fetch', vi.fn(toolbarFetcher([])));
   render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
   fireEvent.click(
@@ -1023,14 +1023,22 @@ test('the reader shows its actions above the mail and the event as a link', asyn
     name: 'Fiktiv offen 1',
   });
   const done = screen.getByRole('button', { name: 'Erledigt' });
+  const link = screen.getByRole('link', {
+    name: 'Event: Fiktive Hochzeit · 12.07.2030',
+  });
+  const body = await screen.findByText('Fiktiv', {
+    selector: '.event-mail-body',
+  });
+  expect(link.getAttribute('href')).toBe('#event-fictional-event');
   expect(
-    done.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    heading.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
   expect(
-    screen
-      .getByRole('link', { name: 'Event: Fiktive Hochzeit · 12.07.2030' })
-      .getAttribute('href'),
-  ).toBe('#event-fictional-event');
+    link.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    body.compareDocumentPosition(done) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
   expect(
     screen.queryByRole('button', { name: 'Event daraus erstellen' }),
   ).toBeNull();

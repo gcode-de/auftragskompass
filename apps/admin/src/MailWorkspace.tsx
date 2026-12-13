@@ -997,8 +997,7 @@ export function MailWorkspace({
           ) : (
             selected && (
               <>
-                {/* MAIL-UI-02: the actions on top of the mail, as in Bookitup. */}
-                <div className="mail-reader-actions">
+                <div className="mail-reader-top">
                   {folder !== 'Entwürfe' &&
                   selectedIndex >= 0 &&
                   visible.length > 1 ? (
@@ -1055,6 +1054,87 @@ export function MailWorkspace({
                   ) : (
                     <BackButton disabled={busy} onClick={() => closeReader()} />
                   )}
+                </div>
+                <h2>{selected.subject || '(ohne Betreff)'}</h2>
+                <dl className="event-mail-head">
+                  <dt>{selected.direction === 'in' ? 'Von' : 'An'}</dt>
+                  <dd>
+                    {selected.direction === 'in'
+                      ? selected.from
+                      : selected.to || '–'}
+                  </dd>
+                  {detail?.cc && (
+                    <>
+                      <dt>CC</dt>
+                      <dd>{detail.cc}</dd>
+                    </>
+                  )}
+                  <dt>Datum</dt>
+                  <dd>{dateText(selected.sentAt ?? selected.createdAt)}</dd>
+                </dl>
+                {/* MAIL-SYNC-01: why a mail became erledigt by itself. */}
+                {selected.removedFromInbox && (
+                  <p className="mail-reader-note">
+                    Im Mailprogramm aus dem Posteingang genommen
+                    {selected.editState === 'done' ? ' – daher erledigt.' : '.'}
+                  </p>
+                )}
+                {selected.eventId && (
+                  <p className="mail-reader-event">
+                    <a href={'#event-' + selected.eventId}>
+                      {selected.eventName
+                        ? 'Event: ' +
+                          selected.eventName +
+                          (selected.eventDate
+                            ? ' · ' + eventDateText(selected.eventDate)
+                            : '')
+                        : 'Zum Event'}
+                    </a>
+                  </p>
+                )}
+                {failureText && (
+                  <p className="event-mail-error">{failureText}</p>
+                )}
+                {detail && (
+                  <div className="event-mail-body">
+                    {detail.bodyText || '(ohne Text)'}
+                  </div>
+                )}
+                {detail?.inboundAttachments?.length ? (
+                  <section className="mail-attachments" aria-label="Anhänge">
+                    <h3>Anhänge</h3>
+                    <ul>
+                      {detail.inboundAttachments.map((item) => (
+                        <li key={item.id}>
+                          {item.state === 'available' ? (
+                            <a
+                              href={
+                                '/api/v1/mail/messages/' +
+                                selected.id +
+                                '/attachments/' +
+                                item.id
+                              }
+                              download
+                            >
+                              {item.filename}
+                            </a>
+                          ) : (
+                            <span>{item.filename}</span>
+                          )}
+                          <small>
+                            {fileSizeText(item.sizeBytes)}
+                            {item.state !== 'available' &&
+                              ' · ' + attachmentHold[item.state]}
+                          </small>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : null}
+                {selected.scheduledFor && (
+                  <p>Geplant für {dateText(selected.scheduledFor)}</p>
+                )}
+                <div className="mail-reader-actions">
                   {detail &&
                     (folder === 'Entwürfe' ||
                       (selected.sendState === 'failed' &&
@@ -1175,45 +1255,7 @@ export function MailWorkspace({
                     </button>
                   )}
                 </div>
-                <h2>{selected.subject || '(ohne Betreff)'}</h2>
-                <dl className="event-mail-head">
-                  <dt>{selected.direction === 'in' ? 'Von' : 'An'}</dt>
-                  <dd>
-                    {selected.direction === 'in'
-                      ? selected.from
-                      : selected.to || '–'}
-                  </dd>
-                  {detail?.cc && (
-                    <>
-                      <dt>CC</dt>
-                      <dd>{detail.cc}</dd>
-                    </>
-                  )}
-                  <dt>Datum</dt>
-                  <dd>{dateText(selected.sentAt ?? selected.createdAt)}</dd>
-                </dl>
-                {/* MAIL-SYNC-01: why a mail became erledigt by itself. */}
-                {selected.removedFromInbox && (
-                  <p className="mail-reader-note">
-                    Im Mailprogramm aus dem Posteingang genommen
-                    {selected.editState === 'done' ? ' – daher erledigt.' : '.'}
-                  </p>
-                )}
-                {/* MAIL-UI-02: the mail's event in one line - the event, or the
-                    ways to give it one. */}
-                {selected.eventId ? (
-                  <p className="mail-reader-event">
-                    <a href={'#event-' + selected.eventId}>
-                      {selected.eventName
-                        ? 'Event: ' +
-                          selected.eventName +
-                          (selected.eventDate
-                            ? ' · ' + eventDateText(selected.eventDate)
-                            : '')
-                        : 'Zum Event'}
-                    </a>
-                  </p>
-                ) : (
+                {!selected.eventId &&
                   selected.direction === 'in' &&
                   folder !== 'Papierkorb' && (
                     <div className="mail-reader-event">
@@ -1246,8 +1288,7 @@ export function MailWorkspace({
                         </button>
                       )}
                     </div>
-                  )
-                )}
+                  )}
                 {selected.direction === 'in' &&
                   folder !== 'Papierkorb' &&
                   !selected.eventId &&
@@ -1267,48 +1308,6 @@ export function MailWorkspace({
                       </button>
                     </div>
                   )}
-                {failureText && (
-                  <p className="event-mail-error">{failureText}</p>
-                )}
-                {detail && (
-                  <div className="event-mail-body">
-                    {detail.bodyText || '(ohne Text)'}
-                  </div>
-                )}
-                {detail?.inboundAttachments?.length ? (
-                  <section className="mail-attachments" aria-label="Anhänge">
-                    <h3>Anhänge</h3>
-                    <ul>
-                      {detail.inboundAttachments.map((item) => (
-                        <li key={item.id}>
-                          {item.state === 'available' ? (
-                            <a
-                              href={
-                                '/api/v1/mail/messages/' +
-                                selected.id +
-                                '/attachments/' +
-                                item.id
-                              }
-                              download
-                            >
-                              {item.filename}
-                            </a>
-                          ) : (
-                            <span>{item.filename}</span>
-                          )}
-                          <small>
-                            {fileSizeText(item.sizeBytes)}
-                            {item.state !== 'available' &&
-                              ' · ' + attachmentHold[item.state]}
-                          </small>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ) : null}
-                {selected.scheduledFor && (
-                  <p>Geplant für {dateText(selected.scheduledFor)}</p>
-                )}
                 {planning && (
                   <form
                     onSubmit={(event) => {

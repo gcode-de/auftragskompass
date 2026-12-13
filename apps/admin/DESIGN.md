@@ -251,6 +251,8 @@ Ein eigener Anwendungskopf mit Marken-Hero existiert nicht mehr; die Seitenleist
 
 **Nachrichtenwechsel (DESIGN-29)** Die Pfeile und die Positionsangabe beziehen sich auf die sichtbaren Nachrichten der aktuellen Seite. Eingeklappte Gruppen zählen einmal. Die Pfeile verwenden dieselbe Reihenfolge wie J und K. In der Entwurfsansicht und bei einer einzelnen Nachricht entfallen sie. Zurück führt zur zuletzt geöffneten Zeile.
 
+**Lesereihenfolge im Postfach (DESIGN-30)** Nach der Navigation folgen Betreff, Absender oder Empfänger, Datum und ein bestehender Eventbezug. Text und Anhänge stehen vor der Bearbeitung. Unter der Nachricht folgen unter anderem Antworten, Erledigt, Zuordnen und die Neuanlage.
+
 **Mobile Kontaktakte (DESIGN-10)** zeigt bis 40 rem die lesbaren Daten mit mindestens 44 px hohen Telefon- und Mail-Links. Die Suche und der Export stehen in der über „Kontakte“ erreichbaren Liste. Der Stift öffnet den Dialog. „Kontaktdaten bearbeiten“ öffnet die Direktbearbeitung in der Akte. Solange Änderungen offen sind oder eine Prüfung erfordern, bleibt sie sichtbar. Am Schreibtisch stehen die Felder direkt bereit.
 
 **Website-Anfragen (DESIGN-09)** zeigen im Postfach die ersten beiden Formularwerte auf höchstens zwei Zeilen sowie die Eingangszeit. „Zum Event“ ist unabhängig von der aufklappbaren Originalanfrage und bleibt beim Öffnen an derselben Stelle. Bei fehlender Verknüpfung nutzt die Vorschau die volle Breite.

@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-30 (BKP022 / MAIL-UI-04 / NF-09) – `feat: put message content before mailbox administration`.
+      Die gelesene Mail beginnt mit Navigation, Betreff, Absender und Text.
+      Antworten und Bearbeiten folgen direkt unter der Nachricht.
+      Eventzuordnung und Kontaktanlage bleiben erreichbar. Abnahme
+      mit und ohne Eventbezug in schmaler und breiter Lesespalte.
+
 - [x] DESIGN-29 (BKP022 / MAIL-UI-04 / NF-09) – `feat: navigate consecutive messages inside the mail reader`.
       Pfeile und Positionsanzeige erschließen die sichtbaren Nachrichten
       einer Postfachseite direkt im Lesebereich. Die Grenzen respektieren

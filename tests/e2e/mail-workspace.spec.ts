@@ -160,12 +160,37 @@ test('the mailbox has its own main navigation and returns from the mobile reader
   const reader = page.getByRole('article', { name: 'Gewählte Mail' });
   await expect(reader.getByText('Fiktiver Eingang 3')).toBeVisible();
   await page.screenshot({ path: info.outputPath('read-mobile.png') });
+  const messageBody = reader.getByText('Fiktiver Eingang 3');
+  expect((await messageBody.boundingBox())!.y).toBeLessThan(430);
+  for (const name of [
+    'Antworten',
+    'Erledigt',
+    'Event zuweisen',
+    'In den Papierkorb',
+    'Event daraus erstellen',
+    'Kontakt anlegen',
+  ]) {
+    const action = reader.getByRole('button', { name, exact: true });
+    const box = (await action.boundingBox())!;
+    expect(box.y).toBeGreaterThan((await messageBody.boundingBox())!.y);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .include('.mail-workspace-reader')
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
   const previous = reader.getByRole('button', { name: 'Vorherige Mail' });
   const next = reader.getByRole('button', { name: 'Nächste Mail' });
   await expect(previous).toBeDisabled({ timeout: 1500 });
   await expect(reader.getByText('1 von 3')).toBeVisible();
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
+    const backBox = (await back.boundingBox())!;
+    expect((await next.boundingBox())!.y).toBeCloseTo(backBox.y, 0);
     for (const action of [previous, next]) {
       const box = (await action.boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(44);

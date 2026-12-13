@@ -8787,6 +8787,9 @@ input[type='checkbox'].switch:disabled {
   gap: 0.5rem;
   min-width: 0;
 }
+.mail-reader-navigation > .back-action {
+  padding-inline: 0.125rem;
+}
 .mail-reader-steps {
   display: flex;
   flex: none;
@@ -8830,8 +8833,30 @@ input[type='checkbox'].switch:disabled {
   color: var(--muted);
   font-size: 0.875rem;
 }
-.mail-reader-actions .back-action {
-  margin-inline-end: auto;
+.mail-reader-top {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin-bottom: 0.875rem;
+}
+.mail-reader-top + h2 {
+  margin: 0 0 0.65rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.mail-workspace-reader > .event-mail-body {
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--border);
+  line-height: 1.6;
+}
+.mail-workspace-reader > .mail-reader-event a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  overflow-wrap: anywhere;
 }
 /* MAIL-UI-03: the website inquiries as one closed line above the mails. */
 .website-inbox-mail {
