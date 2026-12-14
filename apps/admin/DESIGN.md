@@ -263,6 +263,8 @@ Ein eigener Anwendungskopf mit Marken-Hero existiert nicht mehr; die Seitenleist
 
 **Einstellungen finden (DESIGN-35)** – Die Lupe neben der Bereichsauswahl öffnet eine lokale Suche über alle 17 Ziele. „Logo“ findet das Dokument-Layout, „SMTP“ und „Signatur“ die E-Mail-Einstellungen. Eingabe öffnet einen eindeutigen Treffer. Escape schließt die Suche und stellt den Tastaturfokus wieder her.
 
+**Event- und Dokumentmail (DESIGN-36)** – Die Nachricht folgt in Lese- und Tastaturreihenfolge direkt auf den Betreff. Vorlagen und Anhänge schließen sich an. Die Schreibfläche ist auch im 320 Pixel breiten Dialog sichtbar, mit 14 rem Mindesthöhe auf dem Handy und 18 rem auf größeren Bildschirmen.
+
 **Mobile Kontaktakte (DESIGN-10)** zeigt bis 40 rem die lesbaren Daten mit mindestens 44 px hohen Telefon- und Mail-Links. Die Suche und der Export stehen in der über „Kontakte“ erreichbaren Liste. Der Stift öffnet den Dialog. „Kontaktdaten bearbeiten“ öffnet die Direktbearbeitung in der Akte. Solange Änderungen offen sind oder eine Prüfung erfordern, bleibt sie sichtbar. Am Schreibtisch stehen die Felder direkt bereit.
 
 **Website-Anfragen (DESIGN-09)** zeigen im Postfach die ersten beiden Formularwerte auf höchstens zwei Zeilen sowie die Eingangszeit. „Zum Event“ ist unabhängig von der aufklappbaren Originalanfrage und bleibt beim Öffnen an derselben Stelle. Bei fehlender Verknüpfung nutzt die Vorschau die volle Breite.

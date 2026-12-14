@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-36 (BKP023 / BKP016 / NF-09) – `feat: put writing first in event and document mail dialogs`.
+      Nachricht direkt nach dem Betreff in beiden Maildialogen. Auf 320 px
+      mindestens 150 px Schreibfläche im ersten Dialogausschnitt. Vorlagen,
+      Anhänge und die Bestätigung vor dem Überschreiben bleiben erreichbar.
+
 - [x] DESIGN-35 (BKP006.4 / SYS-02 / NF-09) – `feat: find settings by task from desktop and mobile`.
       Alle 17 Bereiche über Bezeichnungen und vertraute Begriffe direkt finden.
       Tastatur, Schließen ohne Wechsel und Auswahl auf kleinen wie großen

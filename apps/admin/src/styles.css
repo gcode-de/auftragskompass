@@ -5436,6 +5436,18 @@ img.ProseMirror-separator {
   outline: 3px solid var(--focus);
   outline-offset: -3px;
 }
+.mail-compose-dialog .mail-body-editor,
+.mail-send-dialog .mail-body-editor {
+  min-height: 18rem;
+  padding: 1rem;
+  line-height: 1.65;
+}
+@media (max-width: 540px) {
+  .mail-compose-dialog .mail-body-editor,
+  .mail-send-dialog .mail-body-editor {
+    min-height: 14rem;
+  }
+}
 .mail-body-editor p {
   margin: 0.35rem 0;
 }

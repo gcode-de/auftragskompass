@@ -59,6 +59,16 @@ import { nginxHeaders } from '../helpers/nginx-headers.js';
 const login = 'fictional.maileditor@example.invalid';
 const password = 'Fictional mail editor password 123!';
 
+async function checkWritingSpace(dialog: import('@playwright/test').Locator) {
+  await dialog.evaluate((element) => (element.scrollTop = 0));
+  const area = (await dialog.boundingBox())!;
+  const body = (await dialog.locator('.mail-body-editor').boundingBox())!;
+  const tools = (await dialog.getByLabel('Aus Vorlage').boundingBox())!;
+  expect(body.y + 150).toBeLessThanOrEqual(area.y + area.height);
+  expect(body.height).toBeGreaterThanOrEqual(150);
+  expect(tools.y).toBeGreaterThanOrEqual(body.y + body.height);
+}
+
 test('the document mail is composed, previewed and ordered in Chromium', async ({
   browser,
 }) => {
@@ -722,6 +732,7 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
     await themeToggle(false);
     {
       const cycleDialog = await openDialog();
+      await checkWritingSpace(cycleDialog);
       await cycleDialog.screenshot({
         path: 'tests/test-results/mail-editor-dialog-320-light.png',
       });
@@ -765,6 +776,7 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
       (await new AxeBuilder({ page }).include('.mail-compose-dialog').analyze())
         .violations,
     ).toEqual([]);
+    await checkWritingSpace(compose);
     await compose.screenshot({
       path: 'tests/test-results/mail-compose-dialog-320-light.png',
     });

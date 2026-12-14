@@ -4554,19 +4554,6 @@ export function EventDocuments({
                         onChange={(event) => setMailSubject(event.target.value)}
                       />
                     </label>
-                    {mailAttachmentControls(
-                      entry,
-                      () =>
-                        void applyMailTemplate(
-                          mailBody.trim() !== '' ||
-                            mailSubject !== defaultMailSubject(entry),
-                          (subject, body) => {
-                            setMailSubject(subject);
-                            setMailBody(body);
-                            setMailBodyReplace((count) => count + 1);
-                          },
-                        ),
-                    )}
                     {/* MAIL-EDITOR-01: the formatted cover text with the
                     documented placeholders; an empty body keeps the server's
                     default text. */}
@@ -4582,6 +4569,19 @@ export function EventDocuments({
                         label="Begleittext (optional)"
                       />
                     </div>
+                    {mailAttachmentControls(
+                      entry,
+                      () =>
+                        void applyMailTemplate(
+                          mailBody.trim() !== '' ||
+                            mailSubject !== defaultMailSubject(entry),
+                          (subject, body) => {
+                            setMailSubject(subject);
+                            setMailBody(body);
+                            setMailBodyReplace((count) => count + 1);
+                          },
+                        ),
+                    )}
                   </fieldset>
                   <div className="document-actions">
                     <button
@@ -4800,14 +4800,6 @@ export function EventDocuments({
                   }
                 />
               </label>
-              {mailAttachmentControls(
-                null,
-                () =>
-                  void applyMailTemplate(
-                    composeBody.trim() !== '' || composeSubject.trim() !== '',
-                    applyComposeTemplate,
-                  ),
-              )}
               <div className="mail-editor-field" {...dropZoneProps()}>
                 <span className="mail-editor-label">Text (optional)</span>
                 <MailBodyEditor
@@ -4819,6 +4811,14 @@ export function EventDocuments({
                   withPlaceholderPicker={false}
                 />
               </div>
+              {mailAttachmentControls(
+                null,
+                () =>
+                  void applyMailTemplate(
+                    composeBody.trim() !== '' || composeSubject.trim() !== '',
+                    applyComposeTemplate,
+                  ),
+              )}
               {signatureControl()}
               {forwardingControls()}
               {sendLaterControl()}
