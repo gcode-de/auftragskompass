@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-33 (BKP016 / AG-02 / NF-09) – `feat: streamline document line editing across screen sizes`.
+      Beschreibung über die verfügbare Breite, zusammenhängende Preiszeile auf
+      breiten Flächen und kompakter Infotext. Mobile Preisgruppe, lange Texte und
+      44-Pixel-Ziele bleiben in beiden Farbschemata benutzbar.
+
 - [x] DESIGN-32 (BKP023 / NF-09) – `feat: give mailbox drafts a focused writing surface`.
       Im Postfach stehen Empfänger, Betreff, Schreibfläche und Versand im Vordergrund.
       Versandzeit bei Bedarf öffnen, prüfen und entfernen. Bei 320, 390 und

@@ -564,6 +564,18 @@ async function offerDraftScenario(browser: Browser) {
         const actionsBox = (await actionsToggle.boundingBox())!;
         const groupBox = (await position1.boundingBox())!;
         const infoBox = (await itemInfo.boundingBox())!;
+        const descriptionBox = (await position1
+          .getByLabel('Beschreibung')
+          .boundingBox())!;
+        expect(descriptionBox.width).toBeGreaterThan(groupBox.width - 48);
+        expect(infoBox.height).toBeGreaterThanOrEqual(44);
+        expect(infoBox.height).toBeLessThanOrEqual(76);
+        if (width === 1440 && !maxWidth) {
+          expect(groupBox.height).toBeLessThan(430);
+          expect(
+            Math.abs(boxes.at(-1)!.bottom - boxes[1]!.bottom),
+          ).toBeLessThan(2);
+        }
         const modeBox = (await position1
           .getByLabel('Rabattart')
           .boundingBox())!;
@@ -1652,7 +1664,16 @@ async function offerDraftScenario(browser: Browser) {
     await expect(blankOptional).not.toBeChecked();
     const infoInput = blankPosition.getByLabel('Infotext (optional)');
     await expect(infoInput).toHaveValue('');
+    const emptyHeight = (await infoInput.boundingBox())!.height;
     await infoInput.fill(note);
+    expect((await infoInput.boundingBox())!.height).toBeGreaterThan(
+      emptyHeight,
+    );
+    expect(
+      await infoInput.evaluate(
+        (field) => field.scrollHeight - field.clientHeight,
+      ),
+    ).toBeLessThanOrEqual(1);
     await editor.getByLabel('Betreff').fill('Fictional standalone offer');
     await editor
       .getByLabel('Einleitung')

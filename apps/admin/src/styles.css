@@ -5594,11 +5594,12 @@ a.offer-draft-preview {
 /* UI-BKP-06: every position is one grey card, like Bookitup's editor; the
    white fields stand out on it. */
 .offer-draft-position {
+  display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
   min-width: 0;
   padding: 0.6rem 0.75rem 0.75rem;
-  border: 0;
+  border: 1px solid var(--border);
   border-radius: var(--radius-card);
   background: var(--status-surface);
 }
@@ -5612,6 +5613,8 @@ a.offer-draft-preview {
   min-width: 0;
   margin-block: 0 0.35rem;
   padding-inline: 0.25rem;
+  padding-block-end: 0.35rem;
+  border-bottom: 1px solid var(--border);
 }
 .offer-draft-position-title {
   font-weight: 600;
@@ -5690,9 +5693,9 @@ a.offer-draft-preview {
 .offer-draft-position-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.65rem;
+  gap: 0.5rem 0.65rem;
   min-width: 0;
-  margin-block: 0.35rem 0.65rem;
+  margin-block: 0.55rem 0.45rem;
 }
 .offer-draft-position-fields label,
 .offer-draft-info-field {
@@ -5711,6 +5714,23 @@ a.offer-draft-preview {
 }
 .offer-draft-info-field textarea {
   resize: vertical;
+}
+.offer-draft-position-fields > .offer-draft-position-wide-field {
+  grid-column: 1 / -1;
+}
+.offer-draft-position-wide-field textarea {
+  min-height: 3.5rem;
+  field-sizing: content;
+  max-block-size: 12rem;
+  overflow-y: auto;
+  resize: vertical;
+}
+.offer-draft-info-field textarea {
+  min-height: 3rem;
+  field-sizing: content;
+  max-block-size: 12rem;
+  overflow-y: auto;
+  line-height: 1.4;
 }
 .offer-draft-info-field textarea,
 .offer-draft-position-fields input {
@@ -5768,15 +5788,15 @@ a.offer-draft-preview {
     padding-block-end: 0.15rem;
   }
 }
-/* EDITOR-LAYOUT-01: two controls per row once the list has room; a wide field
-   keeps the whole row so its label and value are never squeezed. */
+/* Keep labels readable as the position list gains room. */
 @container draft-positions (min-width: 14rem) {
   .offer-draft-position-fields,
   .offer-draft-position-price-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .offer-draft-position-wide-field,
+  .offer-draft-position-fields > .offer-draft-position-wide-field,
   .offer-draft-position-fields > .discount-field,
+  .offer-draft-position-price-fields > .offer-draft-position-wide-field,
   .offer-draft-position-price-fields > .discount-field {
     grid-column: 1 / -1;
   }
@@ -5786,26 +5806,26 @@ a.offer-draft-preview {
   .offer-draft-position-price-fields {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  /* Description, price and the discount pair keep two tracks; Menge/Einheit and
-     Steuer/Preisbasis share the third instead of everything shrinking. */
-  .offer-draft-position-wide-field,
+  /* The description stays full width; compact values can share tracks. */
+  .offer-draft-position-price-fields > .offer-draft-position-wide-field,
   .offer-draft-position-fields > .discount-field,
   .offer-draft-position-price-fields > .discount-field {
     grid-column: span 2;
   }
 }
-/* DOC-PRODUCT-01.1 / EDITOR-LAYOUT-01: the wide row keeps every field at a
-   readable minimum of 9rem and wraps the rest onto further rows. Nine tracks in
-   one line could never hold nine readable labels at this container width. */
+/* A wide price row has six readable tracks: the discount uses two for its
+   amount and mode controls. */
 @container draft-positions (min-width: 44rem) {
   .offer-draft-position-fields,
   .offer-draft-position-price-fields {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   }
-  .offer-draft-position-wide-field,
   .offer-draft-position-fields > .discount-field,
   .offer-draft-position-price-fields > .discount-field {
     grid-column: span 2;
+  }
+  .offer-draft-position-price-fields > .offer-draft-position-wide-field {
+    grid-column: auto;
   }
 }
 /* UI-BKP-06: the totals as Bookitup's right-aligned box - net and tax
