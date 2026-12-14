@@ -1891,7 +1891,7 @@ time {
   min-width: 0;
   min-height: 44px;
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 700;
   overflow-wrap: anywhere;
   text-decoration: none;
 }
@@ -1916,6 +1916,31 @@ time {
 .contact-cell-phone {
   grid-area: phone;
   font-variant-numeric: tabular-nums;
+}
+.contact-cell-phone {
+  display: grid;
+  align-content: center;
+  gap: 0.125rem;
+}
+.contact-phone-target {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 0.4rem;
+}
+.contact-phone-target > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.contact-phone-target > a:hover {
+  text-decoration: underline;
+}
+.contact-phone-label {
+  color: var(--muted);
+  font-size: 0.75rem;
 }
 .contact-cell-mail,
 .contact-cell-phone {
@@ -1964,6 +1989,21 @@ time {
 .contacts-results {
   min-width: 0;
 }
+.contacts-result-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding-inline: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+.contacts-result-count {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
 .contacts-context {
   display: grid;
   gap: 0.75rem;
@@ -1972,6 +2012,7 @@ time {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  align-self: start;
   margin: 0;
 }
 .contacts-context .context-title {
@@ -1981,6 +2022,29 @@ time {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   margin: 0;
+}
+.contacts-search-reset {
+  grid-column: 1 / -1;
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  border: 0;
+  background: transparent;
+  color: var(--quiet-ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.contacts-search-reset:hover:not(:disabled) {
+  background: var(--hover-surface);
+}
+.contacts-search-reset:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.contacts-search-reset:disabled {
+  color: var(--disabled-ink);
+  cursor: not-allowed;
 }
 /* The label stays the field's accessible name; like Bookitup only the
    filled field with its placeholder shows. */
@@ -1992,8 +2056,28 @@ time {
   background: var(--filled-field);
   font-size: 0.9375rem;
 }
-.contacts-export {
+.contacts-result-toolbar .contacts-export {
+  display: inline-flex;
+  gap: 0.25em;
+  align-items: center;
   justify-self: start;
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding-inline: 0.35rem;
+  border: 0;
+  background: transparent;
+  color: var(--quiet-ink);
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+.contacts-export:hover,
+.contacts-export:focus-visible {
+  text-decoration: underline;
+}
+@media (max-width: 30rem) {
+  .contacts-export-prefix {
+    display: none;
+  }
 }
 /* Without the column (narrow screens, global search) it is a toolbar. */
 .contacts-context {
@@ -2049,12 +2133,6 @@ time {
     font-size: 1.375rem;
     font-weight: 600;
   }
-  [data-column] > .contacts-context .contacts-export {
-    border: 0;
-    padding-inline: 0;
-    background: transparent;
-    color: var(--accent);
-  }
   [data-column] > .contacts-results {
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
@@ -2063,6 +2141,9 @@ time {
   }
   [data-column] > .contacts-results > :is(p, .reload-warning) {
     margin: 1rem;
+  }
+  [data-column] > .contacts-results > .contacts-result-toolbar {
+    padding-inline: 1rem;
   }
 }
 /* BKP011.1: the reading record opens inline in its row; it stays secondary to

@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 test('contact field Escape cancels and blur saves normalized values', async ({
@@ -142,4 +143,81 @@ test('contact field Escape cancels and blur saves normalized values', async ({
   await expect(email).toHaveValue('fictional@example.invalid');
   await page.goBack();
   await expect(page).toHaveURL(/#contacts$/);
+});
+
+test('contact directory exposes both numbers and clears a search', async ({
+  page,
+}) => {
+  const rows = ['Fiktive Festhalle', 'Mia Muster', 'Studio Beispiel'].map(
+    (name, index) => ({
+      id: '44444444-4444-4444-8444-44444444444' + index,
+      version: 1,
+      kind: index === 1 ? 'private' : 'company',
+      name,
+      contactPerson: index === 0 ? 'Lena Beispiel' : '',
+      state: 'active',
+      email: ['feier', 'mia', 'studio'][index] + '@example.invalid',
+      phone: ['+49 000 100', '', '+49 000-2002'][index],
+      mobile: '+49 000 200' + index,
+    }),
+  );
+  await page.route('**/api/**', (route) => {
+    const url = new URL(route.request().url());
+    const json =
+      url.pathname === '/api/v1/contacts'
+        ? rows.filter((row) =>
+            row.name.includes(url.searchParams.get('q') ?? ''),
+          )
+        : url.pathname === '/api/v1/events'
+          ? { events: [], timeZone: 'Europe/Berlin' }
+          : [];
+    return route.fulfill({ json });
+  });
+  await page.route('**/auth/me', (route) =>
+    route.fulfill({
+      headers: { 'x-auth-mode': 'password' },
+      json: { email: 'fictional@example.invalid', csrfToken: 'synthetic' },
+    }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#contacts');
+  const list = page.locator('.contact-list');
+  await expect(list.getByRole('listitem')).toHaveCount(3);
+  await page.screenshot({ path: 'tests/test-results/contact-directory.png' });
+  const first = list.getByRole('listitem').first();
+  const calls = first.locator('a[href^="tel:"]');
+  await expect(calls).toHaveCount(2);
+  await expect(list.locator('a[href="tel:+490002002"]')).toHaveCount(1);
+  await expect(first.getByText('+49 000 2000', { exact: true })).toBeVisible();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const action of await calls.all())
+      expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await page.screenshot({
+      path: test.info().outputPath(`directory-${width}.png`),
+    });
+  }
+  expect(
+    (await new AxeBuilder({ page }).include('.contacts-layout').analyze())
+      .violations,
+  ).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 844 });
+  const input = page.getByLabel('Kontakte suchen', { exact: true });
+  await input.fill('Mia');
+  await input.press('Enter');
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByText('1 Kontakt', { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  await page.screenshot({
+    path: test.info().outputPath('directory-filtered.png'),
+  });
+  await page.getByRole('button', { name: 'Kontaktsuche zurücksetzen' }).click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('');
+  await expect(list.getByRole('listitem')).toHaveCount(3);
 });

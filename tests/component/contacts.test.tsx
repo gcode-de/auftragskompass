@@ -284,6 +284,65 @@ test('the contact page starts with the search toolbar and the list directly belo
   expect(screen.queryByRole('button', { name: /Events anzeigen/ })).toBeNull();
   expect(screen.getByRole('region', { name: 'Kontakte' })).toBeTruthy();
 });
+test('clearing a submitted contact search reloads all results and returns focus to search', async () => {
+  const fetcher = vi.fn(async (url: string) =>
+    Response.json(
+      url.includes('?q=')
+        ? [row]
+        : [row, { ...row, id: 'second', name: 'Synthetic Second' }],
+    ),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  render(<ContactPanel csrfToken="csrf" />);
+  await screen.findByText('Synthetic Company');
+  const input = screen.getByLabelText('Kontakte suchen') as HTMLInputElement;
+  fireEvent.change(input, { target: { value: 'synthetic' } });
+  fireEvent.submit(input.closest('form')!);
+  await waitFor(() =>
+    expect(fetcher).toHaveBeenLastCalledWith('/api/v1/contacts?q=synthetic'),
+  );
+  fireEvent.change(input, { target: { value: '' } });
+  const reset = screen.getByRole('button', {
+    name: 'Kontaktsuche zurücksetzen',
+  });
+  fireEvent.click(reset);
+  await screen.findByText('Synthetic Second');
+  expect(input.value).toBe('');
+  expect(document.activeElement).toBe(input);
+  expect(fetcher).toHaveBeenLastCalledWith('/api/v1/contacts');
+  expect(screen.getByText('2 Kontakte')).toBeTruthy();
+});
+test('resetting contact search keeps the active inline edit protected', async () => {
+  const fetcher = vi.fn(async () => Response.json([row]));
+  vi.stubGlobal('fetch', fetcher);
+  render(<ContactPanel csrfToken="csrf" />);
+  await screen.findByText('Synthetic Company');
+  const input = screen.getByLabelText('Kontakte suchen');
+  fireEvent.change(input, { target: { value: 'synthetic' } });
+  fireEvent.submit(input.closest('form')!);
+  await screen.findByText('Synthetic Company');
+  fireEvent.click(screen.getByRole('link', { name: 'Synthetic Company' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Kontaktdaten bearbeiten' }),
+  );
+  fireEvent.change(screen.getByLabelText('Name / Firma'), {
+    target: { value: 'Synthetic Draft' },
+  });
+  fireEvent.change(input, { target: { value: '' } });
+  const beforeReset = fetcher.mock.calls.length;
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Kontaktsuche zurücksetzen' }),
+  );
+  expect(
+    (screen.getByLabelText('Name / Firma') as HTMLInputElement).value,
+  ).toBe('Synthetic Draft');
+  expect(
+    screen.getByText(
+      'Bitte die Kontaktänderungen zuerst speichern oder abgleichen.',
+    ),
+  ).toBeTruthy();
+  expect(fetcher).toHaveBeenCalledTimes(beforeReset);
+});
 test('the plus action opens an accessible dialog with focus, focus trap, cancel and focus return', async () => {
   vi.stubGlobal('fetch', listFetcher());
   render(<ContactPanel csrfToken="csrf" />);
@@ -1291,6 +1350,22 @@ test('contacts suggest duplicates and archive through the edit dialog with direc
   await screen.findByText('Synthetic Company');
   expect(screen.getByText('Archiviert')).toBeTruthy();
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+test('shows separate labeled call targets for landline and mobile without duplicating a number', async () => {
+  vi.stubGlobal(
+    'fetch',
+    listFetcher([{ ...row, phone: '+49 30 000', mobile: '+49 170 000' }]),
+  );
+  render(<ContactPanel csrfToken="csrf" />);
+  await screen.findByText('Synthetic Company');
+  expect(screen.getByText('Festnetz')).toBeTruthy();
+  expect(screen.getByText('Mobil')).toBeTruthy();
+  expect(
+    screen.getByRole('link', { name: '+49 30 000' }).getAttribute('href'),
+  ).toBe('tel:+4930000');
+  expect(
+    screen.getByRole('link', { name: '+49 170 000' }).getAttribute('href'),
+  ).toBe('tel:+49170000');
 });
 test('the row menu closes on Escape back to its toggle', async () => {
   vi.stubGlobal('fetch', listFetcher());

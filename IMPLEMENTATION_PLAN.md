@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-34 (BKP011 / KO-01 / KO-06 / NF-09) – `feat: make contact search and direct calling easier`.
+      Kontaktverzeichnis mit klaren Suchergebnissen, Rückkehr zur Gesamtliste
+      und getrennten direkten Anrufzielen für Festnetz und Mobil. Bei 320,
+      390 und 1280 px prüfen, ungesicherte Änderungen schützen.
+
 - [x] DESIGN-33 (BKP016 / AG-02 / NF-09) – `feat: streamline document line editing across screen sizes`.
       Beschreibung über die verfügbare Breite, zusammenhängende Preiszeile auf
       breiten Flächen und kompakter Infotext. Mobile Preisgruppe, lange Texte und

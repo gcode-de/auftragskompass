@@ -27,6 +27,7 @@ export function ContactPanel({
   const editedSearchId = useRef<string | null>(null);
   const scrolledDetail = useRef<string | null>(null);
   const createTrigger = useRef<HTMLButtonElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const query = new URLSearchParams(window.location.search).get('q') ?? '';
   const appliedSearch = useRef(query);
@@ -370,6 +371,7 @@ export function ContactPanel({
             <label>
               Kontakte suchen
               <input
+                ref={searchInput}
                 value={search}
                 maxLength={200}
                 placeholder="Kontakt durchsuchen"
@@ -394,17 +396,47 @@ export function ContactPanel({
                 <path d="m16 16 5 5" />
               </svg>
             </button>
+            {(search || appliedSearch.current) && (
+              <button
+                type="button"
+                className="contacts-search-reset"
+                aria-label="Kontaktsuche zurücksetzen"
+                disabled={busy}
+                onClick={() => {
+                  if (inlineDirty.current) {
+                    setMessage(
+                      'Bitte die Kontaktänderungen zuerst speichern oder abgleichen.',
+                    );
+                    return;
+                  }
+                  setSearch('');
+                  searchInput.current?.focus({ preventScroll: true });
+                  void refresh('').catch(() => setMessage(loadFailureMessage));
+                }}
+              >
+                Zurücksetzen
+              </button>
+            )}
           </form>
-          <a
-            className="secondary-action contacts-export"
-            href="/api/v1/contacts/export.csv"
-            download="contacts.csv"
-          >
-            Kontakte als CSV exportieren
-          </a>
         </aside>
         <div className="contacts-results">
           {loading && <p role="status">Kontakte werden geladen …</p>}
+          <div className="contacts-result-toolbar">
+            {!loading && !loadFailed && rows.length > 0 && (
+              <p className="contacts-result-count" aria-live="polite">
+                {rows.length} {rows.length === 1 ? 'Kontakt' : 'Kontakte'}
+              </p>
+            )}
+            <a
+              className="secondary-action contacts-export"
+              href="/api/v1/contacts/export.csv"
+              download="contacts.csv"
+              aria-label="Kontakte als CSV exportieren"
+            >
+              <span className="contacts-export-prefix">Kontakte als </span>
+              CSV exportieren
+            </a>
+          </div>
           {!loading && !loadFailed && !rows.length && (
             <p>Keine Kontakte gefunden.</p>
           )}
@@ -418,6 +450,12 @@ export function ContactPanel({
           <ul className="contact-list">
             {rows.map((row) => {
               const shown = detailId === row.id;
+              const phones = [
+                ...(row.phone ? [{ label: 'Festnetz', value: row.phone }] : []),
+                ...(row.mobile && telHref(row.mobile) !== telHref(row.phone)
+                  ? [{ label: 'Mobil', value: row.mobile }]
+                  : []),
+              ];
               return (
                 <li
                   key={row.id}
@@ -465,11 +503,19 @@ export function ContactPanel({
                       )}
                     </span>
                     <span className="contact-cell-phone">
-                      {(row.phone || row.mobile) && (
-                        <a href={telHref(row.phone || row.mobile)}>
-                          {row.phone || row.mobile}
-                        </a>
-                      )}
+                      {phones.map((phone) => (
+                        <span
+                          className="contact-phone-target"
+                          key={phone.label}
+                        >
+                          {phones.length > 1 && (
+                            <span className="contact-phone-label">
+                              {phone.label}
+                            </span>
+                          )}
+                          <a href={telHref(phone.value)}>{phone.value}</a>
+                        </span>
+                      ))}
                     </span>
                     <span className="contact-cell-menu">
                       <button
