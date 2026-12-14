@@ -41,6 +41,7 @@ function shimDialog() {
   });
   HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
     this.open = false;
+    this.dispatchEvent(new Event('close'));
   });
 }
 function Result() {
@@ -271,6 +272,58 @@ test('desktop settings keep the selected link visible without scrolling the page
     height.mockRestore();
     top.mockRestore();
   }
+});
+
+test('settings finder searches task words, selects one result with Enter, and preserves the route contract', async () => {
+  shimDialog();
+  window.history.replaceState(null, '', '/?q=Fictional#settings');
+  render(<SettingsNavigation />);
+  const trigger = screen.getByRole('button', { name: 'Einstellungen suchen' });
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole('dialog', { name: 'Einstellungen suchen' });
+  const search = within(dialog).getByRole('searchbox', {
+    name: 'Bereich oder Aufgabe',
+  });
+  fireEvent.change(search, { target: { value: 'Logo' } });
+  expect(
+    within(dialog).getByRole('link', { name: /Dokument-Layout/ }),
+  ).toBeTruthy();
+  fireEvent.submit(within(dialog).getByRole('searchbox').closest('form')!);
+  await waitFor(() =>
+    expect(window.location.hash).toBe('#settings-document-layout'),
+  );
+  expect(window.location.search).toBe('?q=Fictional');
+  expect(document.activeElement).toBe(trigger);
+  expect((search as HTMLInputElement).value).toBe('');
+});
+
+test('settings finder shows an empty state and Escape resets text and restores focus', () => {
+  shimDialog();
+  render(<SettingsNavigation />);
+  const trigger = screen.getByRole('button', { name: 'Einstellungen suchen' });
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole('dialog', { name: 'Einstellungen suchen' });
+  const search = within(dialog).getByRole('searchbox');
+  fireEvent.change(search, { target: { value: 'unbekanntxyz' } });
+  expect(within(dialog).getByText(/Kein Bereich gefunden/)).toBeTruthy();
+  fireEvent.keyDown(dialog, { key: 'Escape' });
+  expect(dialog.hasAttribute('open')).toBe(false);
+  expect(document.activeElement).toBe(trigger);
+  expect((search as HTMLInputElement).value).toBe('');
+});
+
+test('settings finder maps SMTP to mail settings and closes on selection', () => {
+  shimDialog();
+  render(<SettingsNavigation />);
+  fireEvent.click(screen.getByRole('button', { name: 'Einstellungen suchen' }));
+  const dialog = screen.getByRole('dialog', { name: 'Einstellungen suchen' });
+  fireEvent.change(within(dialog).getByRole('searchbox'), {
+    target: { value: 'SMTP' },
+  });
+  const mailResult = within(dialog).getByRole('link', { name: /E-Mail/ });
+  expect(mailResult.getAttribute('href')).toBe('#settings-mail');
+  fireEvent.click(mailResult);
+  expect(dialog.hasAttribute('open')).toBe(false);
 });
 
 test('the retired locations link redirects to events without a new history entry or query loss', () => {

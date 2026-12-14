@@ -125,6 +125,32 @@ const settingsGroups: readonly (
   },
   { label: null, links: [['settings-security', 'Passwort & Account']] },
 ];
+const settingsSearchTerms: Record<string, string> = {
+  settings: 'firma betrieb adresse name steuer',
+  'settings-workflows': 'status automatisierung prozess workflow',
+  'settings-calendar': 'ics kalender abo feed abonnieren',
+  'settings-telegram': 'benachrichtigung meldung telegram',
+  'settings-inquiry': 'formular kontakt website anfrage embed',
+  'settings-website': 'website eingang gateway widget',
+  'settings-resources': 'ausstattung inventar geräte material',
+  'settings-mail':
+    'smtp imap signaturen mail e-mail email server versand absender',
+  'settings-templates': 'vorlage brief angebot rechnung dokument',
+  'settings-products': 'artikel katalog leistung paket preis',
+  'settings-document-layout': 'logo briefpapier druck papier layout',
+  'settings-vat': 'steuer ust mwst mehrwertsteuer tax',
+  'settings-numbers': 'nummerierung rechnung angebot zähler nummernkreis',
+  'settings-files': 'datei upload bibliothek anhang',
+  'import-review': 'csv übernehmen importieren daten',
+  'settings-export': 'download csv sicherung export daten',
+  'settings-security': 'login kennwort passwort konto zugang',
+};
+const settingsSearchHints: Record<string, string> = {
+  'settings-document-layout': 'Logo · Briefpapier · Druck',
+  'settings-mail': 'SMTP · IMAP · Signaturen',
+  'settings-templates': 'Angebote · Rechnungen',
+  'settings-calendar': 'ICS · Kalender · Abos',
+};
 export type WorkspaceRoute =
   | (typeof links)[number][0]
   | 'calendar'
@@ -259,6 +285,24 @@ export function useWorkspaceRoute() {
 export function SettingsNavigation() {
   const route = useWorkspaceRoute();
   const navigation = useRef<HTMLElement | null>(null);
+  const searchDialog = useRef<HTMLDialogElement | null>(null);
+  const searchInput = useRef<HTMLInputElement | null>(null);
+  const searchTrigger = useRef<HTMLButtonElement | null>(null);
+  const [settingsQuery, setSettingsQuery] = useState('');
+  const normalizedQuery = settingsQuery.trim().toLocaleLowerCase('de');
+  const settingsResults = settingsGroups.flatMap((group) =>
+    group.links
+      .filter(([hash, label]) =>
+        `${label} ${group.label ?? ''} ${settingsSearchTerms[hash] ?? ''} ${settingsSearchHints[hash] ?? ''}`
+          .toLocaleLowerCase('de')
+          .includes(normalizedQuery),
+      )
+      .map(([hash, label]) => ({
+        hash,
+        label,
+        hint: settingsSearchHints[hash],
+      })),
+  );
   const current = settingsHashes[route as keyof typeof settingsHashes];
   const selected = '#' + (current ?? 'settings');
   useEffect(() => {
@@ -291,6 +335,110 @@ export function SettingsNavigation() {
       aria-label="Einstellungen"
       ref={navigation}
     >
+      <div className="settings-navigation-tools">
+        <button
+          className="secondary-action settings-search-trigger"
+          title="Einstellungen suchen"
+          ref={searchTrigger}
+          type="button"
+          onClick={() => {
+            searchDialog.current?.showModal();
+            searchInput.current?.focus();
+          }}
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+            <circle cx="10.8" cy="10.8" r="6.3" />
+            <path d="m15.4 15.4 4.2 4.2" />
+          </svg>
+          <span>Einstellungen suchen</span>
+        </button>
+        <label className="settings-navigation-select">
+          Einstellungsbereich
+          <select
+            aria-label="Einstellungsbereich"
+            value={selected}
+            onChange={(event) => {
+              window.location.hash = event.target.value;
+            }}
+          >
+            {settingsGroups.map((group) => {
+              const options = group.links.map(([hash, label]) => (
+                <option key={hash} value={'#' + hash}>
+                  {label}
+                </option>
+              ));
+              return group.label ? (
+                <optgroup key={group.label} label={group.label}>
+                  {options}
+                </optgroup>
+              ) : (
+                options
+              );
+            })}
+          </select>
+        </label>
+      </div>
+      <dialog
+        className="settings-search-dialog"
+        ref={searchDialog}
+        aria-labelledby="settings-search-title"
+        onClose={() => {
+          setSettingsQuery('');
+          searchTrigger.current?.focus();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            searchDialog.current?.close();
+          }
+        }}
+      >
+        <form
+          className="settings-search-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (settingsResults.length === 1) {
+              window.location.hash = '#' + settingsResults[0]!.hash;
+              searchDialog.current?.close();
+            }
+          }}
+        >
+          <h2 id="settings-search-title">Einstellungen suchen</h2>
+          <label htmlFor="settings-search-input">Bereich oder Aufgabe</label>
+          <input
+            id="settings-search-input"
+            ref={searchInput}
+            type="search"
+            role="searchbox"
+            value={settingsQuery}
+            onChange={(event) => setSettingsQuery(event.target.value)}
+            placeholder="Zum Beispiel Logo oder SMTP"
+          />
+          <div className="settings-search-results" aria-live="polite">
+            {settingsResults.length ? (
+              settingsResults.map(({ hash, label, hint }) => (
+                <a
+                  key={hash}
+                  href={'#' + hash}
+                  onClick={() => searchDialog.current?.close()}
+                >
+                  {label}
+                  {hint && <small>{hint}</small>}
+                </a>
+              ))
+            ) : (
+              <p>Kein Bereich gefunden. Probiere einen anderen Begriff.</p>
+            )}
+          </div>
+          <button
+            className="secondary-action"
+            type="button"
+            onClick={() => searchDialog.current?.close()}
+          >
+            Schließen
+          </button>
+        </form>
+      </dialog>
       <div className="settings-navigation-links">
         {settingsGroups.map((group) => {
           const links = group.links.map(([hash, label]) => (
@@ -320,31 +468,6 @@ export function SettingsNavigation() {
           );
         })}
       </div>
-      <label className="settings-navigation-select">
-        Einstellungsbereich
-        <select
-          aria-label="Einstellungsbereich"
-          value={selected}
-          onChange={(event) => {
-            window.location.hash = event.target.value;
-          }}
-        >
-          {settingsGroups.map((group) => {
-            const options = group.links.map(([hash, label]) => (
-              <option key={hash} value={'#' + hash}>
-                {label}
-              </option>
-            ));
-            return group.label ? (
-              <optgroup key={group.label} label={group.label}>
-                {options}
-              </optgroup>
-            ) : (
-              options
-            );
-          })}
-        </select>
-      </label>
     </nav>
   );
 }

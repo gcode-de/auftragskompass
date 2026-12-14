@@ -414,3 +414,60 @@ test('workspace tools stay together while phone search opens below them', async 
     }
   }
 });
+
+test('settings finder matches tasks from a compact phone and desktop', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await page.goto('/#settings-products');
+  const nav = page.getByRole('navigation', {
+    name: 'Einstellungen',
+    exact: true,
+  });
+  await expect(nav).toBeVisible();
+  await page.screenshot({ path: 'tests/test-results/settings-start.png' });
+  const trigger = nav.getByRole('button', { name: 'Einstellungen suchen' });
+  await expect(trigger).toBeVisible({ timeout: 2000 });
+  const finder = page.getByRole('dialog', { name: 'Einstellungen suchen' });
+  const search = finder.getByRole('searchbox');
+  for (const width of [390, 320, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    if (width < 400) {
+      expect((await trigger.boundingBox())!.height).toBeLessThanOrEqual(48);
+      expect((await nav.boundingBox())!.height).toBeLessThan(110);
+    }
+    await trigger.press('Enter');
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue('');
+    await expect(finder.getByRole('link')).toHaveCount(17);
+    await search.fill('logo');
+    const result = finder.getByRole('link', { name: /Dokument-Layout/ });
+    await expect(result).toHaveAttribute('href', '#settings-document-layout');
+    await expect(finder.getByRole('link')).toHaveCount(1);
+    expect(
+      await finder.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await page.screenshot({
+      path: test.info().outputPath(`settings-search-${width}.png`),
+    });
+    await page.keyboard.press('Escape');
+    await expect(finder).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(page).toHaveURL(/#settings-products$/);
+  }
+  await trigger.click();
+  await search.fill('Produkte');
+  await finder.getByRole('link', { name: /Produkte/ }).click();
+  await expect(finder).toBeHidden();
+  await trigger.click();
+  await search.fill('smtp');
+  await expect(finder.getByRole('link', { name: /E-Mail/ })).toBeVisible();
+  expect(
+    (await new AxeBuilder({ page }).include('dialog[open]').analyze())
+      .violations,
+  ).toEqual([]);
+  await search.press('Enter');
+  await expect(page).toHaveURL(/#settings-mail$/);
+  await expect(finder).toBeHidden();
+});

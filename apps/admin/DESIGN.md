@@ -261,6 +261,8 @@ Ein eigener Anwendungskopf mit Marken-Hero existiert nicht mehr; die Seitenleist
 
 **Kontaktverzeichnis (DESIGN-34)** – Festnetz und Mobilnummer sind direkt aus der Liste erreichbar. Gleiche Wahlziele erscheinen nur einmal. Die Trefferzahl und der CSV-Export teilen sich eine Zeile. Nach dem Zurücksetzen der Suche steht der Fokus wieder im Suchfeld. Ungesicherte Änderungen sind geschützt.
 
+**Einstellungen finden (DESIGN-35)** – Die Lupe neben der Bereichsauswahl öffnet eine lokale Suche über alle 17 Ziele. „Logo“ findet das Dokument-Layout, „SMTP“ und „Signatur“ die E-Mail-Einstellungen. Eingabe öffnet einen eindeutigen Treffer. Escape schließt die Suche und stellt den Tastaturfokus wieder her.
+
 **Mobile Kontaktakte (DESIGN-10)** zeigt bis 40 rem die lesbaren Daten mit mindestens 44 px hohen Telefon- und Mail-Links. Die Suche und der Export stehen in der über „Kontakte“ erreichbaren Liste. Der Stift öffnet den Dialog. „Kontaktdaten bearbeiten“ öffnet die Direktbearbeitung in der Akte. Solange Änderungen offen sind oder eine Prüfung erfordern, bleibt sie sichtbar. Am Schreibtisch stehen die Felder direkt bereit.
 
 **Website-Anfragen (DESIGN-09)** zeigen im Postfach die ersten beiden Formularwerte auf höchstens zwei Zeilen sowie die Eingangszeit. „Zum Event“ ist unabhängig von der aufklappbaren Originalanfrage und bleibt beim Öffnen an derselben Stelle. Bei fehlender Verknüpfung nutzt die Vorschau die volle Breite.

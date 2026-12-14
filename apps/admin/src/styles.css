@@ -908,6 +908,114 @@ a.workspace-title:hover {
   margin: 0 0 1.75rem;
   gap: 0.5rem;
 }
+.settings-navigation-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  align-items: end;
+  gap: 0.5rem;
+}
+.settings-navigation-tools .settings-search-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.45rem 0.65rem;
+  color: var(--quiet-ink);
+  font: inherit;
+  font-weight: 600;
+  background: var(--field-surface);
+  border: 1px solid var(--field-border);
+  border-radius: 0.4rem;
+  cursor: pointer;
+}
+.settings-search-trigger svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: 0 0 auto;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.settings-search-trigger:hover,
+.settings-search-results a:hover {
+  background: var(--hover-surface);
+}
+.settings-search-dialog {
+  width: min(34rem, calc(100vw - 2rem));
+  max-width: none;
+  max-height: min(80dvh, 38rem);
+  padding: 0;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+.settings-search-dialog::backdrop {
+  background: var(--scrim);
+}
+.settings-search-form {
+  display: grid;
+  gap: 0.75rem;
+  max-height: min(80dvh, 38rem);
+  overflow: auto;
+  padding: 1.25rem;
+}
+.settings-search-form h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.settings-search-form label {
+  margin-bottom: -0.5rem;
+  font-weight: 600;
+}
+.settings-search-form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.55rem 0.7rem;
+  color: var(--ink);
+  font: inherit;
+  background: var(--field-surface);
+  border: 1px solid var(--field-border);
+  border-radius: 0.4rem;
+}
+.settings-search-results {
+  display: grid;
+  gap: 0.15rem;
+  max-height: min(45dvh, 20rem);
+  overflow-y: auto;
+}
+.settings-search-results a,
+.settings-search-results p {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0.5rem 0.65rem;
+  color: var(--ink);
+  border-radius: 0.4rem;
+}
+.settings-search-results a {
+  display: grid;
+  align-content: center;
+  gap: 0.05rem;
+  text-decoration: none;
+}
+.settings-search-results small {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.settings-search-results a:focus-visible,
+.settings-search-trigger:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.settings-search-form > button {
+  justify-self: end;
+  min-height: 44px;
+  padding: 0.45rem 0.8rem;
+}
 .settings-navigation-links {
   /* UI-PARITY-01: grouped links need the column; narrower widths use the
   labeled select with the same groups. */
@@ -969,6 +1077,14 @@ a.workspace-title:hover {
   .settings-navigation-links {
     display: grid;
   }
+  .settings-navigation-tools {
+    display: block;
+    margin-bottom: 0.5rem;
+  }
+  .settings-search-trigger {
+    width: 100%;
+    justify-content: flex-start;
+  }
   .settings-navigation-links a {
     display: flex;
     align-items: center;
@@ -988,6 +1104,28 @@ a.workspace-title:hover {
   }
   .settings-navigation-select {
     display: none;
+  }
+}
+@media (max-width: 1099px) {
+  .settings-navigation-tools {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .settings-navigation-tools .settings-search-trigger {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .settings-search-trigger span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 }
 #settings > div > section + section {

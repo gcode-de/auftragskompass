@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-35 (BKP006.4 / SYS-02 / NF-09) – `feat: find settings by task from desktop and mobile`.
+      Alle 17 Bereiche über Bezeichnungen und vertraute Begriffe direkt finden.
+      Tastatur, Schließen ohne Wechsel und Auswahl auf kleinen wie großen
+      Bildschirmen abnehmen. Bestehende Navigation und URLs bleiben erhalten.
+
 - [x] DESIGN-34 (BKP011 / KO-01 / KO-06 / NF-09) – `feat: make contact search and direct calling easier`.
       Kontaktverzeichnis mit klaren Suchergebnissen, Rückkehr zur Gesamtliste
       und getrennten direkten Anrufzielen für Festnetz und Mobil. Bei 320,
