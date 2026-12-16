@@ -1,3 +1,4 @@
+import { suggestResources, type ResourceSet } from './resource-suggestion.js';
 import { useStatusNames } from './status-names.js';
 import { useEffect, useRef, useState } from 'react';
 import { canonicalEventRow, validEventRow } from './EventInlineEditor.js';
@@ -153,6 +154,36 @@ export function ResourceAssignments({
           : ''),
     ),
     [dateDerived, setDateDerived] = useState(Boolean(event.startsAt));
+  const touched = useRef(new Set<string>());
+  const [suggestionsRequested, setSuggestionsRequested] = useState(false);
+  const [suggestions, setSuggestions] = useState<{
+      documents: ResourceSet[];
+      products: ResourceSet[];
+      wish: string | null;
+    } | null>(null),
+    [suggestionError, setSuggestionError] = useState(false),
+    [chosenProduct, setChosenProduct] = useState(''),
+    [suggestionRevision, setSuggestionRevision] = useState(0);
+  useEffect(() => {
+    if (importReview || !suggestionsRequested) return;
+    let active = true;
+    setSuggestions(null);
+    setSuggestionError(false);
+    void fetch(path + '/resource-suggestions')
+      .then(async (response) => {
+        if (!response.ok) throw Error('load');
+        const data = await response.json();
+        if (!Array.isArray(data.documents) || !Array.isArray(data.products))
+          throw Error('load');
+        if (active) setSuggestions(data);
+      })
+      .catch(() => {
+        if (active) setSuggestionError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [path, importReview, suggestionRevision, suggestionsRequested]);
   useEffect(() => {
     let active = true;
     void fetch(path + '/availability')
@@ -600,6 +631,7 @@ export function ResourceAssignments({
           if (name.startsWith('unit-')) {
             const id = name.slice(5),
               checked = (target as HTMLInputElement).checked;
+            touched.current.add(id);
             setSelected((previous) => {
               const next = new Set(previous);
               if (checked) next.add(id);
@@ -611,6 +643,7 @@ export function ResourceAssignments({
             const globalTime =
               importReview && /^(?:startsAt|endsAt|eventDate)/.test(name);
             if (row || globalTime) {
+              if (row) touched.current.add(row[1]!);
               ++request.current;
               setVerified((previous) => {
                 if (globalTime) return new Set();
@@ -704,6 +737,133 @@ export function ResourceAssignments({
             nachher.
           </p>
         )}
+        {!importReview && loaded && (
+          <details
+            className="resource-suggestion"
+            onToggle={(e) => {
+              if (e.currentTarget.open) setSuggestionsRequested(true);
+            }}
+          >
+            <summary>Passendes Set vorschlagen</summary>
+            {suggestionsRequested && !suggestions && !suggestionError && (
+              <p role="status">Vorschläge werden geladen …</p>
+            )}
+            {!importReview && suggestionError && (
+              <p role="status">
+                Vorschläge konnten nicht geladen werden. Die manuelle Auswahl
+                bleibt möglich.{' '}
+                <button
+                  type="button"
+                  className="secondary-action"
+                  onClick={() => setSuggestionRevision((n) => n + 1)}
+                >
+                  Vorschläge erneut laden
+                </button>
+              </p>
+            )}
+            {!importReview &&
+              suggestions &&
+              loaded &&
+              (() => {
+                const chosen = suggestions.products.find(
+                  (product) => product.id === chosenProduct,
+                );
+                const sets = chosen ? [chosen] : suggestions.documents;
+                const result = suggestResources(
+                  sets,
+                  units,
+                  Boolean(event.eventDate || event.startsAt),
+                  touched.current,
+                  selected,
+                );
+                const staleSelection = [...selected].some(
+                  (id) => !verified.has(id),
+                );
+                const unavailable =
+                  busy ||
+                  loading ||
+                  locked ||
+                  unconfirmed ||
+                  staleSelection ||
+                  event.status === 'cancelled' ||
+                  event.status === 'unavailable';
+                function applySuggestion() {
+                  if (unavailable || !result.units.length || !form.current)
+                    return;
+                  setSelected(
+                    (previous) => new Set([...previous, ...result.units]),
+                  );
+                  dirty.current = true;
+                  onDirtyChange?.(true);
+                  setMessage(
+                    'Vorschlag ausgewählt. Zum Reservieren ausdrücklich speichern.',
+                  );
+                }
+                return (
+                  <div className="resource-suggestion">
+                    {suggestions.wish && (
+                      <p>
+                        Paketwunsch der Website, unbestätigt: {suggestions.wish}
+                      </p>
+                    )}
+                    {sets.length === 1 && <p>Quelle: {sets[0]!.name}</p>}
+                    {result.reason && <p>{result.reason}</p>}
+                    {staleSelection && (
+                      <p>Geänderte Zeiträume zuerst prüfen.</p>
+                    )}
+                    {(event.status === 'cancelled' ||
+                      event.status === 'unavailable') && (
+                      <p>Für dieses Event ist keine Zuweisung möglich.</p>
+                    )}
+                    {result.units.length > 0 && (
+                      <ul aria-label="Vorgeschlagene Einheiten">
+                        {result.units.map((id) => {
+                          const unit = units.find((row) => row.unitId === id)!;
+                          return (
+                            <li key={id}>
+                              {unit.name} · Einheit {unit.ordinal}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    {result.units.length > 0 && (
+                      <button
+                        type="button"
+                        className="secondary-action"
+                        disabled={unavailable}
+                        onClick={applySuggestion}
+                      >
+                        Vorschlag auswählen
+                      </button>
+                    )}
+                    {suggestions.products.length > 0 && (
+                      <details>
+                        <summary>Verknüpftes Produkt manuell wählen</summary>
+                        <label>
+                          Produkt
+                          <select
+                            value={chosenProduct}
+                            onChange={(e) => {
+                              e.stopPropagation();
+                              setChosenProduct(e.target.value);
+                            }}
+                          >
+                            <option value="">Dokumente verwenden</option>
+                            {suggestions.products.map((product) => (
+                              <option key={product.id} value={product.id}>
+                                {product.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </details>
+                    )}
+                  </div>
+                );
+              })()}
+          </details>
+        )}
         <div className="resource-assign-list">
           {units.map((unit) => {
             const label = unit.name + ' · Einheit ' + unit.ordinal,
@@ -722,7 +882,10 @@ export function ResourceAssignments({
                       type="checkbox"
                       name={'unit-' + unit.unitId}
                       aria-label={label + ' zuweisen'}
-                      defaultChecked={unit.selected}
+                      checked={selected.has(unit.unitId)}
+                      onChange={() => {
+                        /* The form handles selection and dirty state. */
+                      }}
                     />
                     <span>
                       {unit.name} ·{' '}

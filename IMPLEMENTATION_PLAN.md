@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-44 (Disposition) – `feat: suggest available event resources`.
+      Verknüpfte Produktpositionen als unverbindliche Auswahl vorschlagen.
+      Abnahme sind eindeutige Verfügbarkeit, erhaltene manuelle Auswahl und
+      ausdrückliches Speichern ohne Reservierung beim Öffnen.
+
 - [x] DESIGN-43 (Abläufe / NF-09) – `feat: simplify workflow steps and preview impact`.
       Schritte kompakt bearbeiten und Auswirkungen auf bestehende offene
       Aufgaben vor dem Speichern mandantensicher anzeigen. Entfernte Schritte

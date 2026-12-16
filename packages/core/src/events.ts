@@ -1,3 +1,4 @@
+import { inquiryFormV1 } from './inquiry-form-definition.js';
 import { reserveForBookedEvent } from './resource-auto.js';
 import { database, type Connection } from './database.js';
 import { registerCalendarRoutes } from './calendar.js';
@@ -1448,6 +1449,158 @@ export function registerEventRoutes(
           request.params.id,
           request.body.version,
         );
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  // Read-only suggestions use linked document positions, never event descriptions.
+  app.get<{ Params: { id: string } }>(
+    '/api/v1/events/:id/resource-suggestions',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['id'],
+          properties: { id: { type: 'string', format: 'uuid' } },
+        },
+        response: {
+          200: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['documents', 'products', 'wish'],
+            properties: {
+              documents: { type: 'array', items: { $ref: 'resourceSet#' } },
+              products: { type: 'array', items: { $ref: 'resourceSet#' } },
+              wish: { type: ['string', 'null'] },
+            },
+            definitions: {
+              resourceSet: {
+                $id: 'resourceSet',
+                type: 'object',
+                additionalProperties: false,
+                required: ['id', 'name', 'demand'],
+                properties: {
+                  id: { type: 'string' },
+                  name: { type: 'string' },
+                  demand: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      additionalProperties: false,
+                      required: ['resourceId', 'quantity'],
+                      properties: {
+                        resourceId: { type: 'string' },
+                        quantity: { type: 'integer', minimum: 1 },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        await repo.detail(request.params.id);
+        const db = drizzle(pool);
+        const { rows } = await db.execute<{
+          document_id: string;
+          document_name: string;
+          resource_id: string;
+          quantity: number;
+        }>(sql`
+          SELECT d.id AS document_id,
+                 coalesce(d.number, 'Entwurf ' || to_char(d.issued_at, 'DD.MM.YYYY')) AS document_name,
+                 rp.resource_id, sum(l.quantity)::int AS quantity
+            FROM documents d
+            JOIN document_lines l ON l.tenant_id = d.tenant_id AND l.document_id = d.id
+            JOIN resource_products rp ON rp.tenant_id = l.tenant_id AND rp.product_id = l.product_id
+           WHERE d.tenant_id = ${tenantId} AND d.event_id = ${request.params.id}
+             AND d.kind IN ('offer', 'order_confirmation', 'invoice')
+             AND d.state IN ('draft', 'final')
+             AND coalesce(d.offer_status, '') <> 'withdrawn'
+             AND (d.kind <> 'offer' OR d.offer_status = 'accepted'
+                  OR d.valid_until IS NULL OR d.valid_until >=
+                    (statement_timestamp() AT TIME ZONE (SELECT e.time_zone FROM events e
+                      WHERE e.tenant_id = d.tenant_id AND e.id = d.event_id))::date)
+             AND NOT EXISTS (
+               SELECT 1 FROM documents newer WHERE newer.tenant_id = d.tenant_id
+                 AND newer.predecessor_document_id = d.id AND newer.state <> 'withdrawn')
+             AND NOT EXISTS (
+               SELECT 1 FROM documents correction WHERE correction.tenant_id = d.tenant_id
+                 AND correction.source_document_id = d.id AND correction.kind = 'correction'
+                 AND correction.state = 'final')
+             AND NOT EXISTS (
+               SELECT 1 FROM document_lines other
+               JOIN products p ON p.tenant_id = other.tenant_id AND p.id = other.product_id
+               WHERE other.tenant_id = d.tenant_id AND other.document_id = d.id
+                 AND NOT other.is_optional AND NOT other.is_information AND p.state <> 'active')
+             AND NOT l.is_optional AND NOT l.is_information
+           GROUP BY d.id, d.number, d.issued_at, rp.resource_id
+           ORDER BY d.issued_at, d.id, rp.resource_id`);
+        const { rows: products } = await db.execute<{
+          id: string;
+          name: string;
+          resource_id: string;
+        }>(sql`
+          SELECT p.id, p.name, rp.resource_id FROM products p
+          JOIN resource_products rp ON rp.tenant_id = p.tenant_id AND rp.product_id = p.id
+          WHERE p.tenant_id = ${tenantId} AND p.state = 'active'
+          ORDER BY p.position, p.name, rp.resource_id`);
+        const { rows: wishes } = await db.execute<{ wish: string | null }>(sql`
+          SELECT payload->'submission'->'fields'->>'package' AS wish
+          FROM website_inquiries WHERE tenant_id = ${tenantId} AND event_id = ${request.params.id}
+          ORDER BY imported_at DESC LIMIT 1`);
+        const documents = new Map<
+          string,
+          {
+            id: string;
+            name: string;
+            demand: { resourceId: string; quantity: number }[];
+          }
+        >();
+        for (const row of rows) {
+          const doc = documents.get(row.document_id) ?? {
+            id: row.document_id,
+            name: row.document_name,
+            demand: [],
+          };
+          doc.demand.push({
+            resourceId: row.resource_id,
+            quantity: row.quantity,
+          });
+          documents.set(doc.id, doc);
+        }
+        const linked = new Map<
+          string,
+          {
+            id: string;
+            name: string;
+            demand: { resourceId: string; quantity: number }[];
+          }
+        >();
+        for (const row of products) {
+          const product = linked.get(row.id) ?? {
+            id: row.id,
+            name: row.name,
+            demand: [],
+          };
+          product.demand.push({ resourceId: row.resource_id, quantity: 1 });
+          linked.set(row.id, product);
+        }
+        const wish = wishes[0]?.wish;
+        const label =
+          inquiryFormV1.fields
+            .find((field) => field.name === 'package')
+            ?.options.find((option) => option.value === wish)?.label ?? null;
+        return {
+          documents: [...documents.values()],
+          products: [...linked.values()],
+          wish: label,
+        };
       } catch (error) {
         return failure(error, reply);
       }

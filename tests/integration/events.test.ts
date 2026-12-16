@@ -506,6 +506,69 @@ test('event API validates schedule, prevents unauthenticated access and rolls ba
     const booked = await create({ ...simple, status: 'booked' });
     expect(booked.statusCode).toBe(201);
     expect(booked.json().status).toBe('booked');
+    const suggestionUrl =
+      '/api/v1/events/' + booked.json().id + '/resource-suggestions';
+    expect((await app.inject(suggestionUrl)).statusCode).toBe(401);
+    expect((await app.inject({ url: suggestionUrl, cookies })).json()).toEqual({
+      documents: [],
+      products: [],
+      wish: null,
+    });
+    const productId = randomUUID(),
+      templateId = randomUUID(),
+      documentId = randomUUID();
+    const resourceId = (
+      await pool.query(
+        "SELECT id FROM resources WHERE tenant_id=$1 AND code='FB1'",
+        [tenantId],
+      )
+    ).rows[0].id;
+    await pool.query(
+      `INSERT INTO products(tenant_id,id,name,description,unit,price_minor,price_basis,tax_basis_points,state,position)
+      VALUES($1,$2,'Fiktives Produkt','','Stück',0,'gross',0,'active',0)`,
+      [tenantId, productId],
+    );
+    await pool.query(
+      'INSERT INTO resource_products(tenant_id,resource_id,product_id) VALUES($1,$2,$3)',
+      [tenantId, resourceId, productId],
+    );
+    await pool.query(
+      `INSERT INTO document_templates(tenant_id,id,kind,name,subject,intro_text,outro_text,state)
+      VALUES($1,$2,'offer','Fiktive Vorlage','','','', 'active')`,
+      [tenantId, templateId],
+    );
+    await pool.query(
+      `INSERT INTO documents(tenant_id,id,kind,template_id,event_id,issued_at)
+      VALUES($1,$2,'offer',$3,$4,now())`,
+      [tenantId, documentId, templateId, booked.json().id],
+    );
+    await pool.query(
+      `INSERT INTO document_lines(tenant_id,document_id,id,position,product_id,description,quantity,unit,unit_price_minor,tax_basis_points)
+      VALUES($1,$2,$3,0,$4,'Fiktiv',2,'Stück',0,0)`,
+      [tenantId, documentId, randomUUID(), productId],
+    );
+    const suggested = await app.inject({ url: suggestionUrl, cookies });
+    expect(suggested.statusCode).toBe(200);
+    expect(suggested.json()).toMatchObject({
+      documents: [{ id: documentId, demand: [{ resourceId, quantity: 2 }] }],
+      products: [{ id: productId, demand: [{ resourceId, quantity: 1 }] }],
+    });
+    await pool.query(
+      "UPDATE products SET state='archived' WHERE tenant_id=$1 AND id=$2",
+      [tenantId, productId],
+    );
+    expect(
+      (await app.inject({ url: suggestionUrl, cookies })).json(),
+    ).toMatchObject({ documents: [], products: [] });
+    expect(
+      (
+        await app.inject({
+          url: '/api/v1/events/' + randomUUID() + '/resource-suggestions',
+          cookies,
+        })
+      ).statusCode,
+    ).toBe(404);
+
     expect(
       (await create({ ...simple, eventTypeId: randomUUID() })).statusCode,
     ).toBe(400);

@@ -859,3 +859,14 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   Nach jeder Bearbeitung verschwindet die Vorschau. Bei Fehlern erscheint
   eine erneute Prüfmöglichkeit. Die Vorschau gilt für den Zeitpunkt der
   Prüfung und speichert keine Änderungen.
+
+- **DESIGN-44 · Disposition:** „Passendes Set vorschlagen“ öffnet eine
+  lesende Vorschau. Die Quelle und die konkreten Einheiten erscheinen vor
+  der Auswahl. Ein Website-Paketwunsch wird als unbestätigt angezeigt und
+  erzeugt keine Zuordnung. Verknüpfte Produktpositionen aus einem eindeutigen
+  aktuellen Dokument liefern die Mengen. Bei mehreren Dokumenten kann ein
+  verknüpftes Produkt bewusst gewählt werden. Ohne Datum, bei fehlendem
+  Bestand oder Konflikten bleibt die Auswahl manuell möglich. Vormerkungen
+  verhindern den Vorschlag. Bewusst geänderte oder abgewählte Einheiten
+  bleiben geschützt. „Vorschlag auswählen“ ändert nur den Entwurf.
+  „Zuweisung speichern“ prüft die Belegung erneut und schreibt sie.
