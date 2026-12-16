@@ -34,9 +34,24 @@ test('an event can link and remove a library file', async ({ page }) => {
     notesHtml: '',
   };
   let linked = false;
+  const uploaded: (typeof file & { eventId: string })[] = [];
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname,
       method = route.request().method();
+    if (path === '/api/v1/library-files' && method === 'POST') {
+      const body = route.request().postDataJSON() as {
+        displayName: string;
+        eventId: string;
+      };
+      const row = {
+        ...file,
+        id: '55555555-5555-4555-8555-555555555555',
+        displayName: body.displayName,
+        eventId: body.eventId,
+      };
+      uploaded.push(row);
+      return route.fulfill({ status: 201, json: row });
+    }
     if (path === `/api/v1/events/${id}/library-files/${file.id}`) {
       linked = method === 'PUT';
       return route.fulfill(method === 'PUT' ? { json: file } : { status: 204 });
@@ -55,9 +70,7 @@ test('an event can link and remove a library file', async ({ page }) => {
               websiteInquiryAvailable: false,
             }
           : path === `/api/v1/events/${id}/library-files`
-            ? linked
-              ? [file]
-              : []
+            ? [...(linked ? [file] : []), ...uploaded]
             : path === '/api/v1/library-files'
               ? [file]
               : path === '/api/v1/statuses'
@@ -81,8 +94,9 @@ test('an event can link and remove a library file', async ({ page }) => {
     .getByRole('button', { name: 'Dateien' })
     .click();
   const files = page.getByRole('region', {
-    name: 'Eventdateien aus der Bibliothek',
+    name: 'Eventdateien',
   });
+  await files.getByText('Datei aus der Bibliothek zuordnen').click();
   const picker = files.getByLabel('Datei aus der Bibliothek');
   await picker.selectOption(file.id);
   await picker.focus();
@@ -107,4 +121,21 @@ test('an event can link and remove a library file', async ({ page }) => {
     .getByRole('button', { name: 'Zuordnung entfernen: Synthetic.pdf' })
     .click();
   await expect(files.getByText('Zuordnung entfernt.')).toBeVisible();
+  await files.getByText('Datei aus der Bibliothek zuordnen').click();
+  const drop = files.getByTestId('event-file-drop');
+  await drop.evaluate((element) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(
+      new File(['synthetic'], 'Fiktiv.pdf', { type: 'application/pdf' }),
+    );
+    element.dispatchEvent(
+      new DragEvent('drop', { bubbles: true, dataTransfer }),
+    );
+  });
+  await expect(files.getByText(/Fiktiv.pdf.*Hochgeladen/)).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 900 });
+  await expect(files.getByLabel('Dateien wählen')).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(321);
 });

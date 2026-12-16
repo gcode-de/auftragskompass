@@ -225,7 +225,7 @@ test('documents live in the files area instead of the details overview', async (
   const offers = await within(files).findByRole('region', { name: 'Angebote' });
   expect(await within(offers).findByText('AN-2030-0007')).toBeTruthy();
   const library = within(files).getByRole('region', {
-    name: 'Eventdateien aus der Bibliothek',
+    name: 'Eventdateien',
   });
   expect(
     offers.compareDocumentPosition(library) & Node.DOCUMENT_POSITION_FOLLOWING,

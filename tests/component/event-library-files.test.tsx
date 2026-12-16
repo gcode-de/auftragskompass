@@ -53,7 +53,7 @@ test('links an existing library file to the event', async () => {
   ).toBeTruthy();
 });
 
-test('shows a mail upload with an event-scoped download and no unlink action', async () => {
+test('shows an event upload with an event-scoped download and no unlink action', async () => {
   const eventId = '11111111-1111-4111-8111-111111111111';
   const id = '44444444-4444-4444-8444-444444444444';
   vi.stubGlobal(
@@ -81,7 +81,7 @@ test('shows a mail upload with an event-scoped download and no unlink action', a
   expect(link.getAttribute('href')).toBe(
     `/api/v1/events/${eventId}/library-files/${id}/content`,
   );
-  expect(screen.getByText(/Mailanhang$/)).toBeTruthy();
+  expect(screen.getByText(/Eventdatei$/)).toBeTruthy();
   expect(
     screen.queryByRole('button', { name: /^Zuordnung entfernen/ }),
   ).toBeNull();
@@ -211,9 +211,7 @@ test('ignores an older load after switching the active event', async () => {
       active
     />,
   );
-  expect(
-    await screen.findByText('Keine Bibliotheksdateien zugeordnet.'),
-  ).toBeTruthy();
+  expect(await screen.findByText('Keine Dateien zugeordnet.')).toBeTruthy();
   resolveOld(Response.json([row]));
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(screen.queryByText('Old.pdf')).toBeNull();

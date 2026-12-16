@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-38 (BKP-Dateien / NF-09) – `feat: upload multiple files directly to an event`.
+      Dateien direkt in der Eventakte ablegen oder auswählen. Status je Datei
+      anzeigen, fehlgeschlagene Übertragungen sicher wiederholen und bestehende
+      Zuordnungen weiter anbieten.
+
 - [x] DESIGN-37 (UI-BKP-15 / RE-04–07 / NF-09) – `feat: simplify resource selection in the event record`.
       Kompakte Auswahl mit Terminübersicht, sichtbarer Verfügbarkeit und
       einzelnen Dispositionsdetails. Auswahl erhält geprüfte Zustände;

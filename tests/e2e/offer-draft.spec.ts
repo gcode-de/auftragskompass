@@ -2187,7 +2187,7 @@ async function offerDraftScenario(browser: Browser) {
       name: 'Rechnung bearbeiten',
     });
     const library = page.getByRole('region', {
-      name: 'Eventdateien aus der Bibliothek',
+      name: 'Eventdateien',
     });
     await expect(invoiceEditor).toBeVisible();
     await expect(blankOffersAfterReload).toBeHidden();

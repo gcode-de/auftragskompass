@@ -809,3 +809,9 @@ Zeitraum & Details öffnet die einzelnen Zeitfelder und die Verfügbarkeitsprüf
 Die Speicherleiste bleibt oberhalb der mobilen Navigation erreichbar.
 Auswahl und Statuswechsel erhalten die Prüfung. Zeitänderungen markieren die
 betroffene Einheit, Änderungen am importierten Eventtermin alle Einheiten.
+
+DESIGN-38 stellt die Ablage in der Eventakte direkt über der Dateiliste bereit.
+Die Fläche unterstützt Ablegen und eine native Mehrfachauswahl. Jede Datei
+zeigt ihren eigenen Status. Wiederholungen verwenden dieselbe Übertragungskennung.
+Die Bibliothekszuordnung bleibt als aufklappbare Nebenaktion erreichbar.
+Eventdateien bleiben als ungeprüft gekennzeichnet.
