@@ -8,6 +8,13 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-41 (Eventakte / NF-09) – `feat: show inline save state near edits`.
+      Kontakt- und Eventfelder lokal als offen, speichernd oder gespeichert
+      kennzeichnen. Fehler erhalten Eingaben, Escape verwirft nur offene
+      Eingaben. Notizen bleiben ausdrücklich speicherbar. Komponenten und
+      Chromium auf kleinen und großen Bildschirmen prüfen.
+
+
 - [x] DESIGN-40 (BKP023 / NF-09) – `feat: show individual mail upload results`.
       Lokale Anhänge je Datei prüfen, sicher wiederholen oder entfernen.
       Bekannte Gesamtgröße und unbekannte PDF-Größen anzeigen. Versand und

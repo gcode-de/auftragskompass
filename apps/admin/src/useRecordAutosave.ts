@@ -39,6 +39,7 @@ export function useRecordAutosave<
     flight: null as Job | null,
     edits: {} as Partial<Record<Field, number>>,
     cleanEdits: {} as Partial<Record<Field, number>>,
+    savedFields: new Set<Field>(),
     status: 'idle' as Status,
     error: '',
     remote: null as Row | null,
@@ -137,12 +138,42 @@ export function useRecordAutosave<
         publish();
         return;
       }
+      current.savedFields.clear();
+      for (const key of Object.keys(job.patch) as Field[])
+        current.savedFields.add(key);
       adopt(row, job);
       current.flight = null;
       current.status = 'idle';
       publish();
     }
     publish();
+  }
+  function fieldStatus(
+    fields: readonly Field[],
+  ): 'pending' | 'saving' | 'saved' | 'error' | undefined {
+    const current = state.current;
+    const queued = (key: Field) =>
+      current.queue.some((job) => key in job.patch);
+    const flying = (key: Field) =>
+      !!current.flight && key in current.flight.patch;
+    if (
+      (current.status === 'paused' || current.status === 'review') &&
+      fields.some(
+        (key) => queued(key) || !equal(current.values[key], base()[key]),
+      )
+    )
+      return 'error';
+    if (fields.some((key) => !equal(current.values[key], expectedInput()[key])))
+      return 'pending';
+    if (fields.some(flying)) return 'saving';
+    if (
+      fields.some(
+        (key) => queued(key) || !equal(current.values[key], base()[key]),
+      )
+    )
+      return 'pending';
+    if (fields.some((key) => current.savedFields.has(key))) return 'saved';
+    return undefined;
   }
   function setField<Key extends Field>(key: Key, value: Input[Key]) {
     state.current.edits[key] = (state.current.edits[key] ?? 0) + 1;
@@ -224,6 +255,7 @@ export function useRecordAutosave<
     if (!current.remote || current.flight) return;
     const row = current.remote;
     current.queue = [];
+    current.savedFields.clear();
     current.values = callbacks.current.toInput(row);
     current.confirmed = row;
     current.cleanEdits = { ...current.edits };
@@ -278,6 +310,7 @@ export function useRecordAutosave<
     error: state.current.error,
     remote: state.current.remote,
     dirty: dirty(),
+    fieldStatus,
     setField,
     commitFields,
     cancelFields,

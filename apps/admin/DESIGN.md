@@ -832,3 +832,10 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   und Entwurf bleiben bis zur Klärung gesperrt. Die Summe umfasst bekannte
   Dateigrößen, die Größen erzeugter PDFs bleiben als unbekannt gekennzeichnet.
   Status und Aktionen umbrechen auf schmalen Bildschirmen.
+
+- **DESIGN-41 · Direkte Änderungen:** Neben Kontakt- und Eventfeldern stehen
+  offene, laufende, bestätigte und prüfbedürftige Eingaben. Ein neuer Entwurf
+  bleibt offen, auch wenn eine frühere Speicherung bestätigt wird. Escape
+  verwirft die aktuelle Eingabe. Bei unklarer Speicherung bleibt sie zum
+  Kopieren erhalten; der Serverstand wird ausdrücklich geprüft. Notizen
+  verwenden „Änderungen speichern“ und „Abbrechen“.

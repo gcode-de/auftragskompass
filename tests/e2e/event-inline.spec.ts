@@ -97,15 +97,42 @@ test('event details save fields on blur and Escape discards the current edit', a
   // The record must have loaded before editing: Escape restores the loaded
   // value, and typing earlier raced the load on slower CI runners.
   await expect(name).toHaveValue('Synthetic event');
-  await name.fill('Discard');
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const field = name.locator('..').locator('..');
+    const before = await field.boundingBox();
+    await name.fill('Discard');
+    await expect(field.getByText('Noch offen')).toBeVisible();
+    const after = await field.boundingBox();
+    expect(after!.height).toBeCloseTo(before!.height, 0);
+    await field.evaluate((element) =>
+      element.scrollIntoView({ block: 'center' }),
+    );
+    await page.screenshot({
+      path: test.info().outputPath(`inline-save-viewport-${width}.png`),
+    });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width + 1);
+    if (width === 320) {
+      await name.press('Escape');
+      await expect(name).toHaveValue('Synthetic event');
+    }
+  }
   await name.press('Escape');
   await expect(name).toHaveValue('Synthetic event');
+  await expect(
+    name.locator('..').locator('..').getByText('Noch offen'),
+  ).toHaveCount(0);
   expect(writes).toHaveLength(0);
   await name.fill('Changed event');
   await name.press('Tab');
   await expect.poll(() => writes.length).toBe(1);
   await expect(
     page.getByRole('heading', { name: 'Event: Changed event' }),
+  ).toBeVisible();
+  await expect(
+    name.locator('..').locator('..').getByText('Gespeichert'),
   ).toBeVisible();
   expect(writes[0]).toMatchObject({
     name: 'Changed event',
@@ -531,7 +558,7 @@ test('plain event notes are added and removed after confirmation', async ({
   await editor.click();
   await expect(editor).toHaveAttribute('rows', '4');
   await editor.fill('Rückruf morgen');
-  await region.getByRole('button', { name: 'Notiz speichern' }).click();
+  await region.getByRole('button', { name: 'Änderungen speichern' }).click();
   await expect(region.getByText('Notiz hinzugefügt.')).toBeVisible();
   expect(posted[0]).toBe('<p>Rückruf morgen</p>');
   await expect(region.getByRole('listitem').first()).toContainText(

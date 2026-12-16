@@ -4439,7 +4439,7 @@ summary {
   .event-inline-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .event-inline-fields > label:last-child,
+  .event-inline-fields > .inline-field:last-child,
   .event-inline-fields > fieldset {
     grid-column: 1 / -1;
   }
@@ -9930,4 +9930,46 @@ input[type='checkbox'].switch:disabled {
 .mail-upload-results li > span {
   flex: 1 1 12rem;
   min-width: 0;
+}
+
+.inline-save-state,
+[role='status'].inline-save-state {
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  line-height: 1.3;
+  min-height: 1.3em;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.inline-save-state[data-state='error'] {
+  color: var(--danger-ink);
+}
+
+.inline-field {
+  min-width: 0;
+}
+@media (max-width: 63.99rem) {
+  .event-inline-fields > .inline-field:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.inline-save-state[data-state='empty'] {
+  visibility: hidden;
+}
+.event-inline-fields
+  > fieldset[aria-label='Termin']
+  > legend
+  .inline-save-state {
+  display: inline;
+  margin-inline-start: 0.5rem;
+}
+.event-inline-fields
+  > fieldset[aria-label='Termin']
+  > legend
+  .inline-save-state[data-state='empty'] {
+  display: none;
 }

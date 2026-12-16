@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { InlineSaveState } from './InlineSaveState.js';
 import { useRecordAutosave } from './useRecordAutosave.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
 import { EventTimeField } from './EventTimeField.js';
@@ -671,6 +672,7 @@ export const EventInlineEditor = forwardRef<
           onSelect={chooseContact}
           onClear={() => chooseContact(null)}
         />
+        <InlineSaveState state={save.fieldStatus(['primaryContactId'])} />
       </fieldset>
       <fieldset
         aria-label="Weitere Kontakte"
@@ -691,6 +693,7 @@ export const EventInlineEditor = forwardRef<
         }}
       >
         <legend>Weitere Kontakte</legend>
+        <InlineSaveState state={save.fieldStatus(['additionalContactIds'])} />
         {save.values.additionalContactIds.length === 0 ? (
           <p>Keine weiteren Kontakte zugeordnet.</p>
         ) : (
@@ -822,6 +825,7 @@ export const EventInlineEditor = forwardRef<
               target.name.endsWith('Choice')
             ) {
               scheduleDirty.current = true;
+              setSchedule((current) => ({ ...current }));
               scheduleRevision.current += 1;
               dirtyCallback.current(true);
               return;
@@ -863,7 +867,16 @@ export const EventInlineEditor = forwardRef<
             resetSchedule();
           }}
         >
-          <legend>Termin</legend>
+          <legend>
+            Termin
+            <InlineSaveState
+              state={
+                scheduleDirty.current
+                  ? 'pending'
+                  : save.fieldStatus(['eventDate', 'startsAt', 'endsAt'])
+              }
+            />
+          </legend>
           <label hidden={Boolean(schedule.startsAt)}>
             Eventdatum
             <input
@@ -917,55 +930,72 @@ export const EventInlineEditor = forwardRef<
           </p>
           {scheduleError && <p role="alert">{scheduleError}</p>}
         </fieldset>
-        <label>
-          Eventname
-          <input
-            value={save.values.name}
-            required
-            maxLength={200}
-            aria-invalid={invalid === 'name'}
-            {...field(['name'], 'name')}
-          />
-        </label>
+        <div className="inline-field">
+          <label>
+            Eventname
+            <input
+              value={save.values.name}
+              required
+              maxLength={200}
+              aria-invalid={invalid === 'name'}
+              {...field(['name'], 'name')}
+            />
+          </label>
+          <InlineSaveState state={save.fieldStatus(['name'])} />
+        </div>
         {contactFieldsTarget === undefined && contactFields}
-        <label>
-          Eventart
-          <select
-            value={save.values.eventTypeId ?? ''}
-            {...field(['eventTypeId'], 'eventTypeId')}
-          >
-            <option value="">Noch offen</option>
-            {choices(types, save.values.eventTypeId)}
-          </select>
-        </label>
-        <label hidden={builtinFields.package.hidden}>
-          {builtinFields.package.label}
-          <select
-            value={save.values.packageId ?? ''}
-            {...field(['packageId'], 'packageId')}
-          >
-            <option value="">Noch offen</option>
-            {choices(packages, save.values.packageId)}
-          </select>
-        </label>
-        <label hidden={builtinFields.source.hidden}>
-          {builtinFields.source.label}
-          <input
-            value={save.values.source}
-            maxLength={200}
-            {...field(['source'], 'source')}
+        <div className="inline-field">
+          <label>
+            Eventart
+            <select
+              value={save.values.eventTypeId ?? ''}
+              {...field(['eventTypeId'], 'eventTypeId')}
+            >
+              <option value="">Noch offen</option>
+              {choices(types, save.values.eventTypeId)}
+            </select>
+          </label>
+          <InlineSaveState state={save.fieldStatus(['eventTypeId'])} />
+        </div>
+        <div className="inline-field" hidden={builtinFields.package.hidden}>
+          <label>
+            {builtinFields.package.label}
+            <select
+              value={save.values.packageId ?? ''}
+              {...field(['packageId'], 'packageId')}
+            >
+              <option value="">Noch offen</option>
+              {choices(packages, save.values.packageId)}
+            </select>
+          </label>
+          <InlineSaveState state={save.fieldStatus(['packageId'])} />
+        </div>
+        <div className="inline-field" hidden={builtinFields.source.hidden}>
+          <label>
+            {builtinFields.source.label}
+            <input
+              value={save.values.source}
+              maxLength={200}
+              {...field(['source'], 'source')}
+            />
+          </label>
+          <InlineSaveState state={save.fieldStatus(['source'])} />
+        </div>
+        <div className="inline-field">
+          <label>
+            Gespeicherter Ort
+            <select
+              value={save.values.locationId ?? ''}
+              {...field(['locationId', 'venueOverride'], 'locationId')}
+            >
+              <option value="">Kein gespeicherter Ort</option>
+              {choices(locations, save.values.locationId)}
+            </select>
+          </label>
+          <InlineSaveState
+            state={save.fieldStatus(['locationId', 'venueOverride'])}
           />
-        </label>
-        <label>
-          Gespeicherter Ort
-          <select
-            value={save.values.locationId ?? ''}
-            {...field(['locationId', 'venueOverride'], 'locationId')}
-          >
-            <option value="">Kein gespeicherter Ort</option>
-            {choices(locations, save.values.locationId)}
-          </select>
-        </label>
+        </div>
         {save.values.locationId && save.values.venueOverride && (
           <button
             type="button"
@@ -980,22 +1010,30 @@ export const EventInlineEditor = forwardRef<
             Gespeicherten Ort verwenden
           </button>
         )}
-        <label>
-          Individuelle Anschrift
-          <textarea
-            value={venue}
-            maxLength={venueMaxLength}
-            {...field(['venue', 'venueOverride'], 'venue')}
+        <div className="inline-field">
+          <label>
+            Individuelle Anschrift
+            <textarea
+              value={venue}
+              maxLength={venueMaxLength}
+              {...field(['venue', 'venueOverride'], 'venue')}
+            />
+          </label>
+          <InlineSaveState
+            state={save.fieldStatus(['venue', 'venueOverride'])}
           />
-        </label>
-        <label>
-          Beschreibung
-          <textarea
-            value={save.values.description}
-            maxLength={4000}
-            {...field(['description'], 'description')}
-          />
-        </label>
+        </div>
+        <div className="inline-field">
+          <label>
+            Beschreibung
+            <textarea
+              value={save.values.description}
+              maxLength={4000}
+              {...field(['description'], 'description')}
+            />
+          </label>
+          <InlineSaveState state={save.fieldStatus(['description'])} />
+        </div>
       </fieldset>
       <p>
         Eine unveränderte Anschrift folgt dem gespeicherten Ort. Beim Bearbeiten

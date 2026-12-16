@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { InlineSaveState } from './InlineSaveState.js';
 import { useRecordAutosave } from './useRecordAutosave.js';
 import type { Contact } from './ContactDialog.js';
 import { ContactSalutationFields } from './ContactSalutationFields.js';
@@ -208,41 +209,51 @@ export function ContactInlineEditor({
         verwirft die aktuelle Eingabe.
       </p>
       <div className="contact-inline-fields">
-        <label>
-          Kontaktart{' '}
-          <select value={save.values.kind} {...handlers('kind')}>
-            <option value="private">Privatperson</option>
-            <option value="company">Firma</option>
-          </select>
-        </label>
-        {fields.map(([key, label, max]) => (
-          <label key={key}>
-            {label}
-            <input
-              value={save.values[key]}
-              maxLength={max}
-              required={key === 'name' || key === 'country'}
-              aria-invalid={Boolean(invalid[key])}
-              aria-describedby={
-                invalid[key] ? 'contact-inline-invalid' : undefined
-              }
-              {...handlers(key)}
-            />
+        <div className="inline-field">
+          <label>
+            Kontaktart{' '}
+            <select value={save.values.kind} {...handlers('kind')}>
+              <option value="private">Privatperson</option>
+              <option value="company">Firma</option>
+            </select>
           </label>
+          <InlineSaveState state={save.fieldStatus(['kind'])} />
+        </div>
+        {fields.map(([key, label, max]) => (
+          <div className="inline-field" key={key}>
+            <label>
+              {label}
+              <input
+                value={save.values[key]}
+                maxLength={max}
+                required={key === 'name' || key === 'country'}
+                aria-invalid={Boolean(invalid[key])}
+                aria-describedby={
+                  invalid[key] ? 'contact-inline-invalid' : undefined
+                }
+                {...handlers(key)}
+              />
+            </label>
+            <InlineSaveState state={save.fieldStatus([key])} />
+          </div>
         ))}
-        <label>
-          Kontaktzustand{' '}
-          <select value={save.values.state} {...handlers('state')}>
-            <option value="active">Aktiv</option>
-            <option value="archived">Archiviert</option>
-          </select>
-        </label>
+        <div className="inline-field">
+          <label>
+            Kontaktzustand{' '}
+            <select value={save.values.state} {...handlers('state')}>
+              <option value="active">Aktiv</option>
+              <option value="archived">Archiviert</option>
+            </select>
+          </label>
+          <InlineSaveState state={save.fieldStatus(['state'])} />
+        </div>
       </div>
       <ContactSalutationFields
         idPrefix={'contact-inline-' + contact.id}
         values={save.values}
         control={handlers}
         firstName={save.values.firstName}
+        fieldState={(key) => save.fieldStatus([key])}
         onPick={(salutation) => {
           save.setField('salutation', salutation);
           save.commitFields(['salutation']);

@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
 import type React from 'react';
+import {
+  InlineSaveState,
+  type InlineSaveStateValue,
+} from './InlineSaveState.js';
 
 // SAL-01: how the contact is addressed in mails. The placeholders
 // {{greeting}}, {{closing}} and {{contactSalutation}} read these fields; the
@@ -58,7 +62,9 @@ export function ContactSalutationFields({
   control,
   firstName,
   onPick,
+  fieldState,
 }: {
+  fieldState?: (key: Key) => InlineSaveStateValue | undefined;
   values: SalutationValues;
   idPrefix: string;
   /** The first name the suggestion reads. */
@@ -76,18 +82,21 @@ export function ContactSalutationFields({
   return (
     <fieldset className="contact-salutation">
       <legend>Anrede in E-Mails</legend>
-      <label>
-        Anrede
-        <select
-          name="salutation"
-          value={values.salutation}
-          {...control('salutation')}
-        >
-          <option value="">Keine</option>
-          <option value="ms">Frau</option>
-          <option value="mr">Herr</option>
-        </select>
-      </label>
+      <div className="inline-field">
+        <label>
+          Anrede
+          <select
+            name="salutation"
+            value={values.salutation}
+            {...control('salutation')}
+          >
+            <option value="">Keine</option>
+            <option value="ms">Frau</option>
+            <option value="mr">Herr</option>
+          </select>
+        </label>
+        {fieldState && <InlineSaveState state={fieldState('salutation')} />}
+      </div>
       {suggestion && !values.salutation && (
         <p className="salutation-suggestion">
           Vorschlag: {suggestion.salutation === 'ms' ? 'Frau' : 'Herr'}{' '}
@@ -103,27 +112,33 @@ export function ContactSalutationFields({
           </button>
         </p>
       )}
-      <label>
-        Ansprache
-        <select
-          name="addressForm"
-          value={values.addressForm}
-          {...control('addressForm')}
-        >
-          <option value="formal">Sie</option>
-          <option value="informal">Du</option>
-        </select>
-      </label>
-      <label>
-        Eigene Grußzeile
-        <input
-          name="greeting"
-          maxLength={200}
-          aria-describedby={idPrefix + '-greeting-hint'}
-          value={values.greeting}
-          {...control('greeting')}
-        />
-      </label>
+      <div className="inline-field">
+        <label>
+          Ansprache
+          <select
+            name="addressForm"
+            value={values.addressForm}
+            {...control('addressForm')}
+          >
+            <option value="formal">Sie</option>
+            <option value="informal">Du</option>
+          </select>
+        </label>
+        {fieldState && <InlineSaveState state={fieldState('addressForm')} />}
+      </div>
+      <div className="inline-field">
+        <label>
+          Eigene Grußzeile
+          <input
+            name="greeting"
+            maxLength={200}
+            aria-describedby={idPrefix + '-greeting-hint'}
+            value={values.greeting}
+            {...control('greeting')}
+          />
+        </label>
+        {fieldState && <InlineSaveState state={fieldState('greeting')} />}
+      </div>
       <small id={idPrefix + '-greeting-hint'}>
         Leer lassen für die automatische Grußzeile, zum Beispiel „Hallo Frau
         Beispiel“ oder bei Du „Hallo Alex“.

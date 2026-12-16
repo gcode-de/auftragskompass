@@ -94,7 +94,7 @@ test('notes list newest first, a note is added and the composer empties', async 
   expect(screen.queryByRole('button', { name: 'Notiz hinzufügen' })).toBeNull();
   fireEvent.focus(draft);
   expect(draft.getAttribute('rows')).toBe('4');
-  const add = screen.getByRole('button', { name: 'Notiz speichern' });
+  const add = screen.getByRole('button', { name: 'Änderungen speichern' });
   expect(add).toHaveProperty('disabled', true);
   fireEvent.change(screen.getByLabelText('Neue Notiz'), {
     target: { value: 'Kunde ruft zurück' + String.fromCharCode(10) + '<b>&' },
@@ -183,17 +183,17 @@ test('deleting asks first and a refused or failed write keeps the draft', async 
   fireEvent.change(screen.getByLabelText('Neue Notiz'), {
     target: { value: 'zu lang' },
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Notiz speichern' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Änderungen speichern' }));
   await screen.findByText('Die Notiz ist zu lang.');
   expect(
     (screen.getByLabelText('Neue Notiz') as HTMLTextAreaElement).value,
   ).toBe('zu lang');
 
   fetcher.mockRejectedValueOnce(new Error('offline'));
-  fireEvent.click(screen.getByRole('button', { name: 'Notiz speichern' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Änderungen speichern' }));
   await screen.findByText(/Verbindung fehlgeschlagen/);
   fetcher.mockResolvedValueOnce(new Response('', { status: 500 }));
-  fireEvent.click(screen.getByRole('button', { name: 'Notiz speichern' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Änderungen speichern' }));
   await screen.findByText(/konnte nicht gespeichert werden/);
 });
 
@@ -208,4 +208,41 @@ test('an empty list says so and a failed load offers a retry', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Erneut laden' }));
   expect(await screen.findByText('Noch keine Notizen.')).toBeTruthy();
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+});
+
+test('saving an existing note leaves a new draft marked open', async () => {
+  let complete!: (response: Response) => void;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, options?: RequestInit) =>
+      options?.method === 'PUT'
+        ? new Promise<Response>((resolve) => {
+            complete = resolve;
+          })
+        : Response.json([older]),
+    ),
+  );
+  render(<EventNotes eventId="event-1" csrfToken="csrf" />);
+  fireEvent.change(screen.getByLabelText('Neue Notiz'), {
+    target: { value: 'Unsubmitted' },
+  });
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Bearbeiten: Notiz/ }),
+  );
+  const editor = screen
+    .getByLabelText('Notiz bearbeiten')
+    .closest('.event-note-composer') as HTMLElement;
+  fireEvent.click(
+    within(editor).getByRole('button', { name: 'Änderungen speichern' }),
+  );
+  expect(within(editor).getByText('Wird gespeichert')).toBeTruthy();
+  const composer = screen.getByLabelText('Neue Notiz').closest('form')!;
+  expect(within(composer).getByText('Noch offen')).toBeTruthy();
+  complete(Response.json([older]));
+  await waitFor(() =>
+    expect(screen.queryByLabelText('Notiz bearbeiten')).toBeNull(),
+  );
+  expect(
+    (screen.getByLabelText('Neue Notiz') as HTMLTextAreaElement).value,
+  ).toBe('Unsubmitted');
 });
