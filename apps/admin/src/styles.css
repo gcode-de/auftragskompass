@@ -9973,3 +9973,19 @@ input[type='checkbox'].switch:disabled {
   .inline-save-state[data-state='empty'] {
   display: none;
 }
+
+.offer-draft-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+@media (max-width: 640px) {
+  .offer-draft-editor-heading {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .offer-draft-editor-heading > .offer-draft-heading-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}

@@ -839,3 +839,11 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   verwirft die aktuelle Eingabe. Bei unklarer Speicherung bleibt sie zum
   Kopieren erhalten; der Serverstand wird ausdrücklich geprüft. Notizen
   verwenden „Änderungen speichern“ und „Abbrechen“.
+
+- **DESIGN-42 · Belegvorschau:** Bei gültigen Änderungen bieten Kopf und
+  Fuß „Speichern und Vorschau“. Der Gesamtbetrag kennzeichnet offene Eingaben
+  und ausgeschlossene Optionen. Die Vorschau öffnet erst nach bestätigtem
+  Speichern und Versionsprüfung. Bei einem Konflikt bleiben Eingaben erhalten.
+  Ein Vorschaufehler lässt sich ohne erneutes Speichern wiederholen. Die
+  Bearbeitungsposition bleibt beim Zurückkehren erhalten. Es wird kein Beleg
+  finalisiert.

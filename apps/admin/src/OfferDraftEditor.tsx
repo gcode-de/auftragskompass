@@ -801,6 +801,8 @@ export function OfferDraftEditor({
     [loading, setLoading] = useState(false),
     [saving, setSaving] = useState(false),
     [savedByKey, setSavedByKey] = useState(false),
+    [previewUrl, setPreviewUrl] = useState(''),
+    [previewFailed, setPreviewFailed] = useState(false),
     [legacy, setLegacy] = useState(false),
     [conflict, setConflict] = useState(false),
     [uncertain, setUncertain] = useState(false),
@@ -834,6 +836,8 @@ export function OfferDraftEditor({
     draggedLine = useRef(''),
     pendingMoveFocus = useRef<HTMLButtonElement | null>(null),
     shortcutFocus = useRef<HTMLElement | null>(null),
+    lastField = useRef<HTMLElement | null>(null),
+    previewObject = useRef(''),
     removeButtonRefs = useRef(new Map<string, HTMLButtonElement>()),
     request = useRef(0),
     lineSequence = useRef(0),
@@ -938,6 +942,8 @@ export function OfferDraftEditor({
 
   const loadDraft = useCallback(
     async (focusEditor = false) => {
+      setPreviewFailed(false);
+      setPreviewUrl('');
       const ticket = ++request.current;
       setLoading(true);
       callbacks.current.onBusyChange(true);
@@ -1497,6 +1503,79 @@ export function OfferDraftEditor({
     await loadDraft();
   }
 
+  useEffect(
+    () => () => {
+      if (previewObject.current) URL.revokeObjectURL(previewObject.current);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (needsSave) {
+      setPreviewFailed(false);
+      setPreviewUrl('');
+    }
+  }, [needsSave]);
+
+  function previewWindow() {
+    const popup = window.open('', '_blank');
+    if (popup) popup.opener = null;
+    return popup;
+  }
+
+  async function openPreview(version: number, popup: Window | null) {
+    setPreviewFailed(false);
+    setPreviewUrl('');
+    try {
+      const pdf = await fetch('/api/v1/documents/' + documentId + '/preview', {
+        cache: 'no-store',
+      });
+      if (!pdf.ok) throw new Error('preview');
+      const blob = await pdf.blob();
+      if (blob.type !== 'application/pdf' || blob.size === 0)
+        throw new Error('pdf');
+      const check = await fetch('/api/v1/documents/' + documentId, {
+        cache: 'no-store',
+      });
+      const current: unknown = check.ok ? await check.json() : null;
+      if (
+        !isDetail(current) ||
+        current.id !== documentId ||
+        current.version !== version
+      )
+        throw new Error('version');
+      if (previewObject.current) URL.revokeObjectURL(previewObject.current);
+      const url = URL.createObjectURL(blob);
+      previewObject.current = url;
+      if (popup && !popup.closed) popup.location.href = url;
+      else setPreviewUrl(url);
+    } catch {
+      popup?.close();
+      setPreviewFailed(true);
+      setError(true);
+      setMessage(
+        'Die Vorschau konnte für diesen Stand nicht geöffnet werden. Bitte erneut versuchen oder den Entwurf neu laden.',
+      );
+    }
+  }
+
+  async function retryPreview() {
+    if (!detail || busyRef.current || isBlocked || needsSave) return;
+    busyRef.current = true;
+    setSaving(true);
+    callbacks.current.onBusyChange(true);
+    setError(false);
+    setMessage('');
+    const popup = previewWindow();
+    try {
+      await openPreview(detail.version, popup);
+    } finally {
+      busyRef.current = false;
+      setSaving(false);
+      callbacks.current.onBusyChange(false);
+    }
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
@@ -1514,6 +1593,18 @@ export function OfferDraftEditor({
       isBlocked
     )
       return;
+    setPreviewFailed(false);
+    setPreviewUrl('');
+    const withPreview =
+      (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') ===
+      'preview';
+    const popup = withPreview ? previewWindow() : null;
+    if (withPreview) {
+      shortcutFocus.current = lastField.current;
+      setPreviewFailed(false);
+      setPreviewUrl('');
+    }
+    let confirmed = false;
     busyRef.current = true;
     setSavedByKey(false);
     setSaving(true);
@@ -1628,8 +1719,10 @@ export function OfferDraftEditor({
         paymentTermDays: saved.paymentTermDays ?? null,
         dueDate: saved.dueDate ?? null,
       });
+      confirmed = true;
       setSavedByKey(Boolean(shortcutFocus.current));
       setMessage('Änderungen gespeichert.');
+      if (withPreview) await openPreview(saved.version, popup);
     } catch {
       setUncertain(true);
       setError(true);
@@ -1637,6 +1730,7 @@ export function OfferDraftEditor({
         'Speicherstatus ist unklar. Bitte den Entwurf neu laden, bevor Sie erneut speichern.',
       );
     } finally {
+      if (!confirmed) popup?.close();
       busyRef.current = false;
       setSaving(false);
       callbacks.current.onBusyChange(false);
@@ -1707,15 +1801,35 @@ export function OfferDraftEditor({
         </p>
         <h5 id={'offer-editor-' + documentId}>{editorHeading(kind)}</h5>
         {detail && needsSave ? (
+          <div className="offer-draft-heading-actions">
+            <button
+              type="submit"
+              form={formId}
+              className="secondary-action"
+              disabled={saveDisabled}
+              aria-keyshortcuts="Control+S Meta+S"
+              title="Speichern (Strg+S oder ⌘+S)"
+            >
+              Speichern
+            </button>
+            <button
+              type="submit"
+              form={formId}
+              value="preview"
+              className="primary-action"
+              disabled={saveDisabled}
+            >
+              Speichern und Vorschau
+            </button>
+          </div>
+        ) : previewFailed ? (
           <button
-            type="submit"
-            form={formId}
+            type="button"
             className="primary-action"
-            disabled={saveDisabled}
-            aria-keyshortcuts="Control+S Meta+S"
-            title="Speichern (Strg+S oder ⌘+S)"
+            disabled={busy || isBlocked}
+            onClick={() => void retryPreview()}
           >
-            Speichern
+            Vorschau erneut versuchen
           </button>
         ) : dirty || legacy || busy || loading || isBlocked || !validLines ? (
           <button type="button" className="primary-action" disabled>
@@ -1737,6 +1851,16 @@ export function OfferDraftEditor({
       ) : (
         <p role={error ? 'alert' : 'status'}>{message}</p>
       )}
+      {previewUrl && !needsSave && (
+        <a
+          className="document-download"
+          href={previewUrl}
+          target="_blank"
+          rel="noreferrer"
+        >
+          PDF-Vorschau öffnen
+        </a>
+      )}
       {finalizing && <p role="status">Dokument wird finalisiert …</p>}
       {legacy && (
         <p className="document-hint">
@@ -1751,6 +1875,14 @@ export function OfferDraftEditor({
             id={formId}
             onSubmit={(event) => void save(event)}
             onKeyDown={saveShortcut}
+            onFocusCapture={(event) => {
+              if (
+                event.target instanceof HTMLInputElement ||
+                event.target instanceof HTMLTextAreaElement ||
+                event.target instanceof HTMLSelectElement
+              )
+                lastField.current = event.target;
+            }}
           >
             {/* EDITOR-LAYOUT-01: the head fields are one named group instead of
                 a loose grid, so a narrow editor stacks them without squeezing a
@@ -2507,7 +2639,7 @@ export function OfferDraftEditor({
                 {dirty && (
                   <p className="document-hint offer-draft-live-hint">
                     {liveTotals
-                      ? 'Summen der ungespeicherten Eingaben; „Speichern“ übernimmt sie.'
+                      ? 'Summen der ungespeicherten Eingaben; „Speichern und Vorschau“ übernimmt sie.'
                       : liveFailed
                         ? 'Die Summen ließen sich nicht berechnen. „Speichern“ prüft die Eingaben.'
                         : liveBody
@@ -2542,28 +2674,33 @@ export function OfferDraftEditor({
               >
                 {saving ? 'Wird gespeichert …' : 'Änderungen speichern'}
               </button>
-              {dirty ||
-              legacy ||
-              busy ||
-              loading ||
-              isBlocked ||
-              !validLines ? (
-                <>
-                  <button type="button" className="secondary-action" disabled>
-                    Vorschau öffnen
-                  </button>
-                  {!finalizing && (
-                    <span className="document-hint">
-                      {!validLines
-                        ? 'Fügen Sie zuerst eine Zeile hinzu oder prüfen Sie Ihre Eingaben.'
-                        : isBlocked
-                          ? 'Bitte zuerst den aktuellen Serverstand laden.'
-                          : loading
-                            ? 'Der Serverstand wird geladen.'
-                            : 'Bitte zuerst speichern, damit die Vorschau stimmt.'}
-                    </span>
-                  )}
-                </>
+              {needsSave ? (
+                <button
+                  type="submit"
+                  value="preview"
+                  className="secondary-action"
+                  disabled={saveDisabled}
+                >
+                  Speichern und Vorschau
+                </button>
+              ) : previewFailed ? (
+                <button
+                  type="button"
+                  className="secondary-action"
+                  disabled={busy || isBlocked}
+                  onClick={() => void retryPreview()}
+                >
+                  Vorschau erneut versuchen
+                </button>
+              ) : dirty ||
+                legacy ||
+                busy ||
+                loading ||
+                isBlocked ||
+                !validLines ? (
+                <button type="button" className="secondary-action" disabled>
+                  Vorschau öffnen
+                </button>
               ) : (
                 <a
                   className="document-download"
@@ -2574,7 +2711,17 @@ export function OfferDraftEditor({
                   Vorschau öffnen
                 </a>
               )}
-              {(conflict || uncertain || (error && !values)) && (
+              {needsSave && saveDisabled && !busy && (
+                <span className="document-hint">
+                  {isBlocked
+                    ? 'Bitte zuerst den Serverstand laden.'
+                    : 'Bitte prüfen Sie die Eingaben.'}
+                </span>
+              )}
+              {(conflict ||
+                uncertain ||
+                previewFailed ||
+                (error && !values)) && (
                 <button
                   type="button"
                   className="tertiary-action"

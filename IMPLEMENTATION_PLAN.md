@@ -8,12 +8,16 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-42 (Dokumente / NF-09) – `feat: save drafts before opening preview`.
+      Geänderte gültige Entwürfe mit einer Aktion speichern und die bestätigte
+      Version anzeigen. Optionen und offene Summen kennzeichnen, Konflikte
+      erhalten und Vorschaufehler ohne erneutes Speichern wiederholen.
+
 - [x] DESIGN-41 (Eventakte / NF-09) – `feat: show inline save state near edits`.
       Kontakt- und Eventfelder lokal als offen, speichernd oder gespeichert
       kennzeichnen. Fehler erhalten Eingaben, Escape verwirft nur offene
       Eingaben. Notizen bleiben ausdrücklich speicherbar. Komponenten und
       Chromium auf kleinen und großen Bildschirmen prüfen.
-
 
 - [x] DESIGN-40 (BKP023 / NF-09) – `feat: show individual mail upload results`.
       Lokale Anhänge je Datei prüfen, sicher wiederholen oder entfernen.
