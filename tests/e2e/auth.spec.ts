@@ -3370,6 +3370,17 @@ async function signInScenario(
       .click();
     await expect(workflowPage.getByLabel('Name')).toBeFocused();
     await workflowPage.getByLabel('Anwenden').selectOption('manual');
+    const steps = workflowPage.getByRole('button', { name: /^Schritt \d+:/ });
+    await expect(steps).toHaveCount(9);
+    await steps.nth(1).click();
+    await expect(workflowPage.getByLabel('Titel', { exact: true })).toHaveCount(
+      1,
+    );
+    await expect(steps.nth(0)).toHaveAttribute('aria-expanded', 'false');
+    await steps.nth(1).click();
+    await expect(workflowPage.getByLabel('Titel', { exact: true })).toHaveCount(
+      0,
+    );
     expect(
       (await new AxeBuilder({ page }).include('.workflow-settings').analyze())
         .violations,
@@ -3384,6 +3395,10 @@ async function signInScenario(
       await workflowPage.screenshot({
         path: `tests/test-results/workflow-editor-${width}.png`,
       });
+      if (width === 390) {
+        const bounds = await workflowPage.boundingBox();
+        expect(bounds!.height).toBeLessThan(4000);
+      }
     }
     await page.setViewportSize({ width: 1280, height: 800 });
     await workflowPage.getByRole('button', { name: 'Ablauf anlegen' }).click();

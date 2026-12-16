@@ -9989,3 +9989,47 @@ input[type='checkbox'].switch:disabled {
     justify-content: flex-start;
   }
 }
+
+.workflow-step-toggle {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.65rem 0.75rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.workflow-step-toggle[aria-expanded='true'] {
+  border-color: var(--accent);
+}
+.workflow-impact {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+.workflow-step-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+.workflow-step-heading > svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.workflow-step-toggle[aria-expanded='true'] .workflow-step-heading > svg {
+  transform: rotate(180deg);
+}
+.workflow-step-list > li,
+.workflow-step-list > li > .workflow-step-toggle {
+  margin: 0;
+}
+.workflow-step-toggle:hover:not(:disabled),
+.workflow-step-toggle:focus-visible {
+  color: var(--ink);
+  background: var(--hover-surface);
+}

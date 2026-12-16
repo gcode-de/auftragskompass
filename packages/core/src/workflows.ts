@@ -2,7 +2,11 @@ import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Pool } from 'pg';
-import { AccessError, requireAdministrator } from './access.js';
+import {
+  AccessError,
+  requireAdministrator,
+  type Transaction,
+} from './access.js';
 import { payableMinorSql } from './document-payments.js';
 import {
   normalizeTaskAction,
@@ -83,7 +87,7 @@ type Executor = Pick<ReturnType<typeof drizzle>, 'execute'>;
 
 // One row per event and reached anchor, as an instant. A date without a
 // time (event day, payment day) counts from local midnight.
-function anchorsSql(tenantId: string) {
+function anchorsSql(tenantId: string, workflowId?: string) {
   const local = (day: ReturnType<typeof sql>) =>
     sql`(${day})::timestamp AT TIME ZONE (SELECT timezone FROM tenants WHERE id = ${tenantId})`;
   return sql`
@@ -197,18 +201,24 @@ function anchorsSql(tenantId: string) {
                   ELSE make_interval(months => s.offset_amount) END AS span) sp
        CROSS JOIN LATERAL (SELECT an.at + sp.span AS at, sp.span) shifted
        WHERE ap.tenant_id = ${tenantId} AND an.at IS NOT NULL
+         AND (${workflowId ?? null}::uuid IS NULL OR ap.workflow_id = ${workflowId ?? null}::uuid)
     )`;
 }
 
 // Applies active workflows to new arrivals and bookings, creates the tasks of
 // reached anchors and moves open, unpinned ones. Safe to run concurrently.
-export async function syncWorkflowTasks(db: Executor, tenantId: string) {
+export async function syncWorkflowTasks(
+  db: Executor,
+  tenantId: string,
+  workflowId?: string,
+) {
   await db.execute(sql`
     INSERT INTO workflow_applications (tenant_id, event_id, workflow_id)
     SELECT w.tenant_id, e.id, w.id
       FROM workflows w
       JOIN events e ON e.tenant_id = w.tenant_id AND e.deleted_at IS NULL
      WHERE w.tenant_id = ${tenantId} AND w.state = 'active'
+       AND (${workflowId ?? null}::uuid IS NULL OR w.id = ${workflowId ?? null}::uuid)
        AND w.trigger <> 'manual'
        AND (w.event_type_id IS NULL OR w.event_type_id = e.event_type_id)
        AND (w.package_id IS NULL OR w.package_id = e.package_id)
@@ -225,7 +235,7 @@ export async function syncWorkflowTasks(db: Executor, tenantId: string) {
             END) >= w.activated_at
     ON CONFLICT DO NOTHING`);
   await db.execute(sql`
-    WITH ${anchorsSql(tenantId)}
+    WITH ${anchorsSql(tenantId, workflowId)}
     INSERT INTO tasks (tenant_id, event_id, title, description, due_date,
                        due_time, workflow_id, step_id, action)
     SELECT ${tenantId}, due.event_id, due.title, due.description, due.due_date,
@@ -236,7 +246,7 @@ export async function syncWorkflowTasks(db: Executor, tenantId: string) {
        WHERE step_id IS NOT NULL
     DO NOTHING`);
   await db.execute(sql`
-    WITH ${anchorsSql(tenantId)}
+    WITH ${anchorsSql(tenantId, workflowId)}
     UPDATE tasks t
        SET due_date = due.due_date, due_time = due.due_time,
            version = t.version + 1
@@ -248,7 +258,7 @@ export async function syncWorkflowTasks(db: Executor, tenantId: string) {
   // TASKS-04: an open task whose event left the asked state or reached the
   // step's end lapses; the system closes it without a person.
   await db.execute(sql`
-    WITH ${anchorsSql(tenantId)}
+    WITH ${anchorsSql(tenantId, workflowId)}
     UPDATE tasks t
        SET status = 'dismissed', resolved_at = now(),
            resolved_reason = 'lapsed', version = t.version + 1
@@ -259,7 +269,7 @@ export async function syncWorkflowTasks(db: Executor, tenantId: string) {
   // A completed round of a repeating step brings the next one, due the
   // given days after that completion.
   await db.execute(sql`
-    WITH ${anchorsSql(tenantId)}
+    WITH ${anchorsSql(tenantId, workflowId)}
     INSERT INTO tasks (tenant_id, event_id, title, description, due_date,
                        due_time, workflow_id, step_id, action, occurrence)
     SELECT ${tenantId}, t.event_id, due.title, due.description,
@@ -358,6 +368,34 @@ export function workflowRepository(pool: Pool, tenantId: string) {
           VALUES (${tenantId}, ${workflowId}, ${position}, ${values})`);
     }
   }
+  async function updateInTransaction(
+    tx: Transaction,
+    actorId: string,
+    id: string,
+    input: WorkflowInput & { version: number },
+  ) {
+    await requireAdministrator(tx, tenantId, actorId);
+    // Activation counts from now: events in between stay untouched.
+    const { rows } = await tx.execute(sql`
+          UPDATE workflows
+             SET name = ${input.name.trim()}, trigger = ${input.trigger},
+                 event_type_id = ${input.eventTypeId},
+                 package_id = ${input.packageId}, state = ${input.state},
+                 activated_at = CASE
+                   WHEN ${input.state} <> 'active' THEN activated_at
+                   WHEN state = 'active' THEN activated_at
+                   ELSE now() END,
+                 version = version + 1
+           WHERE tenant_id = ${tenantId} AND id = ${id}
+             AND version = ${input.version}
+          RETURNING id`);
+    if (!rows.length) {
+      const exists = await tx.execute(sql`
+            SELECT 1 FROM workflows WHERE tenant_id = ${tenantId} AND id = ${id}`);
+      throw new WorkflowError(exists.rows.length ? 'conflict' : 'not_found');
+    }
+    await writeSteps(tx, id, input.steps);
+  }
   async function create(actorId: string, input: WorkflowInput) {
     const id = await db.transaction(async (tx) => {
       await requireAdministrator(tx, tenantId, actorId);
@@ -387,32 +425,82 @@ export function workflowRepository(pool: Pool, tenantId: string) {
       id: string,
       input: WorkflowInput & { version: number },
     ) {
-      await db.transaction(async (tx) => {
-        await requireAdministrator(tx, tenantId, actorId);
-        // Activation counts from now: events in between stay untouched.
-        const { rows } = await tx.execute(sql`
-          UPDATE workflows
-             SET name = ${input.name.trim()}, trigger = ${input.trigger},
-                 event_type_id = ${input.eventTypeId},
-                 package_id = ${input.packageId}, state = ${input.state},
-                 activated_at = CASE
-                   WHEN ${input.state} <> 'active' THEN activated_at
-                   WHEN state = 'active' THEN activated_at
-                   ELSE now() END,
-                 version = version + 1
-           WHERE tenant_id = ${tenantId} AND id = ${id}
-             AND version = ${input.version}
-          RETURNING id`);
-        if (!rows.length) {
-          const exists = await tx.execute(sql`
-            SELECT 1 FROM workflows WHERE tenant_id = ${tenantId} AND id = ${id}`);
-          throw new WorkflowError(
-            exists.rows.length ? 'conflict' : 'not_found',
-          );
-        }
-        await writeSteps(tx, id, input.steps);
-      });
+      await db.transaction((tx) => updateInTransaction(tx, actorId, id, input));
       return (await select(sql`w.id = ${id}`))[0]!;
+    },
+    async preview(
+      actorId: string,
+      id: string,
+      input: WorkflowInput & { version: number },
+    ) {
+      // Always roll back the exact save and synchronization path. No jobs or
+      // external calls occur in either operation.
+      class PreviewRollback extends Error {}
+      let result:
+        | { count: number; examples: { title: string; change: string }[] }
+        | undefined;
+      try {
+        await db.transaction(
+          async (tx) => {
+            await requireAdministrator(tx, tenantId, actorId);
+            const snapshot = async () =>
+              (
+                await tx.execute<{
+                  id: string;
+                  title: string;
+                  step_id: string | null;
+                  due_date: string | null;
+                  due_time: string | null;
+                  status: string;
+                }>(sql`
+            SELECT id, title, step_id, due_date::text, due_time::text, status
+              FROM tasks WHERE tenant_id = ${tenantId} AND workflow_id = ${id}
+                AND status = 'open' ORDER BY id`)
+              ).rows;
+            const before = await snapshot();
+            await updateInTransaction(tx, actorId, id, input);
+            await syncWorkflowTasks(tx, tenantId, id);
+            const after = new Map(
+              (
+                await tx.execute<{
+                  id: string;
+                  step_id: string | null;
+                  due_date: string | null;
+                  due_time: string | null;
+                  status: string;
+                }>(sql`
+            SELECT id, step_id, due_date::text, due_time::text, status
+              FROM tasks WHERE tenant_id = ${tenantId} AND workflow_id = ${id}`)
+              ).rows.map((row) => [row.id, row]),
+            );
+            const formatDue = (date: string | null, time: string | null) => {
+              if (!date) return 'ohne Datum';
+              const [year, month, day] = date.split('-');
+              return `${day}.${month}.${year}${time ? ' ' + time.slice(0, 5) + ' Uhr' : ''}`;
+            };
+            const changes = before.flatMap((old) => {
+              const next = after.get(old.id);
+              if (!next) return [];
+              const change =
+                next.step_id === null && old.step_id !== null
+                  ? 'Schritt entfernt, Aufgabe bleibt bestehen'
+                  : next.status !== old.status
+                    ? 'Aufgabe entfällt'
+                    : next.due_date !== old.due_date ||
+                        next.due_time !== old.due_time
+                      ? `Frist: ${formatDue(old.due_date, old.due_time)} → ${formatDue(next.due_date, next.due_time)}`
+                      : '';
+              return change ? [{ title: old.title, change }] : [];
+            });
+            result = { count: changes.length, examples: changes.slice(0, 5) };
+            throw new PreviewRollback();
+          },
+          { isolationLevel: 'repeatable read' },
+        );
+      } catch (error) {
+        if (!(error instanceof PreviewRollback)) throw error;
+      }
+      return result!;
     },
     async duplicate(actorId: string, id: string) {
       const [source] = await select(sql`w.id = ${id}`);
@@ -630,6 +718,56 @@ export function registerWorkflowRoutes(
     async (request, reply) => {
       try {
         return await repo.update(
+          request.authSession!.userId,
+          request.params.id,
+          request.body,
+        );
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  app.post<{
+    Params: { id: string };
+    Body: WorkflowInput & { version: number };
+  }>(
+    '/api/v1/workflows/:id/preview',
+    {
+      schema: {
+        params,
+        body: {
+          ...body,
+          required: [...inputRequired, 'version'],
+          properties: {
+            ...inputProperties,
+            version: { type: 'integer', minimum: 1 },
+          },
+        },
+        response: {
+          200: {
+            type: 'object',
+            required: ['count', 'examples'],
+            properties: {
+              count: { type: 'integer' },
+              examples: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  required: ['title', 'change'],
+                  properties: {
+                    title: { type: 'string' },
+                    change: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await repo.preview(
           request.authSession!.userId,
           request.params.id,
           request.body,

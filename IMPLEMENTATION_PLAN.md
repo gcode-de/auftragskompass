@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-43 (Abläufe / NF-09) – `feat: simplify workflow steps and preview impact`.
+      Schritte kompakt bearbeiten und Auswirkungen auf bestehende offene
+      Aufgaben vor dem Speichern mandantensicher anzeigen. Entfernte Schritte
+      und fehlgeschlagene Vorschauen ausdrücklich erklären.
+
 - [x] DESIGN-42 (Dokumente / NF-09) – `feat: save drafts before opening preview`.
       Geänderte gültige Entwürfe mit einer Aktion speichern und die bestätigte
       Version anzeigen. Optionen und offene Summen kennzeichnen, Konflikte

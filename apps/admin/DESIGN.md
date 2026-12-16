@@ -847,3 +847,15 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   Ein Vorschaufehler lässt sich ohne erneutes Speichern wiederholen. Die
   Bearbeitungsposition bleibt beim Zurückkehren erhalten. Es wird kein Beleg
   finalisiert.
+
+- **DESIGN-43 · Abläufe:** Die Schrittübersicht zeigt Titel und Frist. Ein
+  Schalter öffnet jeweils einen Editor und gibt seinen Zustand an assistive
+  Technik weiter. Ungültige Schritte öffnen beim Speichern automatisch.
+  „Auswirkungen prüfen“ berechnet die Änderungen bestehender offener Aufgaben
+  und zeigt bis zu fünf Beispiele. Die Oberfläche nutzt dafür
+  `POST /api/v1/workflows/:id/preview` mit der Entwurfsversion und den
+  Bearbeitungsdaten. Manuell gesetzte Fristen bleiben beim
+  Verschieben erhalten. Entfernte Schritte lassen ihre Aufgaben stehen.
+  Nach jeder Bearbeitung verschwindet die Vorschau. Bei Fehlern erscheint
+  eine erneute Prüfmöglichkeit. Die Vorschau gilt für den Zeitpunkt der
+  Prüfung und speichert keine Änderungen.
