@@ -544,7 +544,7 @@ const mountFor = (rows: unknown[], changed = vi.fn(async () => {})) => {
   return { fetcher, changed };
 };
 const openAdvanced = () =>
-  fireEvent.click(screen.getByText(/Erweitert: eigener Dispositionszeitraum/));
+  fireEvent.click(screen.getByText(/Zeitraum & Details/));
 
 test('a spring gap is reported at the field and never submitted', async () => {
   const { fetcher } = mountFor([{ ...resource, selected: true }]);
@@ -737,12 +737,10 @@ test('a stored custom schedule stays visible and is preserved while collapsed', 
   const { fetcher } = mountFor([custom]);
   await screen.findByLabelText('Fictional box · Einheit 1 zuweisen');
   const details = screen
-    .getByText(/Erweitert: eigener Dispositionszeitraum/)
+    .getByText(/Zeitraum & Details/)
     .closest('details') as HTMLDetailsElement;
   expect(details.open).toBe(false);
-  expect(
-    screen.getByText(/gespeichert: .*01\.10\.2030.*02\.10\.2030/),
-  ).toBeTruthy();
+  expect(screen.getByText('Eigener Zeitraum gewählt.')).toBeTruthy();
   submit();
   await screen.findByText('Zuweisung gespeichert.');
   expect(payload(fetcher).assignments[0]).toEqual({
@@ -768,9 +766,9 @@ test('an invalid time hidden in the advanced section is revealed and focused', a
     'Dispositionsende: Fictional box · Einheit 1',
   );
   fireEvent.change(end, { target: { value: '2030-03-31T02:30' } });
-  fireEvent.click(screen.getByText(/Erweitert: eigener Dispositionszeitraum/));
+  fireEvent.click(screen.getByText(/Zeitraum & Details/));
   const details = screen
-    .getByText(/Erweitert: eigener Dispositionszeitraum/)
+    .getByText(/Zeitraum & Details/)
     .closest('details') as HTMLDetailsElement;
   expect(details.open).toBe(false);
   submit();
@@ -1069,5 +1067,103 @@ test('each unit names its availability state for the status pill', async () => {
     );
   expect(states()).toEqual(['free', 'hold', 'blocked']);
   fireEvent.click(screen.getByLabelText('Fictional free · Einheit 1 zuweisen'));
-  expect(states()).toEqual(['stale', 'stale', 'stale']);
+  expect(states()).toEqual(['free', 'hold', 'blocked']);
+});
+
+test('selecting units preserves availability and changing a period invalidates only its unit', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json([
+        resource,
+        { ...resource, unitId: 'synthetic-second', ordinal: 2 },
+      ]),
+    ),
+  );
+  mount();
+  const first = await screen.findByLabelText(
+    'Fictional box · Einheit 1 zuweisen',
+  );
+  fireEvent.click(first);
+  expect(screen.getAllByText('Frei')).toHaveLength(2);
+  fireEvent.click(screen.getAllByText(/Zeitraum & Details/)[0]!);
+  fireEvent.change(
+    screen.getByLabelText('Zeitraum: Fictional box · Einheit 1'),
+    {
+      target: { value: 'manual' },
+    },
+  );
+  expect(
+    screen.getByText('Geändert; Verfügbarkeit erneut prüfen.'),
+  ).toBeTruthy();
+  expect(screen.getAllByText('Frei')).toHaveLength(1);
+  expect(screen.getByText('1 ausgewählt')).toBeTruthy();
+});
+
+test('mixed buffers and manual periods remain independent through selection and time choices', async () => {
+  const first = { ...resource, periodSource: 'manual' };
+  const second = {
+    ...resource,
+    unitId: 'synthetic-second',
+    ordinal: 2,
+    beforeDays: 3,
+    periodSource: 'manual',
+  };
+  const fetcher = vi.fn(async () => Response.json([first]));
+  fetcher.mockResolvedValueOnce(Response.json([first, second]));
+  vi.stubGlobal('fetch', fetcher);
+  mount();
+  const checkbox = await screen.findByLabelText(
+    'Fictional box · Einheit 1 zuweisen',
+  );
+  expect(screen.getByText(/3 Tage vorher/)).toBeTruthy();
+  fireEvent.click(checkbox);
+  fireEvent.click(checkbox);
+  expect(screen.getByText('0 ausgewählt')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Buchungsstatus'), {
+    target: { value: 'booked' },
+  });
+  expect(screen.getAllByText('Frei')).toHaveLength(2);
+  const start = screen.getByLabelText(
+    'Dispositionsbeginn: Fictional box · Einheit 1',
+  );
+  fireEvent.change(start, { target: { value: '2030-10-27T02:30' } });
+  const choice = screen.getByLabelText(
+    'Uhrzeitwahl Dispositionsbeginn: Fictional box · Einheit 1',
+  );
+  fireEvent.change(choice, { target: { value: 'earlier' } });
+  expect(
+    screen.getByText('Geändert; Verfügbarkeit erneut prüfen.'),
+  ).toBeTruthy();
+  expect(screen.getByText('Frei')).toBeTruthy();
+});
+
+test('import event time changes invalidate every unit while status changes preserve checks', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json([
+        resource,
+        { ...resource, unitId: 'synthetic-second', ordinal: 2 },
+      ]),
+    ),
+  );
+  mount(undefined, true);
+  await screen.findByLabelText('Fictional box · Einheit 1 zuweisen');
+  fireEvent.change(screen.getByLabelText('Buchungsstatus'), {
+    target: { value: 'booked' },
+  });
+  expect(screen.getAllByText('Frei')).toHaveLength(2);
+  fireEvent.change(screen.getByLabelText('Eventbeginn', { exact: true }), {
+    target: { value: '2030-10-27T02:30' },
+  });
+  expect(
+    screen.getAllByText('Geändert; Verfügbarkeit erneut prüfen.'),
+  ).toHaveLength(2);
+  fireEvent.change(screen.getByLabelText('Uhrzeitwahl Eventbeginn'), {
+    target: { value: 'later' },
+  });
+  expect(
+    screen.getAllByText('Geändert; Verfügbarkeit erneut prüfen.'),
+  ).toHaveLength(2);
 });

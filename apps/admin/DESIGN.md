@@ -801,3 +801,11 @@ Titel, grauer Zusammenfassung und festen Aktionsplätzen (↑, ↓, Bearbeiten,
 Entfernen). Nicht nutzbare Pfeile bleiben als Platz unsichtbar, damit die
 Spalten bündig sind; geschützte Felder haben kein Entfernen. Bearbeiten klappt
 das Element innerhalb seiner Zeile auf.
+
+DESIGN-37 führt die Ressourcenauswahl der Eventakte als flache Liste.
+Buchungsstatus und Eventzeitraum stehen vor der Auswahl. Jede Einheit zeigt
+ihren Zustand, abweichende Puffer und einen gewählten eigenen Zeitraum.
+Zeitraum & Details öffnet die einzelnen Zeitfelder und die Verfügbarkeitsprüfung.
+Die Speicherleiste bleibt oberhalb der mobilen Navigation erreichbar.
+Auswahl und Statuswechsel erhalten die Prüfung. Zeitänderungen markieren die
+betroffene Einheit, Änderungen am importierten Eventtermin alle Einheiten.

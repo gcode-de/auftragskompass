@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-37 (UI-BKP-15 / RE-04–07 / NF-09) – `feat: simplify resource selection in the event record`.
+      Kompakte Auswahl mit Terminübersicht, sichtbarer Verfügbarkeit und
+      einzelnen Dispositionsdetails. Auswahl erhält geprüfte Zustände;
+      Zeitraumänderungen invalidieren nur betroffene Einheiten. Komponenten-
+      und Chromium-Prüfung mit vier Einheiten bei 320/390/1280 px.
+
 - [x] DESIGN-36 (BKP023 / BKP016 / NF-09) – `feat: put writing first in event and document mail dialogs`.
       Nachricht direkt nach dem Betreff in beiden Maildialogen. Auf 320 px
       mindestens 150 px Schreibfläche im ersten Dialogausschnitt. Vorlagen,

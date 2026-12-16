@@ -8225,53 +8225,70 @@ fieldset.inquiry-style-group > legend {
   }
 }
 
-/* UI-BKP-15: the event's resources in Bookitup's card language - the status
-   and the schedule, then one white card per unit with its checkbox, a quiet
-   buffer line and the availability as a coloured pill. Bookitup's own
-   resource tab is locked behind its trial, so no layout is copied. */
+/* Compact event resource selection with per-unit details. */
 .resource-assign > form {
-  display: grid;
-  gap: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
 }
-.resource-assign > form > fieldset {
+.resource-assign > form > fieldset:not(.resource-assign-unit) {
   margin: 0;
-  padding: 1rem 1.25rem;
+  padding: 0.5rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
 }
 .resource-assign > form > fieldset > legend {
-  float: left;
-  width: 100%;
-  margin-bottom: 0.5rem;
-  padding: 0;
-  font-size: 1rem;
+  padding: 0 0.25rem;
   font-weight: 700;
 }
-.resource-assign > form > fieldset > legend + * {
-  clear: both;
-}
-.resource-assign-unit > label:has(> input[type='checkbox']) {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 44px;
-}
+.resource-assign-period,
 .resource-assign-buffer {
   margin: 0.25rem 0;
   color: var(--muted);
   font-size: 0.875rem;
 }
+.resource-assign-list {
+  border-top: 1px solid var(--border);
+}
+.resource-assign-unit {
+  min-width: 0;
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+}
+.resource-assign-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+}
+.resource-assign-row > label {
+  display: flex;
+  flex: 1 1 10rem;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.resource-assign-row input {
+  flex: none;
+}
+.resource-unit-ordinal {
+  white-space: nowrap;
+}
 .resource-assign-state {
-  justify-self: start;
   width: fit-content;
-  margin: 0.25rem 0 0.5rem;
+  max-width: 100%;
+  margin: 0;
   padding: 0.2rem 0.65rem;
   border-radius: 999px;
   background: var(--status-surface);
   font-size: 0.875rem;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .resource-assign-state[data-state='free'] {
   background: var(--status-booked-surface);
@@ -8283,14 +8300,49 @@ fieldset.inquiry-style-group > legend {
   background: var(--alert-surface);
   color: var(--alert-ink);
 }
-.resource-assign-unit > ul:empty {
-  display: none;
+.resource-assign-unit > details > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  width: fit-content;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
-.resource-assign-unit > details {
-  margin-top: 0.5rem;
+.resource-assign-unit > details > summary::before {
+  content: '›';
+  margin-right: 0.4rem;
+  font-size: 1.2em;
 }
-.resource-assign > form > .primary-action {
-  justify-self: start;
+.resource-assign-unit > details[open] > summary::before {
+  transform: rotate(90deg);
+}
+.resource-assign-unit > details > label {
+  display: grid;
+  gap: 0.25rem;
+}
+.resource-assign-conflicts {
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.resource-assign-save {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 600px) {
+  .event-record .resource-assign-save {
+    bottom: calc(4.25rem + var(--record-nav-bottom-padding));
+  }
 }
 
 /* RES-BKP-01: Bookitup's resource settings - one card with the navigation

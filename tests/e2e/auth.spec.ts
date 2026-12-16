@@ -5541,9 +5541,9 @@ async function signInScenario(
     ).toBeVisible();
     await expect(assignment.getByLabel(/UTC-Versatz/)).toHaveCount(0);
     const fb2 = assignment.getByRole('group', { name: /FB2 · Einheit 1/ });
-    await fb2.getByText(/^Erweitert: eigener Dispositionszeitraum/).click();
+    await fb2.getByText('Zeitraum & Details', { exact: true }).click();
     await expect(fb2.getByLabel('Zeitraum: FB2 · Einheit 1')).toBeVisible();
-    await fb2.getByText(/^Erweitert: eigener Dispositionszeitraum/).click();
+    await fb2.getByText('Zeitraum & Details', { exact: true }).click();
     // H037/BKP014.1: the card names the stored day and time window explicitly.
     const resourceRow = events
       .locator('li.event-card')
@@ -6209,6 +6209,10 @@ async function signInScenario(
     await review
       .getByLabel('Glamour-Paket · Einheit 1 zuweisen', { exact: true })
       .check();
+    await review
+      .getByRole('group', { name: 'FB2 · Einheit 1' })
+      .getByText('Zeitraum & Details', { exact: true })
+      .click();
     await review
       .getByRole('button', {
         name: 'Verfügbarkeit prüfen: FB2 · Einheit 1',
