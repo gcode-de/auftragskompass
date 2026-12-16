@@ -163,25 +163,24 @@ function pickerDate(date: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(date);
   return match ? `${match[3]}.${match[2]}.${match[1]}` : '';
 }
+function attachmentSize(bytes: number | undefined) {
+  if (bytes === undefined || !Number.isFinite(bytes) || bytes < 0)
+    return 'unbekannt';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024)
+    return `${(bytes / 1024).toLocaleString('de-DE', { maximumFractionDigits: 1 })} KiB`;
+  return `${(bytes / (1024 * 1024)).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MiB`;
+}
 function pickerFile(file: {
   id: string;
   label: string;
   sizeBytes: number;
   uploadedDate: string;
 }) {
-  const size =
-    file.sizeBytes >= 1024 * 1024
-      ? `${(file.sizeBytes / (1024 * 1024)).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MiB`
-      : file.sizeBytes < 1024
-        ? `${file.sizeBytes} B`
-        : `${(file.sizeBytes / 1024).toLocaleString('de-DE', { maximumFractionDigits: 1 })} KiB`;
   return {
     id: 'file:' + file.id,
     label: file.label,
-    detail: [
-      pickerDate(file.uploadedDate),
-      Number.isFinite(file.sizeBytes) ? size : '',
-    ]
+    detail: [pickerDate(file.uploadedDate), attachmentSize(file.sizeBytes)]
       .filter(Boolean)
       .join(' · '),
   };
@@ -195,6 +194,14 @@ type MailFileAttachment = {
 // ATTACH-01a: one named attachment list; every removal asks first - also the
 // document the mail was started for.
 type MailNamedAttachment = { id: string; label: string };
+type MailUpload = {
+  file: File;
+  requestId: string;
+  state: 'pending' | 'done' | 'failed';
+  message: string;
+  retry: boolean;
+  attachmentId?: string;
+};
 
 // MAIL-ATTACH-02: the stroke icons of the attachment field.
 function PaperclipIcon() {
@@ -756,8 +763,8 @@ export function EventDocuments({
     [attachMenuOpen, setAttachMenuOpen] = useState(false),
     // ATTACH-01b: dropped or chosen files travel through the library upload.
     [uploading, setUploading] = useState(false),
-    [uploadNotice, setUploadNotice] = useState(''),
-    [uploadFail, setUploadFail] = useState(''),
+    [mailUploads, setMailUploads] = useState<MailUpload[]>([]),
+    uploadLock = useRef(false),
     [dragging, setDragging] = useState(false),
     mutating = useRef(false),
     attachFileInput = useRef<HTMLInputElement>(null),
@@ -2648,9 +2655,84 @@ export function EventDocuments({
               event.target.value = '';
             }}
           />
-          {uploading && <p role="status">Datei wird hochgeladen …</p>}
-          {uploadNotice && <p role="status">{uploadNotice}</p>}
-          {uploadFail && <p role="alert">{uploadFail}</p>}
+          {mailUploads.some((entry) => entry.state !== 'done') && (
+            <ul aria-label="Uploadstatus" className="mail-upload-results">
+              {mailUploads
+                .filter((entry) => entry.state !== 'done')
+                .map((entry) => (
+                  <li key={entry.requestId}>
+                    <span role={entry.state === 'failed' ? 'alert' : 'status'}>
+                      {entry.state === 'pending'
+                        ? entry.file.name + ': Datei wird hochgeladen …'
+                        : entry.file.name + ': ' + entry.message}
+                    </span>
+                    {entry.state === 'failed' && (
+                      <>
+                        {entry.retry && (
+                          <button
+                            type="button"
+                            className="tertiary-action"
+                            disabled={busy !== '' || mailUncertain || uploading}
+                            onClick={() => void uploadFiles([], entry)}
+                          >
+                            Erneut versuchen
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="tertiary-action"
+                          disabled={busy !== '' || mailUncertain || uploading}
+                          onClick={() => {
+                            if (
+                              entry.retry &&
+                              !window.confirm(
+                                'Upload verwerfen? Die Datei wurde möglicherweise bereits gespeichert.',
+                              )
+                            )
+                              return;
+                            setMailUploads((current) =>
+                              current.filter(
+                                (item) => item.requestId !== entry.requestId,
+                              ),
+                            );
+                          }}
+                        >
+                          Entfernen
+                        </button>
+                      </>
+                    )}
+                  </li>
+                ))}
+            </ul>
+          )}
+          {(mailFiles.length > 0 ||
+            mailDocs.length > 0 ||
+            (main && mailAttachDocument)) && (
+            <p className="document-hint">
+              {mailFiles.some(
+                (file) =>
+                  Number.isFinite(file.sizeBytes) && file.sizeBytes >= 0,
+              )
+                ? 'Bekannte Anhangsgröße: ' +
+                  attachmentSize(
+                    mailFiles.reduce(
+                      (sum, file) =>
+                        sum +
+                        (Number.isFinite(file.sizeBytes) && file.sizeBytes >= 0
+                          ? file.sizeBytes
+                          : 0),
+                      0,
+                    ),
+                  )
+                : 'Anhangsgröße unbekannt'}
+              {mailFiles.some(
+                (file) =>
+                  !Number.isFinite(file.sizeBytes) || file.sizeBytes < 0,
+              ) && ' · Weitere Dateigrößen unbekannt'}
+              {(mailDocs.length > 0 || (main && mailAttachDocument)) &&
+                ' · PDF-Größen noch unbekannt'}
+            </p>
+          )}
           {(main && mailAttachDocument) ||
           mailDocs.length ||
           mailFiles.length ? (
@@ -2690,16 +2772,24 @@ export function EventDocuments({
                 <li key={file.libraryFileId}>
                   <FileIcon />
                   <span title={file.name}>{file.name}</span>
+                  {mailUploads.some(
+                    (entry) => entry.attachmentId === file.libraryFileId,
+                  ) && <small>Ungeprüft</small>}
                   <TrashButton
                     label={`${file.name} entfernen`}
                     disabled={busy !== '' || mailUncertain}
-                    onConfirm={() =>
+                    onConfirm={() => {
                       setMailFiles((current) =>
                         current.filter(
                           (item) => item.libraryFileId !== file.libraryFileId,
                         ),
-                      )
-                    }
+                      );
+                      setMailUploads((current) =>
+                        current.filter(
+                          (item) => item.attachmentId !== file.libraryFileId,
+                        ),
+                      );
+                    }}
                   />
                 </li>
               ))}
@@ -2920,6 +3010,7 @@ export function EventDocuments({
     deliverTrigger.current = null;
     setDeliverId('');
     setMessage('');
+    setMailUploads([]);
     setMailSendId(entry.id);
     setMailTo(recipient);
     setMailBody('');
@@ -2942,7 +3033,8 @@ export function EventDocuments({
     loadMailChoices();
   }
   function closeMailSend() {
-    if (busy !== '') return;
+    if (busy !== '' || uploadLock.current) return;
+    setMailUploads([]);
     setMailSendId('');
     setMailRequestId('');
     setMailUncertain(false);
@@ -2966,8 +3058,7 @@ export function EventDocuments({
     setAttachMenuOpen(false);
     setMailTemplateId('');
     setTemplateNotice('');
-    setUploadNotice('');
-    setUploadFail('');
+    setMailUploads([]);
     setMailUncertain(false);
     loadMailChoices();
     setForwardAccounting(false);
@@ -2982,7 +3073,15 @@ export function EventDocuments({
     setComposeReplace((count) => count + 1);
   }
   async function sendCompose(saveAsDraft = false) {
-    if (!composeOpen || busy !== '') return;
+    if (
+      !composeOpen ||
+      busy !== '' ||
+      uploadLock.current ||
+      mailUploads.some((entry) => entry.state === 'failed') ||
+      mutating.current
+    )
+      return;
+    mutating.current = true;
     setBusy('compose');
     setMessage('');
     try {
@@ -3018,6 +3117,7 @@ export function EventDocuments({
         return;
       }
       await reply.json();
+      setMailUploads([]);
       setComposeOpen(false);
       if (!saveAsDraft) void completeTaskAction(composeTask.current, csrfToken);
       composeTask.current = null;
@@ -3035,6 +3135,7 @@ export function EventDocuments({
         'Der Ausgang ist unklar. Bitte den Postausgang prüfen; ein erneuter Versuch kann nur denselben Auftrag erreichen.',
       );
     } finally {
+      mutating.current = false;
       setBusy('');
     }
   }
@@ -3065,6 +3166,15 @@ export function EventDocuments({
       // The standard attachments are visible from the start and each one can
       // be removed before the send - nothing travels unseen.
       setMailFiles(detail.attachments ?? []);
+      setMailUploads((current) =>
+        current.filter(
+          (entry) =>
+            entry.state !== 'done' ||
+            detail.attachments?.some(
+              (file) => file.libraryFileId === entry.attachmentId,
+            ),
+        ),
+      );
       setTemplateNotice('Vorlage übernommen.');
     } catch {
       setTemplateNotice('Die Vorlage konnte nicht geladen werden.');
@@ -3075,39 +3185,77 @@ export function EventDocuments({
 
   // ATTACH-01b: dropped or chosen files go through the same library upload as
   // the files area; each file is named in the outcome, good or bad.
-  async function uploadFiles(files: FileList | File[]) {
-    setUploadNotice('');
-    setUploadFail('');
+  async function uploadFiles(files: FileList | File[], retry?: MailUpload) {
+    if (uploadLock.current || mutating.current || mailUncertain || busy !== '')
+      return;
+    const entries: MailUpload[] = retry
+      ? [retry]
+      : Array.from(files)
+          .filter(
+            (file, index, all) =>
+              ![
+                ...mailUploads.map((entry) => entry.file),
+                ...all.slice(0, index),
+              ].includes(file),
+          )
+          .map((file) => ({
+            file,
+            requestId: crypto.randomUUID(),
+            state: 'pending',
+            message: '',
+            retry: false,
+          }));
+    if (!entries.length) return;
+    uploadLock.current = true;
     setUploading(true);
+    if (!retry) setMailUploads((current) => [...current, ...entries]);
+    const update = (entry: MailUpload, changes: Partial<MailUpload>) =>
+      setMailUploads((current) =>
+        current.map((item) =>
+          item.requestId === entry.requestId ? { ...item, ...changes } : item,
+        ),
+      );
     try {
-      for (const file of Array.from(files)) {
+      for (const entry of entries) {
+        const { file, requestId } = entry;
+        update(entry, { state: 'pending', message: '', retry: false });
         const mediaType = mediaTypeOf(file);
-        if (!mediaType) {
-          setUploadFail(`${file.name}: Der Dateityp wird nicht unterstützt.`);
-          continue;
-        }
-        if (file.size > maxBytes) {
-          setUploadFail(`${file.name}: Die Datei ist größer als 10 MiB.`);
+        if (!mediaType || file.size === 0 || file.size > maxBytes) {
+          update(entry, {
+            state: 'failed',
+            message: !mediaType
+              ? 'Der Dateityp wird nicht unterstützt.'
+              : file.size === 0
+                ? 'Die Datei ist leer. Bitte eine andere Datei wählen.'
+                : 'Die Datei ist größer als 10 MiB.',
+          });
           continue;
         }
         try {
-          const contentBase64 = await readFileBase64(file),
-            reply = await fetch('/api/v1/library-files', {
-              method: 'POST',
-              headers: {
-                'content-type': 'application/json',
-                'x-csrf-token': csrfToken,
-              },
-              body: JSON.stringify({
-                eventId,
-                displayName: file.name,
-                mediaType,
-                contentBase64,
-                requestId: crypto.randomUUID(),
-              }),
-            });
+          const contentBase64 = await readFileBase64(file);
+          const reply = await fetch('/api/v1/library-files', {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'x-csrf-token': csrfToken,
+            },
+            body: JSON.stringify({
+              eventId,
+              displayName: file.name,
+              mediaType,
+              contentBase64,
+              requestId,
+            }),
+          });
           if (reply.status !== 201) {
-            setUploadFail(await uploadError(reply));
+            const retryable = reply.status >= 500 || reply.status === 429;
+            update(entry, {
+              state: 'failed',
+              message: retryable
+                ? 'Der Uploadstand ist unklar. Erneut versuchen gleicht denselben Auftrag ab.'
+                : await uploadError(reply),
+              retry: retryable,
+            });
             continue;
           }
           const row = (await reply.json()) as {
@@ -3117,23 +3265,34 @@ export function EventDocuments({
             sizeBytes: number;
           };
           setMailFiles((current) =>
-            current.concat({
-              libraryFileId: row.id,
-              name: row.displayName,
-              mediaType: row.mediaType,
-              sizeBytes: row.sizeBytes,
-            }),
+            current.some((item) => item.libraryFileId === row.id)
+              ? current
+              : [
+                  ...current,
+                  {
+                    libraryFileId: row.id,
+                    name: row.displayName,
+                    mediaType: row.mediaType,
+                    sizeBytes: row.sizeBytes,
+                  },
+                ],
           );
-          setUploadNotice(
-            `${file.name} wurde angehängt. Die Datei ist ungeprüft.`,
-          );
+          update(entry, {
+            state: 'done',
+            attachmentId: row.id,
+            message: 'wurde angehängt. Die Datei ist ungeprüft.',
+          });
         } catch {
-          setUploadFail(
-            'Der Uploadstand ist unklar. Bitte die Anhänge prüfen, bevor du es erneut versuchst.',
-          );
+          update(entry, {
+            state: 'failed',
+            retry: true,
+            message:
+              'Der Uploadstand ist unklar. Erneut versuchen gleicht denselben Auftrag ab.',
+          });
         }
       }
     } finally {
+      uploadLock.current = false;
       setUploading(false);
     }
   }
@@ -3246,6 +3405,8 @@ export function EventDocuments({
       !mailSendId ||
       !mailRequestId ||
       mutating.current ||
+      uploadLock.current ||
+      mailUploads.some((entry) => entry.state === 'failed') ||
       busy !== '' ||
       mailUncertain ||
       recordRemoving ||
@@ -3293,6 +3454,7 @@ export function EventDocuments({
         return;
       }
       await reply.json();
+      setMailUploads([]);
       setMailSendId('');
       setMailRequestId('');
       setMessage(
@@ -4708,14 +4870,24 @@ export function EventDocuments({
                   <div className="document-actions">
                     <button
                       className="primary-action"
-                      disabled={busy !== '' || mailUncertain}
+                      disabled={
+                        busy !== '' ||
+                        mailUncertain ||
+                        uploading ||
+                        mailUploads.some((entry) => entry.state === 'failed')
+                      }
                     >
                       {mailSendAt ? 'Senden planen' : 'Senden'}
                     </button>
                     <button
                       type="button"
                       className="secondary-action"
-                      disabled={busy !== '' || mailUncertain}
+                      disabled={
+                        busy !== '' ||
+                        mailUncertain ||
+                        uploading ||
+                        mailUploads.some((entry) => entry.state === 'failed')
+                      }
                       onClick={() => void sendDocument(true)}
                     >
                       Als Entwurf speichern
@@ -4723,7 +4895,7 @@ export function EventDocuments({
                     <button
                       type="button"
                       className="tertiary-action"
-                      disabled={busy !== ''}
+                      disabled={busy !== '' || uploading}
                       onClick={closeMailSend}
                     >
                       Abbrechen
@@ -4825,11 +4997,20 @@ export function EventDocuments({
             aria-labelledby="mail-compose-heading"
             onCancel={(event) => {
               event.preventDefault();
-              if (busy === '') setComposeOpen(false);
+              if (busy === '' && !uploadLock.current) {
+                setMailUploads([]);
+                setComposeOpen(false);
+              }
             }}
             // A non-modal dialog gets no cancel event; Escape closes it here.
             onKeyDown={(event) => {
-              if (composeSlot && event.key === 'Escape' && busy === '') {
+              if (
+                composeSlot &&
+                event.key === 'Escape' &&
+                busy === '' &&
+                !uploadLock.current
+              ) {
+                setMailUploads([]);
                 event.preventDefault();
                 setComposeOpen(false);
               }
@@ -4891,14 +5072,23 @@ export function EventDocuments({
               <div className="document-actions">
                 <button
                   className="primary-action"
-                  disabled={busy !== '' || composeTo.trim() === ''}
+                  disabled={
+                    busy !== '' ||
+                    uploading ||
+                    mailUploads.some((entry) => entry.state === 'failed') ||
+                    composeTo.trim() === ''
+                  }
                 >
                   {mailSendAt ? 'Senden planen' : 'Senden'}
                 </button>
                 <button
                   type="button"
                   className="secondary-action"
-                  disabled={busy !== ''}
+                  disabled={
+                    busy !== '' ||
+                    uploading ||
+                    mailUploads.some((entry) => entry.state === 'failed')
+                  }
                   onClick={() => void sendCompose(true)}
                 >
                   Als Entwurf speichern
@@ -4906,8 +5096,11 @@ export function EventDocuments({
                 <button
                   type="button"
                   className="tertiary-action"
-                  disabled={busy !== ''}
-                  onClick={() => setComposeOpen(false)}
+                  disabled={busy !== '' || uploading}
+                  onClick={() => {
+                    setMailUploads([]);
+                    setComposeOpen(false);
+                  }}
                 >
                   Abbrechen
                 </button>

@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-40 (BKP023 / NF-09) – `feat: show individual mail upload results`.
+      Lokale Anhänge je Datei prüfen, sicher wiederholen oder entfernen.
+      Bekannte Gesamtgröße und unbekannte PDF-Größen anzeigen. Versand und
+      Entwurf während offener Uploads oder Fehler verhindern.
+
 - [x] DESIGN-39 (BKP023 / NF-09) – `feat: simplify selecting multiple mail attachments`.
       Vorhandene Eventdateien, Dokumente und Bibliotheksdateien suchen, mehrere
       markieren und gemeinsam anhängen. Pflicht-PDF und Direktwahl erhalten,

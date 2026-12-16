@@ -825,3 +825,10 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   Auf schmalen Bildschirmen sitzt die Auswahl am unteren Rand mit erreichbarer
   Abschlussleiste. Die Fläche scrollt gemeinsam. Fehler beim Laden einer
   Quelle werden separat angezeigt.
+
+- **DESIGN-40 · Uploads in der Eventmail:** Jede lokale Datei zeigt ihren
+  eigenen Status. Fehler lassen sich einzeln entfernen, unklare oder vorübergehend
+  fehlgeschlagene Uploads mit derselben Auftragskennung wiederholen. Versand
+  und Entwurf bleiben bis zur Klärung gesperrt. Die Summe umfasst bekannte
+  Dateigrößen, die Größen erzeugter PDFs bleiben als unbekannt gekennzeichnet.
+  Status und Aktionen umbrechen auf schmalen Bildschirmen.

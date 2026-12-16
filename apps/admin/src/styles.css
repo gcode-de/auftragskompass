@@ -9912,3 +9912,22 @@ input[type='checkbox'].switch:disabled {
     max-height: min(75dvh, 36rem);
   }
 }
+
+.mail-upload-results {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mail-upload-results li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  overflow-wrap: anywhere;
+}
+.mail-upload-results li > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+}

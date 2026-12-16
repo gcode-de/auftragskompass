@@ -539,11 +539,7 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
         }),
       );
     });
-    await expect(
-      dialog.getByText(
-        'Dropped Datei.pdf wurde angehängt. Die Datei ist ungeprüft.',
-      ),
-    ).toBeVisible();
+    await expect(dialog.getByText('Ungeprüft', { exact: true })).toBeVisible();
     await expect(
       dialog.getByText('Dropped Datei.pdf', { exact: true }),
     ).toBeVisible();
@@ -789,6 +785,41 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
       .click();
     await expect(attachMenu).toBeHidden();
     await expect(attach).toBeFocused();
+    // Two rejected local files remain independently visible at phone width.
+    await compose.getByLabel('Datei zum Anhängen wählen').setInputFiles([
+      {
+        name: 'Fiktiv eins.exe',
+        mimeType: 'application/x-msdownload',
+        buffer: Buffer.from('x'),
+      },
+      {
+        name: 'Fiktiv zwei.exe',
+        mimeType: 'application/x-msdownload',
+        buffer: Buffer.from('y'),
+      },
+    ]);
+    await expect(
+      compose.getByText(
+        'Fiktiv eins.exe: Der Dateityp wird nicht unterstützt.',
+      ),
+    ).toBeVisible();
+    await expect(
+      compose.getByText(
+        'Fiktiv zwei.exe: Der Dateityp wird nicht unterstützt.',
+      ),
+    ).toBeVisible();
+    await expect(
+      compose.getByRole('button', { name: 'Senden' }),
+    ).toBeDisabled();
+    await compose
+      .getByRole('button', { name: 'Entfernen', exact: true })
+      .first()
+      .click();
+    await compose
+      .getByRole('button', { name: 'Entfernen', exact: true })
+      .first()
+      .click();
+    await expect(compose.getByRole('button', { name: 'Senden' })).toBeEnabled();
     page.once('dialog', (dialog) => void dialog.accept());
     await compose
       .getByRole('button', { name: 'Angebot AN-2031-0042 entfernen' })

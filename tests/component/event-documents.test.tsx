@@ -448,7 +448,7 @@ function setup(
           if (options.libraryUpload) return await options.libraryUpload(body);
           return Response.json(
             {
-              id: 'file-up-1',
+              id: 'file-up-' + body.displayName,
               displayName: body.displayName,
               mediaType: body.mediaType,
               sizeBytes: 29,
@@ -6556,9 +6556,7 @@ test('dropping files on the text area uploads them into the attachment list', as
       type: 'application/pdf',
     }),
   ]);
-  await screen.findByText(
-    'Rechnung.pdf wurde angehängt. Die Datei ist ungeprüft.',
-  );
+  await screen.findByText('Rechnung.pdf');
   expect(within(dialog).getByText('Rechnung.pdf')).toBeTruthy();
   const uploads = calls.filter(
     (call) => call.url === '/api/v1/library-files' && call.method === 'POST',
@@ -6599,7 +6597,7 @@ test('several dropped files are uploaded one after another', async () => {
     }),
     new File(['png-bytes'], 'Foto.png', { type: 'image/png' }),
   ]);
-  await screen.findByText('Foto.png wurde angehängt. Die Datei ist ungeprüft.');
+  await screen.findByText('Foto.png');
   expect(within(dialog).getByText('Rechnung.pdf')).toBeTruthy();
   expect(within(dialog).getByText('Foto.png')).toBeTruthy();
   const uploads = calls.filter(
@@ -6691,7 +6689,7 @@ test('a failed upload reports the unclear state by name', async () => {
     }),
   ]);
   await screen.findByText(
-    'Der Uploadstand ist unklar. Bitte die Anhänge prüfen, bevor du es erneut versuchst.',
+    'Rechnung.pdf: Der Uploadstand ist unklar. Erneut versuchen gleicht denselben Auftrag ab.',
   );
   expect(
     calls.filter(
@@ -6723,9 +6721,7 @@ test('the file input uploads chosen files like a drop', async () => {
       value: '',
     },
   });
-  await screen.findByText(
-    'Rechnung.pdf wurde angehängt. Die Datei ist ungeprüft.',
-  );
+  await screen.findByText('Rechnung.pdf');
   expect(within(dialog).getByText('Rechnung.pdf')).toBeTruthy();
   const uploads = calls.filter(
     (call) => call.url === '/api/v1/library-files' && call.method === 'POST',
@@ -7309,9 +7305,7 @@ test('a free mail upload attaches the file and a placeholder without value is na
       files: [new File(['%PDF-1.4'], 'Plan.pdf', { type: 'application/pdf' })],
     },
   });
-  await within(dialog).findByText(
-    'Plan.pdf wurde angehängt. Die Datei ist ungeprüft.',
-  );
+  await within(dialog).findByText('Plan.pdf');
   fireEvent.change(within(dialog).getByLabelText('Betreff'), {
     target: { value: 'Summe {{total}}' },
   });
@@ -8066,4 +8060,304 @@ test('mail picker distinguishes failed and malformed file sources from empty lis
       'Diese Dateien konnten nicht geladen werden.',
     ),
   ).toHaveLength(2);
+});
+
+test('each invalid mail upload remains visible until explicitly removed', async () => {
+  setup({ documents: [finalized] });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  const trigger = await screen.findByRole('button', {
+    name: 'Angebot AN-2030-0001 bereitstellen',
+  });
+  const dialog = await openMailSend(trigger);
+  dropFiles(
+    within(dialog).getByRole('textbox', { name: 'Begleittext (optional)' }),
+    [
+      new File(['x'], 'Erstes.exe', { type: 'application/x-msdownload' }),
+      new File(['x'], 'Zweites.exe', { type: 'application/x-msdownload' }),
+    ],
+  );
+  await within(dialog).findByText(
+    'Zweites.exe: Der Dateityp wird nicht unterstützt.',
+  );
+  expect(
+    within(dialog).getByText(
+      'Erstes.exe: Der Dateityp wird nicht unterstützt.',
+    ),
+  ).toBeTruthy();
+  expect(
+    (
+      within(dialog).getByRole('button', {
+        name: 'Senden',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+});
+
+test('retry reconciles only the failed upload with its original request id', async () => {
+  let attempt = 0;
+  const { calls } = setup({
+    documents: [finalized],
+    libraryUpload: (body) => {
+      const file = body as { displayName: string; mediaType: string };
+      if (file.displayName === 'Zwei.pdf' && attempt++ === 0)
+        throw new Error('Netzwerk');
+      return Response.json(
+        {
+          id: file.displayName,
+          displayName: file.displayName,
+          mediaType: file.mediaType,
+          sizeBytes: 1024,
+        },
+        { status: 201 },
+      );
+    },
+  });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  const dialog = await openMailSend(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
+    }),
+  );
+  dropFiles(
+    within(dialog).getByRole('textbox', { name: 'Begleittext (optional)' }),
+    [
+      new File(['a'], 'Eins.pdf', { type: 'application/pdf' }),
+      new File(['b'], 'Zwei.pdf', { type: 'application/pdf' }),
+    ],
+  );
+  const retry = await within(dialog).findByRole('button', {
+    name: 'Erneut versuchen',
+  });
+  expect(
+    (
+      within(dialog).getByRole('button', {
+        name: 'Senden',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  fireEvent.click(retry);
+  await within(dialog).findByText('Zwei.pdf');
+  const uploads = calls
+    .filter(
+      (call) => call.url === '/api/v1/library-files' && call.method === 'POST',
+    )
+    .map((call) => call.body as { displayName: string; requestId: string });
+  expect(uploads.map((file) => file.displayName)).toEqual([
+    'Eins.pdf',
+    'Zwei.pdf',
+    'Zwei.pdf',
+  ]);
+  expect(uploads[1]!.requestId).toBe(uploads[2]!.requestId);
+  expect(within(dialog).getByText(/Bekannte Anhangsgröße: 2 KiB/)).toBeTruthy();
+  expect(within(dialog).getByText(/PDF-Größen noch unbekannt/)).toBeTruthy();
+  expect(
+    (
+      within(dialog).getByRole('button', {
+        name: 'Senden',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(false);
+});
+
+test('invalid uploads can be dismissed independently and duplicate selections are ignored', async () => {
+  const { calls } = setup({ documents: [finalized] });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  const dialog = await openMailSend(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
+    }),
+  );
+  const editor = within(dialog).getByRole('textbox', {
+    name: 'Begleittext (optional)',
+  });
+  const file = new File(['a'], 'Eins.pdf', { type: 'application/pdf' });
+  dropFiles(editor, [file, file, new File(['x'], 'Falsch.exe')]);
+  await within(dialog).findByText('Eins.pdf');
+  dropFiles(editor, [file]);
+  expect(
+    calls.filter(
+      (call) => call.url === '/api/v1/library-files' && call.method === 'POST',
+    ),
+  ).toHaveLength(1);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen' }));
+  expect(
+    (
+      within(dialog).getByRole('button', {
+        name: 'Senden',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(false);
+});
+
+test('server rejection is explained and cannot be retried as an uncertain upload', async () => {
+  setup({
+    documents: [finalized],
+    libraryUpload: () => new Response(null, { status: 415 }),
+  });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  const dialog = await openMailSend(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
+    }),
+  );
+  dropFiles(
+    within(dialog).getByRole('textbox', { name: 'Begleittext (optional)' }),
+    [new File(['a'], 'Falsch.pdf', { type: 'application/pdf' })],
+  );
+  await within(dialog).findByText(/Der Dateiinhalt passt nicht zum Dateityp/);
+  expect(
+    within(dialog).queryByRole('button', { name: 'Erneut versuchen' }),
+  ).toBeNull();
+});
+
+test('sending and closing are blocked while an upload is in progress', async () => {
+  let finish!: (response: Response) => void;
+  const { calls } = setup({
+    documents: [finalized],
+    libraryUpload: () =>
+      new Promise<Response>((resolve) => {
+        finish = resolve;
+      }),
+  });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  const dialog = await openMailSend(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
+    }),
+  );
+  dropFiles(
+    within(dialog).getByRole('textbox', { name: 'Begleittext (optional)' }),
+    [new File(['a'], 'Warten.pdf', { type: 'application/pdf' })],
+  );
+  await waitFor(() => expect(typeof finish).toBe('function'));
+  expect(
+    (
+      within(dialog).getByRole('button', {
+        name: 'Senden',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  expect(
+    (
+      within(dialog).getByRole('button', {
+        name: 'Abbrechen',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  expect(dialog.isConnected).toBe(true);
+  finish(
+    Response.json(
+      {
+        id: 'wait-file',
+        displayName: 'Warten.pdf',
+        mediaType: 'application/pdf',
+        sizeBytes: 1024,
+      },
+      { status: 201 },
+    ),
+  );
+  await within(dialog).findByText('Warten.pdf');
+  expect(
+    calls.filter((call) => call.url.includes('document-send')),
+  ).toHaveLength(0);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+  expect(dialog.isConnected).toBe(false);
+});
+
+test('empty files are rejected and equal metadata does not discard different files', async () => {
+  const { calls } = setup({ documents: [finalized] });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  const dialog = await openMailSend(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
+    }),
+  );
+  const files = ['a', 'b'].map(
+    (content) =>
+      new File([content], 'Gleich.pdf', {
+        type: 'application/pdf',
+        lastModified: 1,
+      }),
+  );
+  dropFiles(
+    within(dialog).getByRole('textbox', { name: 'Begleittext (optional)' }),
+    [...files, new File([], 'Leer.pdf', { type: 'application/pdf' })],
+  );
+  await within(dialog).findByText(
+    'Leer.pdf: Die Datei ist leer. Bitte eine andere Datei wählen.',
+  );
+  expect(
+    calls.filter(
+      (call) => call.url === '/api/v1/library-files' && call.method === 'POST',
+    ),
+  ).toHaveLength(2);
+});
+
+test('uncertain uploads require confirmation to discard', async () => {
+  const confirm = vi
+    .spyOn(window, 'confirm')
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true);
+  setup({
+    documents: [finalized],
+    libraryUpload: () => new Response(null, { status: 500 }),
+  });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  const dialog = await openMailSend(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
+    }),
+  );
+  dropFiles(
+    within(dialog).getByRole('textbox', { name: 'Begleittext (optional)' }),
+    [new File(['a'], 'Unklar.pdf', { type: 'application/pdf' })],
+  );
+  const remove = await within(dialog).findByRole('button', {
+    name: 'Entfernen',
+  });
+  fireEvent.click(remove);
+  expect(
+    within(dialog).getByText(/Unklar.pdf: Der Uploadstand ist unklar/),
+  ).toBeTruthy();
+  fireEvent.click(remove);
+  expect(
+    within(dialog).queryByText(/Unklar.pdf: Der Uploadstand ist unklar/),
+  ).toBeNull();
+  confirm.mockRestore();
 });
