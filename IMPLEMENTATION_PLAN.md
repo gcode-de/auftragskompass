@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-39 (BKP023 / NF-09) – `feat: simplify selecting multiple mail attachments`.
+      Vorhandene Eventdateien, Dokumente und Bibliotheksdateien suchen, mehrere
+      markieren und gemeinsam anhängen. Pflicht-PDF und Direktwahl erhalten,
+      Abschluss auf kleinen Bildschirmen erreichbar halten.
+
 - [x] DESIGN-38 (BKP-Dateien / NF-09) – `feat: upload multiple files directly to an event`.
       Dateien direkt in der Eventakte ablegen oder auswählen. Status je Datei
       anzeigen, fehlgeschlagene Übertragungen sicher wiederholen und bestehende

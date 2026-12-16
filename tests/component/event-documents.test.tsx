@@ -353,6 +353,7 @@ function setup(
     acceptanceCorrection?: () => Response;
     revision?: () => Response;
     library?: () => Response;
+    eventLibrary?: () => Response;
     orderConfirmation?: () => Response;
     invoice?: () => Response;
     blankInvoice?: () => Response | Promise<Response>;
@@ -428,6 +429,8 @@ function setup(
         calls.push({ url, method });
         return options.documentsResponse?.() ?? Response.json(state.documents);
       }
+      if (/^\/api\/v1\/events\/[^/]+\/library-files$/.test(url))
+        return options.eventLibrary?.() ?? Response.json([]);
       if (url === '/api/v1/library-files') {
         // ATTACH-01b: the composer uploads dropped or chosen files through the
         // same library endpoint; the answer names exactly the uploaded file.
@@ -5622,8 +5625,10 @@ function addAttachment(dialog: HTMLElement, name: string) {
     within(dialog).getByRole('button', { name: 'Anhang hinzufügen' }),
   );
   const menu = within(dialog).getByRole('group', { name: 'Anhang hinzufügen' });
-  fireEvent.click(within(menu).getByRole('button', { name }));
-  // Adding closes the menu and hands the focus back to its toggle.
+  fireEvent.click(
+    within(menu).getByRole('button', { name: name + ' direkt anhängen' }),
+  );
+  // Direct adding closes the menu and hands focus back to its toggle.
   expect(
     within(dialog).queryByRole('group', { name: 'Anhang hinzufügen' }),
   ).toBeNull();
@@ -6493,9 +6498,15 @@ test('the attachment list names every source and each removal asks first', async
   // What is attached is no longer offered; an empty section says so.
   fireEvent.click(toggle());
   expect(
-    within(menu()).getByText('Keine weiteren fertigen Dokumente'),
+    within(
+      within(menu()).getByRole('group', { name: 'Dieses Event' }),
+    ).getByText('Keine weiteren Dateien'),
   ).toBeTruthy();
-  expect(within(menu()).getByText('Keine weiteren Dateien')).toBeTruthy();
+  expect(
+    within(within(menu()).getByRole('group', { name: 'Bibliothek' })).getByText(
+      'Keine weiteren Dateien',
+    ),
+  ).toBeTruthy();
   fireEvent.keyDown(menu(), { key: 'Escape' });
   expect(
     within(dialog).queryByRole('group', { name: 'Anhang hinzufügen' }),
@@ -7967,4 +7978,92 @@ test('a kind without an active template points to the template settings', async 
   ).toContain('Einstellungen → Dokumentvorlagen');
   expect(screen.queryByRole('button', { name: 'Entwurf anlegen' })).toBeNull();
   expect(calls.some((call) => call.method === 'POST')).toBe(false);
+});
+
+test('mail picker displays real sizes and tolerates missing file and document metadata', async () => {
+  setup({
+    documents: [
+      finalized,
+      {
+        ...finalized,
+        id: 'doc-undated',
+        number: 'AN-2030-0043',
+        finalizedAt: null,
+      },
+    ],
+    libraryFiles: [
+      {
+        id: 'small',
+        displayName: 'Fiktiv klein',
+        state: 'available',
+        sizeBytes: 12,
+        uploadedDate: '2030-10-26',
+      },
+      {
+        id: 'medium',
+        displayName: 'Fiktiv mittel',
+        state: 'available',
+        sizeBytes: 2048,
+        uploadedDate: '2030-10-26',
+      },
+      {
+        id: 'large',
+        displayName: 'Fiktiv groß',
+        state: 'available',
+        sizeBytes: 1572864,
+        uploadedDate: '2030-10-26',
+      },
+      {
+        id: 'unknown',
+        displayName: 'Fiktiv unbekannt',
+        state: 'available',
+        uploadedDate: '',
+      },
+    ],
+  });
+  render(
+    <EventDocuments {...props} contactEmail="synthetic@example.invalid" />,
+  );
+  const dialog = await openMailSend(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
+    }),
+  );
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Anhang hinzufügen' }),
+  );
+  const menu = within(dialog).getByRole('group', { name: 'Anhang hinzufügen' });
+  await within(menu).findByText('Fiktiv groß');
+  expect(within(menu).getByText('26.10.2030 · 12 B')).toBeTruthy();
+  expect(within(menu).getByText('26.10.2030 · 2 KiB')).toBeTruthy();
+  expect(within(menu).getByText('26.10.2030 · 1,5 MiB')).toBeTruthy();
+  expect(within(menu).getByText('Fiktiv unbekannt')).toBeTruthy();
+  expect(
+    within(menu).getByRole('checkbox', { name: 'Angebot AN-2030-0043' }),
+  ).toBeTruthy();
+});
+
+test('mail picker distinguishes failed and malformed file sources from empty lists', async () => {
+  setup({
+    documents: [finalized],
+    library: () => new Response(null, { status: 503 }),
+    eventLibrary: () => Response.json({ unexpected: true }),
+  });
+  render(
+    <EventDocuments {...props} contactEmail="synthetic@example.invalid" />,
+  );
+  const dialog = await openMailSend(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
+    }),
+  );
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Anhang hinzufügen' }),
+  );
+  const menu = within(dialog).getByRole('group', { name: 'Anhang hinzufügen' });
+  expect(
+    await within(menu).findAllByText(
+      'Diese Dateien konnten nicht geladen werden.',
+    ),
+  ).toHaveLength(2);
 });

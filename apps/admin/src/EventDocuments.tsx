@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { Temporal } from '@js-temporal/polyfill';
 import { OfferDraftEditor } from './OfferDraftEditor.js';
 import { MailBodyEditor } from './MailBodyEditor.js';
+import { MailAttachmentPicker } from './MailAttachmentPicker.js';
 import { ModalDialog } from './ModalDialog.js';
 import { completeTaskAction, type DocumentKind } from './TaskActions.js';
 import { InvoiceHistoryDialog } from './InvoiceHistoryDialog.js';
@@ -158,6 +159,33 @@ type MailPreview = {
 type MailTemplateOption = { id: string; name: string };
 // MAIL-TPL-01d: one standard attachment of the applied template, carried as
 // a reference to a library file.
+function pickerDate(date: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(date);
+  return match ? `${match[3]}.${match[2]}.${match[1]}` : '';
+}
+function pickerFile(file: {
+  id: string;
+  label: string;
+  sizeBytes: number;
+  uploadedDate: string;
+}) {
+  const size =
+    file.sizeBytes >= 1024 * 1024
+      ? `${(file.sizeBytes / (1024 * 1024)).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MiB`
+      : file.sizeBytes < 1024
+        ? `${file.sizeBytes} B`
+        : `${(file.sizeBytes / 1024).toLocaleString('de-DE', { maximumFractionDigits: 1 })} KiB`;
+  return {
+    id: 'file:' + file.id,
+    label: file.label,
+    detail: [
+      pickerDate(file.uploadedDate),
+      Number.isFinite(file.sizeBytes) ? size : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  };
+}
 type MailFileAttachment = {
   libraryFileId: string;
   name: string;
@@ -714,9 +742,17 @@ export function EventDocuments({
     // documents or library files can join from the two pickers below.
     [mailAttachDocument, setMailAttachDocument] = useState(true),
     [mailDocs, setMailDocs] = useState<MailNamedAttachment[]>([]),
-    [mailLibraryFiles, setMailLibraryFiles] = useState<MailNamedAttachment[]>(
-      [],
-    ),
+    [mailLibraryFiles, setMailLibraryFiles] = useState<
+      {
+        id: string;
+        label: string;
+        mediaType: string;
+        sizeBytes: number;
+        uploadedDate: string;
+        event: boolean;
+      }[]
+    >([]),
+    [mailSourceErrors, setMailSourceErrors] = useState<boolean[]>([]),
     [attachMenuOpen, setAttachMenuOpen] = useState(false),
     // ATTACH-01b: dropped or chosen files travel through the library upload.
     [uploading, setUploading] = useState(false),
@@ -2450,10 +2486,40 @@ export function EventDocuments({
       attachableLibraryFiles = mailLibraryFiles.filter(
         (file) => !mailFiles.some((item) => item.libraryFileId === file.id),
       );
-    // The toggle, not the closing menu, keeps the focus.
     const closeAttachMenu = () => {
       setAttachMenuOpen(false);
       document.querySelector<HTMLElement>('.mail-attach-toggle')?.focus();
+    };
+    const addAttachments = (ids: string[]) => {
+      const chosenDocs = attachableDocuments.filter((doc) =>
+        ids.includes('doc:' + doc.id),
+      );
+      const chosenFiles = attachableLibraryFiles.filter((file) =>
+        ids.includes('file:' + file.id),
+      );
+      setMailDocs((current) => [
+        ...current,
+        ...chosenDocs
+          .filter((doc) => !current.some((item) => item.id === doc.id))
+          .map((doc) => ({
+            id: doc.id,
+            label: `${kindName(doc)} ${doc.number}`,
+          })),
+      ]);
+      setMailFiles((current) => [
+        ...current,
+        ...chosenFiles
+          .filter(
+            (file) => !current.some((item) => item.libraryFileId === file.id),
+          )
+          .map((file) => ({
+            libraryFileId: file.id,
+            name: file.label,
+            mediaType: file.mediaType,
+            sizeBytes: file.sizeBytes,
+          })),
+      ]);
+      closeAttachMenu();
     };
     return (
       <>
@@ -2531,65 +2597,37 @@ export function EventDocuments({
                 >
                   {attachMenuOpen && (
                     <>
-                      <button
-                        type="button"
-                        onClick={() => {
+                      <MailAttachmentPicker
+                        groups={[
+                          {
+                            label: 'Dieses Event',
+                            unavailable: mailSourceErrors[1] === true,
+                            items: [
+                              ...attachableDocuments.map((doc) => ({
+                                id: 'doc:' + doc.id,
+                                label: `${kindName(doc)} ${doc.number}`,
+                                detail: pickerDate(doc.finalizedAt ?? ''),
+                              })),
+                              ...attachableLibraryFiles
+                                .filter((file) => file.event)
+                                .map(pickerFile),
+                            ],
+                          },
+                          {
+                            label: 'Bibliothek',
+                            unavailable: mailSourceErrors[0] === true,
+                            items: attachableLibraryFiles
+                              .filter((file) => !file.event)
+                              .map(pickerFile),
+                          },
+                        ]}
+                        onAdd={addAttachments}
+                        onCancel={closeAttachMenu}
+                        onUpload={() => {
                           closeAttachMenu();
                           attachFileInput.current?.click();
                         }}
-                      >
-                        Vom Computer hochladen …
-                      </button>
-                      <p className="mail-attach-heading">Event-Dokumente</p>
-                      {attachableDocuments.length ? (
-                        attachableDocuments.map((doc) => (
-                          <button
-                            key={doc.id}
-                            type="button"
-                            onClick={() => {
-                              setMailDocs((current) =>
-                                current.concat({
-                                  id: doc.id,
-                                  label: `${kindName(doc)} ${doc.number}`,
-                                }),
-                              );
-                              closeAttachMenu();
-                            }}
-                          >
-                            {kindName(doc)} {doc.number}
-                          </button>
-                        ))
-                      ) : (
-                        <p className="mail-attach-empty">
-                          Keine weiteren fertigen Dokumente
-                        </p>
-                      )}
-                      <p className="mail-attach-heading">Bibliothek</p>
-                      {attachableLibraryFiles.length ? (
-                        attachableLibraryFiles.map((file) => (
-                          <button
-                            key={file.id}
-                            type="button"
-                            onClick={() => {
-                              setMailFiles((current) =>
-                                current.concat({
-                                  libraryFileId: file.id,
-                                  name: file.label,
-                                  mediaType: 'application/pdf',
-                                  sizeBytes: 0,
-                                }),
-                              );
-                              closeAttachMenu();
-                            }}
-                          >
-                            {file.label}
-                          </button>
-                        ))
-                      ) : (
-                        <p className="mail-attach-empty">
-                          Keine weiteren Dateien
-                        </p>
-                      )}
+                      />
                     </>
                   )}
                 </div>
@@ -2802,25 +2840,53 @@ export function EventDocuments({
       '/api/v1/library-files',
       '/api/v1/events/' + eventId + '/library-files',
     ];
+    setMailLibraryFiles([]);
+    setMailSourceErrors([]);
     void Promise.all(
       fileLists.map(async (url) => {
         try {
           const response = await fetch(url);
-          if (!response.ok) return [];
+          if (!response.ok) throw Error('load');
           const rows: unknown = await response.json();
-          return Array.isArray(rows)
-            ? (rows as { id: string; displayName: string; state: string }[])
-            : [];
+          if (!Array.isArray(rows)) throw Error('load');
+          return rows as {
+            id: string;
+            displayName: string;
+            state: string;
+            mediaType: string;
+            sizeBytes: number;
+            uploadedDate: string;
+          }[];
         } catch {
-          return [];
+          return null;
         }
       }),
     ).then((lists) => {
-      const choices = new Map<string, { id: string; label: string }>();
-      for (const row of lists.flat()) {
-        if (row?.state === 'available')
-          choices.set(row.id, { id: row.id, label: row.displayName });
+      const choices = new Map<
+        string,
+        {
+          id: string;
+          label: string;
+          mediaType: string;
+          sizeBytes: number;
+          uploadedDate: string;
+          event: boolean;
+        }
+      >();
+      for (const [index, rows] of lists.entries()) {
+        for (const row of rows ?? []) {
+          if (row?.state === 'available')
+            choices.set(row.id, {
+              id: row.id,
+              label: row.displayName,
+              mediaType: row.mediaType,
+              sizeBytes: row.sizeBytes,
+              uploadedDate: row.uploadedDate,
+              event: index === 1,
+            });
+        }
       }
+      setMailSourceErrors(lists.map((rows) => rows === null));
       setMailLibraryFiles([...choices.values()]);
     });
     // Only active templates are offered; a failed list is a quiet notice.

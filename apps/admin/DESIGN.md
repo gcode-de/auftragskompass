@@ -815,3 +815,13 @@ Die Fläche unterstützt Ablegen und eine native Mehrfachauswahl. Jede Datei
 zeigt ihren eigenen Status. Wiederholungen verwenden dieselbe Übertragungskennung.
 Die Bibliothekszuordnung bleibt als aufklappbare Nebenaktion erreichbar.
 Eventdateien bleiben als ungeprüft gekennzeichnet.
+
+- **DESIGN-39 · Auswahl von Mail-Anhängen:** Die Büroklammer öffnet eine
+  durchsuchbare Auswahl. „Dieses Event“ steht vor „Bibliothek“. Datum und
+  Dateigröße unterscheiden gleichnamige Dateien. Einzelne Dateien lassen sich
+  direkt anhängen, mehrere werden markiert und gemeinsam übernommen. Während
+  einer Auswahl sind Direktwahl und Computer-Upload nicht verfügbar. Abbrechen
+  verwirft die Markierung. Das Dokument-PDF bleibt in der Anhangsliste sichtbar.
+  Auf schmalen Bildschirmen sitzt die Auswahl am unteren Rand mit erreichbarer
+  Abschlussleiste. Die Fläche scrollt gemeinsam. Fehler beim Laden einer
+  Quelle werden separat angezeigt.

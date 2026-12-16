@@ -765,9 +765,34 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
     await expect(attachMenu).toBeHidden();
     await expect(compose).toBeVisible();
     await attach.click();
-    await attachMenu.getByRole('button', { name: 'Dropped Datei.pdf' }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(
+      attachMenu.getByRole('checkbox', { name: /Dropped Datei.pdf/ }),
+    ).toBeVisible();
+    await page.screenshot({ path: 'tests/test-results/mail-picker-390.png' });
+    await page.setViewportSize({ width: 320, height: 720 });
+    const pickerEventFiles = attachMenu.getByRole('group', {
+      name: 'Dieses Event',
+    });
+    const panel = (await attachMenu.boundingBox())!;
+    expect(panel.x).toBeGreaterThanOrEqual(0);
+    expect(panel.x + panel.width).toBeLessThanOrEqual(320);
+    await pickerEventFiles
+      .getByRole('checkbox', { name: /Angebot AN-2031-0042/ })
+      .check();
+    await attachMenu.getByRole('searchbox').fill('Dropped Datei');
+    await pickerEventFiles
+      .getByRole('checkbox', { name: /Dropped Datei.pdf/ })
+      .check();
+    await attachMenu
+      .getByRole('button', { name: '2 Anhänge hinzufügen' })
+      .click();
     await expect(attachMenu).toBeHidden();
     await expect(attach).toBeFocused();
+    page.once('dialog', (dialog) => void dialog.accept());
+    await compose
+      .getByRole('button', { name: 'Angebot AN-2031-0042 entfernen' })
+      .click();
     await expect(
       compose.getByText('Dropped Datei.pdf', { exact: true }),
     ).toBeVisible();
