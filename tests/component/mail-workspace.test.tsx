@@ -385,7 +385,7 @@ test.each([
   ],
   [
     'network',
-    'Die Mailaktion konnte nicht abgeschlossen werden. Bitte den aktuellen Stand prüfen.',
+    'Der Versand ist unklar. Bitte zuerst im Postausgang prüfen. Es wird kein weiterer Versand ausgelöst.',
   ],
 ])('the composer preserves edits on %s', async (error, message) => {
   vi.stubGlobal(
@@ -1684,7 +1684,8 @@ test('reopened drafts retain attachments and can remove them after a failed send
         return Response.json({
           revision: '0',
           bodyText: 'Fiktiver Text',
-          cc: '',
+          cc: 'copy@example.invalid',
+          bcc: 'blind@example.invalid',
           outgoingAttachments: [
             { kind: 'file', id: 'file-1', filename: 'Fiktiv.pdf' },
           ],
@@ -1701,7 +1702,13 @@ test('reopened drafts retain attachments and can remove them after a failed send
   fireEvent.click(
     await screen.findByRole('button', { name: 'Entwurf bearbeiten' }),
   );
-  expect(screen.getByText('Fiktiv.pdf')).toBeTruthy();
+  expect(screen.getAllByText('Fiktiv.pdf')[0]).toBeTruthy();
+  const summary = screen.getByRole('region', { name: 'Versandübersicht' });
+  expect(
+    within(summary).getByText(
+      'Cc: copy@example.invalid, Bcc: blind@example.invalid',
+    ),
+  ).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
   expect((await screen.findByRole('alert')).textContent).toContain(
     'Ein Anhang',

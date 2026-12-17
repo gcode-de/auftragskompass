@@ -3,6 +3,7 @@ import { EventAssignDialog } from './EventAssignDialog.js';
 import { ContactDialog } from './ContactDialog.js';
 import { mailChangedEvent } from './MailBell.js';
 import { useEffect, useRef, useState } from 'react';
+import { MailSendSummary, mailPlaceholderNames } from './MailSendSummary.js';
 import { MailBodyEditor } from './MailBodyEditor.js';
 import { MailAttachmentPicker } from './MailAttachmentPicker.js';
 import {
@@ -68,6 +69,7 @@ type Detail = {
   bodyText: string;
   bodyHtml: string | null;
   cc: string;
+  bcc?: string;
   inboundAttachments?: InboundAttachment[];
   outgoingAttachments?: Attachment[];
 };
@@ -102,9 +104,12 @@ type Draft = {
   bodyHtml: string;
   revision?: string;
   attachments?: Attachment[];
+  cc?: string;
+  bcc?: string;
   // MAIL-REPLY-01: the incoming mail this draft answers.
   replyTo?: string;
 };
+class MailPlaceholderError extends Error {}
 // MAIL-REPLY-01: "AW: " once, however the customer's client prefixed it.
 export function replySubject(subject: string) {
   return /^\s*(aw|re|antw)\s*:/i.test(subject)
@@ -258,6 +263,8 @@ export function MailWorkspace({
     };
   }, [pickerOpen, attachmentEvent]);
   const [sendAt, setSendAt] = useState('');
+  const [sendUncertain, setSendUncertain] = useState(false);
+  const [placeholderIssue, setPlaceholderIssue] = useState(false);
   const [planning, setPlanning] = useState(false);
   const planningTrigger = useRef<HTMLButtonElement | null>(null);
   const scheduleInput = useRef<HTMLInputElement | null>(null);
@@ -480,6 +487,7 @@ export function MailWorkspace({
   function beginReply() {
     if (!selected || !detail) return;
     requestId.current = crypto.randomUUID();
+    setSendUncertain(false);
     const quoted = plainAsHtml(detail.bodyText).replace(/^<p>|<\/p>$/g, '');
     setDraft({
       to: selected.from,
@@ -513,6 +521,7 @@ export function MailWorkspace({
       backTo.current = trigger;
     }
     requestId.current = crypto.randomUUID();
+    setSendUncertain(false);
     setDraft(
       !newMail && detail && selected
         ? {
@@ -521,6 +530,8 @@ export function MailWorkspace({
             bodyHtml: detail.bodyHtml ?? plainAsHtml(detail.bodyText),
             revision: detail.revision,
             attachments: detail.outgoingAttachments ?? [],
+            cc: detail.cc,
+            bcc: detail.bcc ?? '',
           }
         : { subject: '', to: '', bodyHtml: '' },
     );
@@ -540,6 +551,8 @@ export function MailWorkspace({
       ...(payload ? { body: JSON.stringify(payload) } : {}),
     });
     if (!response.ok) {
+      if (method === 'POST' && response.status >= 500)
+        throw new TypeError('uncertain');
       const body = (await response.json().catch(() => null)) as {
         error?: string;
       } | null;
@@ -568,7 +581,7 @@ export function MailWorkspace({
           'Unter Einstellungen → E-Mail bitte ein aktives Versandkonto einrichten.',
         );
       if (body?.error === 'missing_placeholder')
-        throw Error(
+        throw new MailPlaceholderError(
           'Bitte fehlende Platzhalterwerte in Betreff und Nachricht ergänzen.',
         );
       throw Error(
@@ -583,9 +596,11 @@ export function MailWorkspace({
     working.current = true;
     setBusy(true);
     setError('');
+    setPlaceholderIssue(false);
     try {
       await run();
     } catch (failure) {
+      setPlaceholderIssue(failure instanceof MailPlaceholderError);
       setError(
         failure instanceof Error
           ? failure.message
@@ -742,60 +757,86 @@ export function MailWorkspace({
   }
 
   function save(send: boolean) {
-    if (!draft) return;
+    if (!draft || sendUncertain) return;
     void action(async () => {
-      const at = sendAt ? new Date(sendAt).toISOString() : undefined;
-      const attachments = draft.attachments ?? [];
-      const attachmentPayload = {
-        documentIds: attachments
-          .filter((item) => item.kind === 'doc')
-          .map((item) => item.id),
-        fileIds: attachments
-          .filter((item) => item.kind === 'file')
-          .map((item) => item.id),
-      };
-      const content = {
-        to: draft.to,
-        subject: draft.subject,
-        bodyHtml: draft.bodyHtml,
-        ...attachmentPayload,
-      };
-      if (send && (!draft.to.trim() || !draft.subject.trim()))
-        throw Error('Bitte Empfänger und Betreff eingeben.');
-      if (selected && !draft.replyTo) {
-        const saved = (await request('/messages/' + selected.id, 'PUT', {
-          ...content,
-          revision: draft.revision,
-        })) as Detail;
-        setDraft({ ...draft, revision: saved.revision });
-        if (send)
-          await request('/messages/' + selected.id + '/send', 'POST', {
-            idempotencyKey: requestId.current,
-            revision: saved.revision,
-            sendAt: at,
+      let sending = false;
+      try {
+        const at = sendAt ? new Date(sendAt).toISOString() : undefined;
+        const attachments = draft.attachments ?? [];
+        const attachmentPayload = {
+          documentIds: attachments
+            .filter((item) => item.kind === 'doc')
+            .map((item) => item.id),
+          fileIds: attachments
+            .filter((item) => item.kind === 'file')
+            .map((item) => item.id),
+        };
+        const content = {
+          to: draft.to,
+          subject: draft.subject,
+          bodyHtml: draft.bodyHtml,
+          ...attachmentPayload,
+        };
+        if (send && (!draft.to.trim() || !draft.subject.trim()))
+          throw Error('Bitte Empfänger und Betreff eingeben.');
+        if (selected && !draft.replyTo) {
+          const saved = (await request('/messages/' + selected.id, 'PUT', {
+            ...content,
+            revision: draft.revision,
+          })) as Detail;
+          setDraft({ ...draft, revision: saved.revision });
+          if (send) {
+            sending = true;
+            await request('/messages/' + selected.id + '/send', 'POST', {
+              idempotencyKey: requestId.current,
+              revision: saved.revision,
+              sendAt: at,
+            });
+          }
+        } else {
+          sending = send;
+          await request('/compose', 'POST', {
+            ...content,
+            requestId: requestId.current,
+            ...(draft.replyTo ? { replyToMessageId: draft.replyTo } : {}),
+            ...(send ? { sendAt: at } : { saveAsDraft: true }),
           });
-      } else {
-        await request('/compose', 'POST', {
-          ...content,
-          requestId: requestId.current,
-          ...(draft.replyTo ? { replyToMessageId: draft.replyTo } : {}),
-          ...(send ? { sendAt: at } : { saveAsDraft: true }),
-        });
-      }
-      if (draft.replyTo) {
-        dirty.current = false;
-        setDraft(null);
-        setPickerOpen(false);
-        setPlanning(false);
-        setSendAt('');
-        setNotice(send ? 'Versand eingeplant.' : 'Entwurf gespeichert.');
-        window.dispatchEvent(new Event(mailChangedEvent));
-        await load();
-      } else {
-        await finish(
-          send ? 'Versand eingeplant.' : 'Entwurf gespeichert.',
-          send ? 'Geplant' : 'Entwürfe',
-        );
+        }
+        if (draft.replyTo) {
+          dirty.current = false;
+          setDraft(null);
+          setPickerOpen(false);
+          setPlanning(false);
+          setSendAt('');
+          setNotice(send ? 'Versand eingeplant.' : 'Entwurf gespeichert.');
+          window.dispatchEvent(new Event(mailChangedEvent));
+          await load();
+        } else {
+          await finish(
+            send ? 'Versand eingeplant.' : 'Entwurf gespeichert.',
+            send ? 'Geplant' : 'Entwürfe',
+          );
+        }
+      } catch (failure) {
+        if (
+          sending &&
+          (failure instanceof TypeError || failure instanceof SyntaxError)
+        ) {
+          setSendUncertain(true);
+          throw new Error(
+            'Der Versand ist unklar. Bitte zuerst im Postausgang prüfen. Es wird kein weiterer Versand ausgelöst.',
+            { cause: failure },
+          );
+        }
+        if (
+          !sending &&
+          (failure instanceof TypeError || failure instanceof SyntaxError)
+        )
+          throw new Error(
+            'Der Entwurfsstand konnte nicht bestätigt werden. Es wurde kein Versand ausgelöst. Bitte erneut prüfen.',
+            { cause: failure },
+          );
+        throw failure;
       }
     });
   }
@@ -1065,10 +1106,13 @@ export function MailWorkspace({
                 <label className="mail-composer-line">
                   Betreff
                   <input
+                    data-mail-subject
                     value={draft.subject}
                     maxLength={998}
                     onChange={(event) => {
                       dirty.current = true;
+                      setError('');
+                      setPlaceholderIssue(false);
                       setDraft({ ...draft, subject: event.target.value });
                     }}
                   />
@@ -1081,6 +1125,8 @@ export function MailWorkspace({
                   withPlaceholderPicker={false}
                   onChange={(bodyHtml) => {
                     dirty.current = true;
+                    setError('');
+                    setPlaceholderIssue(false);
                     setDraft({ ...draft, bodyHtml });
                   }}
                 />
@@ -1217,39 +1263,62 @@ export function MailWorkspace({
                     </button>
                   </div>
                 ) : null}
-                <div className="form-actions">
-                  {!planning && (
+                <div className="mail-composer-delivery">
+                  <MailSendSummary
+                    to={draft.to}
+                    copies={[
+                      ...(draft.cc?.trim() ? ['Cc: ' + draft.cc] : []),
+                      ...(draft.bcc?.trim() ? ['Bcc: ' + draft.bcc] : []),
+                    ]}
+                    time={
+                      sendAt
+                        ? new Date(sendAt).toLocaleString('de-DE')
+                        : 'Sofort'
+                    }
+                    files={(draft.attachments ?? []).map(
+                      (item) => item.filename,
+                    )}
+                    missing={
+                      placeholderIssue
+                        ? mailPlaceholderNames(draft.subject, draft.bodyHtml)
+                        : []
+                    }
+                  />
+                  <div className="form-actions">
+                    {!planning && (
+                      <button
+                        ref={planningTrigger}
+                        className="secondary-action"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setPlanning(true)}
+                      >
+                        Versand planen
+                      </button>
+                    )}
                     <button
-                      ref={planningTrigger}
+                      className="primary-action"
+                      type="submit"
+                      disabled={busy || sendUncertain || (planning && !sendAt)}
+                    >
+                      {planning ? 'Senden planen' : 'Senden'}
+                    </button>
+                    <button
                       className="secondary-action"
                       type="button"
-                      disabled={busy}
-                      onClick={() => setPlanning(true)}
+                      disabled={sendUncertain}
+                      onClick={() => save(false)}
                     >
-                      Versand planen
+                      Als Entwurf speichern
                     </button>
-                  )}
-                  <button
-                    className="primary-action"
-                    type="submit"
-                    disabled={busy || (planning && !sendAt)}
-                  >
-                    {planning ? 'Senden planen' : 'Senden'}
-                  </button>
-                  <button
-                    className="secondary-action"
-                    type="button"
-                    onClick={() => save(false)}
-                  >
-                    Als Entwurf speichern
-                  </button>
-                  <button
-                    className="tertiary-action"
-                    type="button"
-                    onClick={closeDraft}
-                  >
-                    Abbrechen
-                  </button>
+                    <button
+                      className="tertiary-action"
+                      type="button"
+                      onClick={closeDraft}
+                    >
+                      Abbrechen
+                    </button>
+                  </div>
                 </div>
               </fieldset>
             </form>

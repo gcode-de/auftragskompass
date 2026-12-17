@@ -959,3 +959,15 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   Verfügbarkeit und die Grenzen von 10 MiB je Datei. Bestehende Anhänge behalten
   ihre gespeicherten Dateireferenzen. Ein direkter Upload aus dem Postfach
   bleibt bis zur Unterstützung einer Dateiüberprüfung deaktiviert.
+
+- **DESIGN-55 · Nachrichten senden:** Direkt vor der Versandaktion stehen
+  Empfänger, gewählter Zeitpunkt und vorhandene Kopien und Dateien. Leere
+  Kopien und Dateilisten bleiben ausgeblendet. Eine geänderte Dokumentmail
+  kennzeichnet ihre Vorschau als veraltet. Platzhalter-Aktionen führen zum
+  Betreff oder markieren die Textstelle im Editor. Bei einem allgemeinen
+  Platzhalterfehler werden die vorhandenen Stellen zur Prüfung angeboten.
+  Eingaben bleiben bei Fehlern erhalten. Unklare Versandantworten sperren
+  weitere Versandaktionen im geöffneten Entwurf. Der Postausgang ist vor
+  einem neuen Auftrag zu prüfen. Dokumentversand verwendet beim Abgleich
+  weiterhin dieselbe Auftragskennung. Gewöhnlicher Versand erfolgt ohne
+  zusätzliche Bestätigung.

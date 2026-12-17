@@ -497,6 +497,18 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
     await expect(
       dialog.getByText('Betreff: Erinnerung für Fictional Mail Recipient'),
     ).toBeVisible();
+    const summary = dialog.getByRole('region', { name: 'Versandübersicht' });
+    await expect(summary).toBeVisible();
+    await expect(
+      summary.getByRole('button', { name: '{{package}} bearbeiten' }),
+    ).toBeVisible();
+    await summary
+      .getByRole('button', { name: '{{package}} bearbeiten' })
+      .click();
+    await expect(dialog.locator('.mail-body-editor')).toBeFocused();
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
+      '{{package}}',
+    );
     const previewBody = dialog.locator('.mail-preview-body');
     await expect(previewBody).toContainText('Hallo Erika {{package}}');
     await expect(previewBody).toContainText('Zweiter Absatz');
@@ -515,6 +527,12 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
     await dialog.screenshot({
       path: 'tests/test-results/mail-editor-dialog-1280-light.png',
     });
+    const originalSubject = await dialog.getByLabel('Betreff').inputValue();
+    await dialog.getByLabel('Betreff').fill('Geänderter Betreff');
+    await expect(summary.getByText('Vorschau veraltet')).toBeVisible();
+    await dialog.getByLabel('Betreff').fill(originalSubject);
+    await dialog.getByRole('button', { name: 'Vorschau anzeigen' }).click();
+    await expect(summary.getByText('Vorschau veraltet')).toHaveCount(0);
     const overflow = () =>
       page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -825,7 +843,7 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
       .getByRole('button', { name: 'Angebot AN-2031-0042 entfernen' })
       .click();
     await expect(
-      compose.getByText('Dropped Datei.pdf', { exact: true }),
+      compose.getByTitle('Dropped Datei.pdf', { exact: true }),
     ).toBeVisible();
     expect(await overflow()).toBe(true);
     expect(

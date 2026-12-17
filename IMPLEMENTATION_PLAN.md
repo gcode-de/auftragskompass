@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-55 (Kommunikation) – `feat: simplify message sending`.
+      Empfänger, Kopien, Zeit und Anhänge vor dem Versand zusammenfassen.
+      Veraltete Vorschauen kennzeichnen und Platzhalter direkt erreichbar machen.
+      Unklare Versandaufträge gegen doppelte Ausführung schützen.
+
 - [x] DESIGN-54 (Kommunikation) – `feat: simplify mailbox attachments`.
       Gemeinsame Anhangsauswahl für neue Mail, Antwort und Entwurf.
       Abnahme sind erhaltene Anhänge beim Wiederöffnen und isolierte Eventdateien.

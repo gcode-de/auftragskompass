@@ -10277,3 +10277,74 @@ input[type='checkbox'].switch:disabled {
 .task-date-options input {
   max-width: 100%;
 }
+
+.mail-send-summary {
+  border: 1px solid var(--quiet-action-border);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  margin-block: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.mail-send-summary dl {
+  margin: 0.4rem 0 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.mail-send-summary dl > div {
+  display: grid;
+  grid-template-columns: minmax(5rem, 0.3fr) minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.mail-send-summary dd {
+  margin: 0;
+}
+
+.mail-composer .mail-send-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.875rem;
+}
+.mail-composer .mail-send-summary dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  min-width: 0;
+}
+.mail-composer .mail-send-summary dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.mail-composer .mail-send-summary dt::after {
+  content: ':';
+}
+
+.mail-composer-delivery {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding-block: 0.25rem;
+  background: var(--surface);
+}
+@media (max-width: 540px) {
+  .mail-composer .mail-send-summary {
+    gap: 0.15rem 0.4rem;
+    padding: 0.25rem 0.4rem;
+  }
+}
+
+@media (min-width: 541px) {
+  .mail-composer-delivery {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}

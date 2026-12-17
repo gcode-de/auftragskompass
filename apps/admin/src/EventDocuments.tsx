@@ -8,6 +8,7 @@ import {
 import { createPortal } from 'react-dom';
 import { Temporal } from '@js-temporal/polyfill';
 import { OfferDraftEditor } from './OfferDraftEditor.js';
+import { MailSendSummary, mailPlaceholderNames } from './MailSendSummary.js';
 import { MailBodyEditor } from './MailBodyEditor.js';
 import { MailAttachmentPicker } from './MailAttachmentPicker.js';
 import { ModalDialog } from './ModalDialog.js';
@@ -780,6 +781,8 @@ export function EventDocuments({
     // MAIL-EVENT-02: an applied template replaces the editor content once.
     [composeReplace, setComposeReplace] = useState(0),
     [composeRequestId, setComposeRequestId] = useState(''),
+    [composeUncertain, setComposeUncertain] = useState(false),
+    [composeIssueKey, setComposeIssueKey] = useState(''),
     // MAIL-FWD-01: forwarding switches per mail; the addresses are resolved
     // on the server from the setting and the tenant's own users.
     [forwardAccounting, setForwardAccounting] = useState(false),
@@ -797,6 +800,8 @@ export function EventDocuments({
       'idle' | 'loading' | 'ready' | 'error'
     >('idle'),
     [mailPreviewError, setMailPreviewError] = useState(''),
+    [previewKey, setPreviewKey] = useState(''),
+    [mailIssueKey, setMailIssueKey] = useState(''),
     // MAIL-TPL-01c: an editable subject and the active templates to apply.
     [mailSubject, setMailSubject] = useState(''),
     [mailTemplates, setMailTemplates] = useState<MailTemplateOption[]>([]),
@@ -3268,6 +3273,7 @@ export function EventDocuments({
     setAttachMenuOpen(false);
     setMailUncertain(false);
     setMailPreview(null);
+    setMailIssueKey('');
     setMailPreviewState('idle');
     setMailPreviewError('');
     setMailRequestId(crypto.randomUUID());
@@ -3281,6 +3287,7 @@ export function EventDocuments({
     setMailRequestId('');
     setMailUncertain(false);
     setMailPreview(null);
+    setMailIssueKey('');
     setMailPreviewState('idle');
     setMailPreviewError('');
   }
@@ -3307,6 +3314,8 @@ export function EventDocuments({
     setForwardUserIds([]);
     composeTask.current = null;
     setComposeRequestId(crypto.randomUUID());
+    setComposeUncertain(false);
+    setComposeIssueKey('');
     setComposeOpen(true);
   }
   function applyComposeTemplate(subject: string, body: string) {
@@ -3317,6 +3326,7 @@ export function EventDocuments({
   async function sendCompose(saveAsDraft = false) {
     if (
       !composeOpen ||
+      composeUncertain ||
       busy !== '' ||
       uploadLock.current ||
       mailUploads.some((entry) => entry.state === 'failed') ||
@@ -3355,7 +3365,11 @@ export function EventDocuments({
         }),
       });
       if (!reply.ok) {
-        setMessage(documentSendFailureMessage(await failureCode(reply)));
+        if (reply.status >= 500) throw Error('uncertain');
+        const code = await failureCode(reply);
+        if (code === 'missing_placeholder' || code === 'invalid_content')
+          setComposeIssueKey(JSON.stringify([composeSubject, composeBody]));
+        setMessage(documentSendFailureMessage(code));
         return;
       }
       await reply.json();
@@ -3372,9 +3386,10 @@ export function EventDocuments({
       );
       onMailScheduled?.();
     } catch {
-      // The request id makes a retry safe: it can only reach the same order.
+      setComposeUncertain(true);
+      // The order may already exist; do not issue another send.
       setMessage(
-        'Der Ausgang ist unklar. Bitte den Postausgang prüfen; ein erneuter Versuch kann nur denselben Auftrag erreichen.',
+        'Der Ausgang ist unklar. Bitte zuerst den Postausgang prüfen. Es wird kein weiterer Versand ausgelöst.',
       );
     } finally {
       mutating.current = false;
@@ -3605,6 +3620,12 @@ export function EventDocuments({
   }
   // MAIL-EDITOR-01: the preview runs the same server assembly as the send and
   // stores nothing. It is a pure read with an honest loading and error state.
+  const currentPreviewKey = JSON.stringify([
+    mailSendId,
+    mailSubject,
+    mailBody,
+    mailSignatureId,
+  ]);
   async function loadMailPreview() {
     if (!mailSendId || mailPreviewState === 'loading') return;
     setMailPreviewState('loading');
@@ -3627,13 +3648,16 @@ export function EventDocuments({
         }),
       });
       if (!reply.ok) {
-        setMailPreviewError(
-          documentSendFailureMessage(await failureCode(reply)),
-        );
+        const code = await failureCode(reply);
+        if (code === 'missing_placeholder' || code === 'invalid_content')
+          setMailIssueKey(currentPreviewKey);
+        setMailPreviewError(documentSendFailureMessage(code));
         setMailPreviewState('error');
         return;
       }
+      setMailIssueKey('');
       setMailPreview((await reply.json()) as MailPreview);
+      setPreviewKey(currentPreviewKey);
       setMailPreviewState('ready');
     } catch {
       setMailPreviewError(
@@ -3692,7 +3716,11 @@ export function EventDocuments({
         }),
       });
       if (!reply.ok) {
-        setMessage(documentSendFailureMessage(await failureCode(reply)));
+        if (reply.status >= 500) throw Error('uncertain');
+        const code = await failureCode(reply);
+        if (code === 'missing_placeholder' || code === 'invalid_content')
+          setMailIssueKey(currentPreviewKey);
+        setMessage(documentSendFailureMessage(code));
         return;
       }
       await reply.json();
@@ -5144,6 +5172,7 @@ export function EventDocuments({
                     <label>
                       Betreff
                       <input
+                        data-mail-subject
                         type="text"
                         maxLength={998}
                         value={mailSubject}
@@ -5214,15 +5243,16 @@ export function EventDocuments({
                           <p>{mailPreview.bodyText}</p>
                         )}
                       </div>
-                      {mailPreview.missing.length > 0 && (
-                        <p role="status">
-                          {'Ohne Wert bleiben sichtbar: ' +
-                            mailPreview.missing
-                              .map((name) => `{{${name}}}`)
-                              .join(', ') +
-                            '. Diese Stellen vor dem Versand entfernen oder ergänzen.'}
-                        </p>
-                      )}
+                      {previewKey === currentPreviewKey &&
+                        mailPreview.missing.length > 0 && (
+                          <p role="status">
+                            {'Ohne Wert bleiben sichtbar: ' +
+                              mailPreview.missing
+                                .map((name) => `{{${name}}}`)
+                                .join(', ') +
+                              '. Diese Stellen vor dem Versand entfernen oder ergänzen.'}
+                          </p>
+                        )}
                     </div>
                   )}
                   {mailUncertain && (
@@ -5235,6 +5265,42 @@ export function EventDocuments({
                   {signatureControl()}
                   {forwardingControls()}
                   {sendLaterControl()}
+                  <MailSendSummary
+                    to={mailTo}
+                    copies={[
+                      ...(forwardAccounting
+                        ? [accountingRecipient || 'Buchhaltung']
+                        : []),
+                      ...forwardUsers
+                        .filter((user) => forwardUserIds.includes(user.id))
+                        .map((user) => user.email),
+                    ]}
+                    time={
+                      mailSendAt
+                        ? new Date(mailSendAt).toLocaleString('de-DE')
+                        : 'Sofort'
+                    }
+                    files={[
+                      ...(mailAttachDocument
+                        ? [
+                            kindName(entry) +
+                              ' ' +
+                              (entry.number ?? '') +
+                              '.pdf',
+                          ]
+                        : []),
+                      ...mailDocs.map((doc) => doc.label),
+                      ...mailFiles.map((file) => file.name),
+                    ]}
+                    missing={
+                      mailIssueKey === currentPreviewKey
+                        ? mailPlaceholderNames(mailSubject, mailBody)
+                        : mailPreview && previewKey === currentPreviewKey
+                          ? mailPreview.missing
+                          : []
+                    }
+                    stale={!!mailPreview && previewKey !== currentPreviewKey}
+                  />
                   <div className="document-actions">
                     <button
                       className="primary-action"
@@ -5409,6 +5475,7 @@ export function EventDocuments({
               <label>
                 Betreff
                 <input
+                  data-mail-subject
                   value={composeSubject}
                   onChange={(event) =>
                     setComposeSubject(event.currentTarget.value)
@@ -5437,11 +5504,38 @@ export function EventDocuments({
               {signatureControl()}
               {forwardingControls()}
               {sendLaterControl()}
+              <MailSendSummary
+                to={composeTo}
+                copies={[
+                  ...(forwardAccounting
+                    ? [accountingRecipient || 'Buchhaltung']
+                    : []),
+                  ...forwardUsers
+                    .filter((user) => forwardUserIds.includes(user.id))
+                    .map((user) => user.email),
+                ]}
+                time={
+                  mailSendAt
+                    ? new Date(mailSendAt).toLocaleString('de-DE')
+                    : 'Sofort'
+                }
+                files={[
+                  ...mailDocs.map((doc) => doc.label),
+                  ...mailFiles.map((file) => file.name),
+                ]}
+                missing={
+                  composeIssueKey ===
+                  JSON.stringify([composeSubject, composeBody])
+                    ? mailPlaceholderNames(composeSubject, composeBody)
+                    : []
+                }
+              />
               <div className="document-actions">
                 <button
                   className="primary-action"
                   disabled={
                     busy !== '' ||
+                    composeUncertain ||
                     uploading ||
                     mailUploads.some((entry) => entry.state === 'failed') ||
                     composeTo.trim() === ''
@@ -5454,6 +5548,7 @@ export function EventDocuments({
                   className="secondary-action"
                   disabled={
                     busy !== '' ||
+                    composeUncertain ||
                     uploading ||
                     mailUploads.some((entry) => entry.state === 'failed')
                   }

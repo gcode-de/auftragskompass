@@ -6492,14 +6492,14 @@ test('the attachment list names every source and each removal asks first', async
   const dialog = await openMailSend(trigger);
   // The document itself is named from the start; declining the confirmation
   // keeps it.
-  expect(within(dialog).getByText('Angebot AN-2030-0001')).toBeTruthy();
+  expect(within(dialog).getAllByText('Angebot AN-2030-0001')[0]).toBeTruthy();
   fireEvent.click(
     within(dialog).getByRole('button', {
       name: 'Angebot AN-2030-0001 entfernen',
     }),
   );
   expect(confirmSpy).toHaveBeenCalled();
-  expect(within(dialog).getByText('Angebot AN-2030-0001')).toBeTruthy();
+  expect(within(dialog).getAllByText('Angebot AN-2030-0001')[0]).toBeTruthy();
   // Confirming removes it for this one mail.
   confirmSpy.mockReturnValue(true);
   fireEvent.click(
@@ -6510,7 +6510,7 @@ test('the attachment list names every source and each removal asks first', async
   expect(within(dialog).queryByText('Angebot AN-2030-0001')).toBeNull();
   // A second event document and a library file can be added.
   addAttachment(dialog, 'Angebot AN-2030-0042');
-  expect(within(dialog).getByText('Angebot AN-2030-0042')).toBeTruthy();
+  expect(within(dialog).getAllByText('Angebot AN-2030-0042')[0]).toBeTruthy();
   addAttachment(dialog, 'Fictional Datei');
   expect(within(dialog).getByText('Fictional Datei')).toBeTruthy();
   const toggle = () =>
@@ -6896,25 +6896,10 @@ test('a refused free mail names its cause and keeps the dialog open', async () =
 // MAIL-EVENT-01: the composed body travels when there is one, and an
 // unclear outcome is named as such - the request id makes a retry safe.
 test('a composed body travels as html and an unclear outcome keeps the dialog', async () => {
-  let fail = true;
   const { calls } = setup({
     documents: [finalized],
     compose: () => {
-      if (fail) throw new Error('Fiktive Antwort verloren');
-      return Response.json(
-        {
-          id: 'job-compose-2',
-          messageId: 'mail-compose-2',
-          idempotencyKey: 'mail-compose:fictional-2',
-          state: 'pending',
-          attempts: 0,
-          nextAttemptAt: '2030-10-26T10:00:00.000Z',
-          lastErrorCode: null,
-          createdAt: '2030-10-26T10:00:00.000Z',
-          sentAt: null,
-        },
-        { status: 201 },
-      );
+      throw new Error('Fiktive Antwort verloren');
     },
   });
   render(
@@ -6933,20 +6918,17 @@ test('a composed body travels as html and an unclear outcome keeps the dialog', 
   await waitFor(() =>
     expect(within(dialog).getByText(/Der Ausgang ist unklar/)).toBeTruthy(),
   );
-  // The dialog stays open and the gesture can only reach the same order.
-  expect(within(dialog).getByRole('button', { name: 'Senden' })).toBeTruthy();
-  const first = calls.filter((call) => call.url === '/api/v1/mail/compose');
-  expect(first).toHaveLength(1);
-  fail = false;
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Senden' }));
-  await screen.findByText(
-    'Mail in der Warteschlange. Den Versandstatus zeigt der Bereich „E-Mails“.',
-  );
-  const second = calls.filter((call) => call.url === '/api/v1/mail/compose');
-  expect(second).toHaveLength(2);
-  expect((second[1]!.body as { requestId: string }).requestId).toBe(
-    (second[0]!.body as { requestId: string }).requestId,
-  );
+  // An uncertain response must never initiate another send.
+  expect(
+    (
+      within(dialog).getByRole('button', {
+        name: 'Senden',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  expect(
+    calls.filter((call) => call.url === '/api/v1/mail/compose'),
+  ).toHaveLength(1);
 });
 
 test('a free mail without body sends no bodyHtml and the dialog cancels cleanly', async () => {
@@ -7167,7 +7149,7 @@ test('odd forwarding answers invent nothing and a toggled user is omitted', asyn
   expect(
     within(dialog).queryByRole('group', { name: 'Kopie an App-User' }),
   ).toBeNull();
-  expect(within(dialog).queryByText(/@example\.invalid/)).toBeNull();
+  expect(within(dialog).queryByText(/Kopie an .*@example\.invalid/)).toBeNull();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Senden' }));
   await screen.findByText(
     'Mail in der Warteschlange. Den Versandstatus zeigt der Bereich „E-Mails“.',
@@ -7281,13 +7263,13 @@ test('the free event mail applies a template and carries chosen attachments', as
     target: { value: mailTemplate.id },
   });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Übernehmen' }));
-  await within(dialog).findByText('Standard Datei');
+  await within(dialog).findAllByText('Standard Datei');
   expect(within(dialog).getByLabelText('Betreff')).toHaveProperty(
     'value',
     'Erinnerung für {{contact}}',
   );
   addAttachment(dialog, 'Angebot AN-2030-0001');
-  expect(within(dialog).getByText('Angebot AN-2030-0001')).toBeTruthy();
+  expect(within(dialog).getAllByText('Angebot AN-2030-0001')[0]).toBeTruthy();
   addAttachment(dialog, 'Fictional Datei');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Senden' }));
   await screen.findByText(
@@ -7328,7 +7310,7 @@ test('a free mail upload attaches the file and a placeholder without value is na
       files: [new File(['%PDF-1.4'], 'Plan.pdf', { type: 'application/pdf' })],
     },
   });
-  await within(dialog).findByText('Plan.pdf');
+  await within(dialog).findAllByText('Plan.pdf');
   fireEvent.change(within(dialog).getByLabelText('Betreff'), {
     target: { value: 'Summe {{total}}' },
   });
@@ -8833,3 +8815,64 @@ test.each([
     }
   },
 );
+
+test('a refused document mail links to the offending subject and preserves it', async () => {
+  setup({
+    documents: [finalized],
+    mailSend: () =>
+      Response.json({ error: 'missing_placeholder' }, { status: 400 }),
+  });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  const trigger = await screen.findByRole('button', {
+    name: 'Angebot AN-2030-0001 bereitstellen',
+  });
+  const dialog = await openMailSend(trigger);
+  fireEvent.change(within(dialog).getByLabelText('Betreff'), {
+    target: { value: 'Hallo {{location}}' },
+  });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Senden' }));
+  const locate = await within(dialog).findByRole('button', {
+    name: '{{location}} bearbeiten',
+  });
+  fireEvent.click(locate);
+  const subject = within(dialog).getByLabelText('Betreff') as HTMLInputElement;
+  expect(document.activeElement).toBe(subject);
+  expect(subject.value).toBe('Hallo {{location}}');
+  expect(subject.selectionStart).toBe(6);
+});
+
+test('a refused free mail points to its subject without discarding the draft', async () => {
+  setup({
+    documents: [finalized],
+    compose: () => Response.json({ error: 'invalid_content' }, { status: 400 }),
+  });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Neue Mail schreiben' }),
+  );
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Neue Mail schreiben',
+  });
+  fireEvent.change(within(dialog).getByLabelText('Betreff'), {
+    target: { value: 'Hallo {{bad_name}}' },
+  });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Senden' }));
+  fireEvent.click(
+    await within(dialog).findByRole('button', {
+      name: '{{bad_name}} bearbeiten',
+    }),
+  );
+  const subject = within(dialog).getByLabelText('Betreff') as HTMLInputElement;
+  expect(document.activeElement).toBe(subject);
+  expect(subject.value).toBe('Hallo {{bad_name}}');
+});
