@@ -1108,6 +1108,21 @@ test('"Antworten" drafts a reply to the sender and sends it as a reply', async (
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/v1/documents?'))
+        return Response.json([
+          {
+            id: 'fictional-doc',
+            number: 'RE-FIKTIV',
+            eventId: 'fictional-event',
+            state: 'final',
+          },
+          {
+            id: 'other-doc',
+            number: 'RE-FREMD',
+            eventId: 'other-event',
+            state: 'final',
+          },
+        ]);
       if (url.startsWith('/api/v1/website-inquiries'))
         return Response.json({ items: [], total: 0, offset: 0, limit: 25 });
       if (init?.method && init.method !== 'GET') {
@@ -1150,6 +1165,14 @@ test('"Antworten" drafts a reply to the sender and sends it as a reply', async (
   ).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Antworten' }));
   await screen.findByRole('heading', { name: 'Antworten' });
+  fireEvent.click(screen.getByRole('button', { name: 'Anhang hinzufügen' }));
+  expect(
+    await screen.findByRole('button', { name: 'RE-FIKTIV direkt anhängen' }),
+  ).toBeTruthy();
+  expect(screen.queryByText('RE-FREMD')).toBeNull();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'RE-FIKTIV direkt anhängen' }),
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
   await screen.findByText('Versand eingeplant.');
   const compose = posts.find((post) => post.url.endsWith('/compose'))!;
@@ -1157,6 +1180,7 @@ test('"Antworten" drafts a reply to the sender and sends it as a reply', async (
     to: 'a@example.invalid',
     subject: 'AW: Fiktiv offen 1',
     replyToMessageId: 'open-1',
+    documentIds: ['fictional-doc'],
   });
   expect(String(compose.body.bodyHtml)).toContain(
     '<blockquote><p>Fiktive Frage &lt;mit&gt; Zeichen</p></blockquote>',
@@ -1628,4 +1652,112 @@ test('a group shows its newest mail, opens on demand and the keyboard walks what
   await screen.findByRole('heading', { name: 'Hochzeit' });
   fireEvent.click(toggle);
   expect(document.querySelector('[data-mail-id="m3"]')).toBeNull();
+});
+
+test('reopened drafts retain attachments and can remove them after a failed send', async () => {
+  const writes: Record<string, unknown>[] = [];
+  const row = {
+    ...toolbarRows()[1]!,
+    id: 'draft-1',
+    direction: 'out',
+    subject: 'Fiktiver Entwurf',
+    to: 'fictional@example.invalid',
+    eventId: null,
+  };
+  let revision = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        writes.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+        return Response.json({
+          revision: String(++revision),
+          outgoingAttachments: [],
+        });
+      }
+      if (url.endsWith('/send'))
+        return Response.json(
+          { error: 'attachment_unavailable' },
+          { status: 409 },
+        );
+      if (url.includes('/messages/draft-1'))
+        return Response.json({
+          revision: '0',
+          bodyText: 'Fiktiver Text',
+          cc: '',
+          outgoingAttachments: [
+            { kind: 'file', id: 'file-1', filename: 'Fiktiv.pdf' },
+          ],
+        });
+      if (url.includes('/mail/messages?')) return Response.json([row]);
+      return Response.json([]);
+    }),
+  );
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Entwürfe' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Fiktiver Entwurf/ }),
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Entwurf bearbeiten' }),
+  );
+  expect(screen.getByText('Fiktiv.pdf')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    'Ein Anhang',
+  );
+  expect(writes[0]).toMatchObject({ fileIds: ['file-1'] });
+  fireEvent.click(screen.getByRole('button', { name: 'Fiktiv.pdf entfernen' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Als Entwurf speichern' }),
+  );
+  await waitFor(() =>
+    expect(writes[1]).toMatchObject({ fileIds: [], documentIds: [] }),
+  );
+});
+
+test('new mail handles unavailable libraries and adds and removes a chosen file', async () => {
+  let failing = true;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url === '/api/v1/library-files') {
+        if (failing) return Response.json({}, { status: 503 });
+        return Response.json([
+          {
+            id: 'file-2',
+            displayName: 'Fiktive Liste.pdf',
+            state: 'available',
+          },
+          { id: 'file-3', displayName: 'Archiv.pdf', state: 'archived' },
+          { id: 'file-4', state: 'available' },
+        ]);
+      }
+      return Response.json([]);
+    }),
+  );
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Neue Mail' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Anhang hinzufügen' }));
+  expect(
+    (await screen.findByText('Einige Dateien konnten nicht geladen werden.'))
+      .textContent,
+  ).toBeTruthy();
+  fireEvent.click(
+    within(
+      screen
+        .getByRole('group', { name: 'Dateien' })
+        .closest('.mail-picker') as HTMLElement,
+    ).getByRole('button', { name: 'Abbrechen' }),
+  );
+  failing = false;
+  fireEvent.click(screen.getByRole('button', { name: 'Anhang hinzufügen' }));
+  expect(await screen.findByText('Fiktive Liste.pdf')).toBeTruthy();
+  expect(screen.queryByText('Archiv.pdf')).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox', { name: /Fiktive Liste.pdf/ }));
+  fireEvent.click(screen.getByRole('button', { name: '1 Anhang hinzufügen' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Fiktive Liste.pdf entfernen' }),
+  );
+  expect(screen.queryByText('Fiktive Liste.pdf')).toBeNull();
 });

@@ -3781,3 +3781,167 @@ test('sending a reply marks the answered mail erledigt, a draft only when sent',
   );
   expect(audit.rows[0].n).toBe(2);
 });
+
+test('compose refuses a document from another event', async () => {
+  const { headers, csrf } = await signedIn();
+  const response = await app.inject({
+    method: 'POST',
+    url: '/api/v1/mail/compose',
+    headers: { ...headers, ...csrf },
+    payload: {
+      requestId: randomUUID(),
+      to: 'synthetic.contact@example.invalid',
+      subject: 'Fictional attachment',
+      eventId: await seedEvent(tenantId),
+      documentIds: [finalDocumentId],
+    },
+  });
+  expect(response.statusCode).toBe(409);
+  expect(response.json()).toEqual({ error: 'attachment_unavailable' });
+});
+
+test('draft attachment edits retain snapshots and reject stale or foreign event files', async () => {
+  const { headers, csrf } = await signedIn();
+  const file = await seedLibraryFile();
+  await pool.query(
+    'UPDATE library_files SET scoped_event_id=$1 WHERE tenant_id=$2 AND id=$3',
+    [eventId, tenantId, file.id],
+  );
+  const post = (payload: object) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/v1/mail/compose',
+      headers: { ...headers, ...csrf },
+      payload,
+    });
+  const created = await post({
+    requestId: randomUUID(),
+    to: 'synthetic.contact@example.invalid',
+    subject: 'Fictional draft',
+    eventId,
+    saveAsDraft: true,
+    documentIds: [finalDocumentId],
+    fileIds: [file.id],
+  });
+  expect(created.statusCode).toBe(202);
+  const id = created.json().messageId as string;
+  const get = () =>
+    app.inject({ method: 'GET', url: '/api/v1/mail/messages/' + id, headers });
+  const initial = (await get()).json();
+  expect(initial.outgoingAttachments).toHaveLength(2);
+  const put = (payload: object) =>
+    app.inject({
+      method: 'PUT',
+      url: '/api/v1/mail/messages/' + id,
+      headers: { ...headers, ...csrf },
+      payload: {
+        to: 'synthetic.contact@example.invalid',
+        subject: 'Fictional edit',
+        bodyHtml: '<p>Fictional</p>',
+        revision: initial.revision,
+        ...payload,
+      },
+    });
+  const rejected = await put({ documentIds: [foreignFinalDocumentId] });
+  expect(rejected.statusCode).toBe(409);
+  expect((await get()).json().revision).toBe(initial.revision);
+  const partial = await put({ documentIds: [] });
+  expect(partial.statusCode).toBe(200);
+  expect(partial.json().outgoingAttachments).toMatchObject([
+    { kind: 'file', id: file.id },
+  ]);
+  const edited = await put({
+    revision: partial.json().revision,
+    fileIds: [file.id],
+  });
+  expect(edited.statusCode).toBe(200);
+  expect((await get()).json().outgoingAttachments).toMatchObject([
+    { kind: 'file', id: file.id },
+  ]);
+  await pool.query(
+    "UPDATE library_files SET state='archived', archived_at=now() WHERE tenant_id=$1 AND id=$2",
+    [tenantId, file.id],
+  );
+  const send = await app.inject({
+    method: 'POST',
+    url: '/api/v1/mail/messages/' + id + '/send',
+    headers: { ...headers, ...csrf },
+    payload: { idempotencyKey: randomUUID(), revision: edited.json().revision },
+  });
+  expect(send.statusCode).toBe(409);
+  expect(send.json()).toEqual({ error: 'attachment_unavailable' });
+  expect(edited.json().outgoingAttachments).toMatchObject([
+    { kind: 'file', id: file.id },
+  ]);
+  expect(edited.json().hasAttachments).toBe(true);
+  const removed = await put({
+    revision: edited.json().revision,
+    documentIds: [],
+    fileIds: [],
+  });
+  expect(removed.statusCode).toBe(200);
+  expect(removed.json().outgoingAttachments).toEqual([]);
+  expect(removed.json().hasAttachments).toBe(false);
+  const retry = await app.inject({
+    method: 'POST',
+    url: '/api/v1/mail/messages/' + id + '/send',
+    headers: { ...headers, ...csrf },
+    payload: {
+      idempotencyKey: randomUUID(),
+      revision: removed.json().revision,
+    },
+  });
+  expect(retry.statusCode).toBe(201);
+});
+
+test('multiple files may exceed 10 MiB together and an oversized document is refused', async () => {
+  const { headers, csrf } = await signedIn();
+  const first = await seedLibraryFile();
+  const second = await seedLibraryFile();
+  await pool.query(
+    'UPDATE library_files SET size_bytes=$1 WHERE tenant_id=$2 AND id IN ($3,$4)',
+    [6 * 1024 * 1024, tenantId, first.id, second.id],
+  );
+  const response = await app.inject({
+    method: 'POST',
+    url: '/api/v1/mail/compose',
+    headers: { ...headers, ...csrf },
+    payload: {
+      requestId: randomUUID(),
+      to: 'fictional@example.invalid',
+      subject: 'Fictional',
+      fileIds: [first.id, second.id],
+    },
+  });
+  expect(response.statusCode).toBe(201);
+  const bytes = Buffer.alloc(10 * 1024 * 1024 + 1, 0x20);
+  bytes.write('%PDF-');
+  const hash = createHash('sha256').update(bytes).digest('hex');
+  await localStorageAdapter({
+    root: mailStoreRoot,
+    maxBytes: bytes.length,
+  }).put(hash + '.pdf', bytes);
+  const documentId = await seedDocument({
+    tenant: tenantId,
+    templateId: await seedTemplate(tenantId),
+    kind: 'invoice',
+    state: 'final',
+    number: 'RE-FIKTIV-GROSS',
+    pdfHash: hash,
+    eventId,
+  });
+  const oversized = await app.inject({
+    method: 'POST',
+    url: '/api/v1/mail/compose',
+    headers: { ...headers, ...csrf },
+    payload: {
+      requestId: randomUUID(),
+      to: 'fictional@example.invalid',
+      subject: 'Fictional',
+      eventId,
+      documentIds: [documentId],
+    },
+  });
+  expect(oversized.statusCode).toBe(409);
+  expect(oversized.json()).toEqual({ error: 'attachment_unavailable' });
+});

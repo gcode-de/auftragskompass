@@ -12,7 +12,7 @@ export function MailAttachmentPicker({
   groups: Group[];
   onAdd: (ids: string[]) => void;
   onCancel: () => void;
-  onUpload: () => void;
+  onUpload?: () => void;
 }) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
@@ -80,14 +80,16 @@ export function MailAttachmentPicker({
           );
         })}
       </div>
-      <button
-        type="button"
-        className="secondary-action"
-        disabled={selected.length > 0}
-        onClick={onUpload}
-      >
-        Vom Computer hochladen …
-      </button>
+      {onUpload && (
+        <button
+          type="button"
+          className="secondary-action"
+          disabled={selected.length > 0}
+          onClick={onUpload}
+        >
+          Vom Computer hochladen …
+        </button>
+      )}
       <div className="mail-picker-actions">
         <button type="button" className="secondary-action" onClick={onCancel}>
           Abbrechen

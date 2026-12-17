@@ -8,6 +8,10 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-54 (Kommunikation) – `feat: simplify mailbox attachments`.
+      Gemeinsame Anhangsauswahl für neue Mail, Antwort und Entwurf.
+      Abnahme sind erhaltene Anhänge beim Wiederöffnen und isolierte Eventdateien.
+
 - [x] DESIGN-53 (Aufgaben) – `feat: simplify task rescheduling`.
       Einzelne offene manuelle Aufgaben direkt am Datum verschieben. Morgen,
       nächsten Werktag (Mo–Fr) oder Datum wählen, Datum bestätigen und geschützt

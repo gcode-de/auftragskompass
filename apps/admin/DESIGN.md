@@ -948,3 +948,14 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   gespeicherte Aufgabenversion und erhält die übrigen Angaben. Automatische
   Erinnerungen und Aufgaben aus Abläufen oder Wiederholungen bleiben in ihrer
   bisherigen Bearbeitung. Nach dem Sortieren kehrt der Fokus zum Datum zurück.
+
+- **DESIGN-54 · Anhänge im Postfach:** Neue Mails, Antworten und bearbeitete
+  Entwürfe nutzen dieselbe Auswahl wie die Eventmail. Antworten bleiben nach
+  dem Einplanen im geöffneten Gespräch. Gewählte Dateien stehen einzeln mit
+  einer Entfernen-Aktion unter der Nachricht. Eingehende Anhänge werden nie
+  automatisch übernommen. Bei Eventbezug stehen dessen finale Dokumente und
+  zulässige Bibliotheksdateien zur Auswahl. Ohne Event erscheinen allgemeine
+  Bibliotheksdateien. Beim Speichern und Einplanen prüft der Server Zugehörigkeit,
+  Verfügbarkeit und die Grenzen von 10 MiB je Datei. Bestehende Anhänge behalten
+  ihre gespeicherten Dateireferenzen. Ein direkter Upload aus dem Postfach
+  bleibt bis zur Unterstützung einer Dateiüberprüfung deaktiviert.
