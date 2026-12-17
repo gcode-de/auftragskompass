@@ -3187,9 +3187,7 @@ test('a note becomes a task and both ways back stay wired', async () => {
   await screen.findByText('Aufgabe angelegt.');
   expect(posted).toBe(true);
   // The note links back; the record shows it in the details area.
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Details', exact: true }),
-  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Details' }));
   fireEvent.click(
     await screen.findByRole('button', { name: /^Zur Aufgabe: Notiz vom / }),
   );
