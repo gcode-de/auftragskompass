@@ -214,6 +214,27 @@ export function MailWorkspace({
         if (closeReader(false)) setFolder('Gesendet');
         return;
       }
+      // DESIGN-58 (Nr. 23): a task links back to its assigned message.
+      const sourceId = params.get('tasksource');
+      if (sourceId) {
+        if (!closeReader(false)) return;
+        const current = readSequence.current;
+        try {
+          const response = await fetch(
+            '/api/v1/mail/messages/' + encodeURIComponent(sourceId),
+          );
+          if (!response.ok) throw Error('load');
+          const result = (await response.json()) as Mail & Detail;
+          if (cancelled || current !== readSequence.current) return;
+          setFolder('Posteingang');
+          setSelected(result);
+          setDetail(result);
+        } catch {
+          if (!cancelled && current === readSequence.current)
+            setError('Die Quelle ist nicht mehr verfügbar.');
+        }
+        return;
+      }
       const id = params.get('message');
       if (!id || !closeReader(false)) return;
       const current = readSequence.current;
@@ -1687,6 +1708,28 @@ export function MailWorkspace({
                         : 'Erledigt'}
                     </button>
                   )}
+                  {/* DESIGN-58 (Nr. 23): an assigned message hands event,
+                      title and source to the record's task form; the due
+                      date stays empty for a deliberate choice. */}
+                  {selected.direction === 'in' &&
+                    selected.eventId &&
+                    folder !== 'Papierkorb' && (
+                      <a
+                        className="tertiary-action"
+                        href={
+                          '?ta_taskmail=' +
+                          encodeURIComponent(selected.id) +
+                          '#event-' +
+                          selected.eventId
+                        }
+                        aria-label={
+                          'Als Aufgabe: ' +
+                          (selected.subject || '(ohne Betreff)')
+                        }
+                      >
+                        Als Aufgabe
+                      </a>
+                    )}
                   {selected.direction === 'in' && folder !== 'Papierkorb' && (
                     <button
                       type="button"

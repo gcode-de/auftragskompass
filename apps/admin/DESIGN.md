@@ -523,6 +523,16 @@ nicht mehr verfügbar ist. Der Notiztext wird nie in die Aufgabenliste kopiert.
 Das Aufgabenformular nennt unter dem Titel „Quelle: Notiz vom <Zeitpunkt>“ und
 lässt das Fälligkeitsdatum leer, bis es bewusst gewählt ist.
 
+Die zweite Einheit führt dieselbe Quelle ins Postfach: Der Mailleser einer
+zugeordneten Eingangsnachricht trägt unter den Aktionen einen ruhigen Link
+„Als Aufgabe“ (`?ta_taskmail=<id>#event-<id>`), der die Eventakte mit
+vorgefülltem Aufgabenformular öffnet – Titel aus dem Betreff, „Quelle:
+Nachricht vom <Zeitpunkt>“, leere Fälligkeit. Ohne zugeordnetes Event fehlt
+der Link; die Eventzuordnung steht direkt daneben im Leser. „Zur Quelle“
+einer Nachrichtenaufgabe öffnet das Postfach mit der Nachricht
+(`#postfach?tasksource=<id>`); eine gelöschte Nachricht meldet dieselbe
+offene Hinweiszeile wie bei Notizen.
+
 Die Eventfilter zeigen keine technische Zeitzonenzeile; Zeiträume verwenden weiterhin die konfigurierte Geschäftszeitzone.
 
 Bei der Ressourcenzuweisung stehen Belegungsprüfung und die unverbindliche Vormerkung im Vordergrund; technische Zeitzonendetails bleiben der Oberfläche fern.

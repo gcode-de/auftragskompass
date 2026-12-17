@@ -3230,3 +3230,120 @@ test('a gone source says so instead of pretending', async () => {
   );
   await screen.findByText('Die Quelle ist nicht mehr verfügbar.');
 });
+
+// DESIGN-58 (Nr. 23, zweite Einheit): a mailbox link prefills the task form
+// from the assigned message; a foreign or gone message says so, and a mail
+// source task opens the message back in the mailbox.
+const mailMessageId = '44444444-4444-4444-8444-444444444444';
+test('a mail link prefills the task form with its subject', async () => {
+  window.history.replaceState(null, '', '/?ta_taskmail=' + mailMessageId);
+  let posted = false;
+  let lastBody: Record<string, unknown> | null = null;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, options?: RequestInit) => {
+      if (url === '/api/v1/mail/messages/' + mailMessageId)
+        return Response.json({
+          id: mailMessageId,
+          subject: 'Fiktive Rückfrage zur Abholung',
+          direction: 'in',
+          sendState: 'none',
+          eventId: 'synthetic-event',
+          createdAt: '2031-07-10T11:00:00Z',
+          sentAt: null,
+        });
+      if (url === '/api/v1/tasks' && options?.method === 'POST') {
+        posted = true;
+        lastBody = JSON.parse(String(options.body));
+        return Response.json(
+          {
+            ...sourcedTask,
+            id: 'task-mail',
+            source: { kind: 'mail', id: mailMessageId },
+          },
+          { status: 201 },
+        );
+      }
+      if (url.startsWith('/api/v1/tasks?')) return Response.json([]);
+      if (url.startsWith('/api/v1/reminders?')) return Response.json([]);
+      if (url !== '/api/v1/events/synthetic-event') return Response.json([]);
+      return Response.json({ ...detail, event: completeEvent() });
+    }),
+  );
+  render(<EventDetails {...nextProps()} />);
+  // The task area opens with the prefilled form; the due date stays empty.
+  expect(await screen.findByLabelText('Titel')).toHaveProperty(
+    'value',
+    'Fiktive Rückfrage zur Abholung',
+  );
+  expect(screen.getByLabelText('Fällig am')).toHaveProperty('value', '');
+  expect(screen.getByText(/^Quelle: Nachricht vom /)).toBeTruthy();
+  // A deliberate date and one save create exactly the sourced task.
+  fireEvent.change(screen.getByLabelText('Fällig am'), {
+    target: { value: '2031-07-15' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Aufgabe anlegen' }));
+  await screen.findByText('Aufgabe angelegt.');
+  expect(posted).toBe(true);
+  expect(lastBody).toMatchObject({
+    title: 'Fiktive Rückfrage zur Abholung',
+    dueDate: '2031-07-15',
+    source: { kind: 'mail', id: mailMessageId },
+  });
+  expect(new URLSearchParams(window.location.search).has('ta_taskmail')).toBe(
+    false,
+  );
+  window.history.replaceState(null, '', '/');
+});
+
+test('a mail of another event says the source is gone', async () => {
+  window.history.replaceState(null, '', '/?ta_taskmail=' + mailMessageId);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url === '/api/v1/mail/messages/' + mailMessageId)
+        return Response.json({
+          id: mailMessageId,
+          subject: 'Fremde Nachricht',
+          direction: 'in',
+          sendState: 'none',
+          eventId: 'other-event',
+          createdAt: '2031-07-10T11:00:00Z',
+          sentAt: null,
+        });
+      if (url !== '/api/v1/events/synthetic-event') return Response.json([]);
+      return Response.json({ ...detail, event: completeEvent() });
+    }),
+  );
+  render(<EventDetails {...nextProps()} />);
+  await screen.findByText('Die Quelle ist nicht mehr verfügbar.');
+  expect(screen.queryByLabelText('Titel')).toBeNull();
+  window.history.replaceState(null, '', '/');
+});
+
+test('a mail source task opens the message in the mailbox', async () => {
+  const mailTask = {
+    ...sourcedTask,
+    id: 'task-mail',
+    source: { kind: 'mail', id: mailMessageId },
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.startsWith('/api/v1/tasks?')) return Response.json([mailTask]);
+      if (url.startsWith('/api/v1/reminders?')) return Response.json([]);
+      if (url !== '/api/v1/events/synthetic-event') return Response.json([]);
+      return Response.json({ ...detail, event: completeEvent() });
+    }),
+  );
+  render(<EventDetails {...nextProps()} />);
+  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  fireEvent.click(screen.getByRole('button', { name: 'Aufgaben' }));
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Zur Quelle: Rückruf zur Abholung',
+    }),
+  );
+  expect(window.location.hash).toBe('#postfach?tasksource=' + mailMessageId);
+  window.location.hash = '';
+});

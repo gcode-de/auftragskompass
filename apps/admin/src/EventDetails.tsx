@@ -260,6 +260,7 @@ export function EventDetails({
   const sourceFocus = useRef<string | null>(null);
   const sourceSequence = useRef(0);
   const taskRequestFocus = useRef(false);
+  const taskSourceHandled = useRef(false);
   const taskRefreshSequence = useRef(0);
   const pointSequence = useRef(0);
   const handledPoint = useRef(0);
@@ -717,6 +718,55 @@ export function EventDetails({
     if (element) element.focus();
     else setMessage('Die Quelle ist nicht mehr verfügbar.');
   }, [area]);
+  // DESIGN-58 (Nr. 23, zweite Einheit): the mailbox hands an assigned
+  // message to the task form. Only a message of this event may become its
+  // source; a message that is gone says so instead of pretending.
+  useEffect(() => {
+    const messageId = linkedAction?.taskSource;
+    if (!messageId || !data || taskSourceHandled.current) return;
+    taskSourceHandled.current = true;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch(
+          '/api/v1/mail/messages/' + encodeURIComponent(messageId),
+        );
+        if (!response.ok) throw Error('load');
+        const mail = (await response.json()) as {
+          eventId?: string | null;
+          subject?: string;
+          sentAt?: string | null;
+          createdAt?: string;
+        };
+        if (cancelled) return;
+        if (mail.eventId !== data.event.id) {
+          setMessage('Die Quelle ist nicht mehr verfügbar.');
+          return;
+        }
+        const stamp = mail.sentAt ?? mail.createdAt;
+        const when = stamp
+          ? new Intl.DateTimeFormat('de-DE', {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            }).format(new Date(stamp))
+          : '';
+        const label = when ? 'Nachricht vom ' + when : 'Nachricht';
+        taskRequestFocus.current = true;
+        setTaskCreateRequest({
+          id: Date.now(),
+          title: (mail.subject ?? '').trim().slice(0, 200) || label,
+          source: { kind: 'mail', id: messageId },
+          sourceLabel: label,
+        });
+        setArea('tasks');
+      } catch {
+        if (!cancelled) setMessage('Die Quelle ist nicht mehr verfügbar.');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [data, linkedAction]);
   useEffect(() => {
     if (
       !pointRequest ||
@@ -2090,9 +2140,14 @@ export function EventDetails({
                     }));
                 }}
                 onOpenSource={(source) => {
-                  // DESIGN-58 (Nr. 23, first unit): notes open inside the
-                  // record; a message source has no record target yet.
-                  if (source.kind !== 'note') return;
+                  // DESIGN-58 (Nr. 23): notes open inside the record; an
+                  // assigned message opens back in the mailbox, where the
+                  // conversation lives.
+                  if (source.kind === 'mail') {
+                    window.location.hash =
+                      '#postfach?tasksource=' + encodeURIComponent(source.id);
+                    return;
+                  }
                   setArea('details');
                   sourceFocus.current = source.id;
                 }}

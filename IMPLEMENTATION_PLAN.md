@@ -8,7 +8,7 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
-- [ ] DESIGN-58 (Aufgaben) – `feat: create tasks from event notes and messages`.
+- [x] DESIGN-58 (Aufgaben) – `feat: create tasks from event notes and messages`.
       UX-Prüfung Nr. 23: Telefonabsprachen in eine Aufgabe überführen. Aus
       einer Event-Notiz oder zugeordneten Nachricht „Als Aufgabe" öffnen;
       Event, kurzer Titel und Quellenverweis (`tasks.source`, Migration
@@ -16,8 +16,10 @@
       gewählt. Erst „Aufgabe anlegen" speichert; danach zeigt die Notiz
       „Zur Aufgabe" und die Aufgabe „Zur Quelle". Der Quellentext wird nie
       in die Aufgabenliste kopiert. Erste Einheit (Datenmodell, Notizen,
-      Rückverfolgung) in diesem Commit; Zweite Einheit (zugeordnete
-      Nachrichten im Postfach, fehlendes Event gezielt nachfragen) folgt.
+      Rückverfolgung) in `d82c882`; Zweite Einheit (zugeordnete Nachrichten
+      im Postfach, `?ta_taskmail` in die Eventakte, „Zur Quelle" öffnet das
+      Postfach) folgt in diesem Eintrag. Ohne zugeordnetes Event fehlt der
+      Auftrag-link gezielt; die Zuordnung steht direkt im Mailleser daneben.
 
 - [x] DESIGN-57 (Kommunikation) – `feat: simplify delivery recovery`.
       Fehlgeschlagene Mails gezielt im Editor korrigieren, unklare Zustellung

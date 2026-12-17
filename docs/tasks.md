@@ -49,15 +49,19 @@ Kalender-Abo) stehen im
   einmal neu. Ein Event, das die gerade gesetzten Eventfilter ausschließen,
   öffnet sich erst ohne diese Filter.
 - **Quellen (DESIGN-58, Nr. 23):** Eine Aufgabe kann aus einer Event-Notiz
-  entstehen. „Als Aufgabe" in der Notiz öffnet das vorhandene Aufgabenformular
-  des Events mit Event, kurzem Titel und Quellenhinweis vorbelegt; die
-  Fälligkeit bleibt leer und wird bewusst gewählt, ein Termin wird nie aus
-  dem Notiztext geraten. Nur „Aufgabe anlegen" speichert; „Abbrechen" lässt
-  nichts zurück und ein zweiter bewusstter Auftrag bleibt möglich. Danach
-  zeigt die Notiz „Zur Aufgabe" und die Aufgabe „Zur Quelle"; ist die Quelle
-  gelöscht, sagt das die Oberfläche offen. Der Notiztext selbst wird nicht
-  in die Aufgabenliste kopiert. In der Gesamtliste ohne Event öffnet
-  „Zur Quelle" die Eventakte.
+  oder einer zugeordneten Nachricht im Postfach entstehen. „Als Aufgabe" in
+  der Notiz öffnet das vorhandene Aufgabenformular des Events; „Als Aufgabe"
+  im Mailleser führt über `?ta_taskmail=<id>#event-<id>` ins gleiche
+  Formular. Event, kurzer Titel (bei der Nachricht der Betreff) und
+  Quellenhinweis sind vorbelegt; die Fälligkeit bleibt leer und wird bewusst
+  gewählt, ein Termin wird nie aus Notiztext oder Betreff geraten. Nur
+  „Aufgabe anlegen" speichert; „Abbrechen" lässt nichts zurück und ein
+  zweiter bewusstter Auftrag bleibt möglich. Danach zeigt die Notiz „Zur
+  Aufgabe" und die Aufgabe „Zur Quelle"; die Nachricht öffnet sich dafür im
+  Postfach (`#postfach?tasksource=<id>`), ist die Quelle gelöscht, sagt das
+  die Oberfläche offen. Der Notiz- bzw. Nachrichtentext selbst wird nicht in
+  die Aufgabenliste kopiert. In der Gesamtliste ohne Event öffnet „Zur
+  Quelle" die Eventakte.
 
 ## Daten und API
 

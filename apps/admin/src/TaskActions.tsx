@@ -79,6 +79,7 @@ const requestKeys = [
   'ta_task',
   'ta_create',
   'ta_status',
+  'ta_taskmail',
 ];
 export type ActionRequest = {
   area: EventArea;
@@ -86,6 +87,8 @@ export type ActionRequest = {
   mail?: { templateId: string | null };
   create?: DocumentKind;
   status?: string;
+  // DESIGN-58 (Nr. 23): a mailbox message that prefills a new task's source.
+  taskSource?: string | null;
 };
 export function actionSearch(action: TaskAction, taskId: string) {
   const params = new URLSearchParams({ ta_task: taskId });
@@ -118,6 +121,10 @@ export function readActionRequest(
     return { area: 'files', taskId, create: create as DocumentKind };
   const status = value('ta_status');
   if (/^[a-z_]{1,40}$/.test(status)) return { area: 'details', taskId, status };
+  // DESIGN-58: the mailbox hands a message to the record's task form.
+  const taskmail = value('ta_taskmail');
+  if (uuid.test(taskmail))
+    return { area: 'tasks', taskId, taskSource: taskmail };
   const area = value('ta_area');
   if (area in areaLabels) return { area: area as EventArea, taskId };
   return null;
