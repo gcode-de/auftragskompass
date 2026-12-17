@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-53 (Aufgaben) – `feat: simplify task rescheduling`.
+      Einzelne offene manuelle Aufgaben direkt am Datum verschieben. Morgen,
+      nächsten Werktag (Mo–Fr) oder Datum wählen, Datum bestätigen und geschützt
+      zurücknehmen. Automatische und wiederkehrende Aufgaben bleiben getrennt.
+
 - [x] DESIGN-52 (Dokumente) – `feat: simplify receivables work queue`.
       Offene oder überfällige Rechnungen aus der gefilterten Liste bearbeiten.
       Reihenfolge, Fristen, Nachrichten und ungeklärte Zahlungen sichtbar halten.

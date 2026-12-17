@@ -503,6 +503,9 @@ test('the task routes need a session, CSRF and valid input', async () => {
   };
   try {
     expect((await app.inject('/api/v1/tasks')).statusCode).toBe(401);
+    const defaults = await app.inject({ url: '/api/v1/tasks', cookies });
+    expect(defaults.statusCode).toBe(200);
+    expect(defaults.headers['x-tenant-time-zone']).toBe('Europe/Berlin');
     expect(
       (await app.inject({ url: '/api/v1/tasks?status=later', cookies }))
         .statusCode,
@@ -533,6 +536,7 @@ test('the task routes need a session, CSRF and valid input', async () => {
       url: `/api/v1/tasks?status=open&eventId=${fair}`,
       cookies,
     });
+    expect(listed.headers['x-tenant-time-zone']).toBe('Europe/Berlin');
     expect(listed.statusCode).toBe(200);
     expect(listed.json().map((t: { id: string }) => t.id)).toEqual([task.id]);
     const update = { ...body, status: 'done', version: 1 };

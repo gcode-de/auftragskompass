@@ -940,3 +940,11 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   Nachrichten stehen auf Eventebene mit Eventzeitzone, ersatzweise UTC.
   Geplante und unklare Sendungen bleiben sichtbar. Die Ansicht sendet keine
   Nachrichten und erfasst keine Zahlungen automatisch.
+
+- **DESIGN-53 · Aufgaben verschieben:** Das Fälligkeitsdatum einer offenen
+  manuellen Aufgabe öffnet direkt die Datumsauswahl. Morgen und der nächste
+  Werktag berücksichtigen den Mandantentag. Werktage sind Montag bis Freitag.
+  Vor der Übernahme erscheint das vollständige Datum. Rücknahme nutzt die
+  gespeicherte Aufgabenversion und erhält die übrigen Angaben. Automatische
+  Erinnerungen und Aufgaben aus Abläufen oder Wiederholungen bleiben in ihrer
+  bisherigen Bearbeitung. Nach dem Sortieren kehrt der Fokus zum Datum zurück.
