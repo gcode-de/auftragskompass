@@ -1,5 +1,6 @@
 import { expireTenant } from './reservations.js';
 import { createHash, randomUUID } from 'node:crypto';
+import { Temporal } from '@js-temporal/polyfill';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { reservations, resources, resourceUnits } from './schema.js';
@@ -13,6 +14,11 @@ export type ResourceAssignment = {
   baseStart?: string;
   baseEnd?: string;
 };
+export type HoldCallback = {
+  date: string;
+  channel: 'phone' | 'email' | 'other';
+};
+
 export type ReservableEvent = {
   id: string;
   status: string;
@@ -146,6 +152,8 @@ export async function resourcePlan(
         !conflicts.some(
           (row) => row.state === 'booked' || row.state === 'blocked',
         ),
+      expiresAt:
+        old?.state === 'hold' ? (old.expiresAt?.toISOString() ?? null) : null,
       old,
     };
   });
@@ -158,7 +166,22 @@ export async function assignEventResources(
   actorId: string,
   event: ReservableEvent,
   assignments: ResourceAssignment[],
+  callback?: HoldCallback,
 ) {
+  if (callback) {
+    if (
+      event.status !== 'option' ||
+      !assignments.length ||
+      !['phone', 'email', 'other'].includes(callback.channel) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(callback.date)
+    )
+      throw new ResourcePlanError('invalid_callback');
+    try {
+      Temporal.PlainDate.from(callback.date, { overflow: 'reject' });
+    } catch {
+      throw new ResourcePlanError('invalid_callback');
+    }
+  }
   if (['cancelled', 'unavailable'].includes(event.status) && assignments.length)
     throw new ResourcePlanError('event_unavailable');
   await expireTenant(tx, tenantId);
@@ -222,5 +245,23 @@ export async function assignEventResources(
       expiresAt: state === 'hold' ? (old?.expiresAt ?? null) : null,
     });
     await appendAudit(tx, tenantId, 'reservation.created', actorId, id);
+  }
+  if (callback) {
+    const channel = {
+      phone: 'Telefon',
+      email: 'E-Mail',
+      other: 'Sonstiger Kontaktweg',
+    }[callback.channel];
+    const title = 'Wiedervorlage · ' + channel;
+    // The tenant lock serializes saves. Repeated requests cannot create a second
+    // open task for the same event, date and channel.
+    await tx.execute(sql`
+      INSERT INTO tasks (tenant_id, event_id, title, description, due_date, created_by)
+      SELECT ${tenantId}::uuid, ${event.id}::uuid, ${title}, '', ${callback.date}::date, ${actorId}::uuid
+      WHERE NOT EXISTS (
+        SELECT 1 FROM tasks WHERE tenant_id = ${tenantId}::uuid
+          AND event_id = ${event.id}::uuid AND title = ${title}
+          AND due_date = ${callback.date}::date AND status = 'open'
+      )`);
   }
 }

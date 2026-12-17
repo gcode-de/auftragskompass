@@ -2195,3 +2195,166 @@ test('schedule preview is read-only and a competing reservation prevents atomic 
     await app.close();
   }
 });
+
+test('hold callbacks are validated, atomic and deduplicated without changing reservations', async () => {
+  const repo = eventRepository(pool, tenantId);
+  const box = await resourceRepository(pool, tenantId).save(actorId, {
+    name: 'Fictional callback box',
+    code: 'SYN-CALLBACK',
+    category: 'Fictional',
+    description: '',
+    quantity: 1,
+    beforeDays: 1,
+    afterDays: 1,
+    blocked: false,
+    state: 'active',
+    position: 0,
+  });
+  const unit = (await reservationRepository(pool, tenantId).units(box.id))[0]!;
+  const base = {
+    ...input,
+    status: 'option' as const,
+    eventDate: '2035-06-10',
+    startsAt: null,
+    endsAt: null,
+    primaryContactId: null,
+    additionalContactIds: [],
+    eventTypeId: null,
+    packageId: null,
+    locationId: null,
+  };
+  const initial = await repo.save(actorId, base);
+  const assignments = [{ unitId: unit.id, periodSource: 'event' as const }];
+  const callback = { date: '2035-06-08', channel: 'phone' as const };
+  await expect(
+    repo.save(actorId, base, initial.id, initial.version, assignments, false, {
+      ...callback,
+      date: '2035-02-30',
+    }),
+  ).rejects.toThrow('invalid_callback');
+  await expect(
+    repo.save(
+      actorId,
+      { ...base, status: 'booked' },
+      initial.id,
+      initial.version,
+      assignments,
+      false,
+      callback,
+    ),
+  ).rejects.toThrow('invalid_callback');
+  await expect(
+    repo.save(actorId, base, initial.id, initial.version, [], false, callback),
+  ).rejects.toThrow('invalid_callback');
+  const config = {
+    origin: 'https://admin.example.invalid',
+    tenantId,
+    clientId: 'synthetic',
+    clientSecret: 'synthetic',
+  };
+  const app = createHealthServer(
+    loadRuntimeConfig(
+      {
+        AK_DB_HOST: 'synthetic',
+        AK_DB_NAME: 'synthetic',
+        AK_DB_USER: 'synthetic',
+        AK_DB_PASSWORD_FILE: 'synthetic',
+        AK_LOG_LEVEL: 'silent',
+      },
+      () => 'synthetic-long-secret',
+    ),
+    { database: async () => true, worker: async () => true },
+  );
+  await registerAuth(
+    app,
+    pool,
+    config,
+    (await syntheticGoogle(config)).provider,
+  );
+  registerEventRoutes(app, pool, tenantId);
+  const auth = {
+    cookies: { '__Host-ak-session': 'synthetic-events' },
+    headers: {
+      origin: config.origin,
+      'x-csrf-token': digest('csrf:synthetic-events'),
+    },
+  };
+  const url = '/api/v1/events/' + initial.id;
+  const payload = { ...base, version: initial.version, assignments, callback };
+  try {
+    const invalid = await app.inject({
+      method: 'PUT',
+      url,
+      ...auth,
+      payload: { ...payload, status: 'booked' },
+    });
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.json()).toEqual({ error: 'invalid_callback' });
+    const saved = await app.inject({ method: 'PUT', url, ...auth, payload });
+    expect(saved.statusCode).toBe(200);
+    const held = saved.json() as { id: string; version: number };
+    const detail = await app.inject({ method: 'GET', url, ...auth });
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json().openTasks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          title: 'Wiedervorlage · Telefon',
+          dueDate: callback.date,
+        }),
+      ]),
+    );
+    const retry = await app.inject({ method: 'PUT', url, ...auth, payload });
+    expect(retry.statusCode).toBe(409);
+    await pool.query(
+      "UPDATE reservations SET expires_at=$1 WHERE tenant_id=$2 AND event_id=$3 AND state='hold'",
+      ['2035-06-07T10:00:00Z', tenantId, held.id],
+    );
+    const availability = await app.inject({
+      method: 'GET',
+      url: url + '/availability',
+      ...auth,
+    });
+    expect(availability.statusCode).toBe(200);
+    expect(availability.json()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          unitId: unit.id,
+          selected: true,
+          expiresAt: '2035-06-07T10:00:00.000Z',
+        }),
+      ]),
+    );
+    const repeat = await app.inject({
+      method: 'PUT',
+      url,
+      ...auth,
+      payload: { ...payload, version: held.version },
+    });
+    expect(repeat.statusCode).toBe(200);
+  } finally {
+    await app.close();
+  }
+  const tasks = await pool.query(
+    'SELECT title, due_date::text FROM tasks WHERE tenant_id=$1 AND event_id=$2',
+    [tenantId, initial.id],
+  );
+  expect(tasks.rows).toEqual([
+    { title: 'Wiedervorlage · Telefon', due_date: '2035-06-08' },
+  ]);
+  const before = await pool.query(
+    'SELECT expires_at, state FROM reservations WHERE tenant_id=$1 AND event_id=$2',
+    [tenantId, initial.id],
+  );
+  await pool.query(
+    'UPDATE tasks SET due_date=$1 WHERE tenant_id=$2 AND event_id=$3',
+    ['2035-06-09', tenantId, initial.id],
+  );
+  const after = await pool.query(
+    'SELECT expires_at, state FROM reservations WHERE tenant_id=$1 AND event_id=$2',
+    [tenantId, initial.id],
+  );
+  expect(after.rows).toEqual(before.rows);
+  expect(after.rows).toEqual([
+    { expires_at: new Date('2035-06-07T10:00:00Z'), state: 'hold' },
+  ]);
+});

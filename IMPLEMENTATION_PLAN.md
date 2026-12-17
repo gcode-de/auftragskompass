@@ -8,6 +8,10 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-49 (Disposition) – `feat: plan callbacks with resource holds`.
+      Beim Vormerken optional eine datierte Wiedervorlage mit Kanal anlegen.
+      Abnahme sind getrennte Fristen und keine doppelten Aufgaben bei Wiederholung.
+
 - [x] DESIGN-48 (Eventakte) – `feat: preview event schedule changes`.
       Betroffene Ressourcen vor Terminänderung mit Puffern und manuellen Zeiten
       prüfen. Übernahme ausdrücklich bestätigen, Konflikte und Entwurf erhalten.

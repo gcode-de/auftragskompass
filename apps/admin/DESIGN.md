@@ -905,3 +905,12 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   werden. Die Übernahme prüft den aktuellen Stand erneut. Bei Konflikten bleibt
   die Eingabe erhalten und die bisherige Buchung bestehen. Ohne zugewiesene
   Einheiten bleibt das Speichern beim Verlassen des Feldes möglich.
+
+- **DESIGN-49 · Wiedervorlage bei Vormerkung:** Bei ausgewählten Ressourcen
+  und Buchungsstatus „Option“ erscheint die vorhandene Ablaufzeit je Einheitengruppe
+  in der Eventzeitzone. Ohne Frist steht „Kein automatischer Ablauf“.
+  Freiwillig lässt sich eine Wiedervorlage mit
+  Datum und Kontaktweg anlegen. Beide Angaben bleiben zunächst leer. Die
+  Aufgabe erscheint in der Eventakte unter Aufgaben. Ihre Bearbeitung verändert
+  die Belegung und deren Ablaufzeit nicht. Wiederholte Speicherung erzeugt
+  keine zweite offene Aufgabe mit gleichem Datum und Kontaktweg.

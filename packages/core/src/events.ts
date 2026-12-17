@@ -9,6 +9,7 @@ import {
   resourcePlan,
   ResourcePlanError,
   type ResourceAssignment,
+  type HoldCallback,
 } from './event-reservations.js';
 import { retainedAssignments } from './schedule-preview.js';
 import { transitionEventReservations } from './reservations.js';
@@ -863,6 +864,7 @@ export function eventRepository(pool: Connection, tenantId: string) {
       version?: number,
       assignments?: ResourceAssignment[],
       scheduleReviewed = false,
+      callback?: HoldCallback,
     ) {
       return db
         .transaction(async (tx) => {
@@ -1129,6 +1131,8 @@ export function eventRepository(pool: Connection, tenantId: string) {
             if (!same)
               await insertEventNote(tx, tenantId, actorId, eventId, note);
           }
+          if (callback && !assignments)
+            throw new ResourcePlanError('invalid_callback');
           if (assignments)
             await assignEventResources(
               tx,
@@ -1136,6 +1140,7 @@ export function eventRepository(pool: Connection, tenantId: string) {
               actorId,
               { id: eventId, ...values },
               assignments,
+              callback,
             );
           // RES-AUTO-01 ("erst bei Gebucht"): turning booked reserves from the
           // accepted documents; an explicit assignment stays the operator's.
@@ -1272,6 +1277,7 @@ export const resourceAvailabilitySchema = {
     'afterDays',
     'startsAt',
     'endsAt',
+    'expiresAt',
     'reason',
     'conflicts',
     'available',
@@ -1291,6 +1297,7 @@ export const resourceAvailabilitySchema = {
     afterDays: { type: 'integer' },
     startsAt: timestampOrNull,
     endsAt: timestampOrNull,
+    expiresAt: timestampOrNull,
     reason: timestampOrNull,
     available: { type: 'boolean' },
     conflicts: {
@@ -2234,6 +2241,7 @@ export function registerEventRoutes(
       version: number;
       assignments?: ResourceAssignment[];
       scheduleReviewed?: boolean;
+      callback?: HoldCallback;
     };
   }>(
     '/api/v1/events/:id',
@@ -2254,6 +2262,15 @@ export function registerEventRoutes(
             ...eventCancellationFields,
             version,
             scheduleReviewed: { type: 'boolean' },
+            callback: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['date', 'channel'],
+              properties: {
+                date: { type: 'string', format: 'date' },
+                channel: { type: 'string', enum: ['phone', 'email', 'other'] },
+              },
+            },
             assignments: {
               type: 'array',
               maxItems: 50,
@@ -2289,6 +2306,7 @@ export function registerEventRoutes(
             request.body.version,
             request.body.assignments,
             request.body.scheduleReviewed,
+            request.body.callback,
           );
         });
       } catch (error) {

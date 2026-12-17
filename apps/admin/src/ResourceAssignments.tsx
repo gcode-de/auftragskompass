@@ -25,6 +25,7 @@ type Unit = {
   afterDays: number;
   startsAt: string | null;
   endsAt: string | null;
+  expiresAt: string | null;
   available: boolean;
   reason: string | null;
   conflicts: {
@@ -154,6 +155,8 @@ export function ResourceAssignments({
           : ''),
     ),
     [dateDerived, setDateDerived] = useState(Boolean(event.startsAt));
+  const [bookingStatus, setBookingStatus] = useState(event.status),
+    [callbackEnabled, setCallbackEnabled] = useState(false);
   const touched = useRef(new Set<string>());
   const [suggestionsRequested, setSuggestionsRequested] = useState(false);
   const [suggestions, setSuggestions] = useState<{
@@ -445,7 +448,21 @@ export function ResourceAssignments({
             endsAt: end.kind === 'unique' ? end.instant : null,
             assignments,
           }
-        : { ...event, status: value(data, 'bookingStatus'), assignments };
+        : {
+            ...event,
+            status: value(data, 'bookingStatus'),
+            assignments,
+            ...(value(data, 'bookingStatus') === 'option' &&
+            callbackEnabled &&
+            assignments.length
+              ? {
+                  callback: {
+                    date: value(data, 'callbackDate'),
+                    channel: value(data, 'callbackChannel'),
+                  },
+                }
+              : {}),
+          };
       const response = await fetch(path, {
         method: 'PUT',
         headers: {
@@ -495,6 +512,7 @@ export function ResourceAssignments({
       }
       // The PUT is confirmed. Report it first; a failing reload is a refresh
       // problem, not a reason to submit the booking again.
+      setCallbackEnabled(false);
       setMessage('Zuweisung gespeichert.');
       dirty.current = false;
       onDirtyChange?.(false);
@@ -580,6 +598,12 @@ export function ResourceAssignments({
   }
   function manual(unit: Unit) {
     return (sources[unit.unitId] ?? unit.periodSource) === 'manual';
+  }
+  const selectedUnits = units.filter((unit) => selected.has(unit.unitId));
+  const expiryGroups = new Map<string | null, Unit[]>();
+  for (const unit of selectedUnits) {
+    const expiry = unit.expiresAt ?? null;
+    expiryGroups.set(expiry, [...(expiryGroups.get(expiry) ?? []), unit]);
   }
   const commonBuffer =
     units.length > 0 &&
@@ -667,7 +691,13 @@ export function ResourceAssignments({
           <legend>Buchungsstatus</legend>
           <label>
             Buchungsstatus
-            <select name="bookingStatus" defaultValue={event.status}>
+            <select
+              name="bookingStatus"
+              value={bookingStatus}
+              onChange={(e) =>
+                setBookingStatus(e.target.value as typeof event.status)
+              }
+            >
               {statuses.map((code) => (
                 <option key={code} value={code}>
                   {statusName(code)}
@@ -1004,6 +1034,50 @@ export function ResourceAssignments({
             );
           })}
         </div>
+        {!importReview && bookingStatus === 'option' && selected.size > 0 && (
+          <fieldset
+            disabled={busy || loading || !loaded || locked || unconfirmed}
+          >
+            <legend>Vormerkung</legend>
+            {Array.from(expiryGroups, ([expiry, group]) => (
+              <p key={expiry ?? 'none'}>
+                {expiryGroups.size > 1 &&
+                  group
+                    .map((unit) => unit.name + ' · Einheit ' + unit.ordinal)
+                    .join(', ') + ' · '}
+                {expiry
+                  ? 'Vormerkung läuft ab: ' + time(expiry)
+                  : 'Vormerkung: Kein automatischer Ablauf'}
+              </p>
+            ))}
+            <p>Die Wiedervorlage ändert die Belegung und ihre Frist nicht.</p>
+            <label>
+              <input
+                type="checkbox"
+                checked={callbackEnabled}
+                onChange={(e) => setCallbackEnabled(e.target.checked)}
+              />
+              Wiedervorlage anlegen
+            </label>
+            {callbackEnabled && (
+              <>
+                <label>
+                  Wiedervorlage am{' '}
+                  <input name="callbackDate" type="date" required />
+                </label>
+                <label>
+                  Kontaktweg
+                  <select name="callbackChannel" required defaultValue="">
+                    <option value="">Bitte wählen</option>
+                    <option value="phone">Telefon</option>
+                    <option value="email">E-Mail</option>
+                    <option value="other">Sonstiger Kontaktweg</option>
+                  </select>
+                </label>
+              </>
+            )}
+          </fieldset>
+        )}
         <div className="resource-assign-save">
           <span aria-live="polite">{selected.size} ausgewählt</span>
           <button

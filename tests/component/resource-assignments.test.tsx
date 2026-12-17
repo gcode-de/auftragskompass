@@ -1167,3 +1167,95 @@ test('import event time changes invalidate every unit while status changes prese
     screen.getAllByText('Geändert; Verfügbarkeit erneut prüfen.'),
   ).toHaveLength(2);
 });
+
+test('a hold can include an optional callback without a preset date', async () => {
+  const fetcher = vi.fn(async (_url: string, options?: RequestInit) =>
+    options ? Response.json(event) : Response.json([resource]),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <ResourceAssignments
+      event={event}
+      csrfToken="csrf"
+      onChanged={vi.fn().mockResolvedValue(undefined)}
+    />,
+  );
+  await screen.findByLabelText('Fictional box · Einheit 1 zuweisen');
+  fireEvent.click(screen.getByLabelText('Fictional box · Einheit 1 zuweisen'));
+  fireEvent.change(screen.getByLabelText('Buchungsstatus'), {
+    target: { value: 'option' },
+  });
+  fireEvent.click(screen.getByLabelText('Wiedervorlage anlegen'));
+  expect(
+    (screen.getByLabelText('Wiedervorlage am') as HTMLInputElement).value,
+  ).toBe('');
+  fireEvent.change(screen.getByLabelText('Wiedervorlage am'), {
+    target: { value: '2030-10-12' },
+  });
+  fireEvent.change(screen.getByLabelText('Kontaktweg'), {
+    target: { value: 'phone' },
+  });
+  fireEvent.submit(document.querySelector('.resource-assign form')!);
+  await screen.findByText('Zuweisung gespeichert.');
+  const call = fetcher.mock.calls.find(
+    ([, options]) => options?.method === 'PUT',
+  )!;
+  expect(JSON.parse(String(call[1]?.body)).callback).toEqual({
+    date: '2030-10-12',
+    channel: 'phone',
+  });
+});
+
+test('selected hold expiry is shown separately from the callback date', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json([
+        { ...resource, selected: true, expiresAt: '2030-10-12T10:00:00Z' },
+      ]),
+    ),
+  );
+  render(
+    <ResourceAssignments
+      event={{ ...event, status: 'option' }}
+      csrfToken="csrf"
+      onChanged={vi.fn()}
+    />,
+  );
+  expect(await screen.findByText(/Vormerkung läuft ab/)).toBeTruthy();
+  fireEvent.click(screen.getByLabelText('Wiedervorlage anlegen'));
+  expect(
+    (screen.getByLabelText('Wiedervorlage am') as HTMLInputElement).value,
+  ).toBe('');
+});
+
+test('different hold deadlines are named per unit and new selections have no automatic expiry', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json([
+        { ...resource, selected: true, expiresAt: '2030-10-12T10:00:00Z' },
+        {
+          ...resource,
+          unitId: 'second',
+          ordinal: 2,
+          selected: true,
+          expiresAt: null,
+        },
+      ]),
+    ),
+  );
+  render(
+    <ResourceAssignments
+      event={{ ...event, status: 'option' }}
+      csrfToken="csrf"
+      onChanged={vi.fn()}
+    />,
+  );
+  expect(
+    await screen.findByText(/Einheit 1 · Vormerkung läuft ab/),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(/Einheit 2 · Vormerkung: Kein automatischer Ablauf/),
+  ).toBeTruthy();
+});

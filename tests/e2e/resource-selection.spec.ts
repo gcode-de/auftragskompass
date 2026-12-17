@@ -136,6 +136,24 @@ for (const width of [320, 390, 1280]) {
     await expect(
       page.locator('.resource-assign-state[data-state=stale]'),
     ).toHaveCount(0);
+    const callback = page.getByLabel('Wiedervorlage anlegen');
+    await callback.check();
+    await expect(page.getByLabel('Wiedervorlage am')).toHaveValue('');
+    await expect(page.getByLabel('Kontaktweg')).toHaveValue('');
+    await page.getByLabel('Wiedervorlage am').fill('2031-07-10');
+    await page.getByLabel('Kontaktweg').selectOption('phone');
+    await page
+      .getByText('Die Wiedervorlage ändert die Belegung und ihre Frist nicht.')
+      .scrollIntoViewIfNeeded();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    if (process.env.AK_RESOURCE_SCREENSHOTS) {
+      await page.screenshot({ path: `/tmp/ak-callback-${width}.png` });
+    }
+    await callback.uncheck();
     const summary = rows.first().locator('summary');
     await summary.focus();
     await page.keyboard.press('Enter');
