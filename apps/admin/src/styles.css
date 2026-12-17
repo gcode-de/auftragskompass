@@ -10493,3 +10493,35 @@ input[type='checkbox'].switch:disabled {
   gap: 0.5rem;
   grid-column: 1 / -1;
 }
+
+/* DESIGN-60 (Nr. 25): the release trail beside the print layout decision.
+   Status stays text; only the failure message wears the alert ink. */
+.print-layout-releases {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+.print-layout-file-message:not(:empty) {
+  color: var(--alert-ink);
+}
+.print-layout-active-entry,
+.print-layout-history-entry {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.print-layout-history-entry {
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+.print-layout-history summary {
+  cursor: pointer;
+}
+.print-layout-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+}

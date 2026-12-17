@@ -771,6 +771,20 @@ rechnet die Oberfläche in die Mandantenzeitzone. Das Speichern einer
 Vereinbarung verändert keine Reservierung. Bei 320 px bleibt das Formular
 einspaltig und die Bereichsleiste ohne Quetschung bedienbar.
 
+### Drucklayout-Freigaben (DESIGN-60, Nr. 25)
+
+Die Sidebar führt neben der PRINT-01-Festlegung die Freigabe des
+Drucklayouts: Die neueste Datei ist die aktive, mit Dateiname, Version,
+Freigabezeile („Freigegeben von <E-Mail> am <Zeitpunkt>“ oder „Freigabe
+ausstehend“) und Gerätestand („Auf Gerät geprüft am <Zeitpunkt>“ /
+„Nicht auf Gerät geprüft“) sowie den ruhigen Aktionen „Freigeben“,
+„Auf Gerät prüfen“ und „Gerätestand zurücknehmen“. Ältere Versionen stehen
+zugeklappt unter „Verlauf (n)“, jede mit denselben Angaben und Aktionen.
+Zeiten rechnet die Oberfläche in die Mandantenzeitzone; nur die
+Fehlermeldung trägt `alert-ink`. Eine Freigabe wird nie geerbt: Eine neue
+Datei zeigt „Freigabe ausstehend“, auch wenn eine ältere Version
+freigegeben ist.
+
 ## Bookitup-Angleichung (UI-BKP, 25.11.2026)
 
 Gemessene Werte und Abweichungen stehen im

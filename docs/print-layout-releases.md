@@ -42,6 +42,12 @@ fremde Events und `other`-Uploads antworten 404, ungültige Bodies 400.
 
 ## Bedienung
 
-Die Eventakte zeigt den aktiven Dateinamen mit Version, Freigabe und
-Gerätestand; ältere Versionen stehen unter „Verlauf“ (Zweite Einheit). Bis
-dahin steht nur die API.
+Die Sidebar nennt neben der PRINT-01-Festlegung den aktiven (neuesten)
+Dateinamen mit Version, Freigabezeile („Freigegeben von <E-Mail> am
+<Zeitpunkt>“ oder „Freigabe ausstehend“) und Gerätestand („Auf Gerät
+geprüft am <Zeitpunkt>“ / „Nicht auf Gerät geprüft“) mit den ruhigen
+Aktionen „Freigeben“, „Auf Gerät prüfen“ und „Gerätestand zurücknehmen“.
+Ältere Versionen stehen aufgeklärt unter „Verlauf (n)“ mit denselben
+Angaben und Aktionen. Alle Zeiten rechnet die Oberfläche in die
+Mandantenzeitzone. Eine neue Datei zeigt „Freigabe ausstehend“, auch wenn
+eine ältere Version freigegeben ist; Freigaben werden nie geerbt.

@@ -1931,6 +1931,7 @@ export function EventDetails({
                       eventId={data.event.id}
                       csrfToken={csrfToken}
                       revision={dispatchRevision}
+                      timeZone={data.event.timeZone}
                     />
                     <EventOrderFolder
                       key={'folder:' + data.event.id}
