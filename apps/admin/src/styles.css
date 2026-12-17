@@ -10078,3 +10078,19 @@ input[type='checkbox'].switch:disabled {
   margin: 0.25rem 0;
   padding-inline-start: 1.25rem;
 }
+
+.contact-picker-selected {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.contact-picker-selected > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+}

@@ -1465,19 +1465,28 @@ test('the main contact is excluded from further contacts and changing it clears 
   fireEvent.click(
     await screen.findByRole('button', { name: /Synthetic main/ }),
   );
-  const additional = screen.getByLabelText(
-    'Weitere Kontakte',
-  ) as HTMLSelectElement;
-  expect(
-    within(additional).queryByRole('option', { name: 'Synthetic main' }),
-  ).toBeNull();
-  fireEvent.change(additional, { target: { value: 'contact-extra' } });
-  expect(additional.value).toBe('contact-extra');
+  const additional = within(
+    screen.getByRole('group', { name: 'Weitere Kontakte' }),
+  );
+  fireEvent.change(additional.getByLabelText('Weitere Kontakte suchen'), {
+    target: { value: 'Synthetic' },
+  });
+  const main = await additional.findByRole('button', {
+    name: /Synthetic main/,
+  });
+  expect((main as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(
+    await additional.findByRole('button', { name: /Synthetic extra/ }),
+  );
   fireEvent.change(search, { target: { value: 'Synthetic extra' } });
   fireEvent.click(
-    await screen.findByRole('button', { name: /Synthetic extra/ }),
+    await within(search.closest('.contact-picker')!).findByRole('button', {
+      name: /Synthetic extra/,
+    }),
   );
-  expect(additional.value).toBe('');
+  expect(
+    additional.queryByRole('button', { name: /Synthetic extra.*entfernen/ }),
+  ).toBeNull();
   fireEvent.submit(
     screen.getByRole('button', { name: 'Event speichern' }).closest('form')!,
   );
@@ -1683,8 +1692,10 @@ test('duplicating an event preserves every advanced value for editing', async ()
       .value,
   ).toBe('<strong>Fictional</strong>');
   expect(
-    (screen.getByLabelText('Weitere Kontakte') as HTMLSelectElement).value,
-  ).toBe('');
+    within(
+      screen.getByRole('group', { name: 'Weitere Kontakte' }),
+    ).queryAllByRole('button', { name: /entfernen/ }),
+  ).toHaveLength(0);
   fireEvent.submit(
     screen.getByRole('button', { name: 'Event speichern' }).closest('form')!,
   );

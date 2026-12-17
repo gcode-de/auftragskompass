@@ -65,6 +65,9 @@ export function EventCreateDialog({
   const dialog = useRef<HTMLDialogElement>(null),
     saving = useRef(false),
     contactSearch = useContactSearch(),
+    additionalSearch = useContactSearch(),
+    [extraHits, setExtraHits] = useState<ContactHit[]>([]),
+    [extraFocus, setExtraFocus] = useState(0),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(''),
     [eventDate, setEventDate] = useState(
@@ -472,29 +475,52 @@ export function EventCreateDialog({
                   defaultValue={initial?.source ?? ''}
                 />
               </label>
-              <label>
-                Weitere Kontakte
-                <select
-                  name="additionalContactIds"
-                  multiple
-                  value={additionalContactIds}
-                  onChange={(event) =>
-                    setAdditionalContactIds(
-                      Array.from(
-                        event.currentTarget.selectedOptions,
-                        (option) => option.value,
-                      ),
-                    )
-                  }
-                >
-                  {options(
-                    contactChoices.filter(
-                      (choice) => choice.id !== primaryContactId,
+              <fieldset>
+                <legend>Weitere Kontakte</legend>
+                <ContactPicker
+                  idPrefix="event-create-additional"
+                  label="Weitere Kontakte suchen"
+                  compact
+                  search={additionalSearch}
+                  value=""
+                  selected={null}
+                  hiddenName="additionalContactIds"
+                  disabled={busy}
+                  focusRequest={extraFocus}
+                  onClear={() => undefined}
+                  additional={{
+                    excludedId: primaryContactId,
+                    rows: additionalContactIds.map(
+                      (id) =>
+                        extraHits.find((hit) => hit.id === id) ??
+                        contactChoices.find((choice) => choice.id === id) ?? {
+                          id,
+                          name: 'Zugeordneter Kontakt',
+                          state: 'unknown',
+                        },
                     ),
-                    additionalContactIds,
-                  )}
-                </select>
-              </label>
+                    onRemove: (id) => {
+                      setAdditionalContactIds((ids) =>
+                        ids.filter((item) => item !== id),
+                      );
+                      setExtraFocus((value) => value + 1);
+                    },
+                  }}
+                  onSelect={(hit) => {
+                    setExtraHits((hits) => [
+                      ...hits.filter((item) => item.id !== hit.id),
+                      hit,
+                    ]);
+                    setAdditionalContactIds((ids) =>
+                      ids.includes(hit.id) || hit.id === primaryContactId
+                        ? ids
+                        : [...ids, hit.id],
+                    );
+                    additionalSearch.reset();
+                    setExtraFocus((value) => value + 1);
+                  }}
+                />
+              </fieldset>
               <EventTimeField
                 minutePrecision
                 name="startsAt"
@@ -567,6 +593,7 @@ export function EventCreateDialog({
           discardMessage="Ungespeicherte Eingaben verwerfen und zur Eventanlage zurückkehren?"
           onClose={backToPicker}
           onSaved={contactSaved}
+          onUseExisting={contactSaved}
         />
       )}
     </ModalDialog>

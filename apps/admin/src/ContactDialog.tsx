@@ -146,6 +146,7 @@ export function ContactDialog({
   inline = false,
   discardMessage = contactDiscardMessage,
   onBusyChange,
+  onUseExisting,
   onClose,
   onSaved,
 }: {
@@ -160,6 +161,7 @@ export function ContactDialog({
   inline?: boolean;
   discardMessage?: string;
   onBusyChange?: (busy: boolean) => void;
+  onUseExisting?: (row: Contact) => void;
   onClose: () => void;
   onSaved: (row: Contact) => void;
 }) {
@@ -176,6 +178,7 @@ export function ContactDialog({
     [formStatus, setFormStatus] = useState(''),
     [errorFocus, setErrorFocus] = useState(0),
     [duplicates, setDuplicates] = useState<string[]>([]),
+    [candidates, setCandidates] = useState<Contact[]>([]),
     [busy, setBusy] = useState(false);
   const [addressAttribution, setAddressAttribution] = useState<string>();
   const dirty =
@@ -205,8 +208,9 @@ export function ContactDialog({
     setValues((current) => ({ ...current, [key]: value }));
     setFormStatus('');
     setDuplicates([]);
+    setCandidates([]);
   }
-  async function submit() {
+  async function submit(confirmed = false) {
     if (saving.current) return;
     saving.current = true;
     dialog.current?.focus({ preventScroll: true });
@@ -220,7 +224,51 @@ export function ContactDialog({
         ([key, value]) => [key, (value ?? '').trim()],
       ),
     ) as ContactInput;
+    let checkingDuplicates = false;
     try {
+      if (onUseExisting && !contact && !confirmed) {
+        checkingDuplicates = true;
+        setCandidates([]);
+        const checks = await Promise.all([
+          fetch('/api/v1/contacts/duplicates', {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'x-csrf-token': csrfToken,
+            },
+            body: JSON.stringify({
+              email: input.email,
+              phone: input.phone,
+              mobile: input.mobile,
+              country: input.country,
+            }),
+          }),
+          fetch('/api/v1/contacts?q=' + encodeURIComponent(input.name)),
+        ]);
+        if (checks.some((check) => !check.ok)) throw Error('duplicate check');
+        const results: unknown[] = await Promise.all(
+          checks.map((check) => check.json()),
+        );
+        if (!results.every(Array.isArray)) throw Error('duplicate check');
+        const [matches, names] = results as Contact[][];
+        const normalized = (name: string) =>
+          name.trim().toLocaleLowerCase('de');
+        const found = [
+          ...matches!,
+          ...names!.filter(
+            (row) => normalized(row.name) === normalized(input.name),
+          ),
+        ].filter(
+          (row, index, all) =>
+            all.findIndex((other) => other.id === row.id) === index,
+        );
+        if (found.length) {
+          setCandidates(found);
+          setFormStatus('Mögliche bestehende Kontakte prüfen.');
+          return;
+        }
+        checkingDuplicates = false;
+      }
       const response = await fetch(
         contact ? '/api/v1/contacts/' + contact.id : '/api/v1/contacts',
         {
@@ -250,7 +298,11 @@ export function ContactDialog({
       // hand it straight to its own state instead of trusting a later list.
       onSaved((await response.json()) as Contact);
     } catch {
-      setFormError('Verbindung fehlgeschlagen. Deine Eingabe bleibt erhalten.');
+      setFormError(
+        checkingDuplicates
+          ? 'Dublettenprüfung fehlgeschlagen. Deine Eingabe bleibt erhalten.'
+          : 'Verbindung fehlgeschlagen. Deine Eingabe bleibt erhalten.',
+      );
       focusErrorSoon();
     } finally {
       saving.current = false;
@@ -471,6 +523,37 @@ export function ContactDialog({
             </p>
           )}
           {formStatus && <p role="status">{formStatus}</p>}
+          {candidates.length > 0 && onUseExisting && (
+            <div>
+              <p>Mögliche Dubletten</p>
+              <ul>
+                {candidates.map((row) => (
+                  <li key={row.id}>
+                    {row.name} · {row.city || 'Ort unbekannt'} ·{' '}
+                    {row.email ||
+                      row.phone ||
+                      row.mobile ||
+                      'Keine Kontaktdaten'}
+                    <button
+                      type="button"
+                      className="secondary-action"
+                      disabled={row.state !== 'active'}
+                      onClick={() => onUseExisting(row)}
+                    >
+                      Bestehenden Kontakt verwenden
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                className="secondary-action"
+                onClick={() => void submit(true)}
+              >
+                Trotzdem neu anlegen
+              </button>
+            </div>
+          )}
           {duplicates.length > 0 && (
             <p role="status">Mögliche Dubletten: {duplicates.join(', ')}</p>
           )}

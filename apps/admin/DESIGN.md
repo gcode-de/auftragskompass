@@ -888,3 +888,11 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   Die Empfehlung speichert nichts. Offene Eingaben schützen den Wechsel.
   Die Detail-API liefert offene Aufgaben mandantengefiltert lesend mit.
   Die Priorität gilt nur für die geöffnete Ansicht.
+
+- **DESIGN-47 · Kontakte bei der Eventanlage:** Weitere Kontakte werden über
+  die gemeinsame Suche einzeln hinzugefügt und entfernt. Name und Ort helfen
+  bei der Unterscheidung gleichnamiger Kontakte. Der Hauptkontakt bleibt
+  ausgeschlossen. Vor einer Neuanlage werden mögliche Treffer anhand von
+  Kontaktdaten und gleichem Namen angeboten. Nur aktive Kontakte lassen sich
+  übernehmen. Eine bewusste Neuanlage bleibt möglich. Abbruch und Fehler
+  erhalten den Evententwurf.

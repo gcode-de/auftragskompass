@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-47 (Eventanlage) – `feat: simplify event contact selection`.
+      Weitere Kontakte einzeln suchen, hinzufügen und entfernen. Hauptkontakt
+      schützen und mögliche Dubletten vor dem Anlegen zur Auswahl anbieten.
+      Abnahme sind Auswahl ohne Zusatztaste und Erhalt des Evententwurfs.
+
 - [x] DESIGN-46 (Eventakte) – `feat: suggest the next event action`.
       Einen begründeten nächsten Schritt und aufklappbare offene Punkte aus
       gespeicherten Zuständen zeigen. Aufgaben aus der Agenda gezielt öffnen,
