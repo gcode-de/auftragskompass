@@ -785,6 +785,18 @@ Fehlermeldung trägt `alert-ink`. Eine Freigabe wird nie geerbt: Eine neue
 Datei zeigt „Freigabe ausstehend“, auch wenn eine ältere Version
 freigegeben ist.
 
+### Portal und Gästegalerie (DESIGN-61, Nr. 26)
+
+Kundenportal und Gästegalerie bleiben klar getrennt: Jede Zeile nennt das
+Publikum zuerst („Für Auftraggeber · Eckdaten, freigegebene Dokumente und
+Online-Buchung“ in der Sidebar, „Für Gäste · nur die Fotos aus dem
+Auftragsordner“ in der Fotokarte) und den Freigabestand mit Ablaufdatum.
+Die Vorschau („Öffnen“ im neuen Tab, `rel="noopener noreferrer"`) steht vor
+dem Teilen; „Link kopieren“ erscheint erst bei gültigem Zugriff
+(`published`), ein gesperrter oder abgelaufener Link ist keine Kopieroption.
+Erneuern und Sperren benennen ihre Folge im Bestätigungstext bzw. in der
+Statuszeile. Die Gästegalerie zeigt nie Dokumente, Verträge oder Rechnungen.
+
 ## Bookitup-Angleichung (UI-BKP, 25.11.2026)
 
 Gemessene Werte und Abweichungen stehen im

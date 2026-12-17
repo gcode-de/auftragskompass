@@ -94,9 +94,9 @@ test('a link is created, shown with its state and copied', async () => {
     url,
   );
   expect(screen.getByText(/Wird übertragen … · gültig bis/)).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'Öffnen' }).getAttribute('rel')).toBe(
-    'noopener noreferrer',
-  );
+  expect(
+    screen.getByRole('link', { name: 'Vorschau' }).getAttribute('rel'),
+  ).toBe('noopener noreferrer');
   expect(api.calls[1]).toMatchObject({
     method: 'POST',
     url: '/api/v1/events/event-1/portal',
@@ -378,4 +378,21 @@ test('the portal row states its audience and its content', async () => {
   ).toBeTruthy();
   expect(screen.getByText(/Online · gültig bis/)).toBeTruthy();
   expect(api.calls[0]).toMatchObject({ method: 'GET' });
+});
+
+// DESIGN-61 (Nr. 26): the preview comes before sharing, and copying stays
+// out until the access is valid.
+test('an unpublished link offers the preview but no copy', async () => {
+  vi.stubGlobal('navigator', {
+    clipboard: { writeText: vi.fn(async () => {}) },
+  });
+  server({ link: link(false), documents: [invoice] });
+  show();
+  expect(
+    await screen.findByText(/Wird übertragen … · gültig bis/),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole('link', { name: 'Vorschau' }).getAttribute('rel'),
+  ).toBe('noopener noreferrer');
+  expect(screen.queryByRole('button', { name: 'Link kopieren' })).toBeNull();
 });

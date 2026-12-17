@@ -216,17 +216,21 @@ export function EventPortal({
               onFocus={(event) => event.currentTarget.select()}
             />
           </label>
+          {/* DESIGN-61 (Nr. 26): the preview comes before sharing, and
+              copying only appears once the access is valid. */}
           <div className="portal-actions">
-            <button
-              type="button"
-              className="secondary-action"
-              onClick={() => void copy(link.url)}
-            >
-              Link kopieren
-            </button>
             <a href={link.url} target="_blank" rel="noopener noreferrer">
-              Öffnen
+              Vorschau
             </a>
+            {link.published && (
+              <button
+                type="button"
+                className="secondary-action"
+                onClick={() => void copy(link.url)}
+              >
+                Link kopieren
+              </button>
+            )}
           </div>
           <p className="portal-state">
             {link.published ? 'Online' : 'Wird übertragen …'} · gültig bis{' '}

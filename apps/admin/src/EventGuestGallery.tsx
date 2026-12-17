@@ -84,16 +84,20 @@ export function EventGuestGallery({
             Fotos, keine Dokumente
           </p>
           <div className="gallery-actions">
-            <button
-              type="button"
-              className="secondary-action"
-              onClick={() => void copy(gallery.url)}
-            >
-              Link kopieren
-            </button>
+            {/* DESIGN-61 (Nr. 26): the preview comes before sharing, and
+                copying only appears once the access is valid. */}
             <a href={gallery.url} target="_blank" rel="noopener noreferrer">
-              Öffnen
+              Vorschau
             </a>
+            {gallery.published && (
+              <button
+                type="button"
+                className="secondary-action"
+                onClick={() => void copy(gallery.url)}
+              >
+                Link kopieren
+              </button>
+            )}
             <button
               type="button"
               className="tertiary-action"
