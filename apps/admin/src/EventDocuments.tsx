@@ -21,6 +21,7 @@ import {
 } from './LibraryFiles.js';
 import { exactMinorUnits } from './FilesPanel.js';
 import { parseHundredths } from './decimal.js';
+import { readPendingPayment, writePendingPayment } from './payment-pending.js';
 import { useAutoRefresh } from './auto-refresh.js';
 import {
   menuPanelProps,
@@ -363,6 +364,8 @@ function acceptedInputValue(value: string, timeZone: string): string {
 // One wording per rejected payment; a 409 is never silently retried.
 function paymentFailureMessage(error: string): string {
   switch (error) {
+    case 'request_conflict':
+      return 'Die Zahlung stimmt mit dem gespeicherten Stand nicht überein. Bitte Zahlungsstand prüfen.';
     case 'overpaid':
       return 'Der Betrag übersteigt den offenen Restbetrag. Bitte Betrag prüfen.';
     case 'invalid_date':
@@ -573,6 +576,66 @@ const plannedMessage =
 
 // The event file is where an offer is born: it owns the contact and the date
 // that the template placeholders need.
+function PaymentPreview({
+  entry,
+  amount,
+  date,
+  method,
+  payments,
+}: {
+  entry: DocumentRow;
+  amount: string;
+  date: string;
+  method: PaymentMethod;
+  payments: PaymentRow[];
+}) {
+  let entered: number | null = null;
+  try {
+    const parsed = parseHundredths(amount);
+    if (parsed > 0) entered = parsed;
+  } catch {
+    // Incomplete input has no calculable remainder yet.
+  }
+  const open = entry.openMinor ?? null;
+  const remainder = open !== null && entered !== null ? open - entered : null;
+  const money = (value: number | null) =>
+    value === null
+      ? '—'
+      : (value < 0 ? '−' : '') +
+        (exactMinorUnits(Math.abs(value)) ?? '—') +
+        ' €';
+  const duplicate =
+    entered !== null &&
+    payments.some(
+      (payment) =>
+        payment.amountMinor === entered &&
+        payment.method === method &&
+        payment.receivedOn === date,
+    );
+  return (
+    <section
+      className="document-payment-preview"
+      aria-label="Zahlungsübersicht"
+    >
+      <p>
+        <strong>{entry.number ?? 'Rechnung'}</strong> · Offen {money(open)} ·
+        Eingabe {money(entered)} · Rest {money(remainder)}
+      </p>
+      {duplicate && (
+        <p role="status">
+          Mögliche doppelte Zahlung: Datum, Betrag und Zahlweg stimmen überein.
+          Bitte prüfen.
+        </p>
+      )}
+      {remainder !== null && remainder < 0 && (
+        <p role="status">
+          Der Betrag übersteigt den offenen Betrag. Bitte prüfen.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function EventDocuments({
   eventId,
   contactId,
@@ -683,6 +746,9 @@ export function EventDocuments({
     [paymentMethodValue, setPaymentMethodValue] =
       useState<PaymentMethod>('bank_transfer'),
     [paymentNote, setPaymentNote] = useState(''),
+    [paymentRequest, setPaymentRequest] = useState(''),
+    [paymentUncertain, setPaymentUncertain] = useState(false),
+    [paymentReconciled, setPaymentReconciled] = useState(false),
     [payments, setPayments] = useState<PaymentRow[]>([]),
     [paymentListState, setPaymentListState] = useState<
       'idle' | 'loading' | 'ready' | 'failed'
@@ -2161,16 +2227,63 @@ export function EventDocuments({
   // BKP019.d: a payment is recorded explicitly and only against a finalized
   // invoice. The form opens with today's tenant-local day, and the list of what
   // was already recorded is read from the server, never reconstructed locally.
-  function openPayments(entry: DocumentRow) {
-    if (mutating.current) return;
-    setMessage('');
-    setPaymentId(entry.id);
-    setPaymentDate(tenantToday(timeZone));
-    setPaymentAmount('');
-    setPaymentMethodValue('bank_transfer');
-    setPaymentNote('');
-    setPayments([]);
-    void loadPayments(entry.id);
+  const paymentStorageKey = 'ak:pending-payment:' + eventId;
+  const restoredPayment = useRef('');
+  const openingPayment = useRef(false);
+  useEffect(() => {
+    if (loading || restoredPayment.current === eventId) return;
+    restoredPayment.current = eventId;
+    void readPendingPayment(paymentStorageKey, csrfToken)
+      .then((pending) => {
+        const entry =
+          pending && documents.find((row) => row.id === pending.documentId);
+        if (entry) void openPayments(entry);
+      })
+      .catch(() =>
+        setMessage(
+          'Offene Zahlungsprüfung konnte nicht geladen werden. Bitte Zahlungsstand prüfen.',
+        ),
+      );
+  }, [loading, eventId, paymentStorageKey, csrfToken, documents]);
+  async function openPayments(entry: DocumentRow) {
+    if (mutating.current || paymentRequest || openingPayment.current) return;
+    openingPayment.current = true;
+    try {
+      const pending = await readPendingPayment(paymentStorageKey, csrfToken);
+      if (mutating.current) return;
+      if (pending) {
+        if (!documents.some((row) => row.id === pending.documentId)) {
+          setMessage(
+            'Eine Zahlung ist noch ungeklärt. Bitte die ursprüngliche Rechnung öffnen.',
+          );
+          return;
+        }
+        setPaymentId(pending.documentId);
+        setPaymentRequest(pending.requestId);
+        setPaymentDate(pending.date);
+        setPaymentAmount(pending.amount);
+        setPaymentMethodValue(pending.method);
+        setPaymentNote(pending.note);
+        setPaymentUncertain(true);
+        setPaymentReconciled(false);
+        void loadPayments(pending.documentId);
+        return;
+      }
+      setMessage('');
+      setPaymentId(entry.id);
+      setPaymentDate(tenantToday(timeZone));
+      setPaymentAmount('');
+      setPaymentMethodValue('bank_transfer');
+      setPaymentNote('');
+      setPayments([]);
+      void loadPayments(entry.id);
+    } catch {
+      setMessage(
+        'Offene Zahlungsprüfung konnte nicht geladen werden. Bitte Zahlungsstand prüfen.',
+      );
+    } finally {
+      openingPayment.current = false;
+    }
   }
   async function loadPayments(id: string) {
     setPaymentListState('loading');
@@ -2178,22 +2291,56 @@ export function EventDocuments({
       const reply = await fetch('/api/v1/documents/' + id + '/payments');
       if (!reply.ok) throw new Error('payments');
       const rows = (await reply.json()) as PaymentRow[];
-      setPayments(
-        Array.isArray(rows)
-          ? rows.filter(
-              (row) =>
-                row &&
-                typeof row.id === 'string' &&
-                /^\d{4}-\d{2}-\d{2}$/.test(row.receivedOn ?? '') &&
-                Number.isSafeInteger(row.amountMinor) &&
-                paymentMethodLabels[row.method] !== undefined,
-            )
-          : [],
-      );
+      if (
+        !Array.isArray(rows) ||
+        !rows.every(
+          (row) =>
+            row &&
+            typeof row.id === 'string' &&
+            row.documentId === id &&
+            /^\d{4}-\d{2}-\d{2}$/.test(row.receivedOn ?? '') &&
+            Number.isSafeInteger(row.amountMinor) &&
+            row.amountMinor > 0 &&
+            paymentMethodLabels[row.method] !== undefined,
+        )
+      )
+        throw new Error('payments');
+      setPayments(rows);
       setPaymentListState('ready');
+      return rows;
     } catch {
-      // The form stays usable; only the list is unavailable.
       setPaymentListState('failed');
+      return null;
+    }
+  }
+  async function reconcilePayment(id: string) {
+    if (mutating.current) return;
+    mutating.current = true;
+    setBusy(id);
+    try {
+      const rows = await loadPayments(id);
+      const documents = await load();
+      if (!rows || !documents.some((row) => row.id === id)) return;
+      if (rows.some((row) => row.id === paymentRequest)) {
+        sessionStorage.removeItem(paymentStorageKey);
+        setPaymentRequest('');
+        setPaymentUncertain(false);
+        setPaymentReconciled(false);
+        setPaymentAmount('');
+        setPaymentNote('');
+        setMessage('Zahlung im neu geladenen Stand gefunden.');
+      } else {
+        setPaymentReconciled(true);
+        setPaymentUncertain(false);
+        setMessage(
+          'Zahlung noch nicht gefunden. Erneutes Speichern prüft denselben Vorgang.',
+        );
+      }
+    } catch {
+      setMessage('Zahlungsstand konnte nicht neu geladen werden.');
+    } finally {
+      mutating.current = false;
+      setBusy('');
     }
   }
   async function recordPayment(
@@ -2201,7 +2348,7 @@ export function EventDocuments({
     entry: DocumentRow,
   ) {
     event.preventDefault();
-    if (mutating.current || busy !== '') return;
+    if (mutating.current || busy !== '' || paymentUncertain) return;
     let amountMinor: number;
     try {
       amountMinor = parseHundredths(paymentAmount);
@@ -2217,8 +2364,28 @@ export function EventDocuments({
       setMessage('Bitte ein Zahlungsdatum wählen.');
       return;
     }
+    let requestId: string;
     mutating.current = true;
     setBusy(entry.id);
+    try {
+      requestId = paymentRequest || crypto.randomUUID();
+      await writePendingPayment(paymentStorageKey, csrfToken, {
+        documentId: entry.id,
+        requestId,
+        date: paymentDate,
+        amount: paymentAmount,
+        method: paymentMethodValue,
+        note: paymentNote,
+      });
+    } catch {
+      mutating.current = false;
+      setBusy('');
+      setMessage(
+        'Zahlung wurde nicht gesendet. Bitte sichere Verbindung und Browser-Speicher prüfen.',
+      );
+      return;
+    }
+    setPaymentRequest(requestId);
     setMessage('');
     try {
       const reply = await fetch('/api/v1/documents/' + entry.id + '/payments', {
@@ -2228,6 +2395,7 @@ export function EventDocuments({
           'x-csrf-token': csrfToken,
         },
         body: JSON.stringify({
+          requestId,
           receivedOn: paymentDate,
           amountMinor,
           method: paymentMethodValue,
@@ -2235,7 +2403,25 @@ export function EventDocuments({
         }),
       });
       if (!reply.ok) {
+        if (reply.status >= 500) throw new Error('uncertain');
         const result = (await reply.json()) as { error: string };
+        if (
+          paymentReconciled &&
+          ![
+            'overpaid',
+            'invalid_state',
+            'not_found',
+            'invalid_date',
+            'invalid_amount',
+            'invalid_method',
+            'invalid_note',
+            'invalid_kind',
+          ].includes(result.error)
+        )
+          throw new Error('uncertain');
+        sessionStorage.removeItem(paymentStorageKey);
+        setPaymentRequest('');
+        setPaymentReconciled(false);
         setMessage(paymentFailureMessage(result.error));
         // A stale claim is re-read, so the next attempt sees the real balance.
         if (
@@ -2252,7 +2438,20 @@ export function EventDocuments({
         }
         return;
       }
-      await reply.json();
+      const saved = (await reply.json()) as Partial<PaymentRow> | null;
+      if (
+        !saved ||
+        saved.id !== requestId ||
+        saved.documentId !== entry.id ||
+        saved.amountMinor !== amountMinor ||
+        saved.receivedOn !== paymentDate ||
+        saved.method !== paymentMethodValue ||
+        (saved.note ?? null) !== (paymentNote.trim() || null)
+      )
+        throw new Error('uncertain');
+      sessionStorage.removeItem(paymentStorageKey);
+      setPaymentRequest('');
+      setPaymentReconciled(false);
       setPaymentAmount('');
       setPaymentNote('');
       setMessage('Zahlung erfasst.');
@@ -2264,7 +2463,11 @@ export function EventDocuments({
         setReloadWarning(true);
       }
     } catch {
-      setMessage('Verbindung fehlgeschlagen. Bitte erneut versuchen.');
+      setPaymentUncertain(true);
+      setPaymentReconciled(false);
+      setMessage(
+        'Antwort unklar. Zahlungsstand vor einem erneuten Versuch neu laden.',
+      );
     } finally {
       mutating.current = false;
       setBusy('');
@@ -4217,7 +4420,7 @@ export function EventDocuments({
                   <button
                     type="button"
                     className="secondary-action"
-                    disabled={busy !== ''}
+                    disabled={busy !== '' || !!paymentRequest}
                     aria-label={
                       kindName(entry) +
                       ' ' +
@@ -4470,76 +4673,125 @@ export function EventDocuments({
                   <fieldset disabled={busy !== ''}>
                     <legend>Zahlung erfassen</legend>
                     <p className="document-hint">
-                      Eine Zahlung ist ein unveränderlicher Eingang: sie wird
-                      nicht bearbeitet und nicht gelöscht. „Bezahlt“ entsteht
-                      ausschließlich aus erfassten Zahlungen, nie aus einem
-                      Ausdruck oder einer Erzeugung. Es gibt keine Bank- oder
-                      Kartenschnittstelle – der Eingang wird manuell erfasst.
+                      Gespeicherte Zahlungen können nicht geändert oder gelöscht
+                      werden.
                     </p>
-                    <div className="offer-draft-fields">
-                      <label>
-                        Zahlungsdatum
-                        <input
-                          type="date"
-                          required
-                          value={paymentDate}
-                          onChange={(event) =>
-                            setPaymentDate(event.target.value)
-                          }
-                        />
-                      </label>
-                      <label>
-                        Betrag in €
-                        <input
-                          inputMode="decimal"
-                          required
-                          value={paymentAmount}
-                          onChange={(event) =>
-                            setPaymentAmount(event.target.value)
-                          }
-                        />
-                      </label>
-                      <label>
-                        Zahlweg
-                        <select
-                          value={paymentMethodValue}
-                          onChange={(event) =>
-                            setPaymentMethodValue(
-                              event.target.value as PaymentMethod,
-                            )
-                          }
+                    <details>
+                      <summary>Hinweise zur Zahlung</summary>
+                      <p className="document-hint">
+                        „Bezahlt“ entsteht ausschließlich aus erfassten
+                        Zahlungen, nie aus einem Ausdruck oder einer Erzeugung.
+                        Der Eingang wird manuell erfasst, ohne Bank- oder
+                        Kartenschnittstelle.
+                      </p>
+                    </details>
+                    <fieldset disabled={!!paymentRequest}>
+                      <div className="offer-draft-fields">
+                        <label>
+                          Zahlungsdatum
+                          <input
+                            type="date"
+                            required
+                            value={paymentDate}
+                            onChange={(event) =>
+                              setPaymentDate(event.target.value)
+                            }
+                          />
+                        </label>
+                        <label>
+                          Betrag in €
+                          <input
+                            inputMode="decimal"
+                            required
+                            value={paymentAmount}
+                            onChange={(event) =>
+                              setPaymentAmount(event.target.value)
+                            }
+                          />
+                        </label>
+                        <label>
+                          Zahlweg
+                          <select
+                            value={paymentMethodValue}
+                            onChange={(event) =>
+                              setPaymentMethodValue(
+                                event.target.value as PaymentMethod,
+                              )
+                            }
+                          >
+                            {paymentMethods.map((method) => (
+                              <option key={method} value={method}>
+                                {paymentMethodLabels[method]}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Notiz (optional)
+                          <textarea
+                            rows={2}
+                            maxLength={2000}
+                            value={paymentNote}
+                            onChange={(event) =>
+                              setPaymentNote(event.target.value)
+                            }
+                          />
+                        </label>
+                      </div>
+                    </fieldset>
+                    <div className="document-payment-review">
+                      <PaymentPreview
+                        entry={entry}
+                        amount={paymentAmount}
+                        date={paymentDate}
+                        method={paymentMethodValue}
+                        payments={payments}
+                      />
+                      {paymentUncertain && (
+                        <div role="alert">
+                          Antwort unklar. Bitte zuerst den Zahlungsstand neu
+                          laden.
+                          <button
+                            type="button"
+                            className="secondary-action"
+                            onClick={() => void reconcilePayment(entry.id)}
+                          >
+                            Zahlungsstand neu laden
+                          </button>
+                        </div>
+                      )}
+                      {paymentReconciled && (
+                        <p className="document-hint">
+                          Ein erneuter Versuch prüft denselben Vorgang.
+                        </p>
+                      )}
+                      <div className="document-actions">
+                        <button
+                          className="primary-action"
+                          disabled={busy !== '' || paymentUncertain}
                         >
-                          {paymentMethods.map((method) => (
-                            <option key={method} value={method}>
-                              {paymentMethodLabels[method]}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        Notiz (optional)
-                        <textarea
-                          rows={2}
-                          maxLength={2000}
-                          value={paymentNote}
-                          onChange={(event) =>
-                            setPaymentNote(event.target.value)
+                          {paymentReconciled
+                            ? 'Zahlung erneut speichern'
+                            : 'Zahlung speichern'}
+                        </button>
+                        <button
+                          type="button"
+                          className="tertiary-action"
+                          disabled={
+                            busy !== '' ||
+                            (!!paymentRequest && !paymentReconciled)
                           }
-                        />
-                      </label>
-                    </div>
-                    <div className="document-actions">
-                      <button className="primary-action" disabled={busy !== ''}>
-                        Zahlung speichern
-                      </button>
-                      <button
-                        type="button"
-                        className="tertiary-action"
-                        disabled={busy !== ''}
-                        onClick={() => setPaymentId('')}
-                      >
-                        Abbrechen
-                      </button>
+                          onClick={() => {
+                            setPaymentId('');
+                            setPaymentRequest('');
+                            setPaymentReconciled(false);
+                          }}
+                        >
+                          {paymentReconciled
+                            ? 'Prüfung später fortsetzen'
+                            : 'Abbrechen'}
+                        </button>
+                      </div>
                     </div>
                   </fieldset>
                   {paymentListState === 'loading' && (

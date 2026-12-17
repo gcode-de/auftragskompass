@@ -2533,8 +2533,9 @@ async function signInScenario(
     });
     await expect(paymentForm).toBeVisible();
     await expect(
-      paymentForm.getByText(/unveränderlicher Eingang/),
+      paymentForm.getByText(/können nicht geändert oder gelöscht/),
     ).toBeVisible();
+    await paymentForm.getByText('Hinweise zur Zahlung').click();
     await expect(paymentForm.getByText(/nie aus einem Ausdruck/)).toBeVisible();
     await expect(paymentForm.getByLabel('Zahlungsdatum')).toHaveValue(
       /^\d{4}-\d{2}-\d{2}$/,

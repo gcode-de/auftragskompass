@@ -921,3 +921,11 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   Eine vorhandene Rechnung steht zuerst als direkt erreichbarer Link.
   Weitere Folgebelege und ausführliche Hinweise sind bei Bedarf aufklappbar.
   Die Anlage-Dialoge erklären die jeweils angebotene Übernahme.
+
+- **DESIGN-51 · Zahlung erfassen:** Rechnungsnummer, offener Betrag, Eingabe
+  und berechneter Rest stehen gemeinsam vor der Speicherung. Gleiche Daten
+  wie bei einer erfassten Zahlung und Beträge über dem offenen Saldo werden
+  angezeigt. Die Dublettenwarnung erlaubt bewusst wiederholte Teilzahlungen.
+  Nach unklarer Antwort wird der Stand neu geladen. Ein erneuter Versuch
+  verwendet dieselbe Kennung. Offene Prüfungen bleiben im aktuellen
+  Anmeldedurchlauf im Browser-Tab erhalten.

@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-51 (Dokumente) – `feat: simplify payment entry`.
+      Rechnungsnummer, offenen Betrag, Eingabe und Rest vor dem Speichern
+      gemeinsam zeigen. Verdächtige Beträge und mögliche Dopplungen markieren.
+      Nach unklarer Antwort den Zahlungsstand neu laden und prüfen lassen.
+
 - [x] DESIGN-50 (Dokumente) – `feat: simplify document follow-ups`.
       Folgebelege am Ausgangsbeleg öffnen und erlaubte Folgeaktionen mit
       Begründung anbieten. Abnahme sind vorhandene Rechnungen ohne Neuanlage

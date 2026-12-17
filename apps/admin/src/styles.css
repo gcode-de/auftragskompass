@@ -10156,3 +10156,16 @@ input[type='checkbox'].switch:disabled {
   padding-block: 0.65rem;
   cursor: pointer;
 }
+
+.document-payment-review {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.document-payment-preview > p {
+  margin: 0;
+}
+.document-payment-preview > [role='status'] {
+  margin-top: 0.5rem;
+}

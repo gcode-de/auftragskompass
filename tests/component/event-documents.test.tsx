@@ -1,4 +1,7 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { webcrypto } from 'node:crypto';
+import { writePendingPayment } from '../../apps/admin/src/payment-pending.js';
+beforeEach(() => vi.stubGlobal('crypto', webcrypto));
 import {
   cleanup,
   fireEvent,
@@ -645,7 +648,24 @@ function setup(
           return Response.json([]);
         }
         if (options.recordPayment) return options.recordPayment();
-        return Response.json(paymentRows[0]!, { status: 201 });
+        const body = JSON.parse(String(init?.body)) as {
+          requestId: string;
+          receivedOn: string;
+          amountMinor: number;
+          method: string;
+          note?: string;
+        };
+        return Response.json(
+          {
+            ...paymentRows[0]!,
+            id: body.requestId,
+            receivedOn: body.receivedOn,
+            amountMinor: body.amountMinor,
+            method: body.method,
+            note: body.note ?? null,
+          },
+          { status: 201 },
+        );
       }
       if (url === '/api/v1/access') {
         calls.push({ url, method });
@@ -5417,8 +5437,10 @@ test('the payment form defaults to today and posts the typed values', async () =
     name: 'Zahlung erfassen',
   });
   // The immutability and "no print makes it paid" facts are stated, not implied.
-  expect(within(form).getByText(/unveränderlicher Eingang/)).toBeTruthy();
-  expect(within(form).getByText(/nie aus einem Ausdruck/)).toBeTruthy();
+  expect(
+    within(form).getByText(/können nicht geändert oder gelöscht/),
+  ).toBeTruthy();
+  expect(within(form).getByText(/Hinweise zur Zahlung/)).toBeTruthy();
   const date = within(form).getByLabelText('Zahlungsdatum') as HTMLInputElement;
   expect(date.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   const method = within(form).getByLabelText('Zahlweg') as HTMLSelectElement;
@@ -5454,6 +5476,7 @@ test('the payment form defaults to today and posts the typed values', async () =
   )!;
   expect(post.url).toBe('/api/v1/documents/doc-re-1/payments');
   expect(post.body).toEqual({
+    requestId: expect.any(String),
     receivedOn: date.value,
     amountMinor: 10000,
     method: 'cash',
@@ -8496,4 +8519,299 @@ test('disables document kinds without prerequisites and enables eligible ones', 
     view.unmount();
     cleanup();
   }
+});
+
+test('payment preview shows invoice, open amount, entry and remainder before saving', async () => {
+  setup({
+    documents: [invoicePartiallyPaid],
+    payments: () => Response.json(paymentRows),
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Rechnung RE-2030-0001 Zahlung erfassen',
+    }),
+  );
+  const form = await screen.findByRole('form', { name: 'Zahlung erfassen' });
+  await within(form).findByRole('list', { name: 'Erfasste Zahlungen' });
+  fireEvent.change(within(form).getByLabelText('Betrag in €'), {
+    target: { value: '100,00' },
+  });
+  expect(
+    within(form).getByLabelText('Zahlungsübersicht').textContent,
+  ).toContain('RE-2030-0001');
+  expect(
+    within(form).getByLabelText('Zahlungsübersicht').textContent,
+  ).toContain('Rest 49,00 €');
+  fireEvent.change(within(form).getByLabelText('Zahlungsdatum'), {
+    target: { value: '2030-10-26' },
+  });
+  expect(within(form).getByText(/Mögliche doppelte Zahlung/)).toBeTruthy();
+});
+
+test('uncertain payment must reload before retry with the same request', async () => {
+  const { calls } = setup({
+    documents: [invoiceFinal],
+    recordPayment: () => {
+      throw new Error('offline');
+    },
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Rechnung RE-2030-0001 Zahlung erfassen',
+    }),
+  );
+  const form = await screen.findByRole('form', { name: 'Zahlung erfassen' });
+  await within(form).findByText('Noch keine Zahlung erfasst.');
+  fireEvent.change(within(form).getByLabelText('Betrag in €'), {
+    target: { value: '12,34' },
+  });
+  fireEvent.click(
+    within(form).getByRole('button', { name: 'Zahlung speichern' }),
+  );
+  await within(form).findByText(/Antwort unklar/);
+  expect(
+    (
+      within(form).getByRole('button', {
+        name: 'Zahlung speichern',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  fireEvent.click(
+    within(form).getByRole('button', { name: 'Zahlungsstand neu laden' }),
+  );
+  const retry = await within(form).findByRole('button', {
+    name: 'Zahlung erneut speichern',
+  });
+  fireEvent.click(retry);
+  await within(form).findByText(/Antwort unklar/);
+  const posts = calls.filter(
+    (call) => call.method === 'POST' && call.url.endsWith('/payments'),
+  );
+  expect(posts).toHaveLength(2);
+  expect(posts[1]!.body).toEqual(posts[0]!.body);
+  sessionStorage.removeItem('ak:pending-payment:' + props.eventId);
+});
+
+test('a payment found on reconciliation clears the pending request without another write', async () => {
+  const id = '33333333-3333-4333-8333-333333333333';
+  const requestId = '44444444-4444-4444-8444-444444444444';
+  const key = 'ak:pending-payment:' + props.eventId;
+  await writePendingPayment(key, props.csrfToken, {
+    documentId: id,
+    requestId,
+    date: '2030-10-26',
+    amount: '100,00',
+    method: 'bank_transfer',
+    note: '',
+  });
+  const { calls } = setup({
+    documents: [{ ...invoicePartiallyPaid, id }],
+    payments: () =>
+      Response.json([{ ...paymentRows[0], id: requestId, documentId: id }]),
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Rechnung RE-2030-0001 Zahlung erfassen',
+    }),
+  );
+  const form = await screen.findByRole('form', { name: 'Zahlung erfassen' });
+  await within(form).findByText(/Antwort unklar/);
+  fireEvent.click(
+    within(form).getByRole('button', { name: 'Zahlungsstand neu laden' }),
+  );
+  await screen.findByText('Zahlung im neu geladenen Stand gefunden.');
+  expect(sessionStorage.getItem(key)).toBeNull();
+  expect(
+    calls.filter(
+      (call) => call.method === 'POST' && call.url.endsWith('/payments'),
+    ),
+  ).toHaveLength(0);
+});
+
+test('excess payment is warned about before saving', async () => {
+  setup({ documents: [invoicePartiallyPaid] });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Rechnung RE-2030-0001 Zahlung erfassen',
+    }),
+  );
+  const form = await screen.findByRole('form', { name: 'Zahlung erfassen' });
+  fireEvent.change(within(form).getByLabelText('Betrag in €'), {
+    target: { value: '150,00' },
+  });
+  expect(within(form).getByText(/übersteigt den offenen Betrag/)).toBeTruthy();
+  expect(
+    within(form).getByLabelText('Zahlungsübersicht').textContent,
+  ).toContain('Rest −1,00 €');
+});
+
+test('payment is not sent when browser storage is unavailable', async () => {
+  const { calls } = setup({ documents: [invoiceFinal] });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Rechnung RE-2030-0001 Zahlung erfassen',
+    }),
+  );
+  const form = await screen.findByRole('form', { name: 'Zahlung erfassen' });
+  fireEvent.change(within(form).getByLabelText('Betrag in €'), {
+    target: { value: '10' },
+  });
+  const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('blocked');
+  });
+  try {
+    fireEvent.click(
+      within(form).getByRole('button', { name: 'Zahlung speichern' }),
+    );
+    await screen.findByText(/Zahlung wurde nicht gesendet/);
+    expect(
+      calls.filter(
+        (call) => call.method === 'POST' && call.url.endsWith('/payments'),
+      ),
+    ).toHaveLength(0);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+test('an invalid success response remains pending until reconciliation', async () => {
+  const { calls } = setup({
+    documents: [invoiceFinal],
+    recordPayment: () => Response.json({}, { status: 201 }),
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Rechnung RE-2030-0001 Zahlung erfassen',
+    }),
+  );
+  const form = await screen.findByRole('form', { name: 'Zahlung erfassen' });
+  fireEvent.change(within(form).getByLabelText('Betrag in €'), {
+    target: { value: '10' },
+  });
+  fireEvent.click(
+    within(form).getByRole('button', { name: 'Zahlung speichern' }),
+  );
+  await within(form).findByText(/Antwort unklar/);
+  expect(
+    sessionStorage.getItem('ak:pending-payment:' + props.eventId),
+  ).not.toBeNull();
+  expect(
+    calls.filter(
+      (call) => call.method === 'POST' && call.url.endsWith('/payments'),
+    ),
+  ).toHaveLength(1);
+});
+
+test('a different login cannot restore another session payment note', async () => {
+  const id = '33333333-3333-4333-8333-333333333333';
+  const key = 'ak:pending-payment:' + props.eventId;
+  await writePendingPayment(key, 'another-session', {
+    documentId: id,
+    requestId: '44444444-4444-4444-8444-444444444444',
+    date: '2030-10-26',
+    amount: '10',
+    method: 'cash',
+    note: 'Fiktive Notiz',
+  });
+  setup({ documents: [{ ...invoiceFinal, id }] });
+  render(<EventDocuments {...props} />);
+  const button = await screen.findByRole('button', {
+    name: 'Rechnung RE-2030-0001 Zahlung erfassen',
+  });
+  fireEvent.click(button);
+  const form = await screen.findByRole('form', { name: 'Zahlung erfassen' });
+  expect(
+    (within(form).getByLabelText('Notiz (optional)') as HTMLTextAreaElement)
+      .value,
+  ).toBe('');
+  expect(sessionStorage.getItem(key)).toBeNull();
+});
+
+test('a reconciled retry rejected by the server can be corrected', async () => {
+  let attempts = 0;
+  setup({
+    documents: [invoiceFinal],
+    recordPayment: () => {
+      if (++attempts === 1) throw new Error('offline');
+      return Response.json({ error: 'overpaid' }, { status: 409 });
+    },
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Rechnung RE-2030-0001 Zahlung erfassen',
+    }),
+  );
+  const form = await screen.findByRole('form', { name: 'Zahlung erfassen' });
+  fireEvent.change(within(form).getByLabelText('Betrag in €'), {
+    target: { value: '10' },
+  });
+  fireEvent.click(
+    within(form).getByRole('button', { name: 'Zahlung speichern' }),
+  );
+  await within(form).findByText(/Antwort unklar/);
+  fireEvent.click(
+    within(form).getByRole('button', { name: 'Zahlungsstand neu laden' }),
+  );
+  fireEvent.click(
+    await within(form).findByRole('button', {
+      name: 'Zahlung erneut speichern',
+    }),
+  );
+  await screen.findByText(/Der Betrag übersteigt den offenen Restbetrag/);
+  expect(
+    (within(form).getByLabelText('Betrag in €') as HTMLInputElement).disabled,
+  ).toBe(false);
+  expect(
+    sessionStorage.getItem('ak:pending-payment:' + props.eventId),
+  ).toBeNull();
+});
+
+test('closing a reconciled payment keeps it pending for later review', async () => {
+  const id = '33333333-3333-4333-8333-333333333333';
+  const key = 'ak:pending-payment:' + props.eventId;
+  await writePendingPayment(key, props.csrfToken, {
+    documentId: id,
+    requestId: '44444444-4444-4444-8444-444444444444',
+    date: '2030-10-26',
+    amount: '10',
+    method: 'cash',
+    note: '',
+  });
+  setup({ documents: [{ ...invoicePaid, id }] });
+  render(<EventDocuments {...props} />);
+  const form = await screen.findByRole('form', { name: 'Zahlung erfassen' });
+  fireEvent.click(
+    within(form).getByRole('button', { name: 'Zahlungsstand neu laden' }),
+  );
+  await within(form).findByRole('button', {
+    name: 'Zahlung erneut speichern',
+  });
+  fireEvent.click(
+    within(form).getByRole('button', { name: 'Prüfung später fortsetzen' }),
+  );
+  expect(screen.queryByRole('form', { name: 'Zahlung erfassen' })).toBeNull();
+  expect(sessionStorage.getItem(key)).not.toBeNull();
+});
+
+test('pending payment storage contains no session secret or note', async () => {
+  const key = 'ak:pending-payment:synthetic';
+  await writePendingPayment(key, 'synthetic-session-secret', {
+    documentId: '33333333-3333-4333-8333-333333333333',
+    requestId: '44444444-4444-4444-8444-444444444444',
+    date: '2030-10-26',
+    amount: '10',
+    method: 'cash',
+    note: 'Fiktive vertrauliche Notiz',
+  });
+  const stored = sessionStorage.getItem(key)!;
+  expect(stored).not.toContain('synthetic-session-secret');
+  expect(stored).not.toContain('Fiktive vertrauliche Notiz');
+  expect(stored).not.toContain('33333333-3333-4333-8333-333333333333');
 });
