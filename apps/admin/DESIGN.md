@@ -929,3 +929,14 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   Nach unklarer Antwort wird der Stand neu geladen. Ein erneuter Versuch
   verwendet dieselbe Kennung. Offene Prüfungen bleiben im aktuellen
   Anmeldedurchlauf im Browser-Tab erhalten.
+
+- **DESIGN-52 · Forderungen bearbeiten:** Aus der offenen oder überfälligen
+  Dokumentliste öffnet sich die geordnete Arbeitsansicht für den aktuellen
+  Listenausschnitt. Vorherige und nächste Forderung sowie die Rückkehr zur
+  Liste behalten Filter und Reihenfolge. Die Eventakte öffnet vorhandene
+  Zahlungs-, Korrektur- und Bereitstellungsdialoge im selben Tab. Die
+  Navigationswache schützt ungespeicherte Eingaben. Bei Rückkehr wird der
+  Listenausschnitt neu geladen. Fehlende Treffer erhalten keine Aktionen.
+  Nachrichten stehen auf Eventebene mit Eventzeitzone, ersatzweise UTC.
+  Geplante und unklare Sendungen bleiben sichtbar. Die Ansicht sendet keine
+  Nachrichten und erfasst keine Zahlungen automatisch.

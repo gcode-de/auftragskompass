@@ -3083,3 +3083,38 @@ for (const projected of [true, false]) {
     },
   );
 }
+
+test('returns from a receivable to the filtered document workspace', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    '/?df_payment=open&df_overdue=true&doc=synthetic&workAction=payment&workReturn=1#event-synthetic-event',
+  );
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json(detail)),
+  );
+  try {
+    render(
+      <EventDetails
+        statuses={statuses}
+        id="synthetic-event"
+        csrfToken="csrf"
+        onChanged={vi.fn().mockResolvedValue(undefined)}
+        onEdit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const link = await screen.findByRole('link', {
+      name: 'Zur Forderungsliste',
+    });
+    expect(link.getAttribute('href')).toBe(
+      '/?df_payment=open&df_overdue=true#documents',
+    );
+    fireEvent.click(link);
+    expect(window.location.hash).toBe('#documents');
+    expect(window.location.search).toBe('?df_payment=open&df_overdue=true');
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
+});

@@ -10169,3 +10169,74 @@ input[type='checkbox'].switch:disabled {
 .document-payment-preview > [role='status'] {
   margin-top: 0.5rem;
 }
+
+.receivables-work {
+  max-width: 46rem;
+  padding: 1rem 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.receivables-work h2,
+.receivables-work p,
+.receivables-work dl,
+.receivables-work dd {
+  margin: 0;
+}
+.receivables-work-head,
+.receivables-work-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.receivables-work dl {
+  display: grid;
+  gap: 0.6rem;
+  border-block: 1px solid var(--border);
+  padding-block: 0.75rem;
+}
+.receivables-work dt {
+  color: var(--muted);
+}
+.receivables-work dd {
+  overflow-wrap: anywhere;
+}
+.receivables-work > a {
+  justify-self: start;
+}
+.receivables-work-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+@media (max-width: 600px) {
+  .receivables-work-nav > button {
+    flex: 1 1 10rem;
+    min-height: 44px;
+  }
+}
+.receivables-work-actions > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.5rem 0.85rem;
+  text-decoration: none;
+}
+.receivables-work dl {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.receivables-work dl > div:nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+.receivables-work dl > div:nth-child(-n + 2) dd {
+  font-size: 1.2rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  .receivables-work-actions {
+    flex-direction: column;
+  }
+}

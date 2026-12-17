@@ -1,5 +1,6 @@
 import { addressFormSuffix } from './contact-links.js';
 import { BackButton } from './BackButton.js';
+import { navigateWorkspace } from './url-state.js';
 import { TaskBoard } from './Tasks.js';
 import {
   clearActionSearch,
@@ -1041,6 +1042,32 @@ export function EventDetails({
       aria-busy={loading}
     >
       <div className="event-record-top-actions">
+        {new URLSearchParams(window.location.search).get('workReturn') ===
+          '1' && (
+          <a
+            className="secondary-action"
+            href={(() => {
+              const url = new URL(window.location.href);
+              for (const key of ['doc', 'workAction', 'workReturn'])
+                url.searchParams.delete(key);
+              return url.pathname + url.search + '#documents';
+            })()}
+            onClick={(event) => {
+              if (
+                event.defaultPrevented ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              )
+                return;
+              event.preventDefault();
+              navigateWorkspace(event.currentTarget.href);
+            }}
+          >
+            Zur Forderungsliste
+          </a>
+        )}
         <BackButton
           onClick={() => {
             if (

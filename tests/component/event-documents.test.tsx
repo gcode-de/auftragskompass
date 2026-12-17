@@ -8815,3 +8815,21 @@ test('pending payment storage contains no session secret or note', async () => {
   expect(stored).not.toContain('Fiktive vertrauliche Notiz');
   expect(stored).not.toContain('33333333-3333-4333-8333-333333333333');
 });
+
+test.each([
+  ['payment', 'form', 'Zahlung erfassen'],
+  ['correction', 'dialog', 'Rechnungskorrektur anlegen'],
+  ['delivery', 'dialog', 'Dokument bereitstellen'],
+] as const)(
+  'opens the existing %s dialog from the receivables work list',
+  async (action, role, name) => {
+    window.history.replaceState(null, '', '/?workAction=' + action);
+    setup({ documents: [invoiceFinal] });
+    try {
+      render(<EventDocuments {...props} openDocumentId={invoiceFinal.id} />);
+      expect(await screen.findByRole(role, { name })).toBeTruthy();
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  },
+);

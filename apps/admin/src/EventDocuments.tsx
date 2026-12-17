@@ -22,6 +22,7 @@ import {
 import { exactMinorUnits } from './FilesPanel.js';
 import { parseHundredths } from './decimal.js';
 import { readPendingPayment, writePendingPayment } from './payment-pending.js';
+import { registerUnsavedChanges } from './unsaved-changes.js';
 import { useAutoRefresh } from './auto-refresh.js';
 import {
   menuPanelProps,
@@ -909,6 +910,24 @@ export function EventDocuments({
   const editing = editorEntry !== undefined;
   const finalizing = editing && busy === editorId;
   useEffect(() => {
+    const changed = () =>
+      !!paymentId &&
+      (!!paymentAmount ||
+        !!paymentNote ||
+        !!paymentRequest ||
+        paymentMethodValue !== 'bank_transfer' ||
+        (!!paymentDate && paymentDate !== tenantToday(timeZone)));
+    return registerUnsavedChanges(changed, true);
+  }, [
+    paymentId,
+    paymentAmount,
+    paymentNote,
+    paymentRequest,
+    paymentMethodValue,
+    paymentDate,
+    timeZone,
+  ]);
+  useEffect(() => {
     onEditingChange?.(editing);
     return () => onEditingChange?.(false);
   }, [editing, onEditingChange]);
@@ -990,6 +1009,7 @@ export function EventDocuments({
   // UI-BKP-10: like Bookitup, a document opened from the overview lands in
   // its editor when it is an editable draft, otherwise at its row.
   const openedDocument = useRef('');
+  const openedWorkAction = useRef('');
   useEffect(() => {
     if (!openDocumentId || openedDocument.current === openDocumentId) return;
     const entry = documents.find((row) => row.id === openDocumentId);
@@ -1005,6 +1025,23 @@ export function EventDocuments({
     row?.scrollIntoView?.({ block: 'center' });
     row?.focus({ preventScroll: true });
   }, [openDocumentId, documents]);
+  // A work-list link may open an existing dialog. It never submits an action.
+  useEffect(() => {
+    if (!openDocumentId || openedWorkAction.current === openDocumentId) return;
+    const action = new URLSearchParams(window.location.search).get(
+      'workAction',
+    );
+    if (!action || !['payment', 'correction', 'delivery'].includes(action))
+      return;
+    const button = document.getElementById(
+      (action === 'correction' ? 'correct' : action) +
+        '-document-' +
+        openDocumentId,
+    );
+    if (!(button instanceof HTMLButtonElement) || button.disabled) return;
+    openedWorkAction.current = openDocumentId;
+    button.click();
+  }, [openDocumentId, documents, busy]);
   useEffect(() => {
     if (!composeRequest) return;
     openCompose(composeRequest.trigger, true);
@@ -2454,6 +2491,8 @@ export function EventDocuments({
       setPaymentReconciled(false);
       setPaymentAmount('');
       setPaymentNote('');
+      setPaymentDate(tenantToday(timeZone));
+      setPaymentMethodValue('bank_transfer');
       setMessage('Zahlung erfasst.');
       await loadPayments(entry.id);
       try {
@@ -4348,6 +4387,7 @@ export function EventDocuments({
                   preview beside every way to hand the final document out. */}
               {entry.state === 'final' && (
                 <button
+                  id={'delivery-document-' + entry.id}
                   type="button"
                   className="secondary-action"
                   disabled={busy !== '' || recordRemoving}
@@ -4418,6 +4458,7 @@ export function EventDocuments({
                 (entry.kind === 'invoice' ||
                   entry.kind === 'deposit_invoice') && (
                   <button
+                    id={'payment-document-' + entry.id}
                     type="button"
                     className="secondary-action"
                     disabled={busy !== '' || !!paymentRequest}

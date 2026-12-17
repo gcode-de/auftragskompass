@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAutoRefresh } from './auto-refresh.js';
+import { isOpenClaim, ReceivablesWork } from './ReceivablesWork.js';
 import {
   eventTargetHref,
   filesPage,
@@ -119,7 +120,7 @@ export function exactMinorUnits(minor: number): string | null {
   return euros + ',' + padded.slice(-2);
 }
 
-type FileRow = {
+export type FileRow = {
   id: string;
   kind: string;
   eventId: string | null;
@@ -248,6 +249,14 @@ function filterExtras(filters: FileFilters): string {
 function listRequest(search: string, size: number): string {
   return filesRequest(search, size) + filterExtras(readFilters(search));
 }
+function documentFilterKey(search: string) {
+  const params = new URLSearchParams(search);
+  return [...params.entries()]
+    .filter(([key]) => key.startsWith('df_'))
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => key + '=' + value)
+    .join('&');
+}
 // UI-01: the sheet commits its whole draft in one write. Building the nine keys
 // here keeps the one completion a single history entry.
 function draftValues(filters: FileFilters): Record<string, string> {
@@ -280,7 +289,7 @@ function useWideFileFilters() {
 const loadFailure = 'Dateien konnten nicht geladen werden.';
 const emptyText = 'Keine Dokumente für diese Filter.';
 
-function validRows(reply: unknown): FileRow[] | null {
+export function validRows(reply: unknown): FileRow[] | null {
   if (!Array.isArray(reply)) return null;
   const rows: FileRow[] = [];
   for (const entry of reply as Partial<FileRow>[]) {
@@ -352,11 +361,15 @@ export function FilesPanel({
   active = true,
   revision = 0,
   documentsOnly = false,
+  csrfToken = '',
 }: {
   active?: boolean;
   revision?: number;
   documentsOnly?: boolean;
+  csrfToken?: string;
 } = {}) {
+  const [workRows, setWorkRows] = useState<FileRow[] | null>(null);
+  const workFilters = useRef('');
   const sequence = useRef(0),
     [rows, setRows] = useState<FileRow[]>([]),
     [loading, setLoading] = useState(true),
@@ -387,6 +400,10 @@ export function FilesPanel({
   const search = useUrlSearch(),
     { page } = filesPage(search, pageSize),
     criteria = activeFileCriteria(filters);
+  useEffect(() => {
+    if (active && workRows && workFilters.current !== documentFilterKey(search))
+      setWorkRows(null);
+  }, [active, workRows, search]);
   async function load() {
     const current = ++sequence.current;
     setLoading(true);
@@ -804,7 +821,20 @@ export function FilesPanel({
             </dialog>
           </>
         )}
-        <div className="files-results">
+        {workRows && (
+          <ReceivablesWork
+            initialRows={workRows}
+            csrfToken={csrfToken}
+            active={active}
+            search={search}
+            listUrl={listRequest(search, pageSize)}
+            onClose={() => {
+              setWorkRows(null);
+              void load();
+            }}
+          />
+        )}
+        <div className="files-results" hidden={!!workRows}>
           {receivables && (
             <div className="files-receivables">
               {receivables.count ? (
@@ -847,6 +877,22 @@ export function FilesPanel({
               )}
             </div>
           )}
+          {documentsOnly &&
+            filters.payment === 'open' &&
+            !loading &&
+            !failed &&
+            rows.some(isOpenClaim) && (
+              <button
+                type="button"
+                className="secondary-action"
+                onClick={() => {
+                  workFilters.current = documentFilterKey(search);
+                  setWorkRows(rows.filter(isOpenClaim));
+                }}
+              >
+                Forderungen bearbeiten
+              </button>
+            )}
           {failed && (
             <div className="reload-warning">
               <p role="alert">

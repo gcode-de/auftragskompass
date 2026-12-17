@@ -8,6 +8,10 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-52 (Dokumente) – `feat: simplify receivables work queue`.
+      Offene oder überfällige Rechnungen aus der gefilterten Liste bearbeiten.
+      Reihenfolge, Fristen, Nachrichten und ungeklärte Zahlungen sichtbar halten.
+
 - [x] DESIGN-51 (Dokumente) – `feat: simplify payment entry`.
       Rechnungsnummer, offenen Betrag, Eingabe und Rest vor dem Speichern
       gemeinsam zeigen. Verdächtige Beträge und mögliche Dopplungen markieren.
