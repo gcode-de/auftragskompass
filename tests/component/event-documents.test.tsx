@@ -8361,3 +8361,139 @@ test('uncertain uploads require confirmation to discard', async () => {
   ).toBeNull();
   confirm.mockRestore();
 });
+
+test('opens the existing invoice from its confirmation without creating another', async () => {
+  const invoice = {
+    ...invoiceFinal,
+    sourceDocumentId: finalizedConfirmation.id,
+    sourceNumber: finalizedConfirmation.number,
+  };
+  setup({ documents: [acceptedOffer, finalizedConfirmation, invoice] });
+  render(<EventDocuments {...props} />);
+  const orders = await screen.findByRole('region', {
+    name: 'Auftragsbestätigungen',
+  });
+  const row = within(orders).getByRole('listitem');
+  const link = within(row).getByRole('link', {
+    name: /Rechnung RE-2030-0001 öffnen/,
+  });
+  expect(
+    within(row).queryByRole('button', { name: /Rechnung erstellen/ }),
+  ).toBeNull();
+  fireEvent.click(link);
+  expect(document.activeElement?.id).toBe('document-row-' + invoice.id);
+});
+
+test('shows only linked follow-ups and preserves explicit creation choices', async () => {
+  const unrelated = { ...invoiceFinal, sourceDocumentId: 'another-source' };
+  const correction = { ...correctionDraft, sourceDocumentId: invoiceFinal.id };
+  setup({
+    documents: [acceptedOffer, finalizedConfirmation, unrelated, correction],
+  });
+  render(<EventDocuments {...props} />);
+  const offers = await screen.findByRole('region', { name: 'Angebote' });
+  const offer = within(offers).getByRole('listitem');
+  expect(
+    within(offer).getByRole('link', {
+      name: /Auftragsbestätigung AB-2030-0001 öffnen/,
+    }),
+  ).toBeTruthy();
+  expect(
+    within(offer).queryByRole('link', { name: /Rechnung .* öffnen/ }),
+  ).toBeNull();
+  const orders = screen.getByRole('region', { name: 'Auftragsbestätigungen' });
+  const order = within(orders).getByRole('listitem');
+  expect(
+    within(order).getByRole('button', { name: /Rechnung erstellen/ }),
+  ).toBeTruthy();
+  expect(
+    within(order).getByRole('button', { name: /Schlussrechnung erstellen/ }),
+  ).toBeTruthy();
+  const invoices = screen.getByRole('region', { name: 'Rechnungen' });
+  expect(
+    within(invoices).getByRole('link', {
+      name: /Rechnungskorrektur Entwurf öffnen/,
+    }),
+  ).toBeTruthy();
+});
+
+test('withdrawn offers and drafts do not gain creation actions', async () => {
+  setup({
+    documents: [
+      { ...acceptedOffer, offerStatus: 'withdrawn' as const },
+      confirmationDraft,
+    ],
+  });
+  render(<EventDocuments {...props} />);
+  const offers = await screen.findByRole('region', { name: 'Angebote' });
+  const row = within(offers).getByRole('listitem');
+  expect(within(row).queryByRole('button', { name: /erstellen/ })).toBeNull();
+  expect(
+    within(row).getByRole('link', {
+      name: /Auftragsbestätigung Entwurf öffnen/,
+    }),
+  ).toBeTruthy();
+  const orders = screen.getByRole('region', { name: 'Auftragsbestätigungen' });
+  expect(
+    within(orders).queryByRole('button', { name: /Rechnung erstellen/ }),
+  ).toBeNull();
+});
+
+test('keeps the existing invoice first and folds other linked documents', async () => {
+  const invoice = {
+    ...invoiceFinal,
+    sourceDocumentId: finalizedConfirmation.id,
+  };
+  const deposit = {
+    ...depositDraft,
+    sourceDocumentId: finalizedConfirmation.id,
+  };
+  setup({ documents: [finalizedConfirmation, deposit, invoice] });
+  render(<EventDocuments {...props} />);
+  const orders = await screen.findByRole('region', {
+    name: 'Auftragsbestätigungen',
+  });
+  const row = within(orders).getByRole('listitem');
+  const invoiceLink = within(row).getByRole('link', {
+    name: /Rechnung RE-2030-0001 öffnen/,
+  });
+  const otherLinks = within(row)
+    .getByText('Weitere Folgebelege')
+    .closest('details');
+  expect(otherLinks?.querySelector('a')?.textContent).toMatch(
+    /Anzahlungsrechnung/,
+  );
+  expect(otherLinks?.contains(invoiceLink)).toBe(false);
+  expect(
+    within(row).queryByRole('button', { name: /Rechnung erstellen/ }),
+  ).toBeNull();
+});
+
+test('disables document kinds without prerequisites and enables eligible ones', async () => {
+  for (const available of [false, true]) {
+    setup({
+      documents: available ? [otherAcceptedOffer, finalizedConfirmation] : [],
+    });
+    const view = render(<EventDocuments {...props} />);
+    await openOfferCreate();
+    const select = screen.getByLabelText('Dokumentenart');
+    for (const kind of [
+      'order_confirmation',
+      'deposit_invoice',
+      'final_invoice',
+      'correction',
+    ]) {
+      const option = select.querySelector(
+        'option[value="' + kind + '"]',
+      ) as HTMLOptionElement;
+      expect(option.disabled).toBe(!available);
+      if (!available) expect(option.textContent).toMatch(/erforderlich/);
+    }
+    expect(
+      (select.querySelector('option[value="invoice"]') as HTMLOptionElement)
+        .disabled,
+    ).toBe(false);
+    view.unmount();
+    cleanup();
+  }
+});

@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-50 (Dokumente) – `feat: simplify document follow-ups`.
+      Folgebelege am Ausgangsbeleg öffnen und erlaubte Folgeaktionen mit
+      Begründung anbieten. Abnahme sind vorhandene Rechnungen ohne Neuanlage
+      sowie gesperrte Wege ohne Umgehung bestehender Prüfungen.
+
 - [x] DESIGN-49 (Disposition) – `feat: plan callbacks with resource holds`.
       Beim Vormerken optional eine datierte Wiedervorlage mit Kanal anlegen.
       Abnahme sind getrennte Fristen und keine doppelten Aufgaben bei Wiederholung.

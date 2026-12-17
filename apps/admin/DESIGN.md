@@ -914,3 +914,10 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   Aufgabe erscheint in der Eventakte unter Aufgaben. Ihre Bearbeitung verändert
   die Belegung und deren Ablaufzeit nicht. Wiederholte Speicherung erzeugt
   keine zweite offene Aufgabe mit gleichem Datum und Kontaktweg.
+
+- **DESIGN-50 · Folgebelege:** Die Eventakte zeigt vorhandene Folgebelege am
+  Ausgangsbeleg als direkte Links zur jeweiligen Zeile. Die vorhandenen
+  Erstellungsaktionen bleiben an ihre bisherigen Zustandsprüfungen gebunden.
+  Eine vorhandene Rechnung steht zuerst als direkt erreichbarer Link.
+  Weitere Folgebelege und ausführliche Hinweise sind bei Bedarf aufklappbar.
+  Die Anlage-Dialoge erklären die jeweils angebotene Übernahme.

@@ -3723,6 +3723,90 @@ export function EventDocuments({
     );
   }
 
+  function followUps(source: DocumentRow) {
+    if (source.eventId !== eventId) return [];
+    return documents.filter(
+      (entry) =>
+        entry.eventId === eventId &&
+        entry.sourceDocumentId === source.id &&
+        ((source.kind === 'offer' &&
+          (entry.kind === 'order_confirmation' || entry.kind === 'invoice')) ||
+          (source.kind === 'order_confirmation' &&
+            (entry.kind === 'deposit_invoice' ||
+              entry.kind === 'invoice' ||
+              entry.kind === 'correction')) ||
+          ((source.kind === 'invoice' || source.kind === 'deposit_invoice') &&
+            entry.kind === 'correction')),
+    );
+  }
+
+  function followUpLinks(entry: DocumentRow) {
+    const links = followUps(entry);
+    const hasInvoice =
+      entry.kind === 'order_confirmation' &&
+      entry.state === 'final' &&
+      invoicedConfirmations.has(entry.id);
+    if (!links.length && !hasInvoice) return null;
+    const invoice = hasInvoice
+      ? links.find((link) => link.kind === 'invoice')
+      : null;
+    const otherLinks = invoice
+      ? links.filter((link) => link.id !== invoice.id)
+      : [];
+    function renderLink(followUp: DocumentRow) {
+      return (
+        <a
+          key={followUp.id}
+          className="secondary-action document-follow-up-link"
+          href={'#document-row-' + followUp.id}
+          aria-label={
+            kindName(followUp) +
+            ' ' +
+            (followUp.number ?? 'Entwurf') +
+            ' öffnen'
+          }
+          onClick={(event) => {
+            event.preventDefault();
+            const row = document.getElementById('document-row-' + followUp.id);
+            row?.focus();
+            row?.scrollIntoView?.({ block: 'nearest' });
+          }}
+        >
+          {kindName(followUp)} {followUp.number ?? 'Entwurf'} öffnen
+        </a>
+      );
+    }
+    return (
+      <div className="document-follow-ups">
+        {hasInvoice ? (
+          <p>Diese Auftragsbestätigung trägt bereits eine Rechnung.</p>
+        ) : (
+          <p>Folgebelege</p>
+        )}
+        <div className="document-follow-up-links">
+          {(invoice ? [invoice] : links).map(renderLink)}
+        </div>
+        {otherLinks.length > 0 && (
+          <details className="document-card-hint">
+            <summary>Weitere Folgebelege</summary>
+            <div className="document-follow-up-links">
+              {otherLinks.map(renderLink)}
+            </div>
+          </details>
+        )}
+        {hasInvoice && (
+          <details className="document-card-hint">
+            <summary>Warum keine weitere Rechnung?</summary>
+            <p>
+              Je Bestätigung ist genau eine Rechnung möglich, als
+              Standardrechnung oder als Schlussrechnung.
+            </p>
+          </details>
+        )}
+      </div>
+    );
+  }
+
   function rows(entries: DocumentRow[]) {
     const mailUnavailable =
       busy !== '' ||
@@ -3806,6 +3890,8 @@ export function EventDocuments({
                 </p>
               )}
             {revisionOrigin(entry)}
+            {followUpLinks(entry)}
+
             {/* RG-07: the two dates of an invoice family document. The due day
                 only exists once it is final - a draft names the agreed term and
                 leaves the day to the finalization. Both are shown only when
@@ -4364,17 +4450,6 @@ export function EventDocuments({
                 </button>
               )}
             </div>
-            {/* BKP019.c3.2: the rule itself is explained where it bites, instead
-                of an action that can only end in a conflict. */}
-            {entry.state === 'final' &&
-              entry.kind === 'order_confirmation' &&
-              invoicedConfirmations.has(entry.id) && (
-                <p className="document-hint">
-                  Diese Auftragsbestätigung trägt bereits eine Rechnung. Je
-                  Bestätigung ist genau eine Rechnung möglich – als
-                  Standardrechnung oder als Schlussrechnung.
-                </p>
-              )}
             {/* BKP019.c3.2b: the same honesty one step earlier. The advances can
                 already exceed the order before the final invoice exists; the
                 finalization would be refused, so the row says it before the
@@ -5339,15 +5414,39 @@ export function EventDocuments({
                         }}
                       >
                         <option value="offer">Angebot</option>
-                        <option value="order_confirmation">
+                        <option
+                          value="order_confirmation"
+                          disabled={!confirmationSources.length}
+                        >
                           Auftragsbestätigung
+                          {!confirmationSources.length &&
+                            ' – angenommenes Angebot erforderlich'}
                         </option>
-                        <option value="deposit_invoice">
+                        <option
+                          value="deposit_invoice"
+                          disabled={!depositSources.length}
+                        >
                           Anzahlungsrechnung
+                          {!depositSources.length &&
+                            ' – finalisierte Auftragsbestätigung erforderlich'}
                         </option>
                         <option value="invoice">Rechnung</option>
-                        <option value="final_invoice">Schlussrechnung</option>
-                        <option value="correction">Rechnungskorrektur</option>
+                        <option
+                          value="final_invoice"
+                          disabled={!invoiceSources.length}
+                        >
+                          Schlussrechnung
+                          {!invoiceSources.length &&
+                            ' – nicht abgerechnete Auftragsbestätigung erforderlich'}
+                        </option>
+                        <option
+                          value="correction"
+                          disabled={!correctionSources.length}
+                        >
+                          Rechnungskorrektur
+                          {!correctionSources.length &&
+                            ' – finalisierter Abrechnungsbeleg erforderlich'}
+                        </option>
                         <option value="reminder">Mahnung</option>
                         <option value="delivery_note">Lieferschein</option>
                         <option value="packing_list">Packliste</option>
@@ -5509,6 +5608,10 @@ export function EventDocuments({
                             )}
                           </select>
                         </label>
+                        <p className="document-hint">
+                          Die Auftragsbestätigung übernimmt die Positionen des
+                          angenommenen Angebots.
+                        </p>
                         <button
                           className="primary-action"
                           disabled={
@@ -5728,38 +5831,49 @@ export function EventDocuments({
                   RG-08: the lateness of a claim is derived and named in the row,
                   so the card no longer denies it. */}
               {group.kind === 'invoice' && (
-                <p className="document-card-hint">
-                  Eine reguläre Rechnung kann direkt zum Event angelegt werden.
-                  Aus einer Auftragsbestätigung entsteht genau eine Rechnung als
-                  Standardrechnung oder als Schlussrechnung. Die Schlussrechnung
-                  verrechnet die bereits gestellten Anzahlungen; eine
-                  finalisierte Rechnung wird nie ersetzt, sondern nur durch eine
-                  Rechnungskorrektur ergänzt. Zahlungseingänge werden manuell
-                  erfasst; Leistungsdatum und Zahlungsziel lassen sich je
-                  Rechnung im Entwurf angeben, und nach Ablauf des Zahlungsziels
-                  gilt ein offener Beleg als überfällig.
-                </p>
+                <details className="document-card-hint">
+                  <summary>Hinweise zu Rechnungen</summary>
+                  <p>
+                    Eine reguläre Rechnung kann direkt zum Event angelegt
+                    werden. Aus einer Auftragsbestätigung entsteht genau eine
+                    Rechnung als Standardrechnung oder als Schlussrechnung. Die
+                    Schlussrechnung verrechnet die bereits gestellten
+                    Anzahlungen; eine finalisierte Rechnung wird nie ersetzt,
+                    sondern nur durch eine Rechnungskorrektur ergänzt.
+                    Zahlungseingänge werden manuell erfasst; Leistungsdatum und
+                    Zahlungsziel lassen sich je Rechnung im Entwurf angeben, und
+                    nach Ablauf des Zahlungsziels gilt ein offener Beleg als
+                    überfällig.
+                  </p>
+                </details>
               )}
               {/* BKP019.c3.2: a deposit stays its own claim with its own number.
                   The settlement takes the *billed* amount over, never the paid
                   one, and it is frozen on the final invoice. */}
               {group.kind === 'deposit_invoice' && (
-                <p className="document-card-hint">
-                  Eine Anzahlungsrechnung ist ein eigener Beleg mit eigener
-                  Nummer. Der Entwurf übernimmt den Auftrag und wird dort auf
-                  die vereinbarte Anzahlung gekürzt; Zahlungseingänge werden
-                  manuell erfasst. Die Verrechnung übernimmt die
-                  Schlussrechnung: sie zieht die gestellten Anzahlungen brutto
-                  ab. Bis dahin bleibt jede Anzahlung ein eigener offener Beleg.
-                </p>
+                <details className="document-card-hint">
+                  <summary>Hinweise zu Anzahlungen</summary>
+                  <p>
+                    Eine Anzahlungsrechnung ist ein eigener Beleg mit eigener
+                    Nummer. Der Entwurf übernimmt den Auftrag und wird dort auf
+                    die vereinbarte Anzahlung gekürzt; Zahlungseingänge werden
+                    manuell erfasst. Die Verrechnung übernimmt die
+                    Schlussrechnung: sie zieht die gestellten Anzahlungen brutto
+                    ab. Bis dahin bleibt jede Anzahlung ein eigener offener
+                    Beleg.
+                  </p>
+                </details>
               )}
               {group.kind === 'correction' && (
-                <p className="document-card-hint">
-                  Eine Rechnungskorrektur ist ein eigener Beleg mit eigener
-                  Nummer: als Gutschrift mindert sie den Rechnungsbetrag, als
-                  Nachberechnung erhöht sie ihn. Die korrigierte Rechnung bleibt
-                  unverändert.
-                </p>
+                <details className="document-card-hint">
+                  <summary>Hinweise zu Korrekturen</summary>
+                  <p>
+                    Eine Rechnungskorrektur ist ein eigener Beleg mit eigener
+                    Nummer: als Gutschrift mindert sie den Rechnungsbetrag, als
+                    Nachberechnung erhöht sie ihn. Die korrigierte Rechnung
+                    bleibt unverändert.
+                  </p>
+                </details>
               )}
               {rows(group.rows)}
             </section>

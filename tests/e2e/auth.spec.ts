@@ -2162,6 +2162,12 @@ async function signInScenario(
     await expect(deposits.getByRole('listitem')).toHaveCount(1);
     // The rule is named, not implied away: the final invoice takes the billed
     // advances over, and until then every advance stays its own open claim.
+    const depositHints = deposits.locator('details').filter({
+      hasText: 'Hinweise zu Anzahlungen',
+    });
+    await expect(depositHints).toHaveJSProperty('open', false);
+    await depositHints.getByText('Hinweise zu Anzahlungen').click();
+    await expect(depositHints).toHaveJSProperty('open', true);
     await expect(
       deposits.getByText(/Verrechnung übernimmt die Schlussrechnung/),
     ).toBeVisible();
