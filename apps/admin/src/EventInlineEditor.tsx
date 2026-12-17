@@ -27,6 +27,42 @@ import {
 } from './venue.js';
 import type { EventRow } from './EventPanel.js';
 
+type ScheduleAssignment = {
+  unitId: string;
+  periodSource: 'event' | 'manual';
+  baseStart?: string;
+  baseEnd?: string;
+};
+type SchedulePreview = {
+  assignments: ScheduleAssignment[];
+  units: {
+    unitId: string;
+    name: string;
+    ordinal: number;
+    periodSource: string;
+    beforeStart: string | null;
+    beforeEnd: string | null;
+    startsAt: string | null;
+    endsAt: string | null;
+    beforeDays: number;
+    afterDays: number;
+    available: boolean;
+    reason: string | null;
+    conflicts: { state: string; startsAt: string; endsAt: string }[];
+  }[];
+  alternatives: { unitId: string; name: string; ordinal: number }[];
+};
+
+function formatPreviewTime(value: string | null, timeZone: string) {
+  return value
+    ? new Intl.DateTimeFormat('de-DE', {
+        timeZone,
+        dateStyle: 'short',
+        timeStyle: 'short',
+      }).format(new Date(value))
+    : '–';
+}
+
 type Input = Pick<
   EventRow,
   | 'name'
@@ -206,6 +242,21 @@ export const EventInlineEditor = forwardRef<
   const scheduleGroup = useRef<HTMLFieldSetElement>(null);
   const restoreScheduleFocus = useRef<string | null>(null);
   const scheduleRevision = useRef(0);
+  const scheduleAssignments = useRef<{
+    schedule: string;
+    assignments: ScheduleAssignment[];
+  } | null>(null);
+  const previewRequest = useRef(0);
+  const previewVersion = useRef<number | null>(null);
+  const [previewValid, setPreviewValid] = useState(false);
+  const [preview, setPreview] = useState<SchedulePreview | null>(null);
+  const [followUnits, setFollowUnits] = useState<string[]>([]);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [proposedSchedule, setProposedSchedule] = useState<{
+    eventDate: string | null;
+    startsAt: string | null;
+    endsAt: string | null;
+  } | null>(null);
   const scheduleSubmission = useRef<{
     eventDate: string | null;
     startsAt: string | null;
@@ -264,6 +315,13 @@ export const EventInlineEditor = forwardRef<
         },
         body: JSON.stringify({
           ...input,
+          ...(scheduleAssignments.current?.schedule ===
+          JSON.stringify([input.eventDate, input.startsAt, input.endsAt])
+            ? {
+                assignments: scheduleAssignments.current.assignments,
+                scheduleReviewed: true,
+              }
+            : {}),
           additionalContactIds: input.additionalContactIds.filter(
             (id) => id !== input.primaryContactId,
           ),
@@ -271,11 +329,13 @@ export const EventInlineEditor = forwardRef<
         }),
       });
     } catch {
+      scheduleAssignments.current = null;
       throw Error(
         'Speichern nicht bestätigt. Bitte Serverstand prüfen, bevor du erneut speicherst.',
       );
     }
     if (!response.ok) {
+      scheduleAssignments.current = null;
       const failure: unknown = await response.json().catch(() => null);
       if (
         response.status === 409 &&
@@ -293,6 +353,7 @@ export const EventInlineEditor = forwardRef<
           : 'Speichern nicht bestätigt. Bitte Serverstand prüfen, bevor du erneut speicherst.',
       );
     }
+    scheduleAssignments.current = null;
     const row: unknown = await response.json().catch(() => null);
     if (!validEventRow(row, event.id, version + 1))
       throw Error(
@@ -482,6 +543,11 @@ export const EventInlineEditor = forwardRef<
   useEffect(() => () => dirtyCallback.current(false), []);
   type Field = keyof Input;
   function resetSchedule() {
+    previewRequest.current += 1;
+    setPreview(null);
+    setPreviewBusy(false);
+    setProposedSchedule(null);
+    setFollowUnits([]);
     const current = save.values;
     setSchedule({
       eventDate: current.eventDate ?? '',
@@ -493,6 +559,99 @@ export const EventInlineEditor = forwardRef<
     scheduleDirty.current = false;
     scheduleRevision.current += 1;
     dirtyCallback.current(save.dirty);
+  }
+  function submitSchedule(
+    proposal: {
+      eventDate: string | null;
+      startsAt: string | null;
+      endsAt: string | null;
+    },
+    assignments: ScheduleAssignment[],
+  ) {
+    scheduleAssignments.current = assignments.length
+      ? {
+          schedule: JSON.stringify([
+            proposal.eventDate,
+            proposal.startsAt,
+            proposal.endsAt,
+          ]),
+          assignments,
+        }
+      : null;
+    scheduleSubmission.current = {
+      ...proposal,
+      revision: scheduleRevision.current,
+    };
+    save.setField('eventDate', proposal.eventDate);
+    save.setField('startsAt', proposal.startsAt);
+    save.setField('endsAt', proposal.endsAt);
+    save.commitFields(['eventDate', 'startsAt', 'endsAt']);
+    setPreview(null);
+    setProposedSchedule(null);
+    setScheduleError('');
+  }
+  async function loadPreview(
+    proposal: {
+      eventDate: string | null;
+      startsAt: string | null;
+      endsAt: string | null;
+    },
+    follow: string[],
+  ) {
+    const request = ++previewRequest.current;
+    const revision = scheduleRevision.current;
+    const version = latestRow.current.version;
+    setPreviewValid(false);
+    setPreviewBusy(true);
+    setScheduleError('');
+    try {
+      const response = await fetch(
+        '/api/v1/events/' + event.id + '/schedule-preview',
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-csrf-token': csrfToken,
+          },
+          body: JSON.stringify({
+            ...proposal,
+            version: latestRow.current.version,
+            followUnitIds: follow,
+          }),
+        },
+      );
+      if (!response.ok) throw Error();
+      const data = (await response.json()) as SchedulePreview;
+      if (
+        !Array.isArray(data.units) ||
+        !Array.isArray(data.assignments) ||
+        !Array.isArray(data.alternatives)
+      )
+        throw Error();
+      if (
+        request !== previewRequest.current ||
+        revision !== scheduleRevision.current
+      )
+        return;
+      if (version !== latestRow.current.version)
+        throw Error('Event inzwischen geändert');
+      previewVersion.current = version;
+      setPreviewValid(true);
+      if (!data.units.length) {
+        submitSchedule(proposal, data.assignments);
+        return;
+      }
+      setPreview(data);
+      setProposedSchedule(proposal);
+      setFollowUnits(follow);
+    } catch {
+      if (request === previewRequest.current)
+        setScheduleError(
+          'Terminprüfung fehlgeschlagen. Deine Eingabe bleibt erhalten. Bitte erneut prüfen.',
+        );
+    } finally {
+      if (request === previewRequest.current) setPreviewBusy(false);
+    }
   }
   function commitSchedule(group: HTMLFieldSetElement) {
     if (!canEdit()) return;
@@ -555,17 +714,8 @@ export const EventInlineEditor = forwardRef<
       dirtyCallback.current(save.dirty);
       return;
     }
-    scheduleSubmission.current = {
-      eventDate,
-      startsAt,
-      endsAt,
-      revision: scheduleRevision.current,
-    };
-    save.setField('eventDate', eventDate);
-    save.setField('startsAt', startsAt);
-    save.setField('endsAt', endsAt);
-    save.commitFields(['eventDate', 'startsAt', 'endsAt']);
-    setScheduleError('');
+    if (preview || previewBusy) return;
+    void loadPreview({ eventDate, startsAt, endsAt }, []);
   }
   function changeLocation(id: string | null) {
     onDirtyChange(true);
@@ -876,6 +1026,18 @@ export const EventInlineEditor = forwardRef<
           onChange={(event) => {
             const target = event.target;
             if (
+              target instanceof HTMLInputElement ||
+              target instanceof HTMLSelectElement
+            ) {
+              previewRequest.current += 1;
+              scheduleAssignments.current = null;
+              setPreviewValid(false);
+              setPreview(null);
+              setPreviewBusy(false);
+              setProposedSchedule(null);
+              setFollowUnits([]);
+            }
+            if (
               !(target instanceof HTMLInputElement) &&
               !(target instanceof HTMLSelectElement)
             )
@@ -988,6 +1150,156 @@ export const EventInlineEditor = forwardRef<
           <p className="event-panel-hint">
             Für eine Tagesbuchung Beginn und Ende frei lassen.
           </p>
+          {previewBusy && <p role="status">Ressourcen werden geprüft …</p>}
+          {preview && proposedSchedule && (
+            <section
+              aria-label="Terminänderung prüfen"
+              className="schedule-preview"
+            >
+              <h5>Terminänderung prüfen</h5>
+              <p>
+                Die bisherigen Reservierungen bleiben bis zur Übernahme
+                bestehen.
+              </p>
+              <ul>
+                {preview.units.map((unit) => (
+                  <li key={unit.unitId}>
+                    <strong>
+                      {unit.name} · Einheit {unit.ordinal}
+                    </strong>
+                    {unit.periodSource === 'manual' &&
+                    unit.beforeStart === unit.startsAt &&
+                    unit.beforeEnd === unit.endsAt ? (
+                      <p>
+                        Eigene Zeiten bleiben{' '}
+                        {formatPreviewTime(unit.startsAt, event.timeZone)} –{' '}
+                        {formatPreviewTime(unit.endsAt, event.timeZone)}
+                      </p>
+                    ) : (
+                      <>
+                        <p>
+                          Vorher{' '}
+                          {formatPreviewTime(unit.beforeStart, event.timeZone)}{' '}
+                          – {formatPreviewTime(unit.beforeEnd, event.timeZone)}
+                        </p>
+                        <p>
+                          Nachher{' '}
+                          {formatPreviewTime(unit.startsAt, event.timeZone)} –{' '}
+                          {formatPreviewTime(unit.endsAt, event.timeZone)}
+                        </p>
+                      </>
+                    )}
+                    <p>
+                      Puffer {unit.beforeDays}{' '}
+                      {unit.beforeDays === 1 ? 'Tag' : 'Tage'} vorher,{' '}
+                      {unit.afterDays} {unit.afterDays === 1 ? 'Tag' : 'Tage'}{' '}
+                      nachher
+                    </p>
+                    {unit.periodSource === 'manual' && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={followUnits.includes(unit.unitId)}
+                          disabled={previewBusy}
+                          onChange={(e) => {
+                            e.stopPropagation();
+                            const next = e.target.checked
+                              ? [...followUnits, unit.unitId]
+                              : followUnits.filter((id) => id !== unit.unitId);
+                            void loadPreview(proposedSchedule, next);
+                          }}
+                        />
+                        Neue Eventzeiten statt eigener Zeiten verwenden
+                      </label>
+                    )}
+                    {!unit.available && (
+                      <p role="alert">
+                        Einheit nicht verfügbar
+                        {unit.reason
+                          ? ' · ' +
+                            ({
+                              invalid_period: 'Zeitfenster ungültig',
+                              unit_unavailable: 'Einheit gesperrt oder inaktiv',
+                              import_review_required: 'Importprüfung steht aus',
+                            }[unit.reason] ??
+                              'Bitte Ressourcenzuweisung prüfen')
+                          : ''}
+                        .
+                      </p>
+                    )}
+                    {unit.conflicts.map((conflict, index) => (
+                      <p key={index}>
+                        {conflict.state === 'hold'
+                          ? 'Unverbindliche Überschneidung'
+                          : 'Überschneidung'}{' '}
+                        {formatPreviewTime(conflict.startsAt, event.timeZone)} –{' '}
+                        {formatPreviewTime(conflict.endsAt, event.timeZone)}
+                      </p>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+              {preview.alternatives.length > 0 && (
+                <p>
+                  Mögliche Alternativen{' '}
+                  {preview.alternatives
+                    .map((unit) => unit.name + ' · Einheit ' + unit.ordinal)
+                    .join(', ')}
+                  . Änderungen erfolgen in der Ressourcenzuweisung.
+                </p>
+              )}
+              <div className="schedule-preview-actions">
+                <button
+                  type="button"
+                  disabled={
+                    previewBusy ||
+                    !previewValid ||
+                    preview.units.some((unit) => !unit.available)
+                  }
+                  onClick={() => {
+                    if (previewVersion.current !== latestRow.current.version) {
+                      void loadPreview(proposedSchedule, followUnits);
+                      return;
+                    }
+                    submitSchedule(proposedSchedule, preview.assignments);
+                  }}
+                >
+                  Termin übernehmen
+                </button>
+                {!previewValid && !previewBusy && (
+                  <button
+                    className="secondary-action"
+                    type="button"
+                    onClick={() =>
+                      void loadPreview(proposedSchedule, followUnits)
+                    }
+                  >
+                    Prüfung wiederholen
+                  </button>
+                )}
+                <button
+                  className="secondary-action"
+                  type="button"
+                  onClick={() => {
+                    previewRequest.current += 1;
+                    setPreview(null);
+                    setPreviewBusy(false);
+                    setProposedSchedule(null);
+                  }}
+                >
+                  Zurück zur Eingabe
+                </button>
+              </div>
+            </section>
+          )}
+          {scheduleError && !preview && (
+            <button
+              type="button"
+              onClick={() => commitSchedule(scheduleGroup.current!)}
+            >
+              Erneut prüfen
+            </button>
+          )}
           {scheduleError && <p role="alert">{scheduleError}</p>}
         </fieldset>
         <div className="inline-field">

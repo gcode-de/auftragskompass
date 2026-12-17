@@ -10,6 +10,7 @@ import {
   ResourcePlanError,
   type ResourceAssignment,
 } from './event-reservations.js';
+import { retainedAssignments } from './schedule-preview.js';
 import { transitionEventReservations } from './reservations.js';
 import { appendEventActivity, readEventActivities } from './event-activity.js';
 import { randomUUID } from 'node:crypto';
@@ -861,6 +862,7 @@ export function eventRepository(pool: Connection, tenantId: string) {
       id?: string,
       version?: number,
       assignments?: ResourceAssignment[],
+      scheduleReviewed = false,
     ) {
       return db
         .transaction(async (tx) => {
@@ -895,6 +897,29 @@ export function eventRepository(pool: Connection, tenantId: string) {
               });
               if (plan.some((row) => row.selected && row.reason))
                 throw new ResourcePlanError('unit_unavailable');
+              if (plan.some((row) => row.selected && !row.available))
+                throw new ResourcePlanError('resource_conflict');
+            }
+            const scheduleChanged =
+              old.eventDate !== input.eventDate ||
+              old.startsAt !==
+                (input.startsAt
+                  ? new Date(input.startsAt).toISOString()
+                  : null) ||
+              old.endsAt !==
+                (input.endsAt ? new Date(input.endsAt).toISOString() : null);
+            if (scheduleReviewed && scheduleChanged && assignments?.length) {
+              const plan = await resourcePlan(
+                tx,
+                tenantId,
+                {
+                  ...old,
+                  eventDate: input.eventDate,
+                  startsAt: input.startsAt ? new Date(input.startsAt) : null,
+                  endsAt: input.endsAt ? new Date(input.endsAt) : null,
+                },
+                assignments,
+              );
               if (plan.some((row) => row.selected && !row.available))
                 throw new ResourcePlanError('resource_conflict');
             }
@@ -1619,6 +1644,243 @@ export function registerEventRoutes(
       }
     },
   );
+  app.post<{
+    Params: { id: string };
+    Body: {
+      version: number;
+      eventDate: string | null;
+      startsAt: string | null;
+      endsAt: string | null;
+      followUnitIds: string[];
+    };
+  }>(
+    '/api/v1/events/:id/schedule-preview',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['id'],
+          properties: { id: { type: 'string', format: 'uuid' } },
+        },
+        response: {
+          200: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['assignments', 'units', 'alternatives'],
+            properties: {
+              assignments: { type: 'array', items: resourceAssignmentSchema },
+              units: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: [
+                    'unitId',
+                    'name',
+                    'ordinal',
+                    'periodSource',
+                    'beforeStart',
+                    'beforeEnd',
+                    'startsAt',
+                    'endsAt',
+                    'beforeDays',
+                    'afterDays',
+                    'available',
+                    'reason',
+                    'conflicts',
+                  ],
+                  properties: {
+                    unitId: { type: 'string' },
+                    name: { type: 'string' },
+                    ordinal: { type: 'integer' },
+                    periodSource: { type: 'string' },
+                    beforeStart: timestampOrNull,
+                    beforeEnd: timestampOrNull,
+                    startsAt: timestampOrNull,
+                    endsAt: timestampOrNull,
+                    beforeDays: { type: 'integer' },
+                    afterDays: { type: 'integer' },
+                    available: { type: 'boolean' },
+                    reason: timestampOrNull,
+                    conflicts: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        additionalProperties: false,
+                        required: ['state', 'startsAt', 'endsAt'],
+                        properties: {
+                          state: { type: 'string' },
+                          startsAt: { type: 'string' },
+                          endsAt: { type: 'string' },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+              alternatives: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['unitId', 'name', 'ordinal'],
+                  properties: {
+                    unitId: { type: 'string' },
+                    name: { type: 'string' },
+                    ordinal: { type: 'integer' },
+                  },
+                },
+              },
+            },
+          },
+        },
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: [
+            'version',
+            'eventDate',
+            'startsAt',
+            'endsAt',
+            'followUnitIds',
+          ],
+          properties: {
+            version,
+            eventDate: fields.eventDate,
+            startsAt: fields.startsAt,
+            endsAt: fields.endsAt,
+            followUnitIds: {
+              type: 'array',
+              maxItems: 50,
+              uniqueItems: true,
+              items: { type: 'string', format: 'uuid' },
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await drizzle(pool).transaction(
+          async (tx) => {
+            await requireAdministrator(
+              tx,
+              tenantId,
+              request.authSession!.userId,
+            );
+            const event = (
+              await readRows(tx, tenantId, undefined, request.params.id)
+            )[0];
+            if (!event) throw new EventError('not_found');
+            const input = request.body;
+            if (event.version !== input.version)
+              throw new EventError('conflict');
+            validateSchedule(
+              input.eventDate,
+              input.startsAt,
+              input.endsAt,
+              event.timeZone,
+            );
+            const current = {
+              ...event,
+              startsAt: event.startsAt ? new Date(event.startsAt) : null,
+              endsAt: event.endsAt ? new Date(event.endsAt) : null,
+            };
+            const before = await resourcePlan(tx, tenantId, current);
+            const assignments = retainedAssignments(before);
+            if (
+              input.followUnitIds.some(
+                (id) =>
+                  !assignments.some(
+                    (a) => a.unitId === id && a.periodSource === 'manual',
+                  ),
+              )
+            )
+              throw new ResourcePlanError('invalid_assignments');
+            const proposed = assignments.map((a) =>
+              input.followUnitIds.includes(a.unitId)
+                ? { unitId: a.unitId, periodSource: 'event' as const }
+                : a,
+            );
+            const after = await resourcePlan(
+              tx,
+              tenantId,
+              {
+                ...current,
+                eventDate: input.eventDate,
+                startsAt: input.startsAt ? new Date(input.startsAt) : null,
+                endsAt: input.endsAt ? new Date(input.endsAt) : null,
+              },
+              proposed,
+            );
+            const [pending] = await tx
+              .select({ id: importPromises.id })
+              .from(importPromises)
+              .where(
+                and(
+                  eq(importPromises.tenantId, tenantId),
+                  isNull(importPromises.reviewedAt),
+                ),
+              )
+              .limit(1);
+            return {
+              assignments: proposed,
+              units: after
+                .filter((r) => r.selected)
+                .map((r) => {
+                  const old = before.find((b) => b.unitId === r.unitId)!;
+                  return {
+                    unitId: r.unitId,
+                    name: r.name,
+                    ordinal: r.ordinal,
+                    periodSource: old.periodSource,
+                    beforeStart: old.old?.startsAt.toISOString() ?? null,
+                    beforeEnd: old.old?.endsAt.toISOString() ?? null,
+                    startsAt: r.startsAt,
+                    endsAt: r.endsAt,
+                    beforeDays: r.beforeDays,
+                    afterDays: r.afterDays,
+                    available: r.available && !pending,
+                    reason: pending ? 'import_review_required' : r.reason,
+                    conflicts: r.conflicts.map(
+                      ({ state, startsAt, endsAt }) => ({
+                        state,
+                        startsAt,
+                        endsAt,
+                      }),
+                    ),
+                  };
+                }),
+              alternatives: after
+                .filter(
+                  (r) =>
+                    !r.selected &&
+                    r.available &&
+                    !pending &&
+                    r.startsAt &&
+                    after.some(
+                      (u) =>
+                        u.selected &&
+                        !u.available &&
+                        u.category === r.category &&
+                        proposed.find((a) => a.unitId === u.unitId)
+                          ?.periodSource === 'event',
+                    ),
+                )
+                .map((r) => ({
+                  unitId: r.unitId,
+                  name: r.name,
+                  ordinal: r.ordinal,
+                })),
+            };
+          },
+          { isolationLevel: 'repeatable read', accessMode: 'read only' },
+        );
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
   app.get<{
     Params: { id: string };
     Querystring: { unitId?: string; baseStart?: string; baseEnd?: string };
@@ -1968,7 +2230,11 @@ export function registerEventRoutes(
   );
   app.put<{
     Params: { id: string };
-    Body: EventInput & { version: number; assignments?: ResourceAssignment[] };
+    Body: EventInput & {
+      version: number;
+      assignments?: ResourceAssignment[];
+      scheduleReviewed?: boolean;
+    };
   }>(
     '/api/v1/events/:id',
     {
@@ -1987,6 +2253,7 @@ export function registerEventRoutes(
             ...eventVenueFields,
             ...eventCancellationFields,
             version,
+            scheduleReviewed: { type: 'boolean' },
             assignments: {
               type: 'array',
               maxItems: 50,
@@ -2021,6 +2288,7 @@ export function registerEventRoutes(
             request.params.id,
             request.body.version,
             request.body.assignments,
+            request.body.scheduleReviewed,
           );
         });
       } catch (error) {

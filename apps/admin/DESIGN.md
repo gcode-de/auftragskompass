@@ -896,3 +896,12 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   Kontaktdaten und gleichem Namen angeboten. Nur aktive Kontakte lassen sich
   übernehmen. Eine bewusste Neuanlage bleibt möglich. Abbruch und Fehler
   erhalten den Evententwurf.
+
+- **DESIGN-48 · Terminänderung:** Beim Verlassen der Termineingabe prüft die
+  Verwaltung betroffene Einheiten lesend. Bei bestehenden Reservierungen
+  zeigt sie bisherige und neue Zeitfenster samt Puffern, Überschneidungen und
+  passenden möglichen Alternativen. Eigene Dispositionszeiten bleiben
+  erhalten, bis sie für eine Einheit ausdrücklich durch Eventzeiten ersetzt
+  werden. Die Übernahme prüft den aktuellen Stand erneut. Bei Konflikten bleibt
+  die Eingabe erhalten und die bisherige Buchung bestehen. Ohne zugewiesene
+  Einheiten bleibt das Speichern beim Verlassen des Feldes möglich.

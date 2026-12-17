@@ -2015,3 +2015,183 @@ test('event detail reads only open tasks for the event without changing them', a
   );
   expect((await repo.detail(event.id)).openTasks).toEqual([]);
 });
+
+test('schedule preview is read-only and a competing reservation prevents atomic adoption', async () => {
+  const config = {
+    origin: 'https://admin.example.invalid',
+    tenantId,
+    clientId: 'synthetic',
+    clientSecret: 'synthetic',
+  };
+  const app = createHealthServer(
+    loadRuntimeConfig(
+      {
+        AK_DB_HOST: 'synthetic',
+        AK_DB_NAME: 'synthetic',
+        AK_DB_USER: 'synthetic',
+        AK_DB_PASSWORD_FILE: 'synthetic',
+        AK_LOG_LEVEL: 'silent',
+      },
+      () => 'synthetic-long-secret',
+    ),
+    { database: async () => true, worker: async () => true },
+  );
+  await registerAuth(
+    app,
+    pool,
+    config,
+    (await syntheticGoogle(config)).provider,
+  );
+  registerEventRoutes(app, pool, tenantId);
+  const cookies = { '__Host-ak-session': 'synthetic-events' };
+  const headers = {
+    origin: config.origin,
+    'x-csrf-token': digest('csrf:synthetic-events'),
+  };
+  const repo = eventRepository(pool, tenantId);
+  const resource = await resourceRepository(pool, tenantId).save(actorId, {
+    name: 'Fictional preview box',
+    code: 'SYN-PREVIEW',
+    category: 'Fictional equipment',
+    description: '',
+    quantity: 2,
+    beforeDays: 1,
+    afterDays: 1,
+    blocked: false,
+    state: 'active',
+    position: 0,
+  });
+  const units = await reservationRepository(pool, tenantId).units(resource.id);
+  const base = {
+    ...input,
+    status: 'booked' as const,
+    eventDate: '2033-06-10',
+    startsAt: null,
+    endsAt: null,
+    eventTypeId: null,
+    packageId: null,
+    locationId: null,
+    primaryContactId: null,
+    additionalContactIds: [],
+  };
+  const initial = await repo.save(actorId, base);
+  const event = await repo.save(actorId, base, initial.id, initial.version, [
+    { unitId: units[0]!.id, periodSource: 'event' },
+    {
+      unitId: units[1]!.id,
+      periodSource: 'manual',
+      baseStart: '2033-06-10T08:00:00Z',
+      baseEnd: '2033-06-10T10:00:00Z',
+    },
+  ]);
+  const other = await repo.save(actorId, { ...base, eventDate: '2033-06-20' });
+  await repo.save(
+    actorId,
+    { ...base, eventDate: '2033-06-20' },
+    other.id,
+    other.version,
+    [{ unitId: units[0]!.id, periodSource: 'event' }],
+  );
+  const url = '/api/v1/events/' + event.id + '/schedule-preview';
+  const payload = {
+    version: event.version,
+    eventDate: '2033-06-20',
+    startsAt: null,
+    endsAt: null,
+    followUnitIds: [],
+  };
+  try {
+    expect(
+      (await app.inject({ method: 'POST', url, payload })).statusCode,
+    ).toBe(401);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url,
+          cookies,
+          headers,
+          payload: { ...payload, version: 999 },
+        })
+      ).statusCode,
+    ).toBe(409);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url,
+          cookies,
+          headers,
+          payload: { ...payload, followUnitIds: [units[0]!.id] },
+        })
+      ).statusCode,
+    ).toBe(400);
+    const response = await app.inject({
+      method: 'POST',
+      url,
+      cookies,
+      headers,
+      payload,
+    });
+    expect(response.statusCode).toBe(200);
+    const preview = response.json();
+    expect(preview.units).toHaveLength(2);
+    expect(
+      preview.units.find((u: { unitId: string }) => u.unitId === units[0]!.id),
+    ).toMatchObject({ available: false, beforeDays: 1, afterDays: 1 });
+    expect(
+      preview.units.find((u: { unitId: string }) => u.unitId === units[1]!.id),
+    ).toMatchObject({ available: true, periodSource: 'manual' });
+    expect(preview.units[0].conflicts[0]).not.toHaveProperty('eventId');
+    expect((await repo.detail(event.id)).event.version).toBe(event.version);
+    await expect(
+      repo.save(
+        actorId,
+        { ...base, eventDate: payload.eventDate },
+        event.id,
+        event.version,
+        preview.assignments,
+        true,
+      ),
+    ).rejects.toThrow('resource_conflict');
+    expect((await repo.detail(event.id)).event.eventDate).toBe(base.eventDate);
+    const timed = await app.inject({
+      method: 'POST',
+      url,
+      cookies,
+      headers,
+      payload: {
+        ...payload,
+        startsAt: '2033-06-20T08:00:00Z',
+        endsAt: '2033-06-20T10:00:00Z',
+      },
+    });
+    expect(timed.statusCode).toBe(200);
+    expect(timed.json().units[0]).toMatchObject({
+      startsAt: '2033-06-19T08:00:00.000Z',
+    });
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/v1/events/' + randomUUID() + '/schedule-preview',
+          cookies,
+          headers,
+          payload,
+        })
+      ).statusCode,
+    ).toBe(404);
+    const follow = await app.inject({
+      method: 'POST',
+      url,
+      cookies,
+      headers,
+      payload: { ...payload, followUnitIds: [units[1]!.id] },
+    });
+    expect(follow.json().assignments[1]).toMatchObject({
+      periodSource: 'event',
+    });
+  } finally {
+    await app.close();
+  }
+});

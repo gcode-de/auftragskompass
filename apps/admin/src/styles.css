@@ -10094,3 +10094,33 @@ input[type='checkbox'].switch:disabled {
   gap: 0.25rem 0.75rem;
   margin: 0;
 }
+
+.schedule-preview {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 1rem;
+}
+.schedule-preview h5 {
+  margin: 0;
+  font-size: 1rem;
+}
+.schedule-preview ul {
+  list-style: none;
+  padding: 0;
+}
+.schedule-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.schedule-preview li + li {
+  margin-top: 1rem;
+}
+.schedule-preview li p {
+  margin: 0.25rem 0;
+}
+.schedule-preview button {
+  min-height: 44px;
+}

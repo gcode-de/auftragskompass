@@ -302,12 +302,14 @@ test('returns to the already assigned saved location without deleting the old ov
 
 test('edits a date-only event schedule in the event record and saves on blur', async () => {
   const fetcher = vi.fn(
-    async (_url: RequestInfo | URL, options?: RequestInit) =>
-      Response.json({
-        ...event,
-        ...JSON.parse(String(options?.body)),
-        version: 2,
-      }),
+    async (url: RequestInfo | URL, options?: RequestInit) =>
+      String(url).endsWith('/schedule-preview')
+        ? Response.json({ units: [], assignments: [], alternatives: [] })
+        : Response.json({
+            ...event,
+            ...JSON.parse(String(options?.body)),
+            version: 2,
+          }),
   );
   vi.stubGlobal('fetch', fetcher);
   render(
@@ -327,7 +329,11 @@ test('edits a date-only event schedule in the event record and saves on blur', a
   const date = within(schedule).getByLabelText('Eventdatum');
   fireEvent.change(date, { target: { value: '2026-11-03' } });
   fireEvent.blur(date);
-  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+  await waitFor(() =>
+    expect(
+      fetcher.mock.calls.filter(([, options]) => options?.method === 'PUT'),
+    ).toHaveLength(1),
+  );
   expect(
     JSON.parse(
       String(
@@ -413,12 +419,14 @@ test('external schedule confirmation refreshes clean fields and preserves an act
 
 test('a changed repeated fall-back time requires an explicit choice before the grouped save', async () => {
   const fetcher = vi.fn(
-    async (_url: RequestInfo | URL, options?: RequestInit) =>
-      Response.json({
-        ...event,
-        ...JSON.parse(String(options?.body)),
-        version: 2,
-      }),
+    async (url: RequestInfo | URL, options?: RequestInit) =>
+      String(url).endsWith('/schedule-preview')
+        ? Response.json({ units: [], assignments: [], alternatives: [] })
+        : Response.json({
+            ...event,
+            ...JSON.parse(String(options?.body)),
+            version: 2,
+          }),
   );
   vi.stubGlobal('fetch', fetcher);
   render(
@@ -455,7 +463,11 @@ test('a changed repeated fall-back time requires an explicit choice before the g
     },
   );
   fireEvent.blur(schedule);
-  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+  await waitFor(() =>
+    expect(
+      fetcher.mock.calls.filter(([, options]) => options?.method === 'PUT'),
+    ).toHaveLength(1),
+  );
   expect(
     JSON.parse(
       String(
@@ -502,16 +514,21 @@ test('Escape from a repeated-time choice restores focus to its time input', () =
 test('reservations conflict reconciliation adopts the remote schedule without resending the draft', async () => {
   vi.spyOn(window, 'confirm').mockReturnValue(true);
   const fetcher = vi.fn(
-    async (_url: RequestInfo | URL, options?: RequestInit) =>
-      options?.method === 'PUT'
-        ? Response.json({ error: 'reservations_need_review' }, { status: 409 })
-        : Response.json({
-            event: {
-              ...event,
-              eventDate: '2026-11-05',
-              version: 2,
-            },
-          }),
+    async (url: RequestInfo | URL, options?: RequestInit) =>
+      String(url).endsWith('/schedule-preview')
+        ? Response.json({ units: [], assignments: [], alternatives: [] })
+        : options?.method === 'PUT'
+          ? Response.json(
+              { error: 'reservations_need_review' },
+              { status: 409 },
+            )
+          : Response.json({
+              event: {
+                ...event,
+                eventDate: '2026-11-05',
+                version: 2,
+              },
+            }),
   );
   vi.stubGlobal('fetch', fetcher);
   render(
@@ -1742,4 +1759,313 @@ test('inquiry contact selection preserves other contacts and respects locked sch
   view.unmount();
   render(<EventInlineEditor ref={ref} {...props} locked />);
   act(() => expect(ref.current!.applyInquiry({ venue: 'Fiktiv' })).toBe(false));
+});
+
+test('schedule review preserves manual windows and blocks conflicts until rechecked', async () => {
+  const unit = {
+    unitId: 'fictional-unit',
+    name: 'Fiktive Box',
+    ordinal: 1,
+    periodSource: 'manual',
+    beforeStart: '2027-01-03T08:00:00Z',
+    beforeEnd: '2027-01-03T12:00:00Z',
+    startsAt: '2027-01-03T08:00:00Z',
+    endsAt: '2027-01-03T12:00:00Z',
+    beforeDays: 1,
+    afterDays: 1,
+    available: false,
+    reason: null,
+    conflicts: [
+      { startsAt: '2027-01-03T09:00:00Z', endsAt: '2027-01-03T10:00:00Z' },
+    ],
+  };
+  const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+    const body = JSON.parse(String(options?.body));
+    if (url.endsWith('/schedule-preview')) {
+      const follow = body.followUnitIds.length > 0;
+      return Response.json({
+        units: [
+          {
+            ...unit,
+            available: follow,
+            conflicts: follow ? [] : unit.conflicts,
+          },
+        ],
+        assignments: [
+          follow
+            ? { unitId: unit.unitId, periodSource: 'event' }
+            : {
+                unitId: unit.unitId,
+                periodSource: 'manual',
+                baseStart: unit.beforeStart,
+                baseEnd: unit.beforeEnd,
+              },
+        ],
+        alternatives: [
+          { unitId: 'other', name: 'Fiktive Ersatzbox', ordinal: 1 },
+        ],
+      });
+    }
+    return Response.json({ ...event, ...body, version: 2 });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <EventInlineEditor
+      event={event}
+      csrfToken="synthetic"
+      types={[]}
+      packages={[]}
+      locations={[]}
+      locked={false}
+      canEdit={() => true}
+      onDirtyChange={() => {}}
+      onConfirmed={() => {}}
+    />,
+  );
+  const schedule = screen.getByRole('group', { name: 'Termin' });
+  fireEvent.change(within(schedule).getByLabelText('Eventdatum'), {
+    target: { value: '2027-01-04' },
+  });
+  fireEvent.blur(schedule);
+  const review = await screen.findByRole('region', {
+    name: 'Terminänderung prüfen',
+  });
+  expect(within(review).getByText(/Überschneidung/)).toBeTruthy();
+  expect(within(review).getByText(/Fiktive Ersatzbox/)).toBeTruthy();
+  expect(
+    (
+      within(review).getByRole('button', {
+        name: 'Termin übernehmen',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  expect(
+    fetcher.mock.calls.filter(([, options]) => options?.method === 'PUT'),
+  ).toHaveLength(0);
+  fireEvent.click(within(review).getByRole('checkbox'));
+  await waitFor(() =>
+    expect(
+      (
+        within(review).getByRole('button', {
+          name: 'Termin übernehmen',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false),
+  );
+  fireEvent.click(
+    within(review).getByRole('button', { name: 'Termin übernehmen' }),
+  );
+  await waitFor(() =>
+    expect(
+      fetcher.mock.calls.filter(([, options]) => options?.method === 'PUT'),
+    ).toHaveLength(1),
+  );
+  const put = fetcher.mock.calls.find(
+    ([, options]) => options?.method === 'PUT',
+  )!;
+  expect(JSON.parse(String(put[1]?.body))).toMatchObject({
+    eventDate: '2027-01-04',
+    assignments: [{ unitId: unit.unitId, periodSource: 'event' }],
+  });
+});
+
+test('failed schedule preview keeps the entered date and never writes', async () => {
+  const fetcher = vi.fn(async () => Response.json({}, { status: 503 }));
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <EventInlineEditor
+      event={event}
+      csrfToken="synthetic"
+      types={[]}
+      packages={[]}
+      locations={[]}
+      locked={false}
+      canEdit={() => true}
+      onDirtyChange={() => {}}
+      onConfirmed={() => {}}
+    />,
+  );
+  const schedule = screen.getByRole('group', { name: 'Termin' });
+  const date = within(schedule).getByLabelText(
+    'Eventdatum',
+  ) as HTMLInputElement;
+  fireEvent.change(date, { target: { value: '2027-01-04' } });
+  fireEvent.blur(schedule);
+  await screen.findByText(/Terminprüfung fehlgeschlagen/);
+  expect(date.value).toBe('2027-01-04');
+  expect(fetcher.mock.calls).toHaveLength(1);
+});
+
+test('failed manual recheck cannot be confirmed until a successful retry', async () => {
+  const unit = {
+    unitId: 'fictional-unit',
+    name: 'Fiktive Box',
+    ordinal: 1,
+    periodSource: 'manual',
+    beforeStart: '2027-01-03T08:00:00Z',
+    beforeEnd: '2027-01-03T12:00:00Z',
+    startsAt: '2027-01-03T08:00:00Z',
+    endsAt: '2027-01-03T12:00:00Z',
+    beforeDays: 0,
+    afterDays: 2,
+    available: false,
+    reason: 'unit_unavailable',
+    conflicts: [
+      {
+        state: 'hold',
+        startsAt: '2027-01-03T09:00:00Z',
+        endsAt: '2027-01-03T10:00:00Z',
+      },
+    ],
+  };
+  let calls = 0;
+  const fetcher = vi.fn(async () => {
+    calls += 1;
+    if (calls === 2) return Response.json({}, { status: 503 });
+    return Response.json({
+      units: [
+        {
+          ...unit,
+          available: calls > 2,
+          reason: calls > 2 ? null : unit.reason,
+        },
+      ],
+      assignments: [{ unitId: unit.unitId, periodSource: 'event' }],
+      alternatives: [],
+    });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <EventInlineEditor
+      event={event}
+      csrfToken="synthetic"
+      types={[]}
+      packages={[]}
+      locations={[]}
+      locked={false}
+      canEdit={() => true}
+      onDirtyChange={() => {}}
+      onConfirmed={() => {}}
+    />,
+  );
+  const schedule = screen.getByRole('group', { name: 'Termin' });
+  fireEvent.change(within(schedule).getByLabelText('Eventdatum'), {
+    target: { value: '2027-01-04' },
+  });
+  fireEvent.blur(schedule);
+  const review = await screen.findByRole('region', {
+    name: 'Terminänderung prüfen',
+  });
+  expect(within(review).getByText(/gesperrt oder inaktiv/)).toBeTruthy();
+  expect(
+    within(review).getByText(/Unverbindliche Überschneidung/),
+  ).toBeTruthy();
+  expect(within(review).getByText(/Eigene Zeiten bleiben/)).toBeTruthy();
+  fireEvent.click(within(review).getByRole('checkbox'));
+  await screen.findByText(/Terminprüfung fehlgeschlagen/);
+  expect(
+    (
+      within(review).getByRole('button', {
+        name: 'Termin übernehmen',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  fireEvent.click(
+    within(review).getByRole('button', { name: 'Prüfung wiederholen' }),
+  );
+  await waitFor(() =>
+    expect(
+      (
+        within(review).getByRole('button', {
+          name: 'Termin übernehmen',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false),
+  );
+  fireEvent.click(
+    within(review).getByRole('button', { name: 'Zurück zur Eingabe' }),
+  );
+  expect(
+    screen.queryByRole('region', { name: 'Terminänderung prüfen' }),
+  ).toBeNull();
+  expect(
+    (within(schedule).getByLabelText('Eventdatum') as HTMLInputElement).value,
+  ).toBe('2027-01-04');
+});
+
+test('editing a date while its preview is pending discards the old response', async () => {
+  let finish!: (response: Response) => void;
+  const pending = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  const fetcher = vi.fn(() => pending);
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <EventInlineEditor
+      event={event}
+      csrfToken="synthetic"
+      types={[]}
+      packages={[]}
+      locations={[]}
+      locked={false}
+      canEdit={() => true}
+      onDirtyChange={() => {}}
+      onConfirmed={() => {}}
+    />,
+  );
+  const schedule = screen.getByRole('group', { name: 'Termin' });
+  const date = within(schedule).getByLabelText('Eventdatum');
+  fireEvent.change(date, { target: { value: '2027-01-04' } });
+  fireEvent.blur(schedule);
+  fireEvent.change(date, { target: { value: '2027-01-05' } });
+  await act(async () =>
+    finish(Response.json({ units: [], assignments: [], alternatives: [] })),
+  );
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect((date as HTMLInputElement).value).toBe('2027-01-05');
+  expect(
+    screen.queryByRole('region', { name: 'Terminänderung prüfen' }),
+  ).toBeNull();
+});
+
+test('malformed preview never releases the schedule and can be retried', async () => {
+  let calls = 0;
+  const fetcher = vi.fn(async (_url: string, options?: RequestInit) => {
+    calls += 1;
+    if (calls === 1) return Response.json({ units: null });
+    if (options?.method === 'POST')
+      return Response.json({ units: [], assignments: [], alternatives: [] });
+    return Response.json({
+      ...event,
+      ...JSON.parse(String(options?.body)),
+      version: 2,
+    });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <EventInlineEditor
+      event={event}
+      csrfToken="synthetic"
+      types={[]}
+      packages={[]}
+      locations={[]}
+      locked={false}
+      canEdit={() => true}
+      onDirtyChange={() => {}}
+      onConfirmed={() => {}}
+    />,
+  );
+  const schedule = screen.getByRole('group', { name: 'Termin' });
+  fireEvent.change(within(schedule).getByLabelText('Eventdatum'), {
+    target: { value: '2027-01-04' },
+  });
+  fireEvent.blur(schedule);
+  await screen.findByText(/Terminprüfung fehlgeschlagen/);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Erneut prüfen' }));
+  await waitFor(() =>
+    expect(
+      fetcher.mock.calls.filter(([, options]) => options?.method === 'PUT'),
+    ).toHaveLength(1),
+  );
 });
