@@ -980,3 +980,10 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   Neue Nachrichten werden allein anhand der Absenderadresse keinem Event
   zugeordnet. Eindeutige Antwortreferenzen und vorhandene Zuordnungen bleiben
   erhalten.
+
+- **DESIGN-57 · Zustellung prüfen:** Fehlgeschlagene Mails führen zur
+  Bearbeitung mit sichtbarem Fehlergrund. Bei abgelehnter Adresse oder
+  unlesbarem Anhang benennt die Aktion die Korrektur. Der Editor übernimmt
+  Empfänger, Betreff, Inhalt und Anhänge. Bei unklarer Zustellung führt
+  „In Gesendet prüfen“ zum Gesendet-Ordner. Empfänger, Betreff und Zeitpunkt
+  sind im Mailprogramm abzugleichen. Die Prüfung löst keinen Versand aus.

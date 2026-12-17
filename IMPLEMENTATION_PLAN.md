@@ -8,6 +8,11 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-57 (Kommunikation) – `feat: simplify delivery recovery`.
+      Fehlgeschlagene Mails gezielt im Editor korrigieren, unklare Zustellung
+      im Gesendet-Ordner prüfen. Abnahme sind erhaltene Inhalte und kein
+      automatischer Neuversand.
+
 - [x] DESIGN-56 (Kommunikation) – `feat: simplify message assignment`.
       Eventvorschläge mit Datum, Ort und Kontakt unterscheiden. Adresstreffer
       nur manuell zuweisen und die Nachricht nach Zuordnung geöffnet halten.

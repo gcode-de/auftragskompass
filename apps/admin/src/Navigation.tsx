@@ -219,6 +219,7 @@ function readRoute(): WorkspaceRoute {
   // H034: locations are no longer a separate area; the old deep link leads to
   // the events overview instead of a blank or hidden master-data page.
   if (hash === 'locations') return 'events';
+  if (hash.startsWith('postfach?')) return 'postfach';
   if (hash === 'calendar') return 'calendar';
   if (hash === 'resources') return 'resources';
   if (hash === 'products') return 'products';

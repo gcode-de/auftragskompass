@@ -663,7 +663,7 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
       }),
     ).toBeVisible();
     await expect(
-      mailRow.getByRole('button', { name: 'Erneut senden' }),
+      mailRow.getByRole('link', { name: 'Anhang ersetzen' }),
     ).toBeVisible();
     expect(
       (await new AxeBuilder({ page }).include('.event-mails').analyze())

@@ -202,6 +202,58 @@ export function MailWorkspace({
   const [choices, setChoices] = useState<Attachment[]>([]);
   const [pickerFailed, setPickerFailed] = useState(false);
   const [pickerLoading, setPickerLoading] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    let lastHash = window.location.hash;
+    async function openDeliveryLink() {
+      ++readSequence.current;
+      const hash = window.location.hash;
+      if (!hash.startsWith('#postfach?')) return;
+      const params = new URLSearchParams(hash.slice('#postfach?'.length));
+      if (params.get('folder') === 'sent') {
+        if (closeReader(false)) setFolder('Gesendet');
+        return;
+      }
+      const id = params.get('message');
+      if (!id || !closeReader(false)) return;
+      const current = readSequence.current;
+      try {
+        const response = await fetch(
+          '/api/v1/mail/messages/' + encodeURIComponent(id),
+        );
+        if (!response.ok) throw Error('load');
+        const result = (await response.json()) as Mail & Detail;
+        if (cancelled || current !== readSequence.current) return;
+        if (result.sendState !== 'failed') {
+          setError(
+            'Der Versandstatus hat sich geändert. Bitte die Mail erneut öffnen.',
+          );
+          return;
+        }
+        if (dirty.current || working.current) return;
+        setFolder('Fehlgeschlagen');
+        setSelected(result);
+        setDetail(result);
+        beginEditing(null, false, { row: result, detail: result });
+      } catch {
+        if (!cancelled && current === readSequence.current)
+          setError(
+            'Die Mail konnte nicht geladen werden. Bitte das Postfach prüfen.',
+          );
+      }
+    }
+    void openDeliveryLink();
+    const onHashChange = () => {
+      if (lastHash === window.location.hash) return;
+      lastHash = window.location.hash;
+      void openDeliveryLink();
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('hashchange', onHashChange);
+    };
+  }, []);
   const attachmentEvent = draft ? (selected?.eventId ?? null) : null;
   useEffect(() => {
     if (!pickerOpen) return;
@@ -394,6 +446,27 @@ export function MailWorkspace({
     }
   }, [selected?.id, Boolean(draft)]);
 
+  const recipientInput = useRef<HTMLInputElement>(null);
+  const pickerRegion = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (
+      pickerOpen &&
+      selected?.sendState === 'failed' &&
+      selected.sendErrorCode === 'attachment_unavailable'
+    )
+      pickerRegion.current
+        ?.querySelector<HTMLInputElement>('input[type="search"]')
+        ?.focus();
+  }, [pickerOpen, selected?.id]);
+  useEffect(() => {
+    if (
+      draft &&
+      selected?.sendState === 'failed' &&
+      selected.sendErrorCode === 'provider_recipient_rejected'
+    )
+      recipientInput.current?.focus();
+  }, [Boolean(draft), selected?.id]);
+
   // MAIL-UI-04: the folder numbers; a broken answer shows none.
   const [counts, setCounts] = useState<Partial<Record<FolderCount, number>>>(
     {},
@@ -529,23 +602,34 @@ export function MailWorkspace({
     setSendAt('');
   }
 
-  function beginEditing(trigger: HTMLButtonElement, newMail = false) {
+  function beginEditing(
+    trigger: HTMLButtonElement | null,
+    newMail = false,
+    loaded?: { row: Mail; detail: Detail },
+  ) {
     if (newMail) {
       if (!closeReader(false)) return;
       backTo.current = trigger;
     }
+    const row = loaded?.row ?? selected;
+    const content = loaded?.detail ?? detail;
     requestId.current = crypto.randomUUID();
     setSendUncertain(false);
+    setPickerOpen(
+      !newMail &&
+        row?.sendState === 'failed' &&
+        row.sendErrorCode === 'attachment_unavailable',
+    );
     setDraft(
-      !newMail && detail && selected
+      !newMail && content && row
         ? {
-            subject: selected.subject,
-            to: selected.to,
-            bodyHtml: detail.bodyHtml ?? plainAsHtml(detail.bodyText),
-            revision: detail.revision,
-            attachments: detail.outgoingAttachments ?? [],
-            cc: detail.cc,
-            bcc: detail.bcc ?? '',
+            subject: row.subject,
+            to: row.to,
+            bodyHtml: content.bodyHtml ?? plainAsHtml(content.bodyText),
+            revision: content.revision,
+            attachments: content.outgoingAttachments ?? [],
+            cc: content.cc,
+            bcc: content.bcc ?? '',
           }
         : { subject: '', to: '', bodyHtml: '' },
     );
@@ -1128,10 +1212,16 @@ export function MailWorkspace({
                     ? 'Mail bearbeiten'
                     : 'Neue Mail'}
               </h2>
+              {selected?.sendState === 'failed' && (
+                <p className="event-mail-error">
+                  {mailDeliveryFailureText(selected.sendErrorCode)}
+                </p>
+              )}
               <fieldset disabled={busy}>
                 <label className="mail-composer-line">
                   Empfänger
                   <input
+                    ref={recipientInput}
                     value={draft.to}
                     maxLength={4000}
                     onChange={(event) => {
@@ -1203,7 +1293,7 @@ export function MailWorkspace({
                     </div>
                   ))}
                   {pickerOpen && (
-                    <div>
+                    <div ref={pickerRegion}>
                       {pickerLoading && (
                         <p role="status">Dateien werden geladen …</p>
                       )}
@@ -1458,7 +1548,27 @@ export function MailWorkspace({
                   </p>
                 )}
                 {failureText && (
-                  <p className="event-mail-error">{failureText}</p>
+                  <div className="event-mail-error">
+                    <p>{failureText}</p>
+                    {selected.sendState === 'uncertain' && (
+                      <p>
+                        Vergleiche Empfänger, Betreff und Zeitpunkt im
+                        Gesendet-Ordner deines Mailprogramms. Ein fehlender
+                        Eintrag hier bestätigt keinen fehlgeschlagenen Versand.
+                      </p>
+                    )}
+                    {selected.sendState === 'uncertain' && (
+                      <button
+                        type="button"
+                        className="tertiary-action"
+                        onClick={() => {
+                          if (closeReader(false)) setFolder('Gesendet');
+                        }}
+                      >
+                        In Gesendet prüfen
+                      </button>
+                    )}
+                  </div>
                 )}
                 {detail && (
                   <div className="event-mail-body">
@@ -1511,7 +1621,13 @@ export function MailWorkspace({
                         onClick={(event) => beginEditing(event.currentTarget)}
                       >
                         {selected.sendState === 'failed'
-                          ? 'Überarbeiten und erneut senden'
+                          ? selected.sendErrorCode ===
+                            'provider_recipient_rejected'
+                            ? 'Adresse korrigieren'
+                            : selected.sendErrorCode ===
+                                'attachment_unavailable'
+                              ? 'Anhang ersetzen'
+                              : 'Überarbeiten und erneut senden'
                           : 'Entwurf bearbeiten'}
                       </button>
                     )}

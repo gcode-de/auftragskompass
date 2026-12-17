@@ -281,7 +281,7 @@ test('new, planned and failed mails support explicit save, reschedule and revisi
   fireEvent.click(button('Fehlgeschlagen'));
   await open();
   expect(screen.getByText(/Empfängeradresse abgelehnt/)).toBeTruthy();
-  fireEvent.click(button('Überarbeiten und erneut senden'));
+  fireEvent.click(button('Adresse korrigieren'));
   fireEvent.change(screen.getByLabelText('Betreff'), {
     target: { value: 'Synthetic revision' },
   });
@@ -1873,3 +1873,195 @@ test('removing an assignment keeps the reader and other rows during refresh', as
     ).toBeNull(),
   );
 });
+
+test('delivery links restore failed mail without sending and open the sent folder for review', async () => {
+  const item = {
+    id: '66666666-6666-4666-8666-666666666666',
+    direction: 'out',
+    sendState: 'failed',
+    sendErrorCode: 'attachment_unavailable',
+    to: 'fest@example.invalid',
+    subject: 'Fiktives Fest',
+    bodyHtml: '<p>Fiktiver Inhalt</p>',
+    bodyText: 'Fiktiver Inhalt',
+    revision: 'synthetic',
+    cc: 'kopie@example.invalid',
+    bcc: '',
+    outgoingAttachments: [
+      {
+        kind: 'file',
+        id: '44444444-4444-4444-8444-444444444444',
+        filename: 'Fiktiv.pdf',
+      },
+    ],
+    createdAt: '2030-01-01T10:00:00Z',
+    sentAt: null,
+    scheduledFor: null,
+  };
+  const fetcher = vi.fn(async (url: string) => {
+    if (url.endsWith('/' + item.id)) return Response.json(item);
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  window.location.hash = '#postfach?message=' + item.id;
+  const view = render(
+    <MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />,
+  );
+  expect(await screen.findByLabelText('Empfänger')).toHaveProperty(
+    'value',
+    item.to,
+  );
+  expect(screen.getByLabelText('Betreff')).toHaveProperty(
+    'value',
+    item.subject,
+  );
+  expect(screen.getAllByText('Fiktiv.pdf').length).toBeGreaterThan(0);
+  expect(screen.getByText(/Cc: kopie@example.invalid/)).toBeTruthy();
+  expect(fetcher.mock.calls.every((call: unknown[]) => !call[1])).toBe(true);
+  view.unmount();
+  window.location.hash = '#postfach?folder=sent';
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  await waitFor(() =>
+    expect(
+      fetcher.mock.calls.some(([url]) => url.includes('folder=sent')),
+    ).toBe(true),
+  );
+  window.location.hash = '';
+});
+
+test.each(['changed', 'error'])(
+  'delivery link handles %s without opening an editor',
+  async (mode) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.endsWith('/synthetic'))
+          return mode === 'error'
+            ? new Response('', { status: 404 })
+            : Response.json({ sendState: 'uncertain' });
+        return Response.json([]);
+      }),
+    );
+    window.location.hash = '#postfach?message=synthetic';
+    const view = render(
+      <MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />,
+    );
+    expect(
+      await screen.findByText(
+        mode === 'error'
+          ? 'Die Mail konnte nicht geladen werden. Bitte das Postfach prüfen.'
+          : 'Der Versandstatus hat sich geändert. Bitte die Mail erneut öffnen.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText('Empfänger')).toBeNull();
+    view.unmount();
+    window.location.hash = '';
+  },
+);
+
+test('delivery links handle missing IDs, plain text and cancelled navigation', async () => {
+  const fetcher = vi.fn(async (url: string) => {
+    if (url.endsWith('/plain'))
+      return Response.json({
+        id: 'plain',
+        sendState: 'failed',
+        sendErrorCode: 'provider_timeout',
+        to: 'fest@example.invalid',
+        subject: 'Fiktiv',
+        bodyText: 'Text < sicher',
+        bodyHtml: null,
+        revision: 'synthetic',
+        cc: '',
+        bcc: '',
+      });
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  window.location.hash = '#postfach?unknown=1';
+  const view = render(
+    <MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />,
+  );
+  window.location.hash = '#postfach?message=plain';
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  expect(await screen.findByLabelText('Empfänger')).toHaveProperty(
+    'value',
+    'fest@example.invalid',
+  );
+  expect(screen.getByText(/Mailserver war nicht erreichbar/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Betreff'), {
+    target: { value: 'Geändert' },
+  });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  window.location.hash = '#postfach?folder=sent';
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  expect(screen.getByLabelText('Betreff')).toHaveProperty('value', 'Geändert');
+  window.location.hash = '#postfach?message=other';
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  expect(fetcher.mock.calls.some(([url]) => url.endsWith('/other'))).toBe(
+    false,
+  );
+  confirm.mockRestore();
+  view.unmount();
+  window.location.hash = '';
+});
+
+test.each([
+  ['failed', 'attachment_unavailable', 'Anhang ersetzen'],
+  ['failed', 'provider_timeout', 'Überarbeiten und erneut senden'],
+  ['uncertain', 'provider_uncertain', 'In Gesendet prüfen'],
+])(
+  'mailbox offers a contextual action for %s / %s',
+  async (sendState, sendErrorCode, action) => {
+    const item = {
+      id: '66666666-6666-4666-8666-666666666666',
+      direction: 'out',
+      sendState,
+      sendErrorCode,
+      to: 'fest@example.invalid',
+      from: 'team@example.invalid',
+      subject: 'Fiktives Fest',
+      bodyHtml: '<p>Text</p>',
+      bodyText: 'Text',
+      revision: 'synthetic',
+      cc: '',
+      bcc: '',
+      outgoingAttachments: [],
+      createdAt: '2030-01-01T10:00:00Z',
+      sentAt: null,
+      scheduledFor: null,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.endsWith('/' + item.id)) return Response.json(item);
+        if (url.includes('stateGroup=failed')) return Response.json([item]);
+        return Response.json([]);
+      }),
+    );
+    render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Fehlgeschlagen' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Fiktives Fest/ }),
+    );
+    const button = await screen.findByRole('button', { name: action });
+    fireEvent.click(button);
+    if (sendState === 'uncertain') {
+      expect(screen.getByRole('heading', { name: 'Gesendet' })).toBeTruthy();
+    } else {
+      expect(await screen.findByLabelText('Empfänger')).toHaveProperty(
+        'value',
+        item.to,
+      );
+      if (sendErrorCode === 'attachment_unavailable') {
+        expect(
+          screen.getByRole('button', { name: 'Anhang hinzufügen' }),
+        ).toBeTruthy();
+        await waitFor(() =>
+          expect(document.activeElement).toBe(
+            screen.getByLabelText('Anhänge suchen'),
+          ),
+        );
+      }
+    }
+  },
+);

@@ -9491,8 +9491,13 @@ input[type='checkbox'].switch:disabled {
   margin: 0;
   font-size: 1.25rem;
 }
-.mail-composer > fieldset {
+.mail-composer > fieldset,
+.mail-composer > .event-mail-error {
   grid-column: 1 / -1;
+  min-width: 0;
+}
+.mail-composer > .event-mail-error {
+  margin: 0;
 }
 .mail-workspace-reader .mail-composer fieldset {
   display: grid;
