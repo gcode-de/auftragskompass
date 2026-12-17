@@ -502,16 +502,25 @@ function inboundFetcher(calls: { url: string; init?: RequestInit }[]) {
     calls.push({ url, ...(init ? { init } : {}) });
     if (url.startsWith('/api/v1/website-inquiries'))
       return Response.json({ items: [], total: 0, offset: 0, limit: 25 });
-    if (url.startsWith('/api/v1/events?'))
+    if (url.startsWith('/api/v1/mail/event-choices?'))
       return Response.json({
-        timeZone: 'Europe/Berlin',
-        filterCounts: { undated: 0, inquiries: 0 },
+        total: 2,
         events: [
           {
             id: 'fictional-event-2',
             name: 'Fiktive Sommerfeier',
             status: 'booked',
             eventDate: '2030-09-01',
+            locationName: 'Fiktiver Saal Nord',
+            contactName: 'Fiktive Kundin',
+          },
+          {
+            id: 'fictional-event-3',
+            name: 'Fiktive Sommerfeier',
+            status: 'booked',
+            eventDate: '2030-09-02',
+            locationName: 'Fiktiver Saal Süd',
+            contactName: 'Fiktive Kundin',
           },
         ],
       });
@@ -531,7 +540,7 @@ function inboundFetcher(calls: { url: string; init?: RequestInit }[]) {
           sentAt: null,
           eventId: null,
           contactId: 'fictional-contact',
-          suggestedEventId: 'fictional-event-1',
+          suggestedEventId: 'fictional-event-2',
           suggestedEventName: 'Fiktive Hochzeit',
         },
       ]);
@@ -539,7 +548,7 @@ function inboundFetcher(calls: { url: string; init?: RequestInit }[]) {
   });
 }
 
-test('an unassigned mail offers its suggestion and takes it with one press', async () => {
+test('an unassigned mail shows distinguishable suggestions before a deliberate assignment', async () => {
   const calls: { url: string; init?: RequestInit }[] = [];
   vi.stubGlobal('fetch', inboundFetcher(calls));
   render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
@@ -547,17 +556,36 @@ test('an unassigned mail offers its suggestion and takes it with one press', asy
   fireEvent.click(
     await screen.findByRole('button', { name: /Fiktive Rückfrage/ }),
   );
+  const choice = await screen.findByRole('button', {
+    name: /Saal Süd.*Zuweisen/,
+  });
   expect(
-    calls.some((call) => call.url.includes('folder=inbox&unassigned=true')),
-  ).toBe(true);
-  expect(screen.getByText('Fiktive Hochzeit')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Vorschlag übernehmen' }));
+    screen.getByRole('button', { name: 'Anderes Event suchen' }),
+  ).toBeTruthy();
+  expect(choice.textContent).toContain('02.09.2030');
+  expect(choice.textContent).toContain('Fiktive Kundin');
+  expect(screen.getByRole('button', { name: /Saal Nord/ })).toBeTruthy();
+  expect(calls.some((call) => call.url.endsWith('/assign'))).toBe(false);
+  fireEvent.click(choice);
   expect(await screen.findByText('Mail dem Event zugewiesen.')).toBeTruthy();
   const assign = calls.find((call) => call.url.endsWith('/assign'))!;
   expect(assign.url).toBe('/api/v1/mail/messages/fictional-in/assign');
   expect(JSON.parse(String(assign.init!.body))).toEqual({
-    eventId: 'fictional-event-1',
+    eventId: 'fictional-event-3',
   });
+  expect(screen.getByRole('button', { name: 'Antworten' })).toBeTruthy();
+  expect(
+    screen.getByRole('heading', { name: 'Fiktive Rückfrage' }),
+  ).toBeTruthy();
+  const loads = calls.filter((call) =>
+    call.url.includes('unassigned=true'),
+  ).length;
+  fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
+  await waitFor(() =>
+    expect(
+      calls.filter((call) => call.url.includes('unassigned=true')).length,
+    ).toBeGreaterThan(loads),
+  );
 });
 
 test('"Event zuweisen" searches from the known sender and assigns the chosen event', async () => {
@@ -568,17 +596,18 @@ test('"Event zuweisen" searches from the known sender and assigns the chosen eve
   fireEvent.click(
     await screen.findByRole('button', { name: /Fiktive Rückfrage/ }),
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Event zuweisen' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Anderes Event suchen' }));
   await screen.findByRole('heading', { name: 'Event zuweisen' });
   const search = screen.getByLabelText('Event suchen') as HTMLInputElement;
   expect(search.value).toBe('kunde@example.invalid');
-  const choice = await screen.findByRole('button', {
-    name: /Fiktive Sommerfeier/,
+  const choice = await within(screen.getByRole('dialog')).findByRole('button', {
+    name: /Saal Süd/,
   });
-  expect(choice.textContent).toContain('01.09.2030 · Gebucht');
+  expect(choice.textContent).toContain('02.09.2030 · Gebucht');
   expect(
     calls.some(
-      (call) => call.url === '/api/v1/events?q=kunde%40example.invalid',
+      (call) =>
+        call.url === '/api/v1/mail/event-choices?q=kunde%40example.invalid',
     ),
   ).toBe(true);
   // Without an assignment there is nothing to take off.
@@ -587,9 +616,13 @@ test('"Event zuweisen" searches from the known sender and assigns the chosen eve
   expect(await screen.findByText('Mail dem Event zugewiesen.')).toBeTruthy();
   const assign = calls.find((call) => call.url.endsWith('/assign'))!;
   expect(JSON.parse(String(assign.init!.body))).toEqual({
-    eventId: 'fictional-event-2',
+    eventId: 'fictional-event-3',
   });
   expect(screen.queryByRole('heading', { name: 'Event zuweisen' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Antworten' })).toBeTruthy();
+  expect(
+    screen.getByRole('heading', { name: 'Fiktive Rückfrage' }),
+  ).toBeTruthy();
 });
 
 // IMAP-03b: "Event daraus erstellen" and "Kontakt anlegen" at an unplaced mail.
@@ -1767,4 +1800,76 @@ test('new mail handles unavailable libraries and adds and removes a chosen file'
     screen.getByRole('button', { name: 'Fiktive Liste.pdf entfernen' }),
   );
   expect(screen.queryByText('Fiktive Liste.pdf')).toBeNull();
+});
+
+test('removing an assignment keeps the reader and other rows during refresh', async () => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const fallback = inboundFetcher(calls);
+  let removed = false;
+  let loads = 0;
+  const assigned = {
+    id: 'fictional-assigned',
+    subject: 'Fiktive Zuordnung',
+    direction: 'in',
+    sendState: 'none',
+    from: 'kunde@example.invalid',
+    to: 'info@example.invalid',
+    createdAt: '2030-06-15T10:00:00Z',
+    eventId: 'fictional-event-2',
+    eventName: 'Fiktive Sommerfeier',
+    eventDate: '2030-09-01',
+    contactId: 'fictional-contact',
+  };
+  const other = {
+    ...assigned,
+    id: 'fictional-other',
+    subject: 'Weitere fiktive Mail',
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/v1/mail/messages?folder=inbox&customer=true') {
+        loads++;
+        return Response.json(removed ? [other] : [assigned, other]);
+      }
+      if (url === '/api/v1/mail/messages/fictional-assigned')
+        return Response.json({ bodyText: 'Fiktiver Text', cc: '' });
+      if (url === '/api/v1/mail/messages/fictional-assigned/assign') {
+        removed = true;
+        return fallback(url, init);
+      }
+      return fallback(url, init);
+    }),
+  );
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Fiktive Zuordnung/ }),
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Anderes Event zuweisen' }),
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Zuordnung lösen' }),
+  );
+  expect(await screen.findByText('Zuordnung gelöst.')).toBeTruthy();
+  expect(calls.find((call) => call.url.endsWith('/assign'))?.init?.body).toBe(
+    JSON.stringify({ eventId: null }),
+  );
+  const beforeRefresh = loads;
+  fireEvent(window, new Event('focus'));
+  await waitFor(() => expect(loads).toBeGreaterThan(beforeRefresh));
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: /Weitere fiktive Mail/ }),
+    ).toBeTruthy(),
+  );
+  expect(
+    screen.getByRole('heading', { name: 'Fiktive Zuordnung' }),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('button', { name: /Fiktive Zuordnung/ }),
+    ).toBeNull(),
+  );
 });

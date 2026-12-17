@@ -191,7 +191,7 @@ const rows = async () =>
     ).rows.map((row) => [row.subject, row]),
   );
 
-test('the sync assigns by reply headers first, then by a single open event, else suggests', async () => {
+test('the sync assigns by reply headers and only suggests address matches', async () => {
   const messages = [
     // A reply to our mail follows that mail's event, whatever the sender.
     raw(1, 'several@example.invalid', [
@@ -218,10 +218,11 @@ test('the sync assigns by reply headers first, then by a single open event, else
     contact_id: ids.single,
     suggested_event_id: null,
   });
-  // Past events and the removed one do not count; one open event assigns.
+  // A single open event is suggested for manual selection.
   expect(found['Fiktiv 2']).toMatchObject({
-    event_id: ids.singleOpen,
+    event_id: null,
     contact_id: ids.single,
+    suggested_event_id: ids.singleOpen,
   });
   // Several open events: the contact is known, the next event is suggested.
   expect(found['Fiktiv 3']).toMatchObject({
@@ -252,6 +253,7 @@ test('the list offers "ohne Eventbezug" with the suggestion, and assigning settl
     suggestedEventName: string | null;
   }[];
   expect(list.map((row) => row.subject).sort()).toEqual([
+    'Fiktiv 2',
     'Fiktiv 3',
     'Fiktiv 4',
     'Fiktiv 5',
@@ -322,8 +324,8 @@ test('list rows carry contact name, event and an attachment flag', async () => {
   const byId = Object.fromEntries(list.map((row) => [row.id, row]));
   expect(byId[placed.id]).toMatchObject({
     contactName: 'Fiktive Person',
-    eventName: 'Fiktives Event ' + ids.singleOpen.slice(0, 4),
-    eventDate: '2030-07-01',
+    eventName: null,
+    eventDate: null,
     hasAttachments: true,
   });
   expect(byId[unknown.id]).toMatchObject({
@@ -472,9 +474,9 @@ test('placed mail appears in the event logbook, from the sync and by hand', asyn
         [tenantId, eventId],
       )
     ).rows.map((row) => row.source);
-  // Automatic (Fiktiv 1 by headers, Fiktiv 2 by the single open event).
+  // Only the reply header assigns automatically.
   expect(await logbook(ids.replied)).toEqual(['Fiktiv 1']);
-  expect(await logbook(ids.singleOpen)).toEqual(['Fiktiv 2']);
+  expect(await logbook(ids.singleOpen)).toEqual([]);
   // By hand: the earlier assignment of Fiktiv 3 to severalLater.
   expect(await logbook(ids.severalLater)).toEqual(['Fiktiv 3']);
   // "Event daraus erstellen" of Fiktiv 7.
@@ -493,11 +495,7 @@ test('placed mail appears in the event logbook, from the sync and by hand', asyn
     tenantId,
     ids.singleOpen,
   );
-  expect(entries.at(-1)).toMatchObject({
-    kind: 'mail_received',
-    description: 'E-Mail eingegangen: Fiktiv 2.',
-    occurredAt: now.toISOString(),
-  });
+  expect(entries.filter((entry) => entry.kind === 'mail_received')).toEqual([]);
 });
 
 test('"erledigt" feeds "Unerledigt", the bell and the \\Seen write-back', async () => {
@@ -544,7 +542,7 @@ test('"erledigt" feeds "Unerledigt", the bell and the \\Seen write-back', async 
   expect(
     before.items.find((item) => item.subject === 'Fiktiv 2'),
   ).toMatchObject({
-    eventId: ids.singleOpen,
+    eventId: null,
   });
   const one = await id('Fiktiv 1'),
     two = await id('Fiktiv 2');
@@ -660,4 +658,76 @@ test('the folder counts match the open folder lists', async () => {
     failed: 0,
   });
   expect(counts.other).toBeGreaterThan(0);
+});
+
+test('event choices distinguish matching events with effective venue and contact', async () => {
+  await pool.query(
+    'UPDATE events SET venue_override=true, venue=$3 WHERE tenant_id=$1 AND id=$2',
+    [tenantId, ids.severalSoon, 'Fiktiver Saal Nord'],
+  );
+  const url = '/api/v1/mail/event-choices?q=several%40example.invalid';
+  expect((await app.inject({ url })).statusCode).toBe(401);
+  expect(
+    (
+      await app.inject({
+        url: '/api/v1/mail/event-choices?q=x',
+        headers: { cookie },
+      })
+    ).statusCode,
+  ).toBe(400);
+  const response = await app.inject({ url, headers: { cookie } });
+  expect(response.statusCode).toBe(200);
+  const body = response.json() as { total: number; events: unknown[] };
+  expect(body.total).toBe(2);
+  expect(body.events).toContainEqual(
+    expect.objectContaining({
+      id: ids.severalSoon,
+      eventDate: '2030-06-15',
+      locationName: 'Fiktiver Saal Nord',
+      contactName: 'Fiktive Person',
+    }),
+  );
+  expect(body.events).toContainEqual(
+    expect.objectContaining({
+      id: ids.severalLater,
+      locationName: null,
+      contactName: 'Fiktive Person',
+    }),
+  );
+});
+
+test('inline choices keep the suggested event beyond the limit and exclude old or cancelled events', async () => {
+  await event(randomUUID(), '2035-01-01', ids.several, 'cancelled');
+  await pool.query(
+    `WITH inserted AS (
+       INSERT INTO events (tenant_id,id,name,status,source,event_date,time_zone,description,notes_html)
+       SELECT $1,gen_random_uuid(),'Fiktiver Alttermin ' || n,'option','Fiktiv','2000-01-01','Europe/Berlin','',''
+       FROM generate_series(1,21) n RETURNING id
+     ) INSERT INTO event_contacts (tenant_id,event_id,contact_id,role)
+       SELECT $1,id,$2,'primary' FROM inserted`,
+    [tenantId, ids.several],
+  );
+  const url =
+    '/api/v1/mail/event-choices?q=several%40example.invalid&suggestedId=' +
+    ids.severalLater;
+  const response = await app.inject({ url, headers: { cookie } });
+  expect(response.statusCode).toBe(200);
+  const body = response.json() as { events: { id: string }[]; total: number };
+  expect(body.events.map((event) => event.id)).toEqual([
+    ids.severalLater,
+    ids.severalSoon,
+  ]);
+  expect(body.total).toBe(2);
+  const missing = await app.inject({
+    url:
+      '/api/v1/mail/event-choices?q=several%40example.invalid&suggestedId=' +
+      randomUUID(),
+    headers: { cookie },
+  });
+  expect(missing.json()).toEqual({ events: [], total: 0 });
+  const manual = await app.inject({
+    url: '/api/v1/mail/event-choices?q=several%40example.invalid',
+    headers: { cookie },
+  });
+  expect((manual.json() as { total: number }).total).toBeGreaterThan(20);
 });

@@ -2969,14 +2969,44 @@ time {
   font-size: 0.8rem;
 }
 .mail-assign-suggestion {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1rem;
-  margin-block: 0.5rem;
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.75rem;
 }
 .mail-assign-suggestion p {
   margin: 0;
+  font-weight: 600;
+}
+.mail-assign-suggestion .event-assign-results {
+  margin: 0;
+}
+.mail-assign-suggestion li + li {
+  border-top: 1px solid var(--border);
+}
+.mail-assign-suggestion .event-assign-choice {
+  padding: 0.5rem;
+}
+.inline-event-choice {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.inline-event-choice > :not(.event-choice-action) {
+  grid-column: 1;
+  overflow-wrap: anywhere;
+}
+.inline-event-choice .event-choice-date,
+.inline-event-choice .event-choice-location {
+  color: var(--ink);
+  font-weight: 600;
+}
+.inline-event-choice .event-choice-action {
+  grid-column: 2;
+  grid-row: 1 / 5;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.4rem;
+  background: var(--action);
+  color: var(--action-ink);
+  font-weight: 600;
 }
 .form-dialog-footer {
   display: flex;

@@ -75,8 +75,9 @@ Bookitup, Ordner „Ohne Eventbezug“ und Dialog „Event zuweisen“ mit Event
 13. **Feste Message-ID beim Versand.** Damit In-Reply-To einer Kundenantwort
     die gesendete Mail und ihr Event findet, setzt AuftragsKompass die
     Message-ID selbst und speichert sie (gleich bei Wiederholungen).
-14. **Zuordnung über den Absender nur eindeutig.** Teilen sich zwei Kontakte
-    eine Adresse, wird nichts geraten; vergangene, annullierte und gelöschte
+14. **Absendertreffer als Vorschlag (DESIGN-56).** Teilen sich zwei Kontakte
+    eine Adresse, wird nichts geraten. Auch ein einzelnes offenes Event wird
+    nur vorgeschlagen; vergangene, annullierte und gelöschte
     Events zählen nicht als offen. Eine Antwort auf eine Mail folgt deren Event
     dagegen immer, auch wenn es annulliert ist.
 15. **Suche im Dialog** beginnt bei einem bekannten Absender mit dessen
@@ -106,7 +107,7 @@ IMAP-04 (umgesetzt): Erledigt-Abgleich, Logbuch und Glocke.
 Geplant (vom Betreiber gewünschte Verbesserungen gegenüber Bookitup):
 
 6. **Zuordnungsvorschlag** statt stillem „ohne Eventbezug“, wenn ein Kontakt
-   mehrere Events hat (umgesetzt in IMAP-03a: „Vorschlag übernehmen“).
+   mehrere Events hat (DESIGN-56: Auswahl mit Datum, Ort und Kontakt).
 7. **„Kontakt anlegen“** für unbekannte Absender neben „Event daraus
    erstellen“ (umgesetzt in IMAP-03b; ordnet auch weitere Mails derselben
    Adresse dem Kontakt zu).

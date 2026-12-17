@@ -225,23 +225,34 @@ test('an unassigned mail is placed at an event through the assign dialog', async
   const assigned: unknown[] = [];
   await page.route('**/api/**', (route) => {
     const url = new URL(route.request().url());
-    if (url.pathname === '/api/v1/events')
+    if (url.pathname === '/api/v1/mail/event-choices')
       return route.fulfill({
         json: {
-          timeZone: 'Europe/Berlin',
-          filterCounts: { undated: 0, inquiries: 0 },
-          events: url.searchParams.get('q')
-            ? [
-                {
-                  id: '99999999-9999-4999-8999-999999999999',
-                  name: 'Fiktive Sommerfeier mit einem recht langen Namen',
-                  status: 'booked',
-                  eventDate: '2030-09-01',
-                },
-              ]
-            : [],
+          total: 2,
+          events: [
+            {
+              id: '55555555-5555-4555-8555-555555555555',
+              name: 'Fiktive Hochzeit',
+              status: 'option',
+              stateId: null,
+              eventDate: '2030-07-01',
+              locationName: 'Fiktiver Saal Nord',
+              contactName: 'Fiktive Person',
+            },
+            {
+              id: '99999999-9999-4999-8999-999999999999',
+              name: 'Fiktive Sommerfeier mit einem recht langen Namen',
+              status: 'booked',
+              stateId: null,
+              eventDate: '2030-09-01',
+              locationName: 'Fiktiver Saal Süd',
+              contactName: 'Fiktive Person',
+            },
+          ],
         },
       });
+    if (url.pathname === '/api/v1/events')
+      return route.fulfill({ json: { events: [], timeZone: 'Europe/Berlin' } });
     if (url.pathname === '/api/v1/website-inquiries')
       return route.fulfill({
         json: { items: [], total: 0, offset: 0, limit: 25 },
@@ -292,8 +303,10 @@ test('an unassigned mail is placed at an event through the assign dialog', async
   await page.goto('/#postfach');
   await page.getByRole('button', { name: 'Ohne Eventbezug' }).click();
   await page.getByRole('button', { name: /AW: Fiktive Anfrage/ }).click();
-  await expect(page.getByText('Vorschlag: Fiktive Hochzeit')).toBeVisible();
-  await page.getByRole('button', { name: 'Event zuweisen' }).click();
+  await expect(
+    page.getByRole('button', { name: /Fiktive Hochzeit.*Zuweisen/ }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Anderes Event suchen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Event zuweisen' });
   await expect(dialog.getByLabel('Event suchen')).toHaveValue(
     'kunde@example.invalid',
@@ -321,6 +334,11 @@ test('an unassigned mail is placed at an event through the assign dialog', async
     { eventId: '99999999-9999-4999-8999-999999999999' },
   ]);
   await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole('heading', { name: 'AW: Fiktive Anfrage' }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Antworten' })).toBeVisible();
+  await page.getByRole('button', { name: 'Zurück' }).click();
   await expect(page.getByText('Keine Mails in diesem Ordner.')).toBeVisible();
 });
 

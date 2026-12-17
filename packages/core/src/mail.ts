@@ -3590,6 +3590,118 @@ export function registerMailRoutes(
     reply.log.error({ err: error }, 'mail route failed unexpectedly');
     return reply.code(500).send({ error: 'internal' });
   }
+  // Address matches are suggestions. Return only the context needed to choose
+  // an event, scoped to the current tenant and only for authenticated members.
+  app.get<{ Querystring: { q: string; suggestedId?: string } }>(
+    '/api/v1/mail/event-choices',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          required: ['q'],
+          properties: {
+            q: { type: 'string', minLength: 2, maxLength: 200 },
+            suggestedId: { type: 'string', format: 'uuid' },
+          },
+        },
+        response: {
+          200: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['events', 'total'],
+            properties: {
+              total: { type: 'integer' },
+              events: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: [
+                    'id',
+                    'name',
+                    'status',
+                    'stateId',
+                    'eventDate',
+                    'locationName',
+                    'contactName',
+                  ],
+                  properties: {
+                    id: { type: 'string' },
+                    name: { type: 'string' },
+                    status: { type: 'string' },
+                    stateId: { type: ['string', 'null'] },
+                    eventDate: { type: ['string', 'null'] },
+                    locationName: { type: ['string', 'null'] },
+                    contactName: { type: ['string', 'null'] },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        await repo.requireMember(request.authSession!.userId);
+        const matches = await eventRepository(pool, tenantId).list(undefined, {
+          q: request.query.q,
+        });
+        // Inline suggestions contain only current open events. Keep the
+        // original suggestion visible even when earlier matches fill the page.
+        const suggestedId = request.query.suggestedId;
+        const open = suggestedId
+          ? matches.filter(
+              (event) =>
+                ['inquiry', 'option', 'booked'].includes(event.status) &&
+                (!event.eventDate ||
+                  event.eventDate >=
+                    new Intl.DateTimeFormat('sv-SE', {
+                      timeZone: event.timeZone,
+                    }).format(new Date())),
+            )
+          : matches;
+        const suggested = suggestedId
+          ? open.find((event) => event.id === suggestedId)
+          : undefined;
+        const ordered = suggestedId
+          ? suggested
+            ? [suggested, ...open.filter((event) => event.id !== suggestedId)]
+            : []
+          : open;
+        const events = ordered.slice(0, 20);
+        const context = await pool.query<{
+          id: string;
+          location_name: string | null;
+          contact_name: string | null;
+        }>(
+          `SELECT e.id::text, CASE WHEN e.venue_override THEN NULLIF(trim(e.venue), '') ELSE l.name END AS location_name,
+                  c.name AS contact_name
+             FROM events e
+             LEFT JOIN locations l ON l.tenant_id=e.tenant_id AND l.id=e.location_id
+             LEFT JOIN event_contacts ec ON ec.tenant_id=e.tenant_id AND ec.event_id=e.id AND ec.role='primary'
+             LEFT JOIN contacts c ON c.tenant_id=e.tenant_id AND c.id=ec.contact_id
+            WHERE e.tenant_id=$1 AND e.id=ANY($2::uuid[]) AND e.deleted_at IS NULL`,
+          [tenantId, events.map((event) => event.id)],
+        );
+        const names = new Map(context.rows.map((row) => [row.id, row]));
+        return {
+          total: ordered.length,
+          events: events.map(({ id, name, status, stateId, eventDate }) => ({
+            id,
+            name,
+            status,
+            stateId,
+            eventDate,
+            locationName: names.get(id)?.location_name ?? null,
+            contactName: names.get(id)?.contact_name ?? null,
+          })),
+        };
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
   // MAIL-ACCOUNT-01: the operator's sending accounts. Every answer is the
   // account whitelist above - the sealed secret never leaves the database, and
   // a missing or empty secret in a change keeps the stored one untouched.

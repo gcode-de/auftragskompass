@@ -8,6 +8,10 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-56 (Kommunikation) – `feat: simplify message assignment`.
+      Eventvorschläge mit Datum, Ort und Kontakt unterscheiden. Adresstreffer
+      nur manuell zuweisen und die Nachricht nach Zuordnung geöffnet halten.
+
 - [x] DESIGN-55 (Kommunikation) – `feat: simplify message sending`.
       Empfänger, Kopien, Zeit und Anhänge vor dem Versand zusammenfassen.
       Veraltete Vorschauen kennzeichnen und Platzhalter direkt erreichbar machen.

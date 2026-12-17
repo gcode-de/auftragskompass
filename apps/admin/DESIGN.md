@@ -971,3 +971,12 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   einem neuen Auftrag zu prüfen. Dokumentversand verwendet beim Abgleich
   weiterhin dieselbe Auftragskennung. Gewöhnlicher Versand erfolgt ohne
   zusätzliche Bestätigung.
+
+- **DESIGN-56 · Nachrichten zuweisen:** Im Lesebereich stehen bis zu zwei
+  Eventvorschläge mit Datum, Status, Ort und Kontakt zur bewussten Auswahl.
+  Die Suche im Dialog bleibt für weitere Events erreichbar. Fehlende Angaben
+  werden benannt. Nach der Zuordnung bleiben Nachricht und Antwortaktion
+  geöffnet. Beim Verlassen wird die vorübergehende Listenposition freigegeben.
+  Neue Nachrichten werden allein anhand der Absenderadresse keinem Event
+  zugeordnet. Eindeutige Antwortreferenzen und vorhandene Zuordnungen bleiben
+  erhalten.

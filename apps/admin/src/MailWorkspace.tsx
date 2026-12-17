@@ -1,5 +1,8 @@
 import { BackButton } from './BackButton.js';
-import { EventAssignDialog } from './EventAssignDialog.js';
+import {
+  EventAssignDialog,
+  EventAssignSuggestions,
+} from './EventAssignDialog.js';
 import { ContactDialog } from './ContactDialog.js';
 import { mailChangedEvent } from './MailBell.js';
 import { useEffect, useRef, useState } from 'react';
@@ -279,6 +282,7 @@ export function MailWorkspace({
     'contact' | 'event' | null
   >(null);
   const assignTrigger = useRef<HTMLButtonElement | null>(null);
+  const pinned = useRef<{ row: Mail; index: number } | null>(null);
   const loadSequence = useRef(0),
     readSequence = useRef(0);
   const requestId = useRef('');
@@ -423,7 +427,12 @@ export function MailWorkspace({
       );
       if (!response.ok) throw Error('list');
       const next = (await response.json()) as Mail[];
-      if (current === loadSequence.current) setRows(next);
+      if (current === loadSequence.current) {
+        const keep = pinned.current;
+        if (keep && !next.some((row) => row.id === keep.row.id))
+          next.splice(Math.min(keep.index, next.length), 0, keep.row);
+        setRows(next);
+      }
     } catch {
       if (current === loadSequence.current)
         setError('Mails konnten nicht geladen werden.');
@@ -433,6 +442,7 @@ export function MailWorkspace({
   }
 
   useEffect(() => {
+    pinned.current = null;
     void load(folder);
     return () => {
       ++loadSequence.current;
@@ -449,6 +459,10 @@ export function MailWorkspace({
   function closeReader(restoreFocus = true) {
     if (working.current || (dirty.current && !window.confirm(discard)))
       return false;
+    if (pinned.current) {
+      pinned.current = null;
+      void load();
+    }
     ++readSequence.current;
     dirty.current = false;
     setSelected(null);
@@ -721,15 +735,38 @@ export function MailWorkspace({
     });
   }
 
-  function assign(eventId: string | null) {
+  function assign(
+    event: { id: string; name: string; eventDate: string | null } | null,
+  ) {
     if (!selected) return;
     void action(async () => {
       await request('/messages/' + selected.id + '/assign', 'POST', {
-        eventId,
+        eventId: event?.id ?? null,
       });
-      await finish(
-        eventId ? 'Mail dem Event zugewiesen.' : 'Zuordnung gelöst.',
+      const updated = {
+        ...selected,
+        eventId: event?.id ?? null,
+        eventName: event?.name ?? null,
+        eventDate: event?.eventDate ?? null,
+        suggestedEventId: null,
+        suggestedEventName: null,
+      };
+      pinned.current = {
+        row: updated,
+        index: Math.max(
+          0,
+          rows.findIndex((row) => row.id === updated.id),
+        ),
+      };
+      setSelected(updated);
+      setRows((current) =>
+        current.map((row) => (row.id === updated.id ? updated : row)),
       );
+      setAssigning(false);
+      reader.current?.focus();
+      setNotice(event ? 'Mail dem Event zugewiesen.' : 'Zuordnung gelöst.');
+      window.dispatchEvent(new Event(mailChangedEvent));
+      void loadCounts();
     });
   }
 
@@ -1547,7 +1584,9 @@ export function MailWorkspace({
                     >
                       {selected.eventId
                         ? 'Anderes Event zuweisen'
-                        : 'Event zuweisen'}
+                        : selected.suggestedEventId
+                          ? 'Anderes Event suchen'
+                          : 'Event zuweisen'}
                     </button>
                   )}
                   {[
@@ -1621,20 +1660,13 @@ export function MailWorkspace({
                   folder !== 'Papierkorb' &&
                   !selected.eventId &&
                   selected.suggestedEventId && (
-                    <div className="mail-assign-suggestion">
-                      <p>
-                        Vorschlag:{' '}
-                        <strong>{selected.suggestedEventName}</strong>
-                      </p>
-                      <button
-                        type="button"
-                        className="secondary-action"
-                        disabled={busy}
-                        onClick={() => assign(selected.suggestedEventId!)}
-                      >
-                        Vorschlag übernehmen
-                      </button>
-                    </div>
+                    <EventAssignSuggestions
+                      key={selected.id}
+                      query={selected.from}
+                      suggestedId={selected.suggestedEventId}
+                      busy={busy}
+                      onAssign={assign}
+                    />
                   )}
                 {planning && (
                   <form
