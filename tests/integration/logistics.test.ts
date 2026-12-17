@@ -381,5 +381,30 @@ test('logistics stay inside their tenant and the routes need session and CSRF', 
       })
     ).statusCode,
   ).toBe(404);
+  // A one-sided window and a foreign contact map to their plain errors.
+  const badWindow = await app.inject({
+    method: 'PUT',
+    url: `/api/v1/events/${fair}/logistics/pickup`,
+    cookies,
+    headers: {
+      origin: config.origin,
+      'x-csrf-token': digest('csrf:synthetic-logistics-session'),
+    },
+    payload: { windowStart: '2031-07-12T12:00:00Z' },
+  });
+  expect(badWindow.statusCode).toBe(400);
+  expect(badWindow.json()).toEqual({ error: 'invalid_window' });
+  const badContact = await app.inject({
+    method: 'PUT',
+    url: `/api/v1/events/${fair}/logistics/pickup`,
+    cookies,
+    headers: {
+      origin: config.origin,
+      'x-csrf-token': digest('csrf:synthetic-logistics-session'),
+    },
+    payload: { contactId: randomUUID() },
+  });
+  expect(badContact.statusCode).toBe(404);
+  expect(badContact.json()).toEqual({ error: 'contact_not_found' });
   await app.close();
 });

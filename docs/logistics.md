@@ -35,10 +35,15 @@ bestätigte Reservierung.
 
 ## Bedienung
 
-Die Eventakte zeigt den Logistikbereich (Zweite Einheit): chronologische Zeilen
-nur für vereinbarte Arten, mit Datum, Zeitfenster und Ort; Aufklappen zeigt
-Ansprechpartner und Zubehör-Checkliste; fehlende Angaben und Reservations-
-konflikte erscheinen als Textzeilen. Bis dahin steht nur die API.
+Die Eventakte bietet „Logistik“ als eigenen Bereich hinter den Aufgaben. Je
+vereinbarter Art steht eine aufklappbare Zeile mit Art, Zeitfenster (in der
+Mandantenzeitzone), Ort und dem Textstatus „Offen“/„Erledigt“; im
+Aufgeklappten stehen Ansprechpartner, Reservierungskonflikte in
+Warnfarbe und die Zubehör-Checkliste als ruhige Checkboxen. Arten ohne Zeile
+bieten „… vereinbaren“; das Formular nennt Zeitfenster, Ort, Kontakt und
+Checkliste und bittet bei einem einseitigen Zeitfenster erneut. Fehlende
+Angaben kennzeichnet der Zeilentext („Zeitfenster fehlt“, „Ort fehlt“). Das
+Speichern einer Vereinbarung verändert keine Reservierung.
 
 ## Daten und API
 

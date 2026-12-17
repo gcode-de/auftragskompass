@@ -14,6 +14,7 @@ import { WebsiteInquiry } from './WebsiteInquiry.js';
 import { ResourceAssignments } from './ResourceAssignments.js';
 import { EventDocuments } from './EventDocuments.js';
 import { EventMails } from './EventMails.js';
+import { EventLogistics } from './EventLogistics.js';
 import { EventLibraryFiles } from './EventLibraryFiles.js';
 import { EventNotes } from './EventNotes.js';
 import { EventLocationDialog } from './EventLocationDialog.js';
@@ -89,7 +90,7 @@ type Detail = {
 // the work areas of Bookitup's event record (observed 31.10./24.11.2026):
 // Details also holds the notes and the logbook, Ressourcen keeps the atomic
 // assignment surface, Dateien owns the documents and E-Mails the event's mail.
-type Area = 'details' | 'resources' | 'files' | 'mails' | 'tasks';
+type Area = 'details' | 'resources' | 'files' | 'mails' | 'tasks' | 'logistics';
 const areas: { value: Area; label: string; icon: string }[] = [
   {
     value: 'details',
@@ -116,6 +117,12 @@ const areas: { value: Area; label: string; icon: string }[] = [
     value: 'tasks',
     label: 'Aufgaben',
     icon: 'M9 6.5h10M9 12h10M9 17.5h10M4.5 6.5l1 1 1.75-2M4.5 12l1 1 1.75-2M4.5 17.5l1 1 1.75-2',
+  },
+  // DESIGN-59 (Nr. 24): the agreed pickup, delivery and return of the event.
+  {
+    value: 'logistics',
+    label: 'Logistik',
+    icon: 'M3 7.5h9v9H3zM12 10.5h3.75l2.25 2.25v3.75H12M7.5 18.4a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8Zm9 0a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8Z',
   },
 ];
 const correctableStatusConflicts = new Set([
@@ -373,6 +380,7 @@ export function EventDetails({
     activityPanel = useRef<HTMLDivElement>(null),
     mailsPanel = useRef<HTMLDivElement>(null),
     tasksPanel = useRef<HTMLDivElement>(null),
+    logisticsPanel = useRef<HTMLDivElement>(null),
     focusedArea = useRef<Area>('details'),
     loadSequence = useRef(0),
     saving = useRef(false),
@@ -705,6 +713,7 @@ export function EventDetails({
       files: filesPanel,
       mails: mailsPanel,
       tasks: tasksPanel,
+      logistics: logisticsPanel,
     }[area];
     panel.current?.focus({ preventScroll: true });
   }, [area]);
@@ -2171,6 +2180,23 @@ export function EventDetails({
                     );
                 }}
                 onAction={runAction}
+              />
+            </div>
+            <div
+              className="event-record-panel"
+              role="region"
+              aria-labelledby="event-panel-logistics"
+              tabIndex={-1}
+              ref={logisticsPanel}
+              hidden={area !== 'logistics'}
+            >
+              <h3 id="event-panel-logistics">Logistik</h3>
+              <EventLogistics
+                key={'logistics:' + data.event.id}
+                eventId={data.event.id}
+                csrfToken={csrfToken}
+                timeZone={data.event.timeZone}
+                active={area === 'logistics'}
               />
             </div>
           </div>

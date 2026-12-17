@@ -2328,7 +2328,14 @@ test('event area buttons use decorative icons without changing their names', asy
   const nav = await screen.findByRole('navigation', {
     name: 'Bereiche des Events',
   });
-  const labels = ['Details', 'Ressourcen', 'Dateien', 'E-Mails', 'Aufgaben'];
+  const labels = [
+    'Details',
+    'Ressourcen',
+    'Dateien',
+    'E-Mails',
+    'Aufgaben',
+    'Logistik',
+  ];
   for (const label of labels) {
     const button = within(nav).getByRole('button', { name: label });
     expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();

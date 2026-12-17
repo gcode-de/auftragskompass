@@ -8,21 +8,21 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
-- [ ] DESIGN-59 (Ressourcen) – `feat: track agreed pickup, delivery and return`.
+- [x] DESIGN-59 (Ressourcen) – `feat: track agreed pickup, delivery and return`.
       UX-Prüfung Nr. 24: Abholung, Lieferung und Rückgabe getrennt führen.
       Je Event eine Zeile je Art mit vereinbartem Zeitfenster, Ort,
       Ansprechpartner und Zubehör-Checkliste; „erledigt“ folgt der Checkliste
       (leere Checkliste: manuell), fehlende Angaben und Konflikte zur
-      Ressourcenbelegung in Textform. Erste Einheit: Datenmodell
-      `event_logistics`, Kern und API mit Integrationstests; Zweite Einheit:
-      Logistikbereich in der Eventakte mit Komponenten- und E2E-Tests. Ein
+      Ressourcenbelegung in Textform. Erste Einheit (Datenmodell
+      `event_logistics`, Migration 0137, Kern und API mit
+      Integrationstests) in `67360e2`; Zweite Einheit (Logistikbereich in der
+      Eventakte mit Komponenten- und E2E-Tests) folgt in diesem Eintrag. Ein
       logistischer Termin verändert keine bestätigte Reservierung.
 
 - [x] DESIGN-58 (Aufgaben) – `feat: create tasks from event notes and messages`.
       UX-Prüfung Nr. 23: Telefonabsprachen in eine Aufgabe überführen. Aus
       einer Event-Notiz oder zugeordneten Nachricht „Als Aufgabe" öffnen;
-      Event, kurzer Titel und Quellenverweis (`tasks.source`, Migration
-      0136) sind vorbelegt, die Fälligkeit bleibt leer und wird bewusst
+      Event, kurzer Titel und Quellenverweis (`tasks.source`, Migration 0136) sind vorbelegt, die Fälligkeit bleibt leer und wird bewusst
       gewählt. Erst „Aufgabe anlegen" speichert; danach zeigt die Notiz
       „Zur Aufgabe" und die Aufgabe „Zur Quelle". Der Quellentext wird nie
       in die Aufgabenliste kopiert. Erste Einheit (Datenmodell, Notizen,

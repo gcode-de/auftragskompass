@@ -756,6 +756,21 @@ zugehörige PDF.
 
 Nach Bookitups Logbuch: neuester Eintrag zuerst, je Eintrag der Text und darunter das Datum in `muted` (`0.85rem`, `tabular-nums`). Links eine neutrale Kreismarke (`0.65rem`, 2px `quiet-ink`, Fläche `surface`) auf einer 2px-Linie in `border`, die beim letzten Eintrag endet. Keine Statusfarben in der Zeitleiste.
 
+### Logistik (DESIGN-59, Nr. 24)
+
+Die Eventakte führt Abholung, Lieferung und Rückgabe als eigenen Bereich
+hinter den Aufgaben. Je vereinbarter Art steht eine aufklappbare Zeile mit
+Art, Zeitfenster, Ort und dem Textstatus „Offen"/„Erledigt" (`accent`); im
+Aufgeklappten stehen Ansprechpartner, Reservierungskonflikte in `alert-ink`
+und die Zubehör-Checkliste als ruhige Checkboxen. „Erledigt" folgt der
+Checkliste; eine leere Checkliste behält das manuelle Flag. Fehlende Angaben
+nennt der Zeilentext („Zeitfenster fehlt", „Ort fehlt"). Arten ohne Zeile
+bieten „… vereinbaren"; das Formular nennt Zeitfenster, Ort, Kontakt und
+Checkliste und bittet bei einem einseitigen Zeitfenster erneut. Alle Zeiten
+rechnet die Oberfläche in die Mandantenzeitzone. Das Speichern einer
+Vereinbarung verändert keine Reservierung. Bei 320 px bleibt das Formular
+einspaltig und die Bereichsleiste ohne Quetschung bedienbar.
+
 ## Bookitup-Angleichung (UI-BKP, 25.11.2026)
 
 Gemessene Werte und Abweichungen stehen im

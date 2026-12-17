@@ -270,7 +270,15 @@ test('the record offers the Bookitup areas including E-Mails', async () => {
     within(navigation)
       .getAllByRole('button')
       .map((button) => button.textContent),
-  ).toEqual(['Details', 'Ressourcen', 'Dateien', 'E-Mails', 'Aufgaben']);
+  ).toEqual([
+    'Details',
+    'Ressourcen',
+    'Dateien',
+    'E-Mails',
+    'Aufgaben',
+    // DESIGN-59: the agreed pickup, delivery and return are one more area.
+    'Logistik',
+  ]);
   // TASKS-01: the event's own tasks are one more work area.
   fireEvent.click(tab('Aufgaben'));
   expect(
