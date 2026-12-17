@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-45 (Eventakte) – `feat: review website inquiries in event records`.
+      Original und aktuellen Stand für Datum, Ort, Paket und Kontakt gemeinsam
+      prüfen. Eindeutige Werte ausdrücklich übernehmen, offene Angaben für
+      eine freiwillige Nachfrage zusammenstellen. Bestehende Events verwenden.
+      Abnahme sind Vergleich, geschützte Übernahme und unveränderte Originale.
+
 - [x] DESIGN-44 (Disposition) – `feat: suggest available event resources`.
       Verknüpfte Produktpositionen als unverbindliche Auswahl vorschlagen.
       Abnahme sind eindeutige Verfügbarkeit, erhaltene manuelle Auswahl und

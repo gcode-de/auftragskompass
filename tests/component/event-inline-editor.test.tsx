@@ -137,7 +137,12 @@ test('Escape discards one field and blurred changes send a full versioned whitel
   fireEvent.change(name, { target: { value: 'Changed' } });
   fireEvent.blur(name);
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
-  const body = JSON.parse(String(fetcher.mock.calls[0]![1]!.body));
+  const body = JSON.parse(
+    String(
+      fetcher.mock.calls.find(([, options]) => options?.method === 'PUT')![1]!
+        .body,
+    ),
+  );
   expect(body).toMatchObject({
     name: 'Changed',
     version: 1,
@@ -282,7 +287,12 @@ test('returns to the already assigned saved location without deleting the old ov
     screen.getByRole('button', { name: 'Gespeicherten Ort verwenden' }),
   );
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
-  const body = JSON.parse(String(fetcher.mock.calls[0]![1]!.body));
+  const body = JSON.parse(
+    String(
+      fetcher.mock.calls.find(([, options]) => options?.method === 'PUT')![1]!
+        .body,
+    ),
+  );
   expect(body).toMatchObject({
     locationId: 'location-old',
     venue: 'Individual address',
@@ -318,7 +328,14 @@ test('edits a date-only event schedule in the event record and saves on blur', a
   fireEvent.change(date, { target: { value: '2026-11-03' } });
   fireEvent.blur(date);
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
-  expect(JSON.parse(String(fetcher.mock.calls[0]![1]!.body))).toMatchObject({
+  expect(
+    JSON.parse(
+      String(
+        fetcher.mock.calls.find(([, options]) => options?.method === 'PUT')![1]!
+          .body,
+      ),
+    ),
+  ).toMatchObject({
     eventDate: '2026-11-03',
     startsAt: null,
     endsAt: null,
@@ -439,7 +456,14 @@ test('a changed repeated fall-back time requires an explicit choice before the g
   );
   fireEvent.blur(schedule);
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
-  expect(JSON.parse(String(fetcher.mock.calls[0]![1]!.body))).toMatchObject({
+  expect(
+    JSON.parse(
+      String(
+        fetcher.mock.calls.find(([, options]) => options?.method === 'PUT')![1]!
+          .body,
+      ),
+    ),
+  ).toMatchObject({
     eventDate: '2026-10-25',
     startsAt: '2026-10-25T01:30:00Z',
     endsAt: '2026-10-25T02:30:00Z',
@@ -1622,4 +1646,100 @@ test('queued contact choices use the confirmed version and preserve the other co
     primaryContactId: 'second',
     additionalContactIds: ['other'],
   });
+});
+
+test('inquiry choices use the guarded versioned editor and reject unchanged or inactive choices', async () => {
+  const ref = createRef<EventInlineHandle>();
+  const onInquiryState = vi.fn();
+  const packages = [{ id: 'p', name: 'Fiktives Paket', state: 'active' }];
+  const fetcher = vi.fn(async (_url: string, options?: RequestInit) =>
+    Response.json(
+      options?.method === 'PUT'
+        ? { ...event, ...JSON.parse(String(options.body)), version: 2 }
+        : { ...event, version: 2 },
+    ),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <EventInlineEditor
+      ref={ref}
+      event={event}
+      csrfToken="csrf"
+      types={[]}
+      packages={packages}
+      locations={[]}
+      locked={false}
+      canEdit={() => true}
+      onDirtyChange={() => {}}
+      onInquiryState={onInquiryState}
+      onConfirmed={() => {}}
+    />,
+  );
+  act(() => {
+    expect(ref.current!.applyInquiry({})).toBe(false);
+    expect(ref.current!.applyInquiry({ packageId: 'missing' })).toBe(false);
+    expect(
+      ref.current!.applyInquiry({
+        contact: { id: 'old', name: 'Fiktiv', state: 'inactive' },
+      }),
+    ).toBe(false);
+    expect(ref.current!.applyInquiry({ packageId: 'p' })).toBe(true);
+  });
+  await waitFor(() => expect(onInquiryState).toHaveBeenCalledWith('saved'));
+  expect(
+    JSON.parse(
+      String(
+        fetcher.mock.calls.find(([, options]) => options?.method === 'PUT')![1]!
+          .body,
+      ),
+    ),
+  ).toMatchObject({ packageId: 'p', version: 1 });
+  act(() => {
+    expect(ref.current!.applyInquiry({ packageId: 'p' })).toBe(false);
+    expect(ref.current!.applyInquiry({ venue: 'Fiktiver Ort' })).toBe(true);
+  });
+  await waitFor(() => expect(onInquiryState).toHaveBeenCalledTimes(2));
+  act(() =>
+    expect(ref.current!.applyInquiry({ venue: 'Fiktiver Ort' })).toBe(false),
+  );
+});
+
+test('inquiry contact selection preserves other contacts and respects locked schedules', async () => {
+  const ref = createRef<EventInlineHandle>();
+  const fetcher = vi.fn(async (_url: string, options?: RequestInit) =>
+    Response.json(
+      options?.method === 'PUT'
+        ? { ...event, ...JSON.parse(String(options.body)), version: 2 }
+        : { ...event, version: 2 },
+    ),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  const props = {
+    event: { ...event, startsAt: '2026-10-16T16:00:00Z' },
+    csrfToken: 'csrf',
+    types: [],
+    packages: [],
+    locations: [],
+    locked: false,
+    canEdit: () => true,
+    onDirtyChange: () => {},
+    onConfirmed: () => {},
+  };
+  const view = render(<EventInlineEditor ref={ref} {...props} />);
+  act(() => {
+    expect(ref.current!.applyInquiry({ date: '2026-10-17' })).toBe(false);
+    expect(
+      ref.current!.applyInquiry({
+        contact: { id: 'c', name: 'Fiktiv', state: 'active' },
+      }),
+    ).toBe(true);
+  });
+  await waitFor(() =>
+    expect(
+      fetcher.mock.calls.filter(([, options]) => options?.method === 'PUT'),
+    ).toHaveLength(1),
+  );
+  view.unmount();
+  render(<EventInlineEditor ref={ref} {...props} locked />);
+  act(() => expect(ref.current!.applyInquiry({ venue: 'Fiktiv' })).toBe(false));
 });

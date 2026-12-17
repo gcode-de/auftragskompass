@@ -2617,3 +2617,86 @@ test('an own status is chosen by name, sends its base and shows with its emoji',
     ),
   );
 });
+
+for (const outcome of ['saved', 'conflict', 'dirty'] as const) {
+  test(`website inquiry applies through the event editor with ${outcome} state`, async () => {
+    const row = { ...event, startsAt: null, endsAt: null };
+    const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.endsWith('/website-inquiry'))
+        return Response.json({
+          formId: 'fictional-form',
+          formVersion: 1,
+          receivedAt: '2026-10-15T12:00:00Z',
+          fields: [],
+          privacyNotice: 'Fictional notice',
+          privacyUrl: 'https://example.invalid/privacy',
+          review: {
+            eventDate: '2026-10-17',
+            location: '',
+            package: '',
+            firstName: 'Fictional',
+            lastName: 'Example',
+            email: 'fictional@example.invalid',
+            phone: '',
+          },
+        });
+      if (options?.method === 'PUT') {
+        if (outcome === 'conflict')
+          return Response.json({ error: 'conflict' }, { status: 409 });
+        return Response.json({
+          ...row,
+          ...JSON.parse(String(options.body)),
+          version: 2,
+        });
+      }
+      return Response.json({
+        ...detail,
+        event: row,
+        websiteInquiryAvailable: true,
+      });
+    });
+    vi.stubGlobal('fetch', fetcher);
+    render(
+      <EventDetails
+        statuses={statuses}
+        id={row.id}
+        csrfToken="csrf"
+        onChanged={vi.fn().mockResolvedValue(undefined)}
+        onEdit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const disclosure = (await screen.findByText('Website-Anfrage')).closest(
+      'details',
+    )!;
+    disclosure.open = true;
+    fireEvent(disclosure, new Event('toggle'));
+    const button = await screen.findByRole('button', {
+      name: 'Datum übernehmen',
+    });
+    if (outcome === 'dirty') {
+      fireEvent.change(screen.getByLabelText('Eventname'), {
+        target: { value: 'Unfinished fictional edit' },
+      });
+      expect((button as HTMLButtonElement).disabled).toBe(true);
+      expect(
+        fetcher.mock.calls.filter(([, options]) => options?.method === 'PUT'),
+      ).toHaveLength(0);
+      return;
+    }
+    fireEvent.click(button);
+    await screen.findByText(
+      outcome === 'saved'
+        ? 'Übernahme gespeichert.'
+        : 'Übernahme nicht bestätigt. Bitte Speicherstatus im Event prüfen.',
+    );
+    const writes = fetcher.mock.calls.filter(
+      ([, options]) => options?.method === 'PUT',
+    );
+    expect(writes).toHaveLength(1);
+    expect(JSON.parse(String(writes[0]![1]!.body))).toMatchObject({
+      version: 1,
+      eventDate: '2026-10-17',
+    });
+  });
+}

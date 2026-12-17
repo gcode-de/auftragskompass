@@ -10033,3 +10033,23 @@ input[type='checkbox'].switch:disabled {
   color: var(--ink);
   background: var(--hover-surface);
 }
+
+.inquiry-review {
+  margin-block: 1rem;
+}
+.inquiry-review ul {
+  list-style: none;
+  padding: 0;
+}
+.inquiry-review li {
+  border-block-start: 1px solid var(--border);
+  padding-block: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.inquiry-review li p {
+  margin-block: 0.25rem;
+}
+.inquiry-review textarea {
+  width: 100%;
+  min-height: 5rem;
+}

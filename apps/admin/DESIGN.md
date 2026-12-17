@@ -870,3 +870,11 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   verhindern den Vorschlag. Bewusst geänderte oder abgewählte Einheiten
   bleiben geschützt. „Vorschlag auswählen“ ändert nur den Entwurf.
   „Zuweisung speichern“ prüft die Belegung erneut und schreibt sie.
+
+- **DESIGN-45 · Anfrageprüfung:** Website-Anfragen zeigen Quelle und vier
+  Angaben neben dem gespeicherten Eventstand. Datum und freier Ort lassen sich
+  ausdrücklich übernehmen. Bei vorhandenen Zeiten wird das Datum im
+  Terminbereich geprüft. Paket und Kontakt werden aus bestehenden Einträgen
+  bewusst ausgewählt. Offene Eingaben schützen die Bearbeitung. Das Original
+  bleibt aufklappbar. Eine vorbereitete Nachfrage enthält nur fehlende Angaben
+  und wird nicht automatisch versendet.

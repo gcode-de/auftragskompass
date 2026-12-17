@@ -142,6 +142,12 @@ export type ConfirmedContact = {
 export type EventInlineHandle = {
   adoptExternal: (row: EventRow) => boolean;
   assignLocation: (id: string) => boolean;
+  applyInquiry: (change: {
+    date?: string;
+    venue?: string;
+    packageId?: string;
+    contact?: ContactHit;
+  }) => boolean;
   reconcile: () => void;
   useRemote: () => void;
   reapply: () => void;
@@ -159,6 +165,7 @@ export const EventInlineEditor = forwardRef<
     locked: boolean;
     canEdit: () => boolean;
     onDirtyChange: (dirty: boolean) => void;
+    onInquiryState?: (state: 'saving' | 'saved' | 'error') => void;
     onConfirmed: (
       row: EventRow,
       contact?: ContactHit,
@@ -178,6 +185,7 @@ export const EventInlineEditor = forwardRef<
     locked,
     canEdit,
     onDirtyChange,
+    onInquiryState,
     onConfirmed,
   },
   ref,
@@ -372,11 +380,63 @@ export const EventInlineEditor = forwardRef<
     setScheduleError('');
     scheduleRevision.current += 1;
   }
+  const inquiryPending = useRef(false);
+  useEffect(() => {
+    if (!inquiryPending.current) return;
+    if (save.status === 'paused' || save.status === 'review') {
+      inquiryPending.current = false;
+      onInquiryState?.('error');
+    } else if (save.status === 'idle' && !save.dirty) {
+      inquiryPending.current = false;
+      onInquiryState?.('saved');
+    }
+  }, [save.status, save.dirty, onInquiryState]);
   useImperativeHandle(ref, () => ({
     adoptExternal: (row) => {
       if (scheduleDirty.current) return false;
       scheduleSubmission.current = null;
       return save.adoptExternal(row);
+    },
+    applyInquiry: (change) => {
+      if (!canEdit() || save.dirty || scheduleDirty.current || locked)
+        return false;
+      if (change.date) {
+        if (
+          save.values.startsAt ||
+          save.values.endsAt ||
+          save.values.eventDate === change.date
+        )
+          return false;
+        save.setField('eventDate', change.date);
+        setSchedule((current) => ({ ...current, eventDate: change.date! }));
+        save.commitFields(['eventDate']);
+      } else if (change.venue) {
+        if (save.values.venueOverride && save.values.venue === change.venue)
+          return false;
+        save.setField('venue', change.venue);
+        save.setField('venueOverride', true);
+        save.commitFields(['venue', 'venueOverride']);
+      } else if (change.packageId) {
+        if (save.values.packageId === change.packageId) return false;
+        if (
+          !packages.some(
+            (item) => item.id === change.packageId && item.state === 'active',
+          )
+        )
+          return false;
+        save.setField('packageId', change.packageId);
+        save.commitFields(['packageId']);
+      } else if (change.contact) {
+        if (
+          change.contact.state !== 'active' ||
+          save.values.primaryContactId === change.contact.id
+        )
+          return false;
+        chooseContact(change.contact);
+        save.commitFields(['primaryContactId', 'additionalContactIds']);
+      } else return false;
+      inquiryPending.current = true;
+      return true;
     },
     assignLocation: (id) => {
       if (!canEdit()) return false;

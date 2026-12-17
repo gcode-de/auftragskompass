@@ -30,7 +30,7 @@ import {
   type EventInlineHandle,
   type ConfirmedContact,
 } from './EventInlineEditor.js';
-import type { VenueChoice } from './venue.js';
+import { legacyPlaceText, type VenueChoice } from './venue.js';
 import type { ContactHit } from './ContactPicker.js';
 import { useAutoRefresh } from './auto-refresh.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
@@ -365,6 +365,9 @@ export function EventDetails({
     // QW2: the tenant's cancellation reasons and the status the form shows.
     [reasons, setReasons] = useState<VenueChoice[]>([]),
     [statusChoice, setStatusChoice] = useState<string | null>(null);
+  const [inquirySave, setInquirySave] = useState<
+    'saving' | 'saved' | 'error' | undefined
+  >();
   const [metaBlocked, setMetaBlocked] = useState(false),
     [legacyBlocked, setLegacyBlocked] = useState(false),
     [resourceVersion, setResourceVersion] = useState<number | null>(null),
@@ -1185,6 +1188,50 @@ export function EventDetails({
                         key={id}
                         eventId={id}
                         timeZone={data.event.timeZone}
+                        reviewContext={{
+                          current: {
+                            date: data.event.eventDate ?? '',
+                            venue: data.event.venueOverride
+                              ? (data.event.venue ?? '')
+                              : legacyPlaceText(
+                                  data.location
+                                    ? { ...data.location, state: 'active' }
+                                    : null,
+                                ),
+                            package: data.package?.name ?? '',
+                            contact: (() => {
+                              const contact = data.contacts.find(
+                                (item) =>
+                                  item.id === data.event.primaryContactId,
+                              );
+                              return contact
+                                ? {
+                                    name: contact.name,
+                                    email: contact.email,
+                                    phone: contact.phone || contact.mobile,
+                                  }
+                                : null;
+                            })(),
+                          },
+                          packages,
+                          saveState: inquirySave,
+                          canChange:
+                            !metaBlocked &&
+                            !loading &&
+                            !hasRecordChanges() &&
+                            !legacyBlocked,
+                          dateLocked: !!(
+                            data.event.startsAt || data.event.endsAt
+                          ),
+                          apply: (change) => {
+                            if (hasRecordChanges() || metaBlocked || loading)
+                              return false;
+                            const applied =
+                              inline.current?.applyInquiry(change) ?? false;
+                            if (applied) setInquirySave('saving');
+                            return applied;
+                          },
+                        }}
                       />
                     )}
                     <form
@@ -1347,6 +1394,7 @@ export function EventDetails({
                         !resourceUncertainRef.current
                       }
                       onDirtyChange={metadataChanged}
+                      onInquiryState={setInquirySave}
                       onConfirmed={applyConfirmed}
                     />
                     <EventCustomFields

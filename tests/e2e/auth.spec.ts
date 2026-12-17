@@ -7089,9 +7089,15 @@ async function signInScenario(
       .getByRole('button', { name: 'Details', exact: true })
       .click();
     const original = websiteRecord.locator('details.website-inquiry');
-    await expect(original.locator('summary')).toHaveText('Website-Anfrage');
+    await expect(original.locator(':scope > summary')).toHaveText(
+      'Website-Anfrage',
+    );
     await expect(original).not.toHaveAttribute('open', '');
-    await original.locator('summary').click();
+    await original.locator(':scope > summary').click();
+    await expect(
+      original.getByRole('region', { name: 'Anfrage mit Event vergleichen' }),
+    ).toBeVisible();
+    await original.getByText('Vollständiges Original anzeigen').click();
     await expect(
       original.getByText('Fictional Website', { exact: true }),
     ).toBeVisible();
