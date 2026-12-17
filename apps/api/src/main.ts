@@ -24,6 +24,7 @@ import {
   registerReminderRoutes,
   registerTaskRoutes,
   registerLogisticsRoutes,
+  registerPrintLayoutReleaseRoutes,
   registerTaskNotificationRoutes,
   registerSalutationRoutes,
   registerAddressFormRoutes,
@@ -178,6 +179,8 @@ try {
     registerTaskRoutes(app, pool, auth.tenantId);
     // DESIGN-59 (Nr. 24): the agreed pickup, delivery and return of an event.
     registerLogisticsRoutes(app, pool, auth.tenantId);
+    // DESIGN-60 (Nr. 25): the release trail of the event's print layout files.
+    registerPrintLayoutReleaseRoutes(app, pool, auth.tenantId);
     registerTaskNotificationRoutes(app, pool, auth.tenantId);
     registerAddressFormRoutes(app, pool, auth.tenantId);
     // SAL-02: the genderize.io key is optional (free tier without it).

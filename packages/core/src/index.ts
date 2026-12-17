@@ -32,6 +32,7 @@ export { registerCancellationReportRoutes } from './cancellation-report.js';
 export { registerReminderRoutes } from './reminders.js';
 export { registerTaskRoutes } from './tasks.js';
 export { registerLogisticsRoutes } from './logistics.js';
+export { registerPrintLayoutReleaseRoutes } from './print-layout-releases.js';
 export {
   registerTaskNotificationRoutes,
   renderTaskDigest,

@@ -1,0 +1,47 @@
+# Drucklayout-Freigaben je Version (DESIGN-60, Nr. 25)
+
+Kunden senden ihr Drucklayout-Material durch das Portal; jede Datei ist eine
+Version des Layouts. Die Freigabe verfolgt, welche Version freigegeben ist,
+wer sie freigegeben hat und ob sie auf dem Gerät geprüft wurde. Am
+Veranstaltungstag ist so eindeutig, welche Datei zuletzt freigegeben und
+welche tatsächlich aufgespielt wurde.
+
+## Fachmodell
+
+- **Eine Datei je Version.** Die Dateien bleiben die Portal-Uploads
+  (`portal_uploads`, Fläche `layout`); Uploads ohne Fläche `layout` sind
+  nie Drucklayouts. Die Versionsnummer ist die Reihenfolge
+  nach `received_at` (älteste = Version 1); die Liste nennt die neueste
+  zuerst.
+- **Freigabe nur durch Handlung.** `print_layout_reviews` speichert je
+  Upload `approved_at`/`approved_by` und `device_checked_at`/
+  `device_checked_by` (Mitglieder-Fremdschlüssel). Eine Freigabe wird nie
+  erben oder erraten: Eine neue Datei steht bis zur bewussten Freigabe auf
+  „Freigabe ausstehend", auch wenn eine ältere Version freigegeben ist.
+- **Gerätestand unabhängig.** „Auf Gerät geprüft" wird getrennt gesetzt und
+  wieder gelöscht; es lässt die Freigabe unverändert.
+- **Gelöschte Events.** Wie bei Aufgaben und Logistik bleiben die Zeilen
+  erhalten; ein gelöschtes Event hat keine Liste und keine Aktion.
+
+## Daten und API
+
+Migration `0138_print_layout_reviews.sql` legt `print_layout_reviews` an:
+Primärschlüssel `(tenant_id, upload_id)`, Fremdschlüssel auf
+`portal_uploads` und auf `memberships` je Actor. Nur additive Tabelle, kein
+bestehender Vertrag ändert sich.
+
+| Route                                                                   | Zugriff        | Verhalten                                                       |
+| ----------------------------------------------------------------------- | -------------- | --------------------------------------------------------------- |
+| `GET /api/v1/events/:eventId/print-layout-files`                        | Sitzung        | Die Versionen, neueste zuerst; 404 für fremdes/gelöschtes Event |
+| `PUT /api/v1/events/:eventId/print-layout-files/:uploadId/approval`     | Sitzung + CSRF | Freigabe mit Actor und Zeit; erneute Freigabe aktualisiert      |
+| `PUT /api/v1/events/:eventId/print-layout-files/:uploadId/device-check` | Sitzung + CSRF | `{"checked": true/false}` setzt oder löscht den Gerätestand     |
+
+Alle Antworten tragen `uploadId`, `fileName`, `note`, `receivedAt`,
+`version`, Freigabe- und Gerätestand mit Actor-E-Mail. Unbekannte Uploads,
+fremde Events und `other`-Uploads antworten 404, ungültige Bodies 400.
+
+## Bedienung
+
+Die Eventakte zeigt den aktiven Dateinamen mit Version, Freigabe und
+Gerätestand; ältere Versionen stehen unter „Verlauf“ (Zweite Einheit). Bis
+dahin steht nur die API.

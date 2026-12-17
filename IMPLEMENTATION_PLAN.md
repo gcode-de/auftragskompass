@@ -8,6 +8,14 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [ ] DESIGN-60 (Ressourcen) – `feat: track print layout releases per version`.
+      UX-Prüfung Nr. 25: Drucklayout bis zur Freigabe verfolgen. Aktiver
+      Dateiname mit Version, Freigabe und Gerätestand; ältere Versionen unter
+      „Verlauf“. Nach neuer Datei steht „Freigabe ausstehend“, und keine
+      Datei erbt die Freigabe einer anderen. Erste Einheit: Datenmodell
+      `print_layout_reviews` (Freigabe und Gerätestand je Portal-Layoutdatei)
+      mit API und Integrationstests; Zweite Einheit: Anzeige in der Eventakte.
+
 - [x] DESIGN-59 (Ressourcen) – `feat: track agreed pickup, delivery and return`.
       UX-Prüfung Nr. 24: Abholung, Lieferung und Rückgabe getrennt führen.
       Je Event eine Zeile je Art mit vereinbartem Zeitfenster, Ort,

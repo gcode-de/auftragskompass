@@ -106,7 +106,9 @@ test('migrations serialize, restart safely and detect changed history', async ()
   // tasks; every existing task keeps NULL and no other contract changes.
   // DESIGN-59 (0137) adds the additive event_logistics table beside it; no
   // existing contract changes.
-  expect(applied.at(-1)!.name).toBe('0137_event_logistics.sql');
+  // DESIGN-60 (0138) adds the additive print_layout_reviews table; no
+  // existing contract changes.
+  expect(applied.at(-1)!.name).toBe('0138_print_layout_reviews.sql');
   expect(
     (
       await pool.query<{ column_name: string; is_nullable: string }>(
