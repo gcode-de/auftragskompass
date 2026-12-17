@@ -251,6 +251,38 @@ test('booked events get a folder with four subfolders and their files once', asy
   expect(await readdir(join(folder, 'Uploads'))).toEqual([]);
 });
 
+// DESIGN-62 (Nr. 27): the route names the folder state beside the path,
+// using the same eligibility rule as the worker's pass.
+const folderView = async (event: string) =>
+  (
+    await app.inject({
+      url: `/api/v1/events/${event}/order-folder`,
+      headers,
+    })
+  ).json() as { path: string | null; state: string };
+
+test('the route names the folder state beside the path', async () => {
+  // A booked, eligible event without a folder yet is pending.
+  const waiting = randomUUID();
+  await insertEvent(tenantId, waiting, 'booked', '2031-08-01');
+  expect(await folderView(waiting)).toEqual({ path: null, state: 'pending' });
+  // Created folders are ready; every other case stays none.
+  expect(await folderView(booked)).toMatchObject({ state: 'ready' });
+  for (const event of [option, undated, past, removed])
+    expect((await folderView(event)).state).toBe('none');
+  // A foreign tenant's event is invisible: none, never its path.
+  expect(await folderView(foreign)).toEqual({ path: null, state: 'none' });
+  // The next pass creates the pending folder exactly once, and repeated
+  // reads never create anything again.
+  expect(await pass()).toEqual({ folders: 1, files: 0 });
+  expect(await folderView(waiting)).toMatchObject({ state: 'ready' });
+  // Without a session the route answers 401 and names no state.
+  const bare = await app.inject({
+    url: `/api/v1/events/${booked}/order-folder`,
+  });
+  expect(bare.statusCode).toBe(401);
+});
+
 test('a new document never overwrites a file of the same name', async () => {
   const path = (await folderOf(booked))!;
   const second = randomUUID();

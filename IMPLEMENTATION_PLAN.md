@@ -8,6 +8,19 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [ ] DESIGN-62 (Ressourcen) – `feat: show the order folder's state and path`.
+      UX-Prüfung Nr. 27: Auftragsordner auffindbar machen. Für berechtigte
+      Buchungen genau eine passende Zustandszeile: kopierbarer Pfad,
+      „Wird vorbereitet" (gebucht, Ordner noch ausstehend) oder „Status
+      unbekannt" mit „Erneut prüfen" bei Netzfehler. NAS-Arbeitskopie,
+      Bibliothek und Kundenfreigabe unterscheiden; „Noch nicht erstellt" nur
+      bei bestätigtem Zustand. Erste Einheit (27a): Die Route
+      `GET /order-folder` nennt neben dem Pfad den Zustand `ready`,
+      `pending` (berechtigt, noch ausstehend) oder `none` nach derselben
+      Regel wie der Worker, plus Integrationstests. Zweite Einheit (27b):
+      Zustände und „Pfad kopieren"/„Erneut prüfen" in
+      `EventOrderFolder.tsx` plus Komponenten-Tests.
+
 - [x] DESIGN-61 (Ressourcen) – `feat: tell the portal and guest audiences apart`.
       UX-Prüfung Nr. 26: Kundenportal und Gästegalerie klar trennen. Zwei
       getrennte Zeilen mit Publikum zuerst („Für Auftraggeber“/„Für Gäste“),
