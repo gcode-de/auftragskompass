@@ -364,3 +364,18 @@ test('a confirmation names who, when, the outcome and the proof', async () => {
     await screen.findByText('Das Event war bereits gebucht.'),
   ).toBeTruthy();
 });
+
+// DESIGN-61 (Nr. 26): the audience comes first and names the content.
+test('the portal row states its audience and its content', async () => {
+  vi.stubGlobal('navigator', {
+    clipboard: { writeText: vi.fn(async () => {}) },
+  });
+  const api = server({ link: link(true), documents: [invoice] });
+  show();
+  expect(await screen.findByText('Für Auftraggeber')).toBeTruthy();
+  expect(
+    screen.getByText(/Eckdaten, freigegebene Dokumente und Online-Buchung/),
+  ).toBeTruthy();
+  expect(screen.getByText(/Online · gültig bis/)).toBeTruthy();
+  expect(api.calls[0]).toMatchObject({ method: 'GET' });
+});

@@ -200,6 +200,11 @@ export function EventPortal({
       aria-labelledby="event-portal-heading"
     >
       <h4 id="event-portal-heading">Kundenportal</h4>
+      {/* DESIGN-61 (Nr. 26): the audience comes first and names the content. */}
+      <p className="portal-audience">
+        <strong>Für Auftraggeber</strong> · Eckdaten, freigegebene Dokumente und
+        Online-Buchung
+      </p>
       {link ? (
         <>
           <label className="portal-link">

@@ -64,6 +64,10 @@ export function EventGuestGallery({
   if (gallery === undefined) return null;
   return (
     <div className="event-folder-gallery">
+      {/* DESIGN-61 (Nr. 26): the audience comes first and names the content. */}
+      <p className="gallery-audience">
+        <strong>Für Gäste</strong> · nur die Fotos aus dem Auftragsordner
+      </p>
       {gallery ? (
         <>
           <label className="gallery-link">

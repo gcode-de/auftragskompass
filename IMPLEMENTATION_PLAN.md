@@ -8,6 +8,17 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [ ] DESIGN-61 (Ressourcen) – `feat: tell the portal and guest audiences apart`.
+      UX-Prüfung Nr. 26: Kundenportal und Gästegalerie klar trennen. Zwei
+      getrennte Zeilen mit Publikum zuerst („Für Auftraggeber“/„Für Gäste“),
+      je mit Inhaltsarten, Freigabestand und Ablaufdatum; „Vorschau“ vor dem
+      Teilen, „Link kopieren“ nur bei gültigem Zugriff. Sperren/Erneuern
+      konkret benennen, Gästegalerie nie mit Verträgen oder Rechnungen.
+      Erste Einheit (26a): Sichtbare Trennung und Inhaltsangaben in
+      `EventPortal.tsx`/`EventGuestGallery.tsx` plus Komponenten-Tests.
+      Zweite Einheit (26b): Vorschau-Guards und Server-Tests für Sperre,
+      Ablauf und Rollen.
+
 - [x] DESIGN-60 (Ressourcen) – `feat: track print layout releases per version`.
       UX-Prüfung Nr. 25: Drucklayout bis zur Freigabe verfolgen. Aktiver
       Dateiname mit Version, Freigabe und Gerätestand; ältere Versionen unter

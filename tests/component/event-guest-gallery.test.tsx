@@ -126,3 +126,18 @@ test('the photo card shows the gallery link only while photos are live', async (
   render(<EventPhotoRelease eventId="event-1" csrfToken="csrf-1" />);
   expect(await screen.findByLabelText('Galerie-Link für Gäste')).toBeTruthy();
 });
+
+// DESIGN-61 (Nr. 26): the audience comes first and names the content.
+test('the guest row states its audience and its content', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json(link('erster'))),
+  );
+  render(<EventGuestGallery eventId="event-1" csrfToken="csrf-1" />);
+  expect(await screen.findByText('Für Gäste')).toBeTruthy();
+  expect(screen.getByText(/nur die Fotos aus dem Auftragsordner/)).toBeTruthy();
+  // The state row keeps naming what guests do not see.
+  expect(
+    screen.getByText('Online · zeigt nur die Fotos, keine Dokumente'),
+  ).toBeTruthy();
+});
