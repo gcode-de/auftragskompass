@@ -3118,3 +3118,117 @@ test('returns from a receivable to the filtered document workspace', async () =>
     window.history.replaceState(null, '', '/');
   }
 });
+
+// DESIGN-58 (Nr. 23): the record wires note and task board to each other -
+// "Als Aufgabe" opens the prefilled form, a created task links back and
+// "ZurQuelle" returns to the note.
+const sourcedNote = {
+  id: 'note-1',
+  bodyHtml: '<p>Rückruf zur Abholung</p>',
+  createdAt: '2031-07-10T11:00:00Z',
+  author: null,
+};
+const sourcedTask = {
+  id: 'task-1',
+  eventId: 'synthetic-event',
+  title: 'Rückruf zur Abholung',
+  description: '',
+  dueDate: '2031-07-15',
+  dueTime: null,
+  status: 'open',
+  version: 1,
+  action: null,
+  occurrence: 0,
+  repeatMax: null,
+  lapsed: false,
+  source: { kind: 'note', id: 'note-1' },
+  eventName: 'Synthetic detail event',
+  eventDate: '2026-10-16',
+  eventTypeName: null,
+  workflowName: null,
+  pinned: false,
+  contactPhone: null,
+  resolvedAt: null,
+};
+test('a note becomes a task and both ways back stay wired', async () => {
+  let posted = false;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, options?: RequestInit) => {
+      if (url === '/api/v1/events/synthetic-event/notes')
+        return Response.json([sourcedNote]);
+      if (url === '/api/v1/tasks' && options?.method === 'POST') {
+        posted = true;
+        return Response.json(sourcedTask, { status: 201 });
+      }
+      if (url.startsWith('/api/v1/tasks?'))
+        return Response.json(posted ? [sourcedTask] : []);
+      if (url.startsWith('/api/v1/reminders?')) return Response.json([]);
+      if (url !== '/api/v1/events/synthetic-event') return Response.json([]);
+      return Response.json({ ...detail, event: completeEvent() });
+    }),
+  );
+  render(<EventDetails {...nextProps()} />);
+  // The note offers "Als Aufgabe"; the prefilled form opens in the task area.
+  fireEvent.click(
+    await screen.findByRole('button', { name: /^Als Aufgabe: Notiz vom / }),
+  );
+  expect(screen.getByLabelText('Titel')).toHaveProperty(
+    'value',
+    'Rückruf zur Abholung',
+  );
+  expect(screen.getByLabelText('Fällig am')).toHaveProperty('value', '');
+  expect(screen.getByText(/^Quelle: Notiz vom /)).toBeTruthy();
+  // A deliberate date and one save create exactly the sourced task.
+  fireEvent.change(screen.getByLabelText('Fällig am'), {
+    target: { value: '2031-07-15' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Aufgabe anlegen' }));
+  await screen.findByText('Aufgabe angelegt.');
+  expect(posted).toBe(true);
+  // The note links back; the record shows it in the details area.
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Details', exact: true }),
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: /^Zur Aufgabe: Notiz vom / }),
+  );
+  const edit = await screen.findByRole('button', {
+    name: 'Bearbeiten: Rückruf zur Abholung',
+  });
+  await waitFor(() => expect(document.activeElement).toBe(edit));
+  // The task links back and focuses the note inside the record.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Zur Quelle: Rückruf zur Abholung' }),
+  );
+  await waitFor(() =>
+    expect(document.activeElement).toBe(document.getElementById('note-note-1')),
+  );
+});
+
+test('a gone source says so instead of pretending', async () => {
+  const gone = {
+    ...sourcedTask,
+    title: 'Verlorene Quelle',
+    source: { kind: 'note', id: 'note-ghost' },
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.startsWith('/api/v1/tasks?')) return Response.json([gone]);
+      if (url === '/api/v1/events/synthetic-event/notes')
+        return Response.json([]);
+      if (url.startsWith('/api/v1/reminders?')) return Response.json([]);
+      if (url !== '/api/v1/events/synthetic-event') return Response.json([]);
+      return Response.json({ ...detail, event: completeEvent() });
+    }),
+  );
+  render(<EventDetails {...nextProps()} />);
+  // From the task area the row returns to the record; the note is gone.
+  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  fireEvent.click(screen.getByRole('button', { name: 'Aufgaben' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Zur Quelle: Verlorene Quelle' }),
+  );
+  await screen.findByText('Die Quelle ist nicht mehr verfügbar.');
+});
