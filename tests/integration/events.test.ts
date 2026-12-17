@@ -733,6 +733,13 @@ test('event API validates schedule, prevents unauthenticated access and rolls ba
     expect(detailNotes.json().event.notesHtml).toBe(
       savedNotes.json().notesHtml,
     );
+    expect(detailNotes.json().event.resources).toEqual({
+      units: [],
+      assigned: 0,
+      booked: 0,
+      hold: 0,
+      conflict: false,
+    });
     const staleNotes = await notesPut(noteEvent.json().id, 1, {
       notesHtml: '<p>Fictional stale</p>',
     });
@@ -1800,6 +1807,12 @@ test('the event list projects assigned units and marks stale, archived and overl
       (row: { name: string }) => row.name === 'Fictional event with one box',
     );
     expect(wire.resources).toEqual(summary('Fictional event with one box'));
+    const detail = await app.inject({
+      url: '/api/v1/events/' + wire.id,
+      cookies: { '__Host-ak-session': 'synthetic-projection-units' },
+    });
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json().event.resources).toEqual(wire.resources);
     expect(Object.keys(wire.resources.units[0]).sort()).toEqual([
       'code',
       'conflict',
@@ -1973,4 +1986,32 @@ test('the resident list reads the reservations once for one and for fifty events
     pool.query = query;
     await app.close();
   }
+});
+
+test('event detail reads only open tasks for the event without changing them', async () => {
+  const repo = eventRepository(pool, tenantId);
+  const event = await repo.save(actorId, {
+    ...input,
+    primaryContactId: null,
+    additionalContactIds: [],
+    eventTypeId: null,
+    packageId: null,
+    locationId: null,
+    eventDate: null,
+    startsAt: null,
+    endsAt: null,
+  });
+  const task = await pool.query<{ id: string }>(
+    `INSERT INTO tasks (tenant_id, event_id, title, due_date, created_by)
+     VALUES ($1, $2, 'Fiktive Aufgabe', '2031-07-01', $3) RETURNING id`,
+    [tenantId, event.id, actorId],
+  );
+  expect((await repo.detail(event.id)).openTasks).toEqual([
+    { id: task.rows[0]!.id, title: 'Fiktive Aufgabe', dueDate: '2031-07-01' },
+  ]);
+  await pool.query(
+    "UPDATE tasks SET status='done', resolved_at=now(), resolved_by=$1 WHERE tenant_id=$2 AND id=$3",
+    [actorId, tenantId, task.rows[0]!.id],
+  );
+  expect((await repo.detail(event.id)).openTasks).toEqual([]);
 });

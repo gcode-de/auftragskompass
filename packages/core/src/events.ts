@@ -740,8 +740,11 @@ export function eventRepository(pool: Connection, tenantId: string) {
     async detail(id: string) {
       return db.transaction(
         async (tx) => {
-          const event = (await readRows(tx, tenantId, undefined, id))[0];
-          if (!event) throw new EventError('not_found');
+          const stored = (await readRows(tx, tenantId, undefined, id))[0];
+          if (!stored) throw new EventError('not_found');
+          const event = (
+            await withResourceSummaries(tx, tenantId, [stored])
+          )[0]!;
           const ids = [
             ...(event.primaryContactId ? [event.primaryContactId] : []),
             ...event.additionalContactIds,
@@ -811,8 +814,18 @@ export function eventRepository(pool: Connection, tenantId: string) {
                 eq(websiteInquiries.eventId, id),
               ),
             );
+          const openTasks = await tx.execute<{
+            id: string;
+            title: string;
+            dueDate: string;
+          }>(sql`
+            SELECT id, title, due_date::text AS "dueDate" FROM tasks
+            WHERE tenant_id = ${tenantId} AND event_id = ${id} AND status = 'open'
+            ORDER BY due_date, due_time NULLS LAST, id
+          `);
           return {
             event,
+            openTasks: openTasks.rows,
             websiteInquiryAvailable: inquiry.length > 0,
             contacts: people.map(({ deletedAt, ...person }) => ({
               ...person,
@@ -1879,7 +1892,20 @@ export function registerEventRoutes(
               'websiteInquiryAvailable',
             ],
             properties: {
-              event: row,
+              event: listRow,
+              openTasks: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['id', 'title', 'dueDate'],
+                  properties: {
+                    id: { type: 'string', format: 'uuid' },
+                    title: { type: 'string' },
+                    dueDate: { type: 'string', format: 'date' },
+                  },
+                },
+              },
               websiteInquiryAvailable: { type: 'boolean' },
               contacts: { type: 'array', items: contact },
               location: { anyOf: [venue, { type: 'null' }] },

@@ -191,8 +191,12 @@ export function TaskBoard({
   active = true,
   today = localDay(new Date()),
   onAction,
+  focusTask,
+  onMutation,
 }: {
   csrfToken: string;
+  focusTask?: { id: string; request: number } | null;
+  onMutation?: () => void;
   eventId?: string;
   active?: boolean;
   today?: string;
@@ -241,6 +245,35 @@ export function TaskBoard({
     element.focus();
   });
 
+  const focusedTask = useRef<number | null>(null);
+  useEffect(() => {
+    if (!active || !focusTask || focusedTask.current === focusTask.request)
+      return;
+    setStatus('open');
+    setQ('');
+    setDue('all');
+    setOrigin('all');
+    setType('');
+  }, [active, focusTask]);
+  useEffect(() => {
+    if (
+      !active ||
+      !focusTask ||
+      focusedTask.current === focusTask.request ||
+      !items ||
+      status !== 'open' ||
+      q ||
+      due !== 'all' ||
+      origin !== 'all' ||
+      type
+    )
+      return;
+    const element = document.getElementById(id + 'edit-task:' + focusTask.id);
+    if (!element) return;
+    focusedTask.current = focusTask.request;
+    element.focus();
+  }, [active, focusTask, items, id, status, q, due, origin, type]);
+
   async function load(nextStatus = status) {
     const current = ++sequence.current;
     const states: Status[] =
@@ -272,7 +305,7 @@ export function TaskBoard({
   useEffect(() => {
     if (active) void load();
     // A new filter or a returning tab reads again; drafts stay untouched.
-  }, [active, status, eventId]);
+  }, [active, status, eventId, focusTask]);
   useAutoRefresh(
     () => {
       if (active) void load();
@@ -319,6 +352,7 @@ export function TaskBoard({
               : `Wieder offen: ${item.title}.`,
         );
       }
+      onMutation?.();
       await load();
     } catch {
       setMessage('Speichern fehlgeschlagen. Bitte erneut versuchen.');
@@ -381,6 +415,7 @@ export function TaskBoard({
         setUndo({ ...item, task: (await reply.json()) as Task });
         setMessage(`Erledigt: ${item.title}.`);
       }
+      if (reply.ok) onMutation?.();
       await load();
     } catch {
       setMessage('Speichern fehlgeschlagen. Bitte erneut versuchen.');
@@ -469,6 +504,7 @@ export function TaskBoard({
         editing === 'new' ? 'Aufgabe angelegt.' : 'Aufgabe gespeichert.',
       );
       setUndo(null);
+      onMutation?.();
       await load();
       closeForm();
     } catch {
@@ -878,7 +914,32 @@ export function TaskBoard({
                     }
                   />
                   <div className="task-body">
-                    <p className="task-title">{item.title}</p>
+                    <p className="task-title">
+                      {!eventId && item.eventId && item.task && open ? (
+                        <a
+                          href={`?ta_area=tasks&ta_task=${item.task.id}#event-${item.eventId}`}
+                          onClick={(event) => {
+                            if (
+                              event.button !== 0 ||
+                              event.metaKey ||
+                              event.ctrlKey ||
+                              event.shiftKey ||
+                              event.altKey
+                            )
+                              return;
+                            event.preventDefault();
+                            updateUrlSearch(
+                              { ta_area: 'tasks', ta_task: item.task!.id },
+                              'event-' + item.eventId,
+                            );
+                          }}
+                        >
+                          {item.title}
+                        </a>
+                      ) : (
+                        item.title
+                      )}
+                    </p>
                     {item.description && (
                       <p className="task-description">{item.description}</p>
                     )}

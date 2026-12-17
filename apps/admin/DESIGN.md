@@ -878,3 +878,13 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   bewusst ausgewählt. Offene Eingaben schützen die Bearbeitung. Das Original
   bleibt aufklappbar. Eine vorbereitete Nachfrage enthält nur fehlende Angaben
   und wird nicht automatisch versendet.
+
+- **DESIGN-46 · Nächster Schritt:** Unter dem Eventtitel steht höchstens eine
+  begründete Empfehlung aus gespeicherten Angaben. Weitere offene Punkte lassen
+  sich aufklappen und für die aktuelle Ansicht priorisieren. Erfasste Konflikte
+  bleiben vorn. Abgesagte und nicht verfügbare Events erhalten keine Empfehlung.
+  Datum, Kontakt und Ressourcen führen zu den jeweiligen Eingaben, Aufgaben zu
+  ihrer Bearbeitung. Die Aufgabenübersicht verlinkt direkt zur Aufgabe.
+  Die Empfehlung speichert nichts. Offene Eingaben schützen den Wechsel.
+  Die Detail-API liefert offene Aufgaben mandantengefiltert lesend mit.
+  Die Priorität gilt nur für die geöffnete Ansicht.

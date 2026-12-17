@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-46 (Eventakte) – `feat: suggest the next event action`.
+      Einen begründeten nächsten Schritt und aufklappbare offene Punkte aus
+      gespeicherten Zuständen zeigen. Aufgaben aus der Agenda gezielt öffnen,
+      Konflikte sichtbar halten und manuelle Priorisierung ermöglichen.
+      Abnahme sind gezielte Navigation und unveränderte Daten beim Öffnen.
+
 - [x] DESIGN-45 (Eventakte) – `feat: review website inquiries in event records`.
       Original und aktuellen Stand für Datum, Ort, Paket und Kontakt gemeinsam
       prüfen. Eindeutige Werte ausdrücklich übernehmen, offene Angaben für

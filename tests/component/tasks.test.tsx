@@ -986,3 +986,65 @@ test('rounds and lapsed tasks name themselves', async () => {
     screen.getByText('Verworfene Aufgabe').closest('li')!.textContent,
   ).toContain('Verworfen');
 });
+
+test('agenda links open the exact event task and preserve modifier clicks', async () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  api([task(id, { eventId: 'event-fair', title: 'Fiktive Rückfrage' })], []);
+  window.history.replaceState(null, '', '/');
+  render(<TaskBoard csrfToken="csrf" today={today} />);
+  const link = await screen.findByRole('link', { name: 'Fiktive Rückfrage' });
+  expect(link.getAttribute('href')).toBe(
+    `?ta_area=tasks&ta_task=${id}#event-event-fair`,
+  );
+  fireEvent.click(link);
+  expect(window.location.hash).toBe('#event-event-fair');
+  expect(new URLSearchParams(window.location.search).get('ta_task')).toBe(id);
+  expect(new URLSearchParams(window.location.search).get('ta_area')).toBe(
+    'tasks',
+  );
+  window.history.replaceState(null, '', '/');
+});
+
+test('linked task focuses after loading without resetting later filters', async () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  api([task(id, { eventId: 'event-fair', title: 'Fiktive Rückfrage' })], []);
+  const focusTask = { id, request: 0 };
+  const view = render(
+    <TaskBoard
+      csrfToken="csrf"
+      today={today}
+      eventId="event-fair"
+      focusTask={focusTask}
+    />,
+  );
+  const edit = await screen.findByRole('button', {
+    name: 'Bearbeiten: Fiktive Rückfrage',
+  });
+  await waitFor(() => expect(document.activeElement).toBe(edit));
+  fireEvent.click(screen.getByLabelText('Erledigte und verworfene zeigen'));
+  view.rerender(
+    <TaskBoard
+      csrfToken="csrf"
+      today={today}
+      eventId="event-fair"
+      active={false}
+      focusTask={focusTask}
+    />,
+  );
+  view.rerender(
+    <TaskBoard
+      csrfToken="csrf"
+      today={today}
+      eventId="event-fair"
+      active
+      focusTask={focusTask}
+    />,
+  );
+  expect(
+    (
+      screen.getByLabelText(
+        'Erledigte und verworfene zeigen',
+      ) as HTMLInputElement
+    ).checked,
+  ).toBe(true);
+});
