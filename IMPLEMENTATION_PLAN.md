@@ -8,6 +8,16 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [ ] DESIGN-59 (Ressourcen) – `feat: track agreed pickup, delivery and return`.
+      UX-Prüfung Nr. 24: Abholung, Lieferung und Rückgabe getrennt führen.
+      Je Event eine Zeile je Art mit vereinbartem Zeitfenster, Ort,
+      Ansprechpartner und Zubehör-Checkliste; „erledigt“ folgt der Checkliste
+      (leere Checkliste: manuell), fehlende Angaben und Konflikte zur
+      Ressourcenbelegung in Textform. Erste Einheit: Datenmodell
+      `event_logistics`, Kern und API mit Integrationstests; Zweite Einheit:
+      Logistikbereich in der Eventakte mit Komponenten- und E2E-Tests. Ein
+      logistischer Termin verändert keine bestätigte Reservierung.
+
 - [x] DESIGN-58 (Aufgaben) – `feat: create tasks from event notes and messages`.
       UX-Prüfung Nr. 23: Telefonabsprachen in eine Aufgabe überführen. Aus
       einer Event-Notiz oder zugeordneten Nachricht „Als Aufgabe" öffnen;

@@ -23,6 +23,7 @@ import {
   registerCancellationReportRoutes,
   registerReminderRoutes,
   registerTaskRoutes,
+  registerLogisticsRoutes,
   registerTaskNotificationRoutes,
   registerSalutationRoutes,
   registerAddressFormRoutes,
@@ -175,6 +176,8 @@ try {
     registerCancellationReportRoutes(app, pool, auth.tenantId);
     registerReminderRoutes(app, pool, auth.tenantId);
     registerTaskRoutes(app, pool, auth.tenantId);
+    // DESIGN-59 (Nr. 24): the agreed pickup, delivery and return of an event.
+    registerLogisticsRoutes(app, pool, auth.tenantId);
     registerTaskNotificationRoutes(app, pool, auth.tenantId);
     registerAddressFormRoutes(app, pool, auth.tenantId);
     // SAL-02: the genderize.io key is optional (free tier without it).
