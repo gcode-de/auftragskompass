@@ -2147,3 +2147,41 @@ test('a gone task source says so instead of pretending', async () => {
   view.unmount();
   window.location.hash = '';
 });
+
+test('a task source without a subject still names the message action', async () => {
+  const item = {
+    id: 'msg-blank',
+    subject: '',
+    direction: 'in',
+    sendState: 'none',
+    from: 'a@example.invalid',
+    to: 'info@example.invalid',
+    createdAt: '2030-06-15T08:00:00Z',
+    sentAt: null,
+    scheduledFor: null,
+    sendErrorCode: null,
+    eventId: 'fictional-event',
+    editState: 'open',
+    revision: '1',
+    bodyText: 'Fiktiv',
+    bodyHtml: null,
+    cc: '',
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      url === '/api/v1/mail/messages/msg-blank'
+        ? Response.json(item)
+        : Response.json([]),
+    ),
+  );
+  window.location.hash = '#postfach?tasksource=msg-blank';
+  const view = render(
+    <MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />,
+  );
+  expect(
+    await screen.findByRole('link', { name: 'Als Aufgabe: (ohne Betreff)' }),
+  ).toBeTruthy();
+  view.unmount();
+  window.location.hash = '';
+});

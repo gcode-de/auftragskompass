@@ -3347,3 +3347,53 @@ test('a mail source task opens the message in the mailbox', async () => {
   expect(window.location.hash).toBe('#postfach?tasksource=' + mailMessageId);
   window.location.hash = '';
 });
+
+test('a gone mail says so instead of pretending', async () => {
+  window.history.replaceState(null, '', '/?ta_taskmail=' + mailMessageId);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url === '/api/v1/mail/messages/' + mailMessageId)
+        return new Response('', { status: 404 });
+      if (url !== '/api/v1/events/synthetic-event') return Response.json([]);
+      return Response.json({ ...detail, event: completeEvent() });
+    }),
+  );
+  render(<EventDetails {...nextProps()} />);
+  await screen.findByText('Die Quelle ist nicht mehr verfügbar.');
+  expect(screen.queryByLabelText('Titel')).toBeNull();
+  window.history.replaceState(null, '', '/');
+});
+
+test('a mail without a subject names the message as its task', async () => {
+  window.history.replaceState(null, '', '/?ta_taskmail=' + mailMessageId);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url === '/api/v1/mail/messages/' + mailMessageId)
+        return Response.json({
+          id: mailMessageId,
+          subject: '   ',
+          direction: 'in',
+          sendState: 'none',
+          eventId: 'synthetic-event',
+          createdAt: '2031-07-10T11:00:00Z',
+          sentAt: '2031-07-10T12:30:00Z',
+        });
+      if (url.startsWith('/api/v1/tasks?')) return Response.json([]);
+      if (url.startsWith('/api/v1/reminders?')) return Response.json([]);
+      if (url !== '/api/v1/events/synthetic-event') return Response.json([]);
+      return Response.json({ ...detail, event: completeEvent() });
+    }),
+  );
+  render(<EventDetails {...nextProps()} />);
+  // The title falls back to the source label and the sent time leads.
+  const title = await screen.findByLabelText('Titel');
+  expect((title as HTMLInputElement).value).toMatch(
+    /^Nachricht vom \d{2}\.\d{2}\.\d{4}/,
+  );
+  expect(
+    screen.getByText(/^Quelle: Nachricht vom \d{2}\.\d{2}\.\d{4}/),
+  ).toBeTruthy();
+  window.history.replaceState(null, '', '/');
+});
