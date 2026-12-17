@@ -1186,3 +1186,137 @@ test('quick dates follow the tenant day even when the browser is on another day'
     vi.useRealTimers();
   }
 });
+
+// DESIGN-58 (Nr. 23): a task created from a note keeps its source; the due
+// date stays empty until the operator chooses it deliberately.
+test('a task created from a note is prefilled, needs a date and links back', async () => {
+  const { calls } = api([]);
+  const onCreated = vi.fn();
+  const onOpenSource = vi.fn();
+  const request = {
+    title: 'Rückruf zur Abholung',
+    source: { kind: 'note' as const, id: 'note-1' },
+    sourceLabel: 'Notiz vom 10.07.2031, 14:32',
+  };
+  const { rerender } = render(
+    <TaskBoard
+      csrfToken="csrf"
+      eventId="event-wedding"
+      today={today}
+      createFrom={{ id: 1, ...request }}
+      onCreated={onCreated}
+      onOpenSource={onOpenSource}
+    />,
+  );
+  // The prefilled form names the source; the date waits for a choice.
+  expect(await screen.findByLabelText('Titel')).toHaveProperty(
+    'value',
+    'Rückruf zur Abholung',
+  );
+  expect(screen.getByLabelText('Fällig am')).toHaveProperty('value', '');
+  expect(screen.getByText('Quelle: Notiz vom 10.07.2031, 14:32')).toBeTruthy();
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByLabelText('Titel')),
+  );
+  // Cancelling leaves nothing behind.
+  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+  expect(screen.queryByLabelText('Titel')).toBeNull();
+  expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0);
+  // A second deliberate request reopens the prefilled form.
+  rerender(
+    <TaskBoard
+      csrfToken="csrf"
+      eventId="event-wedding"
+      today={today}
+      createFrom={{ id: 2, ...request }}
+      onCreated={onCreated}
+      onOpenSource={onOpenSource}
+    />,
+  );
+  expect(screen.getByLabelText('Titel')).toHaveProperty(
+    'value',
+    'Rückruf zur Abholung',
+  );
+  fireEvent.change(screen.getByLabelText('Fällig am'), {
+    target: { value: '2031-07-12' },
+  });
+  const submit = screen.getByRole('button', { name: 'Aufgabe anlegen' });
+  // A double click saves once.
+  fireEvent.click(submit);
+  fireEvent.click(submit);
+  await screen.findByText('Aufgabe angelegt.');
+  expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+  expect(calls.find((call) => call.method === 'POST')!.body).toMatchObject({
+    title: 'Rückruf zur Abholung',
+    eventId: 'event-wedding',
+    dueDate: '2031-07-12',
+    source: { kind: 'note', id: 'note-1' },
+  });
+  expect(onCreated).toHaveBeenCalledOnce();
+  expect(onCreated.mock.calls[0]![0].task?.source).toEqual({
+    kind: 'note',
+    id: 'note-1',
+  });
+  // The saved row links back to its note.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Zur Quelle: Rückruf zur Abholung' }),
+  );
+  expect(onOpenSource).toHaveBeenCalledWith({ kind: 'note', id: 'note-1' });
+});
+
+test('a refused save keeps the input and says so', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, options?: RequestInit) =>
+      options?.method === 'POST'
+        ? new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 })
+        : Response.json([]),
+    ),
+  );
+  render(
+    <TaskBoard
+      csrfToken="csrf"
+      eventId="event-wedding"
+      today={today}
+      createFrom={{
+        id: 1,
+        title: 'Rückruf zur Abholung',
+        source: { kind: 'note', id: 'note-1' },
+        sourceLabel: 'Notiz vom 10.07.2031, 14:32',
+      }}
+    />,
+  );
+  await screen.findByLabelText('Titel');
+  fireEvent.change(screen.getByLabelText('Fällig am'), {
+    target: { value: '2031-07-12' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Aufgabe anlegen' }));
+  await screen.findByText(
+    'Speichern fehlgeschlagen. Deine Eingabe bleibt erhalten.',
+  );
+  expect(screen.getByLabelText('Titel')).toHaveProperty(
+    'value',
+    'Rückruf zur Abholung',
+  );
+  expect(screen.getByLabelText('Fällig am')).toHaveProperty(
+    'value',
+    '2031-07-12',
+  );
+});
+
+test('the main list links a sourced task to its event', async () => {
+  api([
+    task('src', {
+      title: 'Rückruf zur Abholung',
+      eventId: 'event-fair',
+      eventName: 'Fictional fair',
+      eventDate: '2031-07-19',
+      source: { kind: 'note', id: 'note-9' },
+    }),
+  ]);
+  render(<TaskBoard csrfToken="csrf" today={today} />);
+  const link = await screen.findByRole('link', {
+    name: 'Zur Quelle: Rückruf zur Abholung',
+  });
+  expect(link).toHaveProperty('hash', '#event-event-fair');
+});

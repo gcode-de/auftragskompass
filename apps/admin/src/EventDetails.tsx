@@ -1,7 +1,7 @@
 import { addressFormSuffix } from './contact-links.js';
 import { BackButton } from './BackButton.js';
 import { navigateWorkspace } from './url-state.js';
-import { TaskBoard } from './Tasks.js';
+import { TaskBoard, type TaskCreateRequest } from './Tasks.js';
 import {
   clearActionSearch,
   completeTaskAction,
@@ -250,6 +250,16 @@ export function EventDetails({
       ? { id: linkedAction.taskId, request: 0 }
       : null,
   );
+  // DESIGN-58 (Nr. 23): a note hands a prefilled task request to the task
+  // area; a task created from a note links back from its note.
+  const [taskCreateRequest, setTaskCreateRequest] =
+    useState<TaskCreateRequest | null>(null);
+  const [noteTaskLinks, setNoteTaskLinks] = useState<Record<string, string>>(
+    {},
+  );
+  const sourceFocus = useRef<string | null>(null);
+  const sourceSequence = useRef(0);
+  const taskRequestFocus = useRef(false);
   const taskRefreshSequence = useRef(0);
   const pointSequence = useRef(0);
   const handledPoint = useRef(0);
@@ -682,6 +692,12 @@ export function EventDetails({
   useEffect(() => {
     if (focusedArea.current === area) return;
     focusedArea.current = area;
+    // DESIGN-58: a task request brings its own focus target into the task
+    // area; the panel must not steal it.
+    if (taskRequestFocus.current) {
+      taskRequestFocus.current = false;
+      return;
+    }
     const panel = {
       details: detailsPanel,
       resources: resourcesPanel,
@@ -690,6 +706,16 @@ export function EventDetails({
       tasks: tasksPanel,
     }[area];
     panel.current?.focus({ preventScroll: true });
+  }, [area]);
+  // DESIGN-58: "Zur Quelle" returns to the note inside the record; a source
+  // that is gone says so instead of pretending.
+  useEffect(() => {
+    const noteId = sourceFocus.current;
+    if (area !== 'details' || !noteId) return;
+    sourceFocus.current = null;
+    const element = document.getElementById('note-' + noteId);
+    if (element) element.focus();
+    else setMessage('Die Quelle ist nicht mehr verfügbar.');
   }, [area]);
   useEffect(() => {
     if (
@@ -1591,7 +1617,25 @@ export function EventDetails({
                   <div className="event-detail-stack">
                     {/* UI-PARITY-02/04, QW3: dated notes and the logbook belong to
                 the details main column, like Bookitup's Notizen and Logbuch. */}
-                    <EventNotes eventId={data.event.id} csrfToken={csrfToken} />
+                    <EventNotes
+                      eventId={data.event.id}
+                      csrfToken={csrfToken}
+                      onCreateTask={(request) => {
+                        // DESIGN-58: the prefilled form lives in the task area.
+                        taskRequestFocus.current = true;
+                        setTaskCreateRequest({ id: Date.now(), ...request });
+                        setArea('tasks');
+                      }}
+                      taskLinks={noteTaskLinks}
+                      onOpenTask={(taskId) => {
+                        taskRequestFocus.current = true;
+                        setArea('tasks');
+                        setTaskFocus({
+                          id: taskId,
+                          request: ++sourceSequence.current,
+                        });
+                      }}
+                    />
                     <div
                       className="event-detail-section"
                       role="region"
@@ -2035,6 +2079,23 @@ export function EventDetails({
                 eventId={data.event.id}
                 active={area === 'tasks'}
                 focusTask={taskFocus}
+                createFrom={taskCreateRequest}
+                onCreated={(item) => {
+                  // DESIGN-58: only a task with a note source links back.
+                  const source = item.task?.source;
+                  if (source?.kind === 'note')
+                    setNoteTaskLinks((links) => ({
+                      ...links,
+                      [source.id]: item.task!.id,
+                    }));
+                }}
+                onOpenSource={(source) => {
+                  // DESIGN-58 (Nr. 23, first unit): notes open inside the
+                  // record; a message source has no record target yet.
+                  if (source.kind !== 'note') return;
+                  setArea('details');
+                  sourceFocus.current = source.id;
+                }}
                 onMutation={() => {
                   const sequence = ++taskRefreshSequence.current;
                   void fetch('/api/v1/events/' + id)

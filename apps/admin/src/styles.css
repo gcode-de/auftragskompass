@@ -2387,6 +2387,10 @@ time {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+/* DESIGN-58: the note's own actions stay centered like the rest of the card. */
+.event-note-row-actions {
+  justify-content: center;
+}
 .event-note-list {
   list-style: none;
   margin: 0.5rem 0 0;
@@ -2397,6 +2401,7 @@ time {
   gap: 0.35rem;
   margin: 0;
   padding: 0.75rem 0;
+  scroll-margin-top: 7rem;
 }
 .event-note-list li + li {
   border-top: 1px solid var(--border);

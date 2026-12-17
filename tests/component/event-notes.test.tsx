@@ -210,6 +210,82 @@ test('an empty list says so and a failed load offers a retry', async () => {
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
 });
 
+// DESIGN-58 (Nr. 23): "Als Aufgabe" hands a prefilled request to the task
+// board; a created task links back with "Zur Aufgabe".
+test('a note hands a prefilled task request and links back after creation', async () => {
+  server([newer, older]);
+  const onCreateTask = vi.fn();
+  const onOpenTask = vi.fn();
+  render(
+    <EventNotes
+      eventId="event-1"
+      csrfToken="csrf"
+      onCreateTask={onCreateTask}
+      taskLinks={{ 'note-new': 'task-1' }}
+      onOpenTask={onOpenTask}
+    />,
+  );
+  const taskButtons = await screen.findAllByRole('button', {
+    name: /^Als Aufgabe: Notiz vom /,
+  });
+  expect(taskButtons).toHaveLength(2);
+  // Newest first: the request names note and short title, never a guess.
+  fireEvent.click(taskButtons[0]!);
+  expect(onCreateTask).toHaveBeenCalledWith({
+    title: 'Neue Notiz',
+    source: { kind: 'note', id: 'note-new' },
+    sourceLabel: expect.stringMatching(/^Notiz vom /),
+  });
+  // Markup becomes a plain excerpt of the note.
+  fireEvent.click(taskButtons[1]!);
+  expect(onCreateTask).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      title: 'Ältere Notiz',
+      source: { kind: 'note', id: 'note-old' },
+    }),
+  );
+  // Only the note with a created task offers the way back.
+  const back = screen.getByRole('button', {
+    name: /^Zur Aufgabe: Notiz vom /,
+  });
+  fireEvent.click(back);
+  expect(onOpenTask).toHaveBeenCalledWith('task-1');
+  expect(onOpenTask).toHaveBeenCalledOnce();
+});
+
+test('a long note keeps its task title short', async () => {
+  server([
+    {
+      id: 'note-long',
+      bodyHtml: '<p>' + 'W'.repeat(250) + '</p>',
+      createdAt: '2026-11-26T10:00:00Z',
+      author: null,
+    },
+  ]);
+  const onCreateTask = vi.fn();
+  render(
+    <EventNotes
+      eventId="event-1"
+      csrfToken="csrf"
+      onCreateTask={onCreateTask}
+    />,
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: /^Als Aufgabe: Notiz vom / }),
+  );
+  const request = onCreateTask.mock.calls[0]![0] as { title: string };
+  expect(request.title).toHaveLength(200);
+  expect(request.title.endsWith('…')).toBe(true);
+});
+
+test('without a task board the notes stay plain', async () => {
+  server([newer]);
+  render(<EventNotes eventId="event-1" csrfToken="csrf" />);
+  await screen.findByText('Neue Notiz');
+  expect(screen.queryByRole('button', { name: /^Als Aufgabe: / })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Zur Aufgabe: / })).toBeNull();
+});
+
 test('saving an existing note leaves a new draft marked open', async () => {
   let complete!: (response: Response) => void;
   vi.stubGlobal(

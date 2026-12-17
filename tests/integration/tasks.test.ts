@@ -13,6 +13,7 @@ import {
 import {
   taskRepository,
   registerTaskRoutes,
+  type TaskSource,
 } from '../../packages/core/src/tasks.js';
 import {
   createHealthServer,
@@ -279,6 +280,101 @@ test('editing keeps a version, closing records who and when, reopening clears it
       [tenantId, userId],
     ),
   ).rejects.toThrow();
+});
+
+// DESIGN-58 (Nr. 23): a task opened from a note or a message keeps its source
+// so the agreement stays traceable. The source never replaces the event and
+// stays fixed once the task exists.
+test('a task keeps the note or message it came from', async () => {
+  const repo = taskRepository(pool, tenantId);
+  const fair = await event(tenantId, 'Fictional source fair');
+  const note = { kind: 'note' as const, id: randomUUID() };
+  const mail = { kind: 'mail' as const, id: randomUUID() };
+  const fromNote = await repo.create(userId, {
+    title: 'Rückruf zur Abholung',
+    description: '',
+    eventId: fair,
+    dueDate: '2031-07-12',
+    dueTime: null,
+    action: null,
+    source: note,
+  });
+  expect(fromNote.source).toEqual(note);
+  expect(
+    (await repo.list({ status: 'open' })).find((t) => t.id === fromNote.id)
+      ?.source,
+  ).toEqual(note);
+  const fromMail = await repo.create(userId, {
+    title: 'Antwort zur Musikwunsch',
+    description: '',
+    eventId: fair,
+    dueDate: '2031-07-13',
+    dueTime: null,
+    action: null,
+    source: mail,
+  });
+  expect(fromMail.source).toEqual(mail);
+  // A source always belongs to an event.
+  await expect(
+    repo.create(userId, {
+      title: 'Ohne Event',
+      description: '',
+      eventId: null,
+      dueDate: '2031-07-13',
+      dueTime: null,
+      action: null,
+      source: note,
+    }),
+  ).rejects.toThrow('source_needs_event');
+  // Only known kinds and real identifiers pass.
+  for (const source of [
+    { kind: 'chat', id: randomUUID() },
+    { kind: 'note', id: 'not-a-uuid' },
+  ])
+    await expect(
+      repo.create(userId, {
+        title: 'Falsche Quelle',
+        description: '',
+        eventId: fair,
+        dueDate: '2031-07-13',
+        dueTime: null,
+        action: null,
+        source: source as unknown as TaskSource,
+      }),
+    ).rejects.toThrow('invalid_source');
+  // Editing keeps the source; the event of a sourced task stays fixed.
+  const edited = await repo.update(userId, fromNote.id, {
+    title: 'Rückruf zur Abholung: geklärt',
+    description: '',
+    eventId: fair,
+    dueDate: '2031-07-12',
+    dueTime: null,
+    action: null,
+    status: 'open',
+    version: 1,
+  });
+  expect(edited.source).toEqual(note);
+  await expect(
+    repo.update(userId, fromNote.id, {
+      title: 'Rückruf zur Abholung: geklärt',
+      description: '',
+      eventId: null,
+      dueDate: '2031-07-12',
+      dueTime: null,
+      action: null,
+      status: 'open',
+      version: 2,
+    }),
+  ).rejects.toThrow('source_event_fixed');
+  // The database keeps the shape closed.
+  for (const source of [{ kind: 'chat', id: randomUUID() }, { kind: 'note' }])
+    await expect(
+      pool.query(
+        `INSERT INTO tasks (tenant_id,title,due_date,created_by,event_id,source)
+         VALUES ($1,'Direkt','2031-01-01',$2,$3,$4::jsonb)`,
+        [tenantId, userId, fair, JSON.stringify(source)],
+      ),
+    ).rejects.toThrow();
 });
 
 // TASKS-03: every kind keeps only its own fields; event-bound kinds need an
@@ -605,6 +701,39 @@ test('the task routes need a session, CSRF and valid input', async () => {
       (await send('POST', '/api/v1/tasks/not-a-uuid/action-done', undefined))
         .statusCode,
     ).toBe(400);
+    // DESIGN-58: the source is optional, shape-checked and bound to the event.
+    const noteSource = { kind: 'note', id: randomUUID() };
+    const sourced = await send('POST', '/api/v1/tasks', {
+      ...body,
+      source: noteSource,
+    });
+    expect(sourced.statusCode).toBe(201);
+    expect(sourced.json()).toMatchObject({ source: noteSource });
+    for (const invalid of [
+      { ...body, eventId: null, source: noteSource },
+      { ...body, source: { kind: 'chat', id: randomUUID() } },
+      { ...body, source: { kind: 'note', id: 'nope' } },
+      { ...body, source: { kind: 'note' } },
+    ])
+      expect((await send('POST', '/api/v1/tasks', invalid)).statusCode).toBe(
+        400,
+      );
+    const sourcedId = sourced.json().id as string;
+    const kept = await send('PUT', `/api/v1/tasks/${sourcedId}`, {
+      ...body,
+      status: 'done',
+      version: 1,
+    });
+    expect(kept.statusCode).toBe(200);
+    expect(kept.json()).toMatchObject({ source: noteSource });
+    const moved = await send('PUT', `/api/v1/tasks/${sourcedId}`, {
+      ...body,
+      eventId: null,
+      status: 'open',
+      version: 2,
+    });
+    expect(moved.statusCode).toBe(400);
+    expect(moved.json()).toEqual({ error: 'source_event_fixed' });
   } finally {
     await app.close();
   }

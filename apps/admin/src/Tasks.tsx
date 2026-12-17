@@ -19,6 +19,15 @@ import { WorkflowApply } from './Workflows.js';
 // (ER-01..ER-03), which appear as automatic tasks. The main menu shows all of
 // them with search, filters and sorting; the event record shows its own.
 type Status = 'open' | 'done' | 'dismissed';
+// DESIGN-58 (Nr. 23): where a task came from - a note or an assigned message.
+// The pointer stays fixed and links the task back to its source.
+export type TaskSource = { kind: 'note' | 'mail'; id: string };
+export type TaskCreateRequest = {
+  id: number;
+  title: string;
+  source: TaskSource;
+  sourceLabel: string;
+};
 type Task = {
   id: string;
   eventId: string | null;
@@ -39,6 +48,7 @@ type Task = {
   status: Status;
   resolvedAt: string | null;
   version: number;
+  source: TaskSource | null;
 };
 type Reminder = {
   kind: 'inquiry' | 'offer';
@@ -210,6 +220,8 @@ type Draft = {
   dueDate: string;
   dueTime: string;
   action: TaskAction | null;
+  source: TaskSource | null;
+  sourceLabel: string;
 };
 
 export function TaskBoard({
@@ -220,6 +232,9 @@ export function TaskBoard({
   onAction,
   focusTask,
   onMutation,
+  createFrom,
+  onCreated,
+  onOpenSource,
 }: {
   csrfToken: string;
   focusTask?: { id: string; request: number } | null;
@@ -229,6 +244,11 @@ export function TaskBoard({
   today?: string;
   // TASKS-03: inside the event record the action opens its area directly.
   onAction?: (request: ActionRequest) => void;
+  // DESIGN-58 (Nr. 23): a note or message hands a prefilled request; the
+  // due date stays empty until the operator chooses it deliberately.
+  createFrom?: TaskCreateRequest | null;
+  onCreated?: (item: TaskItem) => void;
+  onOpenSource?: (source: TaskSource) => void;
 }) {
   const id = useId();
   const [timeZone, setTimeZone] = useState<string | null>(null);
@@ -260,12 +280,15 @@ export function TaskBoard({
       dueDate: today,
       dueTime: '',
       action: null,
+      source: null,
+      sourceLabel: '',
     }),
     [formError, setFormError] = useState('');
   const sequence = useRef(0),
     addButton = useRef<HTMLButtonElement>(null),
     titleField = useRef<HTMLInputElement>(null),
-    focusNext = useRef<string | null>(null);
+    focusNext = useRef<string | null>(null),
+    submitting = useRef(false);
   // Focus moves once the target is rendered: the title when a form opens,
   // the control that opened it when it closes.
   useEffect(() => {
@@ -310,6 +333,16 @@ export function TaskBoard({
     focusedTask.current = focusTask.request;
     element.focus();
   }, [active, focusTask, items, id, status, q, due, origin, type]);
+
+  // DESIGN-58: a prefilled request from a note or message opens the new-task
+  // form once, with the due date left empty for a deliberate choice.
+  const handledCreate = useRef(0);
+  useEffect(() => {
+    if (!active || !createFrom || handledCreate.current === createFrom.id)
+      return;
+    handledCreate.current = createFrom.id;
+    openForm('new', createFrom);
+  }, [active, createFrom]);
 
   async function load(nextStatus = status) {
     const current = ++sequence.current;
@@ -507,25 +540,40 @@ export function TaskBoard({
     }
   }
 
-  function openForm(item: TaskItem | 'new') {
+  function openForm(item: TaskItem | 'new', prefill?: TaskCreateRequest) {
     setMoving(null);
     setEditing(item);
     setFormError('');
     setDraft(
       item === 'new'
-        ? {
-            title: '',
-            description: '',
-            dueDate: today,
-            dueTime: '',
-            action: null,
-          }
+        ? prefill
+          ? {
+              title: prefill.title,
+              description: '',
+              // DESIGN-58: the due date is chosen, never assumed from a note.
+              dueDate: '',
+              dueTime: '',
+              action: null,
+              source: prefill.source,
+              sourceLabel: prefill.sourceLabel,
+            }
+          : {
+              title: '',
+              description: '',
+              dueDate: today,
+              dueTime: '',
+              action: null,
+              source: null,
+              sourceLabel: '',
+            }
         : {
             title: item.title,
             description: item.description,
             dueDate: item.dueDate,
             dueTime: item.dueTime ?? '',
             action: item.task?.action ?? null,
+            source: item.task?.source ?? null,
+            sourceLabel: '',
           },
     );
     focusNext.current = 'title';
@@ -539,6 +587,8 @@ export function TaskBoard({
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // DESIGN-58: a second click while the first save runs changes nothing.
+    if (submitting.current) return;
     if (!draft.title.trim()) {
       setFormError('Gib einen Titel ein.');
       titleField.current?.focus();
@@ -553,6 +603,7 @@ export function TaskBoard({
       setFormError(problem);
       return;
     }
+    submitting.current = true;
     setBusy(true);
     setFormError('');
     const values = {
@@ -571,7 +622,12 @@ export function TaskBoard({
                 'content-type': 'application/json',
                 'x-csrf-token': csrfToken,
               },
-              body: JSON.stringify({ ...values, eventId: eventId ?? null }),
+              body: JSON.stringify({
+                ...values,
+                eventId: eventId ?? null,
+                // DESIGN-58: only a sourced task names its source.
+                ...(draft.source ? { source: draft.source } : {}),
+              }),
             })
           : await save(editing!.task!, values);
       if (reply.status === 409) {
@@ -582,6 +638,9 @@ export function TaskBoard({
         return;
       }
       if (!reply.ok) throw new Error('save');
+      // DESIGN-58: the record links a task created from its note back.
+      if (editing === 'new')
+        onCreated?.(fromTask((await reply.json()) as Task));
       setMessage(
         editing === 'new' ? 'Aufgabe angelegt.' : 'Aufgabe gespeichert.',
       );
@@ -593,6 +652,7 @@ export function TaskBoard({
     } catch {
       setFormError('Speichern fehlgeschlagen. Deine Eingabe bleibt erhalten.');
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -843,6 +903,17 @@ export function TaskBoard({
                 }
               />
             </div>
+            {draft.source && (
+              // DESIGN-58: the form names where the task came from; the text
+              // of the note or message itself is never copied in.
+              <p className="task-form-hint">
+                Quelle:{' '}
+                {draft.sourceLabel ||
+                  (draft.source.kind === 'note'
+                    ? 'Notiz dieser Akte'
+                    : 'Nachricht im Postfach')}
+              </p>
+            )}
             <div className="task-form-description">
               <label htmlFor={id + 'description'}>
                 Beschreibung (optional)
@@ -1225,6 +1296,28 @@ export function TaskBoard({
                         ? 'Wieder öffnen'
                         : 'Verwerfen'}
                     </button>
+                    {/* DESIGN-58: a sourced task links back to its note or
+                        message; outside the record the link opens the event. */}
+                    {item.task?.source &&
+                      (onOpenSource ? (
+                        <button
+                          type="button"
+                          className="tertiary-action"
+                          aria-label={`Zur Quelle: ${item.title}`}
+                          disabled={busy}
+                          onClick={() => onOpenSource(item.task!.source!)}
+                        >
+                          Zur Quelle
+                        </button>
+                      ) : item.eventId ? (
+                        <a
+                          className="tertiary-action"
+                          href={'#event-' + item.eventId}
+                          aria-label={`Zur Quelle: ${item.title}`}
+                        >
+                          Zur Quelle
+                        </a>
+                      ) : null)}
                   </span>
                 </li>
               );
