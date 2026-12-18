@@ -160,7 +160,14 @@ export function CalendarFeedsPanel({ csrfToken }: { csrfToken: string }) {
         <>
           <label>
             Neuer Kalenderlink (nur jetzt sichtbar)
-            <input readOnly value={url} autoComplete="off" />
+            {/* DESIGN-74: focusing marks the whole link, so copying needs no
+                manual selection; the copy button stays the quick path. */}
+            <input
+              readOnly
+              value={url}
+              autoComplete="off"
+              onFocus={(event) => event.currentTarget.select()}
+            />
           </label>
           <button
             type="button"

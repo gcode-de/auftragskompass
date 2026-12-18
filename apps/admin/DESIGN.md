@@ -994,6 +994,10 @@ Jeder Eintrag der Ressourcen-Prüfliste nennt seine Aktionsstufe: der
 „Ressourcen prüfen"-Button ist `secondary-action` wie der Nachbar-Download,
 damit mehrere Zusagen keine Primary-Wand bilden (DESIGN-73, H036).
 
+Der einmal sichtbare Kalenderlink markiert sich beim Fokus vollständig, damit
+Kopieren ohne manuelles Markieren funktioniert; der Kopier-Button bleibt der
+Schnellweg (DESIGN-74).
+
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 
 Suche → Event und Suche → Kontakt kehren per Browser-Zurück und Tastatur an

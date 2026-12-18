@@ -304,3 +304,40 @@ test('a feed needs at least one booking status', async () => {
   ).toBeTruthy();
   expect(calls).toHaveLength(0);
 });
+
+test('the new calendar link marks itself for copying when it receives focus (DESIGN-74)', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, options?: RequestInit) => {
+      if (options?.method === 'POST')
+        return Response.json({
+          ...row,
+          ...JSON.parse(options.body as string),
+          url,
+        });
+      return Response.json(
+        path.endsWith('/resources')
+          ? [resource]
+          : path.endsWith('/event_type')
+            ? [eventType]
+            : [row],
+      );
+    }),
+  );
+  render(<CalendarFeedsPanel csrfToken="fictional-csrf" />);
+  const create = screen.getByRole('button', { name: 'Abo erstellen' });
+  await waitFor(() =>
+    expect((create as HTMLButtonElement).disabled).toBe(false),
+  );
+  fireEvent.click(create);
+  const link = (await screen.findByLabelText(
+    'Neuer Kalenderlink (nur jetzt sichtbar)',
+  )) as HTMLInputElement;
+  expect(link.value).toBe(url);
+  // A caret at the start is the state where copying without selection would
+  // grab nothing; focusing must mark the whole link from there (DESIGN-74).
+  link.setSelectionRange(0, 0);
+  fireEvent.focus(link);
+  expect(link.selectionStart).toBe(0);
+  expect(link.selectionEnd).toBe(url.length);
+});

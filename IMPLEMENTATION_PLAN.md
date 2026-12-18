@@ -8,6 +8,13 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-74 (Kalenderlink mitnehmen) – `feat: select the new calendar link when it receives focus`.
+      Review-Befund 18.12.2026: der einmal sichtbare Kalenderlink muss zum
+      Kopieren manuell markiert werden. Beim Fokus (Klick oder Tab) markiert
+      sich der vollständige Link automatisch, damit Zwischenablage-Kopieren
+      ohne Suchen funktioniert (NN/g: Fehlervermeidung, geringere
+      Anstrengung). Die Kopier-Aktion bleibt unverändert.
+
 - [x] DESIGN-73 (Prüfliste ohne Primary-Wand) – `fix: quiet the import checklist review button`.
       Review-Befund 18.12.2026: jeder Eintrag der Ressourcen-Prüfliste
       (`ImportOverview`) rendert einen Button ohne Tier-Klasse und damit in
