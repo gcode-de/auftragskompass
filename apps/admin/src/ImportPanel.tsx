@@ -207,6 +207,13 @@ export function ImportPanel({
         throw Error();
       setTransfer(result);
       setDryRunReady(mode === 'dry_run');
+      if (result.applied) {
+        // DESIGN-68 (Nr. 33): after the takeover the resource review list
+        // takes focus, so the open Bestandszusagen stay in view.
+        const review = document.getElementById('import-review');
+        review?.scrollIntoView?.({ block: 'start' });
+        review?.focus?.({ preventScroll: true });
+      }
       setStatus(
         result.applied
           ? 'Daten übernommen. Altzusagen benötigen weiterhin Ressourcenprüfung.'

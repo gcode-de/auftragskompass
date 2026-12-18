@@ -1,5 +1,11 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { ImportPanel } from '../../apps/admin/src/ImportPanel.js';
 afterEach(() => {
   cleanup();
@@ -243,6 +249,30 @@ test('transfer requires a successful dry-run and explicit approval, then refresh
   expect(
     JSON.parse(fetcher.mock.calls.at(-1)![1]!.body as string),
   ).toMatchObject({ mode: 'apply', allowUpdates: false, decisions: [] });
+});
+
+test('the takeover opens the resource review list (DESIGN-68)', async () => {
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) =>
+    url.endsWith('/preview')
+      ? Response.json(validReport)
+      : Response.json({
+          ...transfer,
+          applied: JSON.parse(init!.body as string).mode === 'apply',
+        }),
+  );
+  stubPreview(fetcher);
+  render(<ImportPanel csrfToken="fictional-csrf" />);
+  await ready();
+  await dryRun();
+  fireEvent.click(screen.getByLabelText(confirmation));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Geprüfte Daten übernehmen' }),
+  );
+  await screen.findByText(
+    'Daten übernommen. Altzusagen benötigen weiterhin Ressourcenprüfung.',
+  );
+  // The resource review list takes the focus after the takeover.
+  await waitFor(() => expect(document.activeElement?.id).toBe('import-review'));
 });
 
 test('changes to data, update permission and a renewed preview invalidate transfer approval', async () => {

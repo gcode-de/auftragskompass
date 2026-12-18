@@ -106,6 +106,7 @@ export function ImportOverview({
     <section
       id="import-review"
       aria-label="Importbestand und Ressourcen-Prüfliste"
+      tabIndex={-1}
     >
       <h3>Importbestand und Ressourcen-Prüfliste</h3>
       <button

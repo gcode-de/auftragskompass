@@ -946,7 +946,11 @@ fehlt“) mit Anzahl, darunter-listen die betroffenen Zeilen mit Abschnitt,
 Zeilennummer und Feldbezeichnung. Unter „Fehler“ nennt ein Korrekturhinweis den
 Weg (Zeilen in der Quelldatei berichtigen, Vorschau erneut prüfen). Die
 Mengen-Tabelle und die Statuszuordnung der Events bleiben unverändert; der
-Bericht listet weiterhin keine Eingangsinhalte.
+Bericht listet weiterhin keine Eingangsinhalte. Nach einer erfolgreichen
+Übernahme nimmt die Ressourcen-Prüfliste („Importbestand und
+Ressourcen-Prüfliste“) sichtbaren Platz ein und erhält den Fokus, damit die
+offenen Bestandszusagen sofort ins Auge fallen; eine zweite Übernahme bleibt
+eine eigene, ausdrücklich bestätigte Aktion.
 
 ### Postfach
 
