@@ -167,7 +167,12 @@ export function InquiryPreview({ settings }: { settings?: FormSettings }) {
             <p>
               Das Formular konnte nicht geladen werden. Bitte erneut versuchen.
             </p>
-            <button onClick={() => setRevision((value) => value + 1)}>
+            {/* DESIGN-75: a retry names the quiet tier like every other
+                reload in the admin (H036). */}
+            <button
+              className="tertiary-action"
+              onClick={() => setRevision((value) => value + 1)}
+            >
               Erneut laden
             </button>
           </div>

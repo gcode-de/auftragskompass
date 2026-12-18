@@ -49,6 +49,11 @@ test('failed loading offers a retry without rendering a usable form', async () =
   expect(screen.getByRole('status').textContent).toContain('geladen');
   await screen.findByRole('alert');
   expect(screen.queryByRole('button', { name: 'Eingaben prüfen' })).toBeNull();
+  // A retry stays a quiet tier like every other reload in the admin (H036).
+  expect(
+    (screen.getByRole('button', { name: 'Erneut laden' }) as HTMLButtonElement)
+      .className,
+  ).toContain('tertiary-action');
   fireEvent.click(screen.getByRole('button', { name: 'Erneut laden' }));
   await screen.findByRole('alert');
   expect(fetcher).toHaveBeenCalledTimes(2);

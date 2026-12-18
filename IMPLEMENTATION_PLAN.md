@@ -8,6 +8,15 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-75 (Retry-Buttons bleiben leise) – `fix: name the quiet tier on the inquiry retry buttons`.
+      Review-Befund 18.12.2026: die Retry-Buttons „Erneut laden"
+      (`InquiryPreview`) und „Originalanfrage erneut laden"
+      (`WebsiteInquiry`) tragen keine Tier-Klasse und erscheinen damit in
+      voll besetzter Primärform – obwohl jeder andere Erneut-laden-Button der
+      Verwaltung (`tertiary-action` laut Konvention und H036-Testreihe) eine
+      ruhige Stufe nennt. Beide Buttons werden `tertiary-action`; die
+      bestehenden Retry-Tests führen die Stufen-Assertion.
+
 - [x] DESIGN-74 (Kalenderlink mitnehmen) – `feat: select the new calendar link when it receives focus`.
       Review-Befund 18.12.2026: der einmal sichtbare Kalenderlink muss zum
       Kopieren manuell markiert werden. Beim Fokus (Klick oder Tab) markiert

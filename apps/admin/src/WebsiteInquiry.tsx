@@ -98,7 +98,9 @@ export function WebsiteInquiry({
             Originalanfrage konnte nicht geladen werden. Bitte Anmeldung und
             Verbindung prüfen und erneut versuchen.
           </p>
-          <button onClick={() => void load()}>
+          {/* DESIGN-75: a retry names the quiet tier like every other
+              reload in the admin (H036). */}
+          <button className="tertiary-action" onClick={() => void load()}>
             Originalanfrage erneut laden
           </button>
         </div>

@@ -998,6 +998,10 @@ Der einmal sichtbare Kalenderlink markiert sich beim Fokus vollständig, damit
 Kopieren ohne manuelles Markieren funktioniert; der Kopier-Button bleibt der
 Schnellweg (DESIGN-74).
 
+Erneut-laden-Buttons sind ausnahmslos `tertiary-action` – auch die
+Vorschau- und Originalanfrage-Retries nennen damit ihre ruhige Stufe wie der
+Rest der Verwaltung (DESIGN-75, H036).
+
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 
 Suche → Event und Suche → Kontakt kehren per Browser-Zurück und Tastatur an

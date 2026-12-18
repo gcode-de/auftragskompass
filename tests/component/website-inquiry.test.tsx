@@ -71,6 +71,14 @@ test('loading and errors allow an explicit retry without losing the disclosure',
   open();
   expect(screen.getByRole('status').textContent).toContain('geladen');
   await screen.findByRole('alert');
+  // A retry stays a quiet tier like every other reload in the admin (H036).
+  expect(
+    (
+      screen.getByRole('button', {
+        name: 'Originalanfrage erneut laden',
+      }) as HTMLButtonElement
+    ).className,
+  ).toContain('tertiary-action');
   fireEvent.click(
     screen.getByRole('button', { name: 'Originalanfrage erneut laden' }),
   );
