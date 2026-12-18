@@ -29,6 +29,9 @@ export function ContactPanel({
   const createTrigger = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  // UX-Prüfung Nr. 35 (DESIGN-70): the browser back hands the keyboard focus
+  // back to the hit that opened the record.
+  const detailReturnFocus = useRef<HTMLElement | null>(null);
   const query = new URLSearchParams(window.location.search).get('q') ?? '';
   const appliedSearch = useRef(query);
   const [rows, setRows] = useState<Contact[]>([]),
@@ -112,9 +115,20 @@ export function ContactPanel({
       if (!id.startsWith('contact-')) {
         scrolledDetail.current = null;
         setDetailId(null);
+        // DESIGN-70: the list route returns the focus to the opened hit.
+        const target = detailReturnFocus.current;
+        detailReturnFocus.current = null;
+        if (target)
+          requestAnimationFrame(() => {
+            if (target.isConnected) target.focus({ preventScroll: true });
+          });
         return;
       }
       if (rows.some((row) => 'contact-' + row.id === id)) {
+        // DESIGN-70: remember the hit link for the browser back.
+        detailReturnFocus.current =
+          document.getElementById(id)?.querySelector('.contact-name-link') ??
+          null;
         setDetailId(id.slice('contact-'.length));
         if (scrolledDetail.current !== id) {
           scrolledDetail.current = id;

@@ -977,6 +977,16 @@ Kalenderlink bekommt eine Kopier-Aktion („Link kopieren“, mit ehrlichem
 Hinweis, wenn die Zwischenablage nicht verfügbar ist); die Meldung nach der
 Erneuerung nennt den abgelösten Link ausdrücklich als ungültig.
 
+### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
+
+Suche → Event und Suche → Kontakt kehren per Browser-Zurück und Tastatur an
+denselben Treffer zurück: Der URL-State trägt den Filter (`?q=`) und die
+Scrollposition überleben das Öffnen der Details bereits. Die Fokus-Rückkehr
+holt das Panel nach: Beim Öffnen merkt sich `EventPanel` und `ContactPanel`
+den Treffer-Link und setzt den Fokus dorthin zurück, sobald die Details den
+Hash verlassen – derselbe Weg wie die eigene „Zurück"-Aktion. Bleibt der
+Treffer weg (gelöschter Eintrag), bleibt die nutzbare Liste stehen.
+
 ### Postfach
 
 Die Ordnernavigation steht auf breiten Bildschirmen links neben Liste und

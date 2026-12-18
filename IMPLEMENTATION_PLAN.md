@@ -8,6 +8,17 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-70 (Arbeitskontext) – `feat: return the work context focus to the search hit`.
+      UX-Prüfung Nr. 35 verifikationsgetrieben: die Regressionstests
+      (`tests/e2e/work-context-return.spec.ts`) belegen für den Weg
+      Suche → Event bzw. Suche → Kontakt, dass Filter (`?q=`) und
+      Scrollposition den Browser-Zurück bereits überleben; die konkret
+      belegte Lücke war der fehlende Fokus auf den Ausgangstreffer.
+      `EventPanel.tsx` und `ContactPanel.tsx` merken den Öffnungs-Treffer und
+      geben den Fokus beim Verlassen der Details per `requestAnimationFrame`
+      zurück (wie schon die eigene „Zurück"-Aktion). Ein geloeschter Treffer
+      bleibt in der nutzbaren Liste. Kein Umbau der Navigation.
+
 - [ ] DESIGN-69 (Zugriff/Abos) – `feat: confirm access and feed changes with their effect`.
       UX-Prüfung Nr. 34: Vor „Sperren“, „Abo widerrufen“ und „Link erneuern“
       Ziel, Wirkung und nächste nötige Handlung benennen; nach dem Erneuern

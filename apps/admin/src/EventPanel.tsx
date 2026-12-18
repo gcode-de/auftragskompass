@@ -301,6 +301,10 @@ export function EventPanel({
   // dialog level.
   const contactSearch = useContactSearch();
   const detailIdRef = useRef<string | null>(null);
+  // UX-Prüfung Nr. 35 (DESIGN-70): the browser back must hand the keyboard
+  // focus back to the hit that opened the record, like the panel's own
+  // "Zurück" action already does.
+  const detailReturnFocus = useRef<HTMLElement | null>(null);
   const openGroup = useRef<{ id: string; eventDate: string | null } | null>(
     null,
   );
@@ -627,6 +631,13 @@ export function EventPanel({
       }
       if (!id.startsWith('event-')) {
         setDetailId(null);
+        // DESIGN-70: the list route returns the focus to the opened hit.
+        const target = detailReturnFocus.current;
+        detailReturnFocus.current = null;
+        if (target)
+          requestAnimationFrame(() => {
+            if (target.isConnected) target.focus({ preventScroll: true });
+          });
         return;
       }
       if (
@@ -641,6 +652,12 @@ export function EventPanel({
           };
         missedRecord.current = null;
         setOpenArea(null);
+        // DESIGN-70: remember the hit link so the browser back can return
+        // the focus to it once the row is shown again.
+        detailReturnFocus.current =
+          document
+            .getElementById('event-row-' + id.slice(6))
+            ?.querySelector('.event-summary') ?? null;
         setDetailId(id.slice(6));
       } else {
         setDetailId(null);
