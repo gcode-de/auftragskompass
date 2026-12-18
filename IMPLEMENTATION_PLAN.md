@@ -8,7 +8,7 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
-- [ ] DESIGN-63 (Ressourcen) – `feat: prepare a block time from the calendar`.
+- [x] DESIGN-63 (Ressourcen) – `feat: prepare a block time from the calendar`.
       UX-Prüfung Nr. 28: Kalender und Sperrzeiten verbinden. Aus einer
       Einheit am gewählten Tag „Sperrzeit vorbereiten" mit übernommenem
       Zeitraum, Grund und Vorschau auf Konflikte öffnen; Rückkehr zu Datum

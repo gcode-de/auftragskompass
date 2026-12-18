@@ -807,6 +807,19 @@ bei Ladefehler. Der Hinweis nennt die NAS-Arbeitskopie als getrennt von
 Bibliothek und Kundenfreigabe; ohne Ordner und ohne bestätigten Grund
 bleibt die Karte verborgen.
 
+### Kalender und Sperrzeiten (DESIGN-63, Nr. 28)
+
+Die Ressourcen-Zeitleiste bietet am gewählten Tag je aktiver Einheit
+„Sperrzeit vorbereiten": Einheit und Tageszeitraum gehen als einmalige
+Übergabe an die vorhandene Sperrverwaltung, die sich dabei selbst öffnet und
+den Zeitraum editierbar übernimmt – ohne erneute Eingabe von Einheit und
+Datum. Das Formular führt die Überschneidungen am Zeitraum, bevor
+„Zeitraum sperren" schreibt: harte Überschneidungen (Gebucht, Sperre) nennt
+Titel und Zeitraum und bleibt eine Ablehnung durch den Speicherversuch,
+weiche Überschneidungen mit Vormerkungen erklären die sichtbare
+Konfliktnachricht. Der Kalender behält Datum und Ansicht über den
+Round-Trip; Randzeiten folgen dem halboffenen Constraint.
+
 ## Bookitup-Angleichung (UI-BKP, 25.11.2026)
 
 Gemessene Werte und Abweichungen stehen im
