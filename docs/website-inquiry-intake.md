@@ -639,6 +639,15 @@ Stand; ein veralteter `version` ergibt `409 conflict`. `GET` liefert dazu
 Hinweisleiste mit „Veröffentlichen“; ungespeicherte Änderungen müssen zuerst
 gespeichert werden.
 
+`GET /api/v1/inquiry-forms/:id/changes` (Administrator, leseend) vergleicht
+den gespeicherten Entwurf mit dem letzten veröffentlichten Stand – ohne
+Veröffentlichung mit dem Standardformular. Die Antwort nennt je Layout-Element
+Status (`added`/`removed`/`changed`), Art
+(`field`/`custom`/`text`), Name oder Schlüssel und die geänderten Angaben
+(`required`, `condition`, `label`, `placeholder`, `options`, `width`, `type`,
+`text`). Der Vergleich ersetzt keine Entscheidung: Veröffentlichen bleibt
+eine eigene, explizite Aktion (Nr. 31/DESIGN-66).
+
 Übertragung: Nach Abholen und Quittieren sendet der Worker je Formular den
 neuesten nicht zugestellten Stand als signierte Nachricht `forms.publish`
 (core-to-gateway) an `POST /sync/v1/forms/publish`. Die `operationId` ist je

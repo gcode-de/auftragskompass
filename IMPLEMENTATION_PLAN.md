@@ -8,6 +8,20 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [ ] DESIGN-66 (Formulare) – `feat: compare inquiry form changes before publishing`.
+      UX-Prüfung Nr. 31: Vor der Veröffentlichung eine Änderungsliste
+      geänderter Pflichtfelder, Bedingungen und eigener Felder zeigen und den
+      Weg bis zur Eventübernahme mit einem fiktiven Beispiel nachzeichnen;
+      jede Beispielantwort bekommt ihr Zielfeld oder „Nur im Original“.
+      Veröffentlichung bleibt eine eigene, explizite Entscheidung. Erste
+      Einheit (31a): leseender Diff-Endpoint
+      `GET /api/v1/inquiry-forms/:id/changes` (Entwurf gegen letzten
+      Stand, ohne Stand gegen Standardformular) mit Unit- und
+      Integrationstests. Zweite Einheit (31b): Änderungsliste im
+      Veröffentlichungs-Dialog. Dritte Einheit (31c): fiktives Beispiel mit
+      Zielfeld-Zuordnung; Testdaten lösen keine echte Anfrage, Mail oder
+      Reservierung aus.
+
 - [x] DESIGN-65 (Produkte/Reservierungen) – `feat: simulate what an offer would reserve`.
       UX-Prüfung Nr. 30: „Beispiel prüfen“ simuliert, welche Ressource der
       Angebot-Entwurf für sein Event mit welcher Menge reservieren würde,
