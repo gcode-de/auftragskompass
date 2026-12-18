@@ -3198,6 +3198,14 @@ async function signInScenario(
           exact: true,
         })
         .click();
+      // DESIGN-69: blocking confirms target and effect before the request.
+      const lockDialog = page.getByRole('dialog', {
+        name: 'Zugang von synthetic@example.invalid sperren?',
+      });
+      await expect(lockDialog).toBeVisible();
+      await lockDialog
+        .getByRole('button', { name: 'Sperren', exact: true })
+        .click();
       await expect(
         page.getByText(
           'Der letzte aktive Administrator darf nicht gesperrt werden.',
@@ -3208,6 +3216,14 @@ async function signInScenario(
           name: 'Sperren: pending-browser@example.invalid',
           exact: true,
         })
+        .click();
+      // DESIGN-69: the second lock confirms on its own target.
+      const secondLock = page.getByRole('dialog', {
+        name: 'Zugang von pending-browser@example.invalid sperren?',
+      });
+      await expect(secondLock).toBeVisible();
+      await secondLock
+        .getByRole('button', { name: 'Sperren', exact: true })
         .click();
       await expect(
         page.getByText('pending-browser@example.invalid – Gesperrt'),
@@ -6581,12 +6597,28 @@ async function signInScenario(
       await subscriptions
         .getByRole('button', { name: 'Link erneuern', exact: true })
         .click();
+      // DESIGN-69: rotation confirms the effect on the old link first.
+      const rotate = page.getByRole('dialog', {
+        name: 'Kalenderlink erneuern?',
+      });
+      await expect(rotate).toBeVisible();
+      await rotate
+        .getByRole('button', { name: 'Erneuern', exact: true })
+        .click();
       await expect(calendarLink).not.toHaveValue(originalLink);
       const rotated = await calendarLink.inputValue();
       expect((await anonymous.request.get(originalLink)).status()).toBe(404);
       expect((await anonymous.request.get(rotated)).status()).toBe(200);
       await subscriptions
         .getByRole('button', { name: 'Abo widerrufen', exact: true })
+        .click();
+      // DESIGN-69: revocation confirms what stays behind in the client.
+      const revoke = page.getByRole('dialog', {
+        name: 'Kalender-Abo widerrufen?',
+      });
+      await expect(revoke).toBeVisible();
+      await revoke
+        .getByRole('button', { name: 'Widerrufen', exact: true })
         .click();
       await expect(
         subscriptions.getByText('Keine aktiven Kalender-Abos.'),
