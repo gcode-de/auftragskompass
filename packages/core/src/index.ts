@@ -48,6 +48,7 @@ export {
   salutationRepository,
 } from './salutation.js';
 export { registerResourceRoutes } from './resources.js';
+export { registerReservationSimulationRoutes } from './resource-auto.js';
 export { registerProductRoutes } from './products.js';
 
 export {

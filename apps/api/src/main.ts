@@ -31,6 +31,7 @@ import {
   genderizeLookup,
   registerWorkflowRoutes,
   registerResourceRoutes,
+  registerReservationSimulationRoutes,
   registerProductRoutes,
   registerContactRoutes,
   registerAddressSuggestionRoute,
@@ -192,6 +193,7 @@ try {
     );
     registerWorkflowRoutes(app, pool, auth.tenantId);
     registerResourceRoutes(app, pool, auth.tenantId);
+    registerReservationSimulationRoutes(app, pool, auth.tenantId);
     registerProductRoutes(app, pool, auth.tenantId);
     registerDocumentTemplateRoutes(app, pool, auth.tenantId);
     registerDocumentDeadlineRoutes(app, pool, auth.tenantId);
