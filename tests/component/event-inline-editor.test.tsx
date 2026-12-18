@@ -1602,9 +1602,10 @@ test('existing contact with unknown state is shown neutrally and archived hits c
     name: /Fictional archived/,
   });
   expect((archived as HTMLButtonElement).disabled).toBe(true);
+  // DESIGN-71: the record now offers the creation next to the search.
   expect(
-    screen.queryByRole('button', { name: 'Neuen Kunden anlegen' }),
-  ).toBeNull();
+    screen.getByRole('button', { name: 'Neuen Kunden anlegen' }),
+  ).toBeTruthy();
 });
 
 test('queued contact choices use the confirmed version and preserve the other contacts', async () => {
@@ -2068,4 +2069,69 @@ test('malformed preview never releases the schedule and can be retried', async (
       fetcher.mock.calls.filter(([, options]) => options?.method === 'PUT'),
     ).toHaveLength(1),
   );
+});
+
+test('creates the primary contact from the event and assigns it directly (DESIGN-71)', async () => {
+  const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+    if (url === '/api/v1/contacts/duplicates') return Response.json([]);
+    if (url.startsWith('/api/v1/contacts?')) return Response.json([]);
+    if (url === '/api/v1/contacts')
+      return Response.json({
+        id: 'fresh',
+        name: 'Fictional Neuling',
+        kind: 'private',
+        contactPerson: '',
+        state: 'active',
+        version: 1,
+      });
+    return Response.json({
+      ...event,
+      ...JSON.parse(String(options?.body)),
+      version: 2,
+    });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <EventInlineEditor
+      event={{ ...event, primaryContactId: 'old' }}
+      csrfToken="synthetic"
+      types={[]}
+      packages={[]}
+      locations={[]}
+      contacts={[{ id: 'old', name: 'Fictional existing' }]}
+      locked={false}
+      canEdit={() => true}
+      onDirtyChange={() => {}}
+      onConfirmed={() => {}}
+    />,
+  );
+  // The record's primary contact field offers the same creation as the event
+  // create flow: one shared contact form, no second dialog stack.
+  fireEvent.click(screen.getByRole('button', { name: 'Neuen Kunden anlegen' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Kontakt anlegen' });
+  fireEvent.change(within(dialog).getByLabelText('Nachname'), {
+    target: { value: 'Neuling' },
+  });
+  fireEvent.submit(
+    within(dialog)
+      .getByRole('button', { name: 'Kontakt speichern' })
+      .closest('form')!,
+  );
+  await waitFor(() =>
+    expect(fetcher).toHaveBeenCalledWith(
+      '/api/v1/contacts',
+      expect.objectContaining({ method: 'POST' }),
+    ),
+  );
+  // The stored row becomes the primary contact through the inline save path.
+  await waitFor(() => {
+    const put = fetcher.mock.calls.find(
+      ([, options]) => options?.method === 'PUT',
+    );
+    expect(put).toBeTruthy();
+    expect(JSON.parse(String(put![1]!.body))).toMatchObject({
+      primaryContactId: 'fresh',
+    });
+  });
+  await screen.findByText('Kontakt angelegt und als Hauptkontakt zugeordnet.');
 });

@@ -8,6 +8,16 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-71 (Hauptkontakt aus dem Event) – `feat: create the primary contact from the event`.
+      Nutzerwunsch 18.12.2026: Aus dem Event heraus einen Hauptkontakt anlegen.
+      Im Event-Record („Kontakte bearbeiten") bekommt die Hauptkontakt-Auswahl
+      dieselbe Anlage wie die Eventanlage: „Neuen Kunden anlegen" öffnet das
+      einzige Kontaktformular (`ContactDialog`) im Anlegen-Modus; ein
+      gespeicherter Kontakt (auch ein vorhandener Dubletten-Treffer) wird
+      sofort als Hauptkontakt zugeordnet und über den bestehenden
+      Inline-Speicherweg gesichert. Keine zweite Validierung, kein zweiter
+      Dialog-Stapel, keine echten Daten.
+
 - [x] DESIGN-70 (Arbeitskontext) – `feat: return the work context focus to the search hit`.
       UX-Prüfung Nr. 35 verifikationsgetrieben: die Regressionstests
       (`tests/e2e/work-context-return.spec.ts`) belegen für den Weg

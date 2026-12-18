@@ -977,6 +977,16 @@ Kalenderlink bekommt eine Kopier-Aktion („Link kopieren“, mit ehrlichem
 Hinweis, wenn die Zwischenablage nicht verfügbar ist); die Meldung nach der
 Erneuerung nennt den abgelösten Link ausdrücklich als ungültig.
 
+### Hauptkontakt aus dem Event anlegen (DESIGN-71, Nutzerwunsch 18.12.2026)
+
+Im Event-Record („Kontakte bearbeiten") bietet die Hauptkontakt-Auswahl dieselbe
+Anlage wie die Eventanlage: „Neuen Kunden anlegen" öffnet das einzige
+Kontaktformular (`ContactDialog`) im Anlegen-Modus. Gespeicherte Kontakte –
+auch ein vorhandener Dubletten-Treffer („Bestehenden Kontakt verwenden") –
+werden sofort als Hauptkontakt zugeordnet und über den bestehenden
+Inline-Speicherweg gesichert; eine Statusmeldung nennt den Ausgang. Keine
+zweite Validierung, kein zweiter Dialog-Stapel.
+
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 
 Suche → Event und Suche → Kontakt kehren per Browser-Zurück und Tastatur an

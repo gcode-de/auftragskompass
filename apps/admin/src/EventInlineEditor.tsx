@@ -19,6 +19,7 @@ import {
   useContactSearch,
   type ContactHit,
 } from './ContactPicker.js';
+import { ContactDialog } from './ContactDialog.js';
 import {
   initialVenueText,
   venueMaxLength,
@@ -825,6 +826,29 @@ export const EventInlineEditor = forwardRef<
           state: 'unknown',
         }
       : null);
+  // DESIGN-71 (Nutzerwunsch): the record creates its primary contact through
+  // the one shared contact form and assigns the stored row directly.
+  const [creatingContact, setCreatingContact] = useState(false);
+  const [createdNotice, setCreatedNotice] = useState('');
+  function assignCreatedContact(row: {
+    id: string;
+    name: string;
+    state: string;
+  }) {
+    setCreatingContact(false);
+    onDirtyChange(true);
+    save.setField('primaryContactId', row.id);
+    save.setField(
+      'additionalContactIds',
+      save.values.additionalContactIds.filter((id) => id !== row.id),
+    );
+    void save.commitFields(['primaryContactId', 'additionalContactIds']);
+    setKnownContacts((current) => [
+      ...current.filter((item) => item.id !== row.id),
+      { id: row.id, name: row.name, state: row.state },
+    ]);
+    setCreatedNotice('Kontakt angelegt und als Hauptkontakt zugeordnet.');
+  }
   const availableAdditional = additionalSearch.hits.filter(
     (hit) =>
       hit.id !== save.values.primaryContactId &&
@@ -851,163 +875,184 @@ export const EventInlineEditor = forwardRef<
     return value === null || value === '' ? 'Leer' : String(value);
   }
   const contactFields = (
-    <fieldset disabled={locked} className="event-contact-fields">
-      <legend className="sr-only">Kontakte zuordnen</legend>
-      <fieldset
-        aria-label="Hauptkontakt"
-        onBlur={(event) => {
-          if (event.currentTarget.contains(event.relatedTarget as Node | null))
-            return;
-          if (!canEdit()) return;
-          removedContact.current = null;
-          save.commitFields(['primaryContactId', 'additionalContactIds']);
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          event.stopPropagation();
-          removedContact.current = null;
-          save.cancelFields(['primaryContactId', 'additionalContactIds']);
-          contactSearch.reset();
-        }}
-      >
-        <legend>Hauptkontakt</legend>
-        <ContactPicker
-          search={contactSearch}
-          idPrefix="event-inline"
-          label="Hauptkontakt suchen"
-          value={save.values.primaryContactId ?? ''}
-          selected={selectedContact}
-          hiddenName="primaryContactId"
-          onSelect={chooseContact}
-          onClear={() => chooseContact(null)}
-        />
-        <InlineSaveState state={save.fieldStatus(['primaryContactId'])} />
-      </fieldset>
-      <fieldset
-        aria-label="Weitere Kontakte"
-        onBlur={(event) => {
-          if (
-            event.currentTarget.contains(event.relatedTarget as Node | null) ||
-            !canEdit()
-          )
-            return;
-          save.commitFields(['additionalContactIds']);
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          event.stopPropagation();
-          save.cancelFields(['additionalContactIds']);
-          additionalSearch.reset();
-        }}
-      >
-        <legend>Weitere Kontakte</legend>
-        <InlineSaveState state={save.fieldStatus(['additionalContactIds'])} />
-        {save.values.additionalContactIds.length === 0 ? (
-          <p>Keine weiteren Kontakte zugeordnet.</p>
-        ) : (
-          <ul>
-            {save.values.additionalContactIds.map((id) => {
-              const name =
-                knownContacts.find((item) => item.id === id)?.name ??
-                contacts.find((item) => item.id === id)?.name ??
-                'Zugeordneter Kontakt';
-              return (
-                <li key={id}>
-                  {name}{' '}
-                  <button
-                    type="button"
-                    className="tertiary-action"
-                    aria-label={`${name} entfernen`}
-                    onClick={() => {
-                      if (!canEdit()) return;
-                      additionalInput.current?.focus();
-                      onDirtyChange(true);
-                      save.setField(
-                        'additionalContactIds',
-                        save.values.additionalContactIds.filter(
-                          (item) => item !== id,
-                        ),
-                      );
-                    }}
-                  >
-                    Entfernen
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <label>
-          Weitere Kontakte suchen
-          <input
-            ref={additionalInput}
-            type="search"
-            maxLength={200}
-            autoComplete="off"
-            value={additionalSearch.query}
-            onChange={(event) =>
-              additionalSearch.search(event.currentTarget.value)
-            }
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') event.preventDefault();
+    <>
+      <fieldset disabled={locked} className="event-contact-fields">
+        <legend className="sr-only">Kontakte zuordnen</legend>
+        <fieldset
+          aria-label="Hauptkontakt"
+          onBlur={(event) => {
+            if (
+              event.currentTarget.contains(event.relatedTarget as Node | null)
+            )
+              return;
+            if (!canEdit()) return;
+            removedContact.current = null;
+            save.commitFields(['primaryContactId', 'additionalContactIds']);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            event.stopPropagation();
+            removedContact.current = null;
+            save.cancelFields(['primaryContactId', 'additionalContactIds']);
+            contactSearch.reset();
+          }}
+        >
+          <legend>Hauptkontakt</legend>
+          <ContactPicker
+            search={contactSearch}
+            idPrefix="event-inline"
+            label="Hauptkontakt suchen"
+            value={save.values.primaryContactId ?? ''}
+            selected={selectedContact}
+            hiddenName="primaryContactId"
+            onSelect={chooseContact}
+            onClear={() => chooseContact(null)}
+            onCreate={() => {
+              if (!canEdit()) return;
+              setCreatedNotice('');
+              setCreatingContact(true);
             }}
           />
-        </label>
-        {additionalSearch.state === 'loading' && (
-          <p role="status">Kontakte werden gesucht …</p>
-        )}
-        {additionalSearch.state === 'failed' && (
-          <p role="status">
-            Kontakte konnten nicht gesucht werden. Die bisherige Auswahl bleibt
-            bestehen.
-          </p>
-        )}
-        {additionalSearch.state === 'ready' &&
-          availableAdditional.length === 0 && (
-            <p role="status">Keine weiteren Kontakte gefunden.</p>
-          )}
-        {save.values.additionalContactIds.length >= 50 && (
-          <p role="status">Maximal 50 weitere Kontakte möglich.</p>
-        )}
-        <ul
-          className="contact-picker-hits"
-          aria-label="Weitere Kontakte gefunden"
+          <InlineSaveState state={save.fieldStatus(['primaryContactId'])} />
+          {createdNotice && <p role="status">{createdNotice}</p>}
+        </fieldset>
+        <fieldset
+          aria-label="Weitere Kontakte"
+          onBlur={(event) => {
+            if (
+              event.currentTarget.contains(
+                event.relatedTarget as Node | null,
+              ) ||
+              !canEdit()
+            )
+              return;
+            save.commitFields(['additionalContactIds']);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            event.stopPropagation();
+            save.cancelFields(['additionalContactIds']);
+            additionalSearch.reset();
+          }}
         >
-          {availableAdditional.slice(0, contactHitLimit).map((hit) => (
-            <li key={hit.id}>
-              <button
-                type="button"
-                className="contact-picker-hit"
-                disabled={
-                  hit.state !== 'active' ||
-                  save.values.additionalContactIds.length >= 50
-                }
-                onClick={() => {
-                  if (!canEdit()) return;
-                  additionalInput.current?.focus();
-                  onDirtyChange(true);
-                  setKnownContacts((current) => [
-                    ...current.filter((item) => item.id !== hit.id),
-                    hit,
-                  ]);
-                  save.setField('additionalContactIds', [
-                    ...save.values.additionalContactIds,
-                    hit.id,
-                  ]);
-                }}
-              >
-                <span className="contact-picker-name">{hit.name}</span>
-                <span className="contact-picker-detail">
-                  {contactLine(hit)}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+          <legend>Weitere Kontakte</legend>
+          <InlineSaveState state={save.fieldStatus(['additionalContactIds'])} />
+          {save.values.additionalContactIds.length === 0 ? (
+            <p>Keine weiteren Kontakte zugeordnet.</p>
+          ) : (
+            <ul>
+              {save.values.additionalContactIds.map((id) => {
+                const name =
+                  knownContacts.find((item) => item.id === id)?.name ??
+                  contacts.find((item) => item.id === id)?.name ??
+                  'Zugeordneter Kontakt';
+                return (
+                  <li key={id}>
+                    {name}{' '}
+                    <button
+                      type="button"
+                      className="tertiary-action"
+                      aria-label={`${name} entfernen`}
+                      onClick={() => {
+                        if (!canEdit()) return;
+                        additionalInput.current?.focus();
+                        onDirtyChange(true);
+                        save.setField(
+                          'additionalContactIds',
+                          save.values.additionalContactIds.filter(
+                            (item) => item !== id,
+                          ),
+                        );
+                      }}
+                    >
+                      Entfernen
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <label>
+            Weitere Kontakte suchen
+            <input
+              ref={additionalInput}
+              type="search"
+              maxLength={200}
+              autoComplete="off"
+              value={additionalSearch.query}
+              onChange={(event) =>
+                additionalSearch.search(event.currentTarget.value)
+              }
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.preventDefault();
+              }}
+            />
+          </label>
+          {additionalSearch.state === 'loading' && (
+            <p role="status">Kontakte werden gesucht …</p>
+          )}
+          {additionalSearch.state === 'failed' && (
+            <p role="status">
+              Kontakte konnten nicht gesucht werden. Die bisherige Auswahl
+              bleibt bestehen.
+            </p>
+          )}
+          {additionalSearch.state === 'ready' &&
+            availableAdditional.length === 0 && (
+              <p role="status">Keine weiteren Kontakte gefunden.</p>
+            )}
+          {save.values.additionalContactIds.length >= 50 && (
+            <p role="status">Maximal 50 weitere Kontakte möglich.</p>
+          )}
+          <ul
+            className="contact-picker-hits"
+            aria-label="Weitere Kontakte gefunden"
+          >
+            {availableAdditional.slice(0, contactHitLimit).map((hit) => (
+              <li key={hit.id}>
+                <button
+                  type="button"
+                  className="contact-picker-hit"
+                  disabled={
+                    hit.state !== 'active' ||
+                    save.values.additionalContactIds.length >= 50
+                  }
+                  onClick={() => {
+                    if (!canEdit()) return;
+                    additionalInput.current?.focus();
+                    onDirtyChange(true);
+                    setKnownContacts((current) => [
+                      ...current.filter((item) => item.id !== hit.id),
+                      hit,
+                    ]);
+                    save.setField('additionalContactIds', [
+                      ...save.values.additionalContactIds,
+                      hit.id,
+                    ]);
+                  }}
+                >
+                  <span className="contact-picker-name">{hit.name}</span>
+                  <span className="contact-picker-detail">
+                    {contactLine(hit)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
       </fieldset>
-    </fieldset>
+      {creatingContact && (
+        <ContactDialog
+          csrfToken={csrfToken}
+          idPrefix="event-inline-create"
+          onUseExisting={assignCreatedContact}
+          onClose={() => setCreatingContact(false)}
+          onSaved={assignCreatedContact}
+        />
+      )}
+    </>
   );
   return (
     <section aria-label="Eventstammdaten direkt bearbeiten">
