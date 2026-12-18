@@ -8,6 +8,19 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [ ] DESIGN-64 (Events/Produkte) – `feat: explain event removal and restore in dialogs`.
+      UX-Prüfung Nr. 29: Folgen von Archivieren, Löschen und Wiederherstellen
+      zeigen. Pro Aktion nennen, was erhalten bleibt, was entfällt und welcher
+      Folgeschritt nötig ist; der Dialog nennt den betroffenen Eintrag, die
+      konkreten Folgen und eine sichere Abbruchaktion. Erste
+      Einheit (29a): Dialog für Event-Löschen und Wiederherstellen nennt den
+      betroffenen Eintrag samt Status und konkrete Folgen; nach der
+      Wiederherstellung bietet „Ressourcen prüfen" die Akte im
+      Ressourcenbereich an. Zweite Einheit (29b): Bei genutzten Produkten
+      direkt „Archivieren" anbieten; „Vom Event lösen" und „global
+      archivieren" klar trennen. Dritte Einheit (29c): Rückgängig nur bei
+      tatsächlich reversiblen Aktionen, Angleichung der Datei-Archivierung.
+
 - [x] DESIGN-63 (Ressourcen) – `feat: prepare a block time from the calendar`.
       UX-Prüfung Nr. 28: Kalender und Sperrzeiten verbinden. Aus einer
       Einheit am gewählten Tag „Sperrzeit vorbereiten" mit übernommenem
