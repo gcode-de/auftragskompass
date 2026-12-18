@@ -797,6 +797,16 @@ dem Teilen; „Link kopieren“ erscheint erst bei gültigem Zugriff
 Erneuern und Sperren benennen ihre Folge im Bestätigungstext bzw. in der
 Statuszeile. Die Gästegalerie zeigt nie Dokumente, Verträge oder Rechnungen.
 
+### Auftragsordner (DESIGN-62, Nr. 27)
+
+Die Karte „Auftragsordner" zeigt genau eine Zustandszeile zum aktuellen
+Stand: den kopierbaren NAS-Pfad mit „Pfad kopieren" (bei verweigerter
+Clipboard-Nutzung wird der Pfad markiert), „Wird vorbereitet" für eine
+berechtigte Buchung ohne Ordner oder „Status unbekannt" mit „Erneut prüfen"
+bei Ladefehler. Der Hinweis nennt die NAS-Arbeitskopie als getrennt von
+Bibliothek und Kundenfreigabe; ohne Ordner und ohne bestätigten Grund
+bleibt die Karte verborgen.
+
 ## Bookitup-Angleichung (UI-BKP, 25.11.2026)
 
 Gemessene Werte und Abweichungen stehen im

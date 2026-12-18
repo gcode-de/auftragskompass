@@ -8,7 +8,7 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
-- [ ] DESIGN-62 (Ressourcen) – `feat: show the order folder's state and path`.
+- [x] DESIGN-62 (Ressourcen) – `feat: show the order folder's state and path`.
       UX-Prüfung Nr. 27: Auftragsordner auffindbar machen. Für berechtigte
       Buchungen genau eine passende Zustandszeile: kopierbarer Pfad,
       „Wird vorbereitet" (gebucht, Ordner noch ausstehend) oder „Status
