@@ -326,6 +326,41 @@ test('settings finder maps SMTP to mail settings and closes on selection', () =>
   expect(dialog.hasAttribute('open')).toBe(false);
 });
 
+test('settings finder lists concrete goals with their area (DESIGN-67)', () => {
+  shimDialog();
+  render(<SettingsNavigation />);
+  fireEvent.click(screen.getByRole('button', { name: 'Einstellungen suchen' }));
+  const dialog = screen.getByRole('dialog', { name: 'Einstellungen suchen' });
+  const search = within(dialog).getByRole('searchbox');
+  // A goal hit names the goal and its area, even when only the goal is known.
+  fireEvent.change(search, { target: { value: 'Steuersatz' } });
+  expect(
+    within(dialog).getByRole('link', { name: /Steuersatz.*Mehrwertsteuer/ }),
+  ).toBeTruthy();
+  fireEvent.change(search, { target: { value: 'Mailkonto' } });
+  expect(
+    within(dialog).getByRole('link', { name: /Mailkonten.*E-Mail/ }),
+  ).toBeTruthy();
+  fireEvent.change(search, { target: { value: 'Signatur' } });
+  expect(
+    within(dialog).getByRole('link', { name: /Signaturen.*E-Mail/ }),
+  ).toBeTruthy();
+  fireEvent.change(search, { target: { value: 'Fristen' } });
+  expect(
+    within(dialog).getByRole('link', { name: /Fristen.*Dokument-Vorlagen/ }),
+  ).toBeTruthy();
+  fireEvent.change(search, { target: { value: 'Absenderlogo' } });
+  expect(
+    within(dialog).getByRole('link', { name: /Absenderlogo.*Dokument-Layout/ }),
+  ).toBeTruthy();
+  // A goal hit replaces the plain page hit of the same page; an empty query
+  // keeps the plain area list.
+  fireEvent.change(search, { target: { value: 'mail' } });
+  expect(within(dialog).getAllByRole('link')).toHaveLength(1);
+  fireEvent.change(search, { target: { value: '' } });
+  expect(within(dialog).getByRole('link', { name: /E-Mail/ })).toBeTruthy();
+});
+
 test('the retired locations link redirects to events without a new history entry or query loss', () => {
   window.history.replaceState(null, '', '/?q=Fictional#locations');
   const before = window.history.length;

@@ -923,6 +923,16 @@ Beispiel „Weg bis zur Eventübernahme“ mit dem Zielfeld jeder Beispielantwor
 speichert nichts. „Abbrechen“ und der Hintergrund verwerfen; die
 Veröffentlichung bleibt die eigene, explizite Aktion im Dialog.
 
+### Einstellungssuche mit Zielen (DESIGN-67, Nr. 32)
+
+Die Einstellungssuche kennt neben Flächen auch konkrete Ziele: Mailkonten und
+Signaturen (E-Mail), Absenderlogo (Dokument-Layout), Fristen
+(Dokument-Vorlagen) und Steuersatz (Mehrwertsteuer), jeweils mit Synonymen wie
+Signatur, Absendermail oder USt. Jeder Zieltreffer zeigt „Ziel“ mit seinem
+Bereich als Zweitzeile und ersetzt den nackten Flächentreffer derselben Seite;
+die leere Anfrage bleibt die schlichte Flächenliste. Gesucht wird nur in diesen
+bekannten Begriffen.
+
 ### Postfach
 
 Die Ordnernavigation steht auf breiten Bildschirmen links neben Liste und

@@ -8,6 +8,17 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [ ] DESIGN-67 (Einstellungen) – `feat: guide the settings search to concrete goals`.
+      UX-Prüfung Nr. 32: Die vorhandene Einstellungssuche erhält Synonyme und
+      konkrete Ziele wie Absenderlogo, Mailkonten, Signaturen, Fristen,
+      Nummernkreise oder Steuersatz; jeder Treffer zeigt Ziel und Bereich, die
+      Auswahl steuert die Zielüberschrift an und fokussiert sie. Nur bekannte
+      Einstellungsbegriffe werden durchsucht; ungespeicherte Änderungen und
+      bestehende URLs bleiben respektiert. Erste Einheit (32a): Synonyme und
+      Zieltreffer mit „Ziel – Bereich“-Anzeige in `Navigation.tsx`. Zweite
+      Einheit (32b): Zielüberschriften per Hash-Ziel ansteuern und fokussieren,
+      inklusive direkter URL, Rücksprung und Tastaturauswahl.
+
 - [x] DESIGN-66 (Formulare) – `feat: compare inquiry form changes before publishing`.
       UX-Prüfung Nr. 31: Vor der Veröffentlichung eine Änderungsliste
       geänderter Pflichtfelder, Bedingungen und eigener Felder zeigen und den

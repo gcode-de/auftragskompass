@@ -151,6 +151,22 @@ const settingsSearchHints: Record<string, string> = {
   'settings-templates': 'Angebote · Rechnungen',
   'settings-calendar': 'ICS · Kalender · Abos',
 };
+// DESIGN-67 (Nr. 32): concrete goals inside an area. A goal hit names the
+// goal and its area and replaces the plain page hit of the same page.
+const settingsSearchGoals: Record<
+  string,
+  ReadonlyArray<{ label: string; terms: string }>
+> = {
+  'settings-mail': [
+    { label: 'Mailkonten', terms: 'mailkonto postfach absendermail' },
+    { label: 'Signaturen', terms: 'signatur unterschrift' },
+  ],
+  'settings-document-layout': [
+    { label: 'Absenderlogo', terms: 'absenderlogo logo briefpapier absender' },
+  ],
+  'settings-templates': [{ label: 'Fristen', terms: 'fristen dokumentfrist' }],
+  'settings-vat': [{ label: 'Steuersatz', terms: 'steuersatz ust mwst' }],
+};
 export type WorkspaceRoute =
   | (typeof links)[number][0]
   | 'calendar'
@@ -291,18 +307,36 @@ export function SettingsNavigation() {
   const searchTrigger = useRef<HTMLButtonElement | null>(null);
   const [settingsQuery, setSettingsQuery] = useState('');
   const normalizedQuery = settingsQuery.trim().toLocaleLowerCase('de');
-  const settingsResults = settingsGroups.flatMap((group) =>
-    group.links
-      .filter(([hash, label]) =>
-        `${label} ${group.label ?? ''} ${settingsSearchTerms[hash] ?? ''} ${settingsSearchHints[hash] ?? ''}`
+  type SettingsSearchResult = {
+    hash: string;
+    label: string;
+    area?: string | undefined;
+    hint?: string | undefined;
+  };
+  const settingsResults: SettingsSearchResult[] = settingsGroups.flatMap(
+    (group) =>
+      group.links.flatMap(([hash, label]): SettingsSearchResult[] => {
+        // Only a real query looks for goals; the empty query keeps the plain
+        // area list.
+        const goals = normalizedQuery
+          ? (settingsSearchGoals[hash] ?? []).filter((goal) =>
+              `${goal.label} ${goal.terms}`
+                .toLocaleLowerCase('de')
+                .includes(normalizedQuery),
+            )
+          : [];
+        if (goals.length)
+          return goals.map((goal) => ({
+            hash,
+            label: goal.label,
+            area: label,
+          }));
+        return `${label} ${group.label ?? ''} ${settingsSearchTerms[hash] ?? ''} ${settingsSearchHints[hash] ?? ''}`
           .toLocaleLowerCase('de')
-          .includes(normalizedQuery),
-      )
-      .map(([hash, label]) => ({
-        hash,
-        label,
-        hint: settingsSearchHints[hash],
-      })),
+          .includes(normalizedQuery)
+          ? [{ hash, label, hint: settingsSearchHints[hash] }]
+          : [];
+      }),
   );
   const current = settingsHashes[route as keyof typeof settingsHashes];
   const selected = '#' + (current ?? 'settings');
@@ -417,14 +451,14 @@ export function SettingsNavigation() {
           />
           <div className="settings-search-results" aria-live="polite">
             {settingsResults.length ? (
-              settingsResults.map(({ hash, label, hint }) => (
+              settingsResults.map(({ hash, label, area, hint }) => (
                 <a
-                  key={hash}
+                  key={hash + label}
                   href={'#' + hash}
                   onClick={() => searchDialog.current?.close()}
                 >
                   {label}
-                  {hint && <small>{hint}</small>}
+                  {(area ?? hint) && <small>{area ?? hint}</small>}
                 </a>
               ))
             ) : (
