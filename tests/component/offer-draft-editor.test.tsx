@@ -1582,8 +1582,13 @@ test('the catalog loads on demand and appends a net product converted into the g
     await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
   );
   await screen.findByLabelText('Betreff');
-  expect(calls.filter((call) => call.url === '/api/v1/products')).toHaveLength(
-    0,
+  // DESIGN-65 (Nr. 30): a draft that carries a product position loads the
+  // catalog right away for the reservation note; the picker later reuses
+  // that single load.
+  await waitFor(() =>
+    expect(
+      calls.filter((call) => call.url === '/api/v1/products'),
+    ).toHaveLength(1),
   );
   const original = screen.getByRole('group', { name: 'Position 1' });
   expect(within(original).getByLabelText('Beschreibung')).toHaveProperty(
@@ -4504,4 +4509,60 @@ test('editing and saving again removes the old fallback preview', async () => {
   expect(
     screen.queryByRole('link', { name: 'PDF-Vorschau öffnen' }),
   ).toBeNull();
+});
+
+test('linked products name the resources a position would reserve', async () => {
+  // DESIGN-65 (Nr. 30): each product position shows what it would reserve,
+  // an optional position says it stays optional, and a product without a
+  // resource link shows no reservation note.
+  const { calls } = setup({
+    documents: [draft],
+    products: [
+      {
+        ...catalogProducts[0],
+        resources: [
+          { id: 'res-box', name: 'Fiktive Box' },
+          { id: 'res-printer', name: 'Fiktiver Drucker' },
+        ],
+      },
+      catalogProducts[1],
+    ],
+    initial: {
+      ...detail(),
+      lines: [
+        { ...line, productId: 'product-net', quantity: 2, unit: 'Paket' },
+        {
+          ...line,
+          id: 'line-2',
+          position: 1,
+          productId: 'product-net',
+          optional: true,
+        },
+        { ...line, id: 'line-3', position: 2, productId: 'product-gross' },
+      ],
+    },
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  await waitFor(() =>
+    expect(
+      calls.some(
+        (call) => call.url === '/api/v1/products' && call.method === 'GET',
+      ),
+    ).toBe(true),
+  );
+  expect(
+    await screen.findByText(
+      'Reserviert bei: Fiktive Box, Fiktiver Drucker · je 2 Paket',
+    ),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(
+      'Reserviert bei: Fiktive Box, Fiktiver Drucker · je 1 Pauschale – bleibt optional',
+    ),
+  ).toBeTruthy();
+  // The unlinked product and the info text carry no reservation note.
+  expect(screen.getAllByText(/^Reserviert bei: /)).toHaveLength(2);
 });

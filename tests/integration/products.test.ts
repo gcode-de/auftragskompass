@@ -14,6 +14,7 @@ import {
   productRepository,
   registerProductRoutes,
 } from '../../packages/core/src/products.js';
+import { resourceRepository } from '../../packages/core/src/resources.js';
 import { documentTemplateRepository } from '../../packages/core/src/document-templates.js';
 import { documentLayoutRepository } from '../../packages/core/src/document-layouts.js';
 import { documentNumberRepository } from '../../packages/core/src/document-numbers.js';
@@ -765,6 +766,93 @@ test('the delete API requires auth and CSRF, checks versions and removes referen
       ).statusCode,
     ).toBe(404);
     expect(await productRepository(pool, foreignTenant).list()).toHaveLength(1);
+  } finally {
+    await app.close();
+  }
+});
+
+test('the product list names the resources linked to each product', async () => {
+  // DESIGN-65 (Nr. 30): the offer draft shows "Reserviert bei …" per product
+  // position, so the catalog list carries the linked resources per row.
+  const resources = resourceRepository(pool, tenantId),
+    box = await resources.save(actorId, {
+      name: 'Fictional linked box',
+      code: 'LINK-BOX',
+      category: 'Fictional equipment',
+      description: '',
+      quantity: 2,
+      beforeDays: 1,
+      afterDays: 1,
+      blocked: false,
+      state: 'active',
+      position: 10,
+    }),
+    printer = await resources.save(actorId, {
+      name: 'Fictional linked printer',
+      code: 'LINK-PRN',
+      category: 'Fictional equipment',
+      description: '',
+      quantity: 1,
+      beforeDays: 1,
+      afterDays: 1,
+      blocked: false,
+      state: 'active',
+      position: 20,
+    }),
+    linked = await productRepository(pool, tenantId).save(actorId, {
+      ...input,
+      name: 'Fictional linked product',
+    }),
+    plain = await productRepository(pool, tenantId).save(actorId, {
+      ...input,
+      name: 'Fictional plain product',
+    });
+  await pool.query(
+    `INSERT INTO resource_products (tenant_id,resource_id,product_id)
+     VALUES ($1,$2,$3),($1,$4,$3)`,
+    [tenantId, printer.id, linked.id, box.id],
+  );
+  const config = {
+    origin: 'https://admin.example.invalid',
+    tenantId,
+    clientId: 'synthetic',
+    clientSecret: 'synthetic',
+  };
+  const app = createHealthServer(
+    loadRuntimeConfig(
+      {
+        AK_DB_HOST: 'synthetic',
+        AK_DB_NAME: 'synthetic',
+        AK_DB_USER: 'synthetic',
+        AK_DB_PASSWORD_FILE: 'synthetic',
+        AK_LOG_LEVEL: 'silent',
+      },
+      () => 'synthetic-long-secret',
+    ),
+    { database: async () => true, worker: async () => true },
+  );
+  await registerAuth(
+    app,
+    pool,
+    config,
+    (await syntheticGoogle(config)).provider,
+  );
+  registerProductRoutes(app, pool, tenantId);
+  const cookies = { '__Host-ak-session': 'synthetic-products' };
+  try {
+    const rows = (
+      await app.inject({ url: '/api/v1/products', cookies })
+    ).json() as {
+      id: string;
+      resources: { id: string; name: string }[];
+    }[];
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    // The links come sorted by resource position, not by insertion order.
+    expect(byId.get(linked.id)?.resources).toEqual([
+      { id: box.id, name: 'Fictional linked box' },
+      { id: printer.id, name: 'Fictional linked printer' },
+    ]);
+    expect(byId.get(plain.id)?.resources).toEqual([]);
   } finally {
     await app.close();
   }

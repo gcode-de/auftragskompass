@@ -5978,6 +5978,10 @@ a.offer-draft-preview {
 .offer-draft-position-option {
   grid-column: 1 / -1;
 }
+.offer-draft-position-reservation {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+}
 .offer-draft-info-field textarea {
   resize: vertical;
 }

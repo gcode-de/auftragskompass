@@ -1046,6 +1046,15 @@ export function OfferDraftEditor({
     };
   }, [loadDraft]);
 
+  // DESIGN-65 (Nr. 30): the reservation note needs the catalog links, so a
+  // draft that already carries product positions loads the catalog right
+  // away; without such positions the picker keeps its on-demand load.
+  useEffect(() => {
+    if (catalogState !== 'idle') return;
+    if (lineValues.some((line) => line.kind !== 'info' && line.productId))
+      void loadCatalog();
+  }, [lineValues]);
+
   useEffect(() => {
     callbacks.current.onDirtyChange(
       needsSave || isBlocked || lineValues.length === 0,
@@ -2091,6 +2100,24 @@ export function OfferDraftEditor({
                           line.unitPrice,
                           line.tax,
                         );
+                  // DESIGN-65 (Nr. 30): a linked product names the resources
+                  // it would reserve; an optional position says it stays out
+                  // of the reservation until the customer decides.
+                  const linkedResources =
+                    line.kind !== 'info' && line.productId
+                      ? (catalogProducts.find(
+                          (product) => product.id === line.productId,
+                        )?.resources ?? [])
+                      : [];
+                  const reservationNote =
+                    line.kind !== 'info' && linkedResources.length
+                      ? 'Reserviert bei: ' +
+                        linkedResources.map((row) => row.name).join(', ') +
+                        (line.quantity.trim() && line.unit.trim()
+                          ? ` · je ${line.quantity.trim()} ${line.unit.trim()}`
+                          : '') +
+                        (line.optional ? ' – bleibt optional' : '')
+                      : null;
                   return (
                     <fieldset
                       className="offer-draft-position"
@@ -2214,6 +2241,11 @@ export function OfferDraftEditor({
                           }}
                         />
                       </div>
+                      {reservationNote && (
+                        <p className="offer-draft-position-reservation">
+                          {reservationNote}
+                        </p>
+                      )}
                       {line.kind === 'info' ? (
                         <label className="offer-draft-info-field">
                           Text
