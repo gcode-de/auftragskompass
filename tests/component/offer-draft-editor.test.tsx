@@ -2517,7 +2517,12 @@ test('the document editor guards event removal, closing and browser navigation',
     name: 'Angebot Entwurf bearbeiten',
   });
   const create = screen.getByRole('button', { name: 'Dokument anlegen' });
+  // DESIGN-64 (Nr. 29): the trigger opens the dialog; the dialog confirms.
   fireEvent.click(remove);
+  const dialog = await screen.findByRole('dialog', { name: 'Event löschen' });
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Event löschen' }),
+  );
   expect(calls.filter((call) => call.method === 'DELETE')).toHaveLength(1);
   expect(edit).toHaveProperty('disabled', true);
   expect(create).toHaveProperty('disabled', true);

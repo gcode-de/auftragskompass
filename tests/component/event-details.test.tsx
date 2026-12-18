@@ -2344,9 +2344,7 @@ test('event area buttons use decorative icons without changing their names', asy
 });
 
 test('event removal is confirmed, versioned and refuses unsaved drafts', async () => {
-  const confirm = vi.fn(() => true),
-    onRemoved = vi.fn();
-  vi.stubGlobal('confirm', confirm);
+  const onRemoved = vi.fn();
   const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
     if (options?.method === 'DELETE')
       return Response.json({
@@ -2383,10 +2381,16 @@ test('event removal is confirmed, versioned and refuses unsaved drafts', async (
   await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
   const cleanRemove = screen.getByRole('button', { name: 'Event löschen' });
   expect((cleanRemove as HTMLButtonElement).disabled).toBe(false);
+  // DESIGN-64 (Nr. 29): the trigger opens the dialog; the dialog confirms.
   fireEvent.click(cleanRemove);
-  fireEvent.click(cleanRemove);
+  const dialog = await screen.findByRole('dialog', { name: 'Event löschen' });
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Event löschen' }),
+  );
+  // The busy trigger cannot open a second removal while the request runs.
+  fireEvent.click(screen.getByRole('button', { name: 'Event löschen' }));
+  expect(screen.queryByRole('dialog', { name: 'Event löschen' })).toBeNull();
   await waitFor(() => expect(onRemoved).toHaveBeenCalledOnce());
-  expect(confirm).toHaveBeenCalledOnce();
   expect(
     fetcher.mock.calls.filter(([, options]) => options?.method === 'DELETE'),
   ).toHaveLength(1);
@@ -2402,10 +2406,6 @@ test('event removal is confirmed, versioned and refuses unsaved drafts', async (
 
 test('a missing event after a removal attempt keeps the record open for reconciliation', async () => {
   const onRemoved = vi.fn();
-  vi.stubGlobal(
-    'confirm',
-    vi.fn(() => true),
-  );
   const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
     if (options?.method === 'DELETE')
       return Response.json({ error: 'not_found' }, { status: 404 });
@@ -2427,6 +2427,10 @@ test('a missing event after a removal attempt keeps the record open for reconcil
   );
   await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
   fireEvent.click(screen.getByRole('button', { name: 'Event löschen' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Event löschen' });
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Event löschen' }),
+  );
   await screen.findByText(
     'Event konnte nicht entfernt werden. Serverstand prüfen.',
   );
@@ -2437,10 +2441,6 @@ test.each(['server', 'malformed', 'offline'])(
   'an unconfirmed removal (%s) requires list reconciliation',
   async (failure) => {
     const onRemoved = vi.fn();
-    vi.stubGlobal(
-      'confirm',
-      vi.fn(() => true),
-    );
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, options?: RequestInit) => {
@@ -2469,11 +2469,88 @@ test.each(['server', 'malformed', 'offline'])(
       name: 'Event: Synthetic detail event',
     });
     fireEvent.click(screen.getByRole('button', { name: 'Event löschen' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Event löschen',
+    });
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Event löschen' }),
+    );
     await waitFor(() =>
       expect(onRemoved).toHaveBeenCalledWith(expect.stringMatching(/unklar/)),
     );
   },
 );
+
+// DESIGN-64 (Nr. 29): the removal dialog names the affected event with its
+// status and consequences, and a cancel deletes nothing.
+test('the removal dialog names the event and its consequences before deleting', async () => {
+  const onRemoved = vi.fn();
+  const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+    if (options?.method === 'DELETE')
+      return Response.json({
+        id: event.id,
+        version: 2,
+        deletedAt: '2032-01-01T00:00:00.000Z',
+      });
+    if (url === '/api/v1/events/' + event.id) return Response.json(detail);
+    if (url.endsWith('/availability')) return Response.json([]);
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <EventDetails
+      id={event.id}
+      csrfToken="synthetic-csrf"
+      statuses={statuses}
+      onChanged={async () => {}}
+      onEdit={vi.fn()}
+      onClose={vi.fn()}
+      onRemoved={onRemoved}
+    />,
+  );
+  await screen.findByRole('heading', {
+    name: 'Event: Synthetic detail event',
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Event löschen' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Event löschen' });
+  // The dialog names the affected entry with its status.
+  expect(dialog.textContent).toContain('Synthetic detail event');
+  expect(dialog.textContent).toContain('Anfrage');
+  // What stays, what goes, and the follow-up step.
+  expect(dialog.textContent).toMatch(/Aktive Ressourcen werden freigegeben/);
+  expect(dialog.textContent).toMatch(
+    /Finale Dokumente und Historie bleiben erhalten/,
+  );
+  expect(dialog.textContent).toMatch(/nicht reaktiviert/);
+  expect(dialog.textContent).toMatch(/Entfernte Events/);
+  // A safe cancel deletes nothing and leaves the record untouched.
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+  expect(screen.queryByRole('dialog', { name: 'Event löschen' })).toBeNull();
+  expect(
+    fetcher.mock.calls.filter(([, options]) => options?.method === 'DELETE'),
+  ).toHaveLength(0);
+  expect(onRemoved).not.toHaveBeenCalled();
+  // Confirming deletes exactly once, with the stored version.
+  fireEvent.click(screen.getByRole('button', { name: 'Event löschen' }));
+  const confirmed = await screen.findByRole('dialog', {
+    name: 'Event löschen',
+  });
+  fireEvent.click(
+    within(confirmed).getByRole('button', { name: 'Event löschen' }),
+  );
+  await waitFor(() => expect(onRemoved).toHaveBeenCalledOnce());
+  expect(
+    fetcher.mock.calls.filter(([, options]) => options?.method === 'DELETE'),
+  ).toHaveLength(1);
+  expect(fetcher).toHaveBeenCalledWith(
+    '/api/v1/events/' + event.id,
+    expect.objectContaining({
+      method: 'DELETE',
+      headers: expect.objectContaining({ 'x-csrf-token': 'synthetic-csrf' }),
+      body: JSON.stringify({ version: event.version, confirm: true }),
+    }),
+  );
+});
 
 test('the logbook shows the newest entry first with its date below', async () => {
   vi.stubGlobal(

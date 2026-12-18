@@ -10,6 +10,7 @@ import {
   type DocumentKind,
 } from './TaskActions.js';
 import { Snackbar } from './Snackbar.js';
+import { ModalDialog } from './ModalDialog.js';
 import { WebsiteInquiry } from './WebsiteInquiry.js';
 import { ResourceAssignments } from './ResourceAssignments.js';
 import { EventDocuments } from './EventDocuments.js';
@@ -91,6 +92,7 @@ type Detail = {
 // Details also holds the notes and the logbook, Ressourcen keeps the atomic
 // assignment surface, Dateien owns the documents and E-Mails the event's mail.
 type Area = 'details' | 'resources' | 'files' | 'mails' | 'tasks' | 'logistics';
+export type { Area };
 const areas: { value: Area; label: string; icon: string }[] = [
   {
     value: 'details',
@@ -205,6 +207,7 @@ export function EventDetails({
   onRecordConfirmed,
   onResourceConfirmed,
   onRecordDirtyChange,
+  initialArea,
 }: {
   id: string;
   revision?: number;
@@ -223,6 +226,8 @@ export function EventDetails({
   onRecordConfirmed?: (row: EventRow) => void;
   onResourceConfirmed?: (row: EventRow) => void;
   onRecordDirtyChange?: (dirty: boolean) => void;
+  /** DESIGN-64 (Nr. 29): a one-off open lands the record in this area. */
+  initialArea?: Area | undefined;
 }) {
   // UI-BKP-10: a link from the document overview names one document; the
   // file then opens in "Dateien" with that document.
@@ -242,7 +247,7 @@ export function EventDetails({
     readActionRequest(new URLSearchParams(window.location.search)),
   );
   const [area, setArea] = useState<Area>(() =>
-    openDocumentId ? 'files' : (linkedAction?.area ?? 'details'),
+    openDocumentId ? 'files' : (linkedAction?.area ?? initialArea ?? 'details'),
   );
   const [priority, setPriority] = useState<string | null>(null);
   const [pointRequest, setPointRequest] = useState<{
@@ -287,6 +292,10 @@ export function EventDetails({
     if (linkedAction) clearActionSearch();
   }, []);
   const [editingDocument, setEditingDocument] = useState(false);
+  // DESIGN-64 (Nr. 29): the removal confirmation is a dialog of its own that
+  // names the affected event before anything is deleted.
+  const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
+  const removeTrigger = useRef<HTMLButtonElement | null>(null);
   // MAIL-STATUS-01: raised by every send order so the mail list reloads.
   const [mailRevision, setMailRevision] = useState(0);
   const [dispatchRevision, setDispatchRevision] = useState(0);
@@ -970,14 +979,19 @@ export function EventDetails({
       setBusy(false);
     }
   }
-  async function removeEvent() {
+  // DESIGN-64 (Nr. 29): the trigger only opens the dialog; confirming it runs
+  // the versioned removal below.
+  function openRemoveDialog() {
     if (!data || busy || loading || editingDocument || hasRecordChanges())
       return;
-    if (
-      !window.confirm(
-        'Event löschen? Aktive Ressourcen werden freigegeben. Finale Dokumente und Historie bleiben erhalten. Das Event kann später wiederhergestellt werden; frühere Buchungen werden dabei nicht reaktiviert.',
-      )
-    )
+    setRemoveDialogOpen(true);
+  }
+  function closeRemoveDialog() {
+    setRemoveDialogOpen(false);
+    removeTrigger.current?.focus();
+  }
+  async function removeEvent() {
+    if (!data || busy || loading || editingDocument || hasRecordChanges())
       return;
     saving.current = true;
     setBusy(true);
@@ -1399,15 +1413,61 @@ export function EventDetails({
               )}
               <button
                 type="button"
+                ref={removeTrigger}
                 className="tertiary-action danger-link"
                 disabled={
                   busy || loading || editingDocument || hasRecordChanges()
                 }
-                onClick={() => void removeEvent()}
+                onClick={openRemoveDialog}
               >
                 Event löschen
               </button>
             </div>
+            {removeDialogOpen && data && (
+              <ModalDialog
+                className="form-dialog event-remove-dialog"
+                aria-labelledby="event-remove-dialog-title"
+                busy={busy}
+                onDismiss={closeRemoveDialog}
+              >
+                <header className="form-dialog-header">
+                  <h2 id="event-remove-dialog-title">Event löschen</h2>
+                </header>
+                <p>
+                  Event „{data.event.name}“ · Status:{' '}
+                  {statuses.find((status) => status.code === data.event.status)
+                    ?.label ?? data.event.status}
+                </p>
+                <ul>
+                  <li>Aktive Ressourcen werden freigegeben.</li>
+                  <li>Finale Dokumente und Historie bleiben erhalten.</li>
+                  <li>Frühere Buchungen werden nicht reaktiviert.</li>
+                </ul>
+                <p>
+                  Das Event kann später über „Entfernte Events anzeigen“
+                  wiederhergestellt werden.
+                </p>
+                <div className="form-dialog-footer">
+                  <button
+                    type="button"
+                    className="secondary-action"
+                    onClick={closeRemoveDialog}
+                  >
+                    Abbrechen
+                  </button>
+                  <button
+                    type="button"
+                    className="primary-action"
+                    onClick={() => {
+                      setRemoveDialogOpen(false);
+                      void removeEvent();
+                    }}
+                  >
+                    Event löschen
+                  </button>
+                </div>
+              </ModalDialog>
+            )}
           </div>
           <div className="event-record-body">
             <div

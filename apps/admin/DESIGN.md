@@ -820,6 +820,22 @@ weiche Überschneidungen mit Vormerkungen erklären die sichtbare
 Konfliktnachricht. Der Kalender behält Datum und Ansicht über den
 Round-Trip; Randzeiten folgen dem halboffenen Constraint.
 
+### Event löschen und wiederherstellen (DESIGN-64, Nr. 29)
+
+„Event löschen" in der Akte und „Event wiederherstellen" in den
+entfernten Events sind keine Sofortaktionen mehr: Der Knopf öffnet je
+einen Bestätigungsdialog (`ModalDialog` mit `form-dialog`-Klasse), der
+den betroffenen Eintrag mit Status nennt (beim Wiederherstellen auch
+das Entferndatum), die konkreten Folgen auflistet – bei der Löschung:
+aktive Ressourcen werden freigegeben, finale Dokumente und Historie
+bleiben erhalten, frühere Buchungen werden nicht reaktiviert – und
+den Folgeschritt zeigt (Wiederherstellung über „Entfernte Events
+anzeigen"). „Abbrechen" verwirft ohne Wirkung, der Bestätigungsknopf
+heißt wie die Aktion. Nach einer bestätigten Wiederherstellung bietet
+die Liste „Ressourcen prüfen" an: der Knopf öffnet die Akte direkt im
+Bereich „Ressourcen". `window.confirm` ist aus beiden Pfaden
+entfernt; ungespeicherte Entwürfe sperren den Löschknopf weiterhin.
+
 ## Bookitup-Angleichung (UI-BKP, 25.11.2026)
 
 Gemessene Werte und Abweichungen stehen im
