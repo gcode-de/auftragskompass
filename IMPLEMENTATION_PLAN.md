@@ -19,7 +19,7 @@
       zurück (wie schon die eigene „Zurück"-Aktion). Ein geloeschter Treffer
       bleibt in der nutzbaren Liste. Kein Umbau der Navigation.
 
-- [ ] DESIGN-69 (Zugriff/Abos) – `feat: confirm access and feed changes with their effect`.
+- [x] DESIGN-69 (Zugriff/Abos) – `feat: confirm access and feed changes with their effect`.
       UX-Prüfung Nr. 34: Vor „Sperren“, „Abo widerrufen“ und „Link erneuern“
       Ziel, Wirkung und nächste nötige Handlung benennen; nach dem Erneuern
       den neuen Link gezielt kopieren und den abgelösten Link als ungültig
@@ -30,7 +30,7 @@
       den neuen Link. Die Passwortänderung bleibt formbasiert (mehrstufig,
       Wirkung steht im Hinweis).
 
-- [ ] DESIGN-68 (Import/Export) – `feat: clarify import scope and group import problems`.
+- [x] DESIGN-68 (Import/Export) – `feat: clarify import scope and group import problems`.
       UX-Prüfung Nr. 33: Vor dem Export den tatsächlichen Umfang nennen und
       Importfehler nach Ursache gruppieren; nach Übernahme die
       Ressourcenprüfliste öffnen lassen. Kein stiller zweiter Import, Filter
