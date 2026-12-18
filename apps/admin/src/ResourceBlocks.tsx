@@ -5,6 +5,7 @@ import {
   type AmbiguousTimeChoice,
   type LocalTime,
 } from './event-time.js';
+import { StatusLine } from './StatusLine.js';
 type Overview = {
   timeZone: string;
   units: {
@@ -504,7 +505,7 @@ export function ResourceBlocks({ csrfToken }: { csrfToken: string }) {
       aria-busy={loading || busy}
     >
       <h2>Zeitweise Ressourcensperren</h2>
-      <p role="status">{message}</p>
+      <StatusLine message={message} />
       {reloadWarning && (
         <div className="reload-warning">
           <p role="alert">

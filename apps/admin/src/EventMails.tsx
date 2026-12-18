@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAutoRefresh } from './auto-refresh.js';
+import { StatusLine } from './StatusLine.js';
 
 // MAIL-STATUS-01: the real outcome of every send order. The send dialogs only
 // confirm that the order exists; the worker decides later, so this list reads
@@ -324,7 +325,7 @@ export function EventMails({
           </button>
         ))}
       </div>
-      {message && <p role="status">{message}</p>}
+      {message && <StatusLine message={message} />}
       {alert && <p role="alert">{alert}</p>}
       {failed && (
         <p role="alert">

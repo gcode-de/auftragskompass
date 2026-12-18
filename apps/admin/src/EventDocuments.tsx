@@ -30,6 +30,7 @@ import {
   menuRendered,
   menuToggleProps,
 } from './popover-menu.js';
+import { StatusLine } from './StatusLine.js';
 
 type DocumentRow = {
   id: string;
@@ -5362,7 +5363,7 @@ export function EventDocuments({
   if (editorEntry) {
     return (
       <div className="event-document-editor" ref={editorWorkspace}>
-        {message && <p role="status">{message}</p>}
+        {message && <StatusLine message={message} />}
         {reloadWarning && <div className="reload-warning">{reloadNotice}</div>}
         {revisionOrigin(editorEntry)}
         <OfferDraftEditor
@@ -5572,7 +5573,7 @@ export function EventDocuments({
           </dialog>,
           composeSlot ?? document.body,
         )}
-      {!createDialogOpen && <p role="status">{message}</p>}
+      {!createDialogOpen && <StatusLine message={message} />}
       {reloadWarning && (
         <div className="reload-warning">
           {reloadNotice}

@@ -1014,6 +1014,19 @@ nutzt auch die Telegram-Deaktivierung das `PositionRemoveDialog`-Muster
 (Ziel, Wirkung, Folgeschritt; „Abbrechen" ist die sichere Wahl) – wie Sperren
 und Kalenderlink-Erneuerung (DESIGN-78).
 
+### Statuszeile und Inhaltsfarben (DESIGN-79)
+
+Jedes Panel meldet seinen Zustand über `StatusLine`: ein normaler Durchlauf
+ist ein politischer `status`, ein Fehl- oder Unsicherheitszustand ein `alert`.
+Die 33 Stellen der Verwaltung nutzen damit einen ARIA-Vertrag statt
+eigener Wiederholung.
+
+Bewusste Ausnahme für den Farbdetektor: Die Hex-Werte in
+`InquiryFormsPanel` sind die kundenseitigen Formularthemen der
+Vorschau (Inhalt), die `fontFamily`-Werte in `DocumentLayoutPanel` sind
+Dokumentlayout-Einstellungen – beides ist kein Verwaltungs-Chrome und
+gehört daher nicht in die Design-System-Palette.
+
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 
 Suche → Event und Suche → Kontakt kehren per Browser-Zurück und Tastatur an

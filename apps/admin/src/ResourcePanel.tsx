@@ -9,6 +9,7 @@ import {
   type RecordTab,
 } from './ResourceRecord.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
+import { StatusLine } from './StatusLine.js';
 
 type Resource = RecordResource;
 // RES-REC-01: like Bookitup a resource starts with name, type and category;
@@ -583,7 +584,7 @@ export function ResourcePanel({ csrfToken }: { csrfToken: string }) {
                 </li>
               ))}
             </ul>
-            <p role="status">{message}</p>
+            <StatusLine message={message} />
             {reloadFailed ? (
               <div className="reload-warning">
                 <p role="status">{reloadFailureMessage}</p>

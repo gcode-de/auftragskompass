@@ -10,6 +10,7 @@ import {
   type AmbiguousTimeChoice,
   type LocalTime,
 } from './event-time.js';
+import { StatusLine } from './StatusLine.js';
 type Unit = {
   unitId: string;
   resourceId: string;
@@ -619,7 +620,7 @@ export function ResourceAssignments({
       aria-busy={loading || busy}
     >
       <h3>Ressourcen zuweisen</h3>
-      <p role="status">{message}</p>
+      <StatusLine message={message} />
       {unconfirmed && (
         <button type="button" onClick={() => void reconcile()}>
           Serverstand prüfen und Eingaben verwerfen

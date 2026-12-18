@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { formatHundredths, parseHundredths } from './decimal.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
 import { useSmallBusiness, vatSettingsOf } from './small-business.js';
+import { StatusLine } from './StatusLine.js';
 
 // KU-03: Bookitup's Einstellungen -> Dokumente -> Mehrwertsteuer. The rate and
 // the statement are saved by their own buttons; the § 19 switch acts at once
@@ -206,7 +207,7 @@ export function VatSettingsPanel({
         Kleinunternehmerregelung um. Bereits finale Dokumente bleiben
         unverändert.
       </p>
-      {message && <p role="status">{message}</p>}
+      {message && <StatusLine message={message} />}
       {error && <p role="alert">{error}</p>}
       {state === 'loading' && !row ? (
         <p role="status">Mehrwertsteuer wird geladen …</p>

@@ -4,6 +4,7 @@ import { CancellationReport } from './CancellationReport.js';
 import { ReminderSettings } from './Reminders.js';
 import { EventStatesPanel } from './EventStatesPanel.js';
 import { EventFieldsPanel } from './EventFields.js';
+import { StatusLine } from './StatusLine.js';
 type Entry = {
   id: string;
   name: string;
@@ -120,7 +121,7 @@ export function MasterDataPanel({
       >
         Liste aktualisieren
       </button>
-      <p role="status">{message}</p>
+      <StatusLine message={message} />
       <ul className="master-data-list">
         {rows.map((row) => (
           <li key={row.id}>

@@ -31,6 +31,7 @@ import {
   usePositionProduct,
   type PositionProductSource,
 } from './SavePositionAsProduct.js';
+import { StatusLine } from './StatusLine.js';
 
 type DraftValues = {
   contactId: string | null;
@@ -1902,7 +1903,7 @@ export function OfferDraftEditor({
       {savedByKey && !error && !needsSave ? (
         <Snackbar message={message} />
       ) : (
-        <p role={error ? 'alert' : 'status'}>{message}</p>
+        <StatusLine message={message} error={error} />
       )}
       {previewUrl && !needsSave && (
         <a

@@ -8,6 +8,15 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [ ] DESIGN-79 (Statuszeile vereinheitlicht) – `refactor: route panel status through one shared line`.
+      UX-Schritt 1 (19.12.2026): Die 33 Statusmeldungs-Stellen der
+      Verwaltung wiederholten jeweils denselben ARIA-Vertrag
+      (`role="status"` bzw. `role={error ? 'alert' : 'status'}`). Sie
+      laufen jetzt über `StatusLine` – ein Vertragstest sichert die Rollen,
+      die Migration ist DOM-identisch. Die Inhaltsfarben der
+      Formularthemen-Vorschau und die Dokument-Layout-Schriften sind als
+      bewusst außerhaltbare Farbwerte in DESIGN.md begründet.
+
 - [x] DESIGN-78 (Telegram-Deaktivierung bestätigen) – `fix: confirm disabling the telegram bot`.
       UX-Audit 19.12.2026 (Bedienung/UX-Schritt 2): Die Deaktivierung des
       Telegram-Bots war die einzige destruktive Aktion der Verwaltung ohne

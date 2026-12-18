@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { StatusLine } from './StatusLine.js';
 export function PasswordPanel({
   csrfToken,
   onChanged,
@@ -106,7 +107,7 @@ export function PasswordPanel({
           <button className="primary-action">Passwort ändern</button>
         </fieldset>
       </form>
-      <p role="status">{message}</p>
+      <StatusLine message={message} />
     </section>
   );
 }

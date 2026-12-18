@@ -5,6 +5,7 @@ import {
   useContactSearch,
   type ContactHit,
 } from './ContactPicker.js';
+import { StatusLine } from './StatusLine.js';
 
 // DESIGN-59 (Nr. 24): the agreed logistics of one event. Pickup, delivery
 // and return each stay one row; only agreed kinds become chronological rows.
@@ -231,7 +232,7 @@ export function EventLogistics({
   );
   return (
     <div className="event-logistics">
-      {message && <p role="status">{message}</p>}
+      {message && <StatusLine message={message} />}
       {failure && <p role="alert">{failure}</p>}
       {rows == null && !failure && <p>Logistik wird geladen…</p>}
       {(rows ?? []).length > 0 && (

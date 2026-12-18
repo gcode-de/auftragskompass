@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { PositionRemoveDialog } from './PositionRemoveDialog.js';
+import { StatusLine } from './StatusLine.js';
 
 type TelegramSettings = {
   configured: boolean;
@@ -133,7 +134,7 @@ export function TelegramSettingsPanel({ csrfToken }: { csrfToken: string }) {
         die Verbindung noch nicht. Anfragedaten werden an Telegram und den
         angegebenen Chat gesendet.
       </p>
-      <p role={error ? 'alert' : 'status'}>{message}</p>
+      <StatusLine message={message} error={error} />
       {settings === null ? (
         <>
           {busy && <p>Lade Telegram-Einstellungen …</p>}

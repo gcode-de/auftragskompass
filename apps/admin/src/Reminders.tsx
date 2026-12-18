@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { useAutoRefresh } from './auto-refresh.js';
+import { StatusLine } from './StatusLine.js';
 
 // ER-01..ER-03: due reminders above the event list. Each one leads to its
 // event and is closed as done or dismissed; the last decision can be undone.
@@ -235,7 +236,7 @@ export function ReminderSettings({ csrfToken }: { csrfToken: string }) {
           <button className="secondary-action">Fristen speichern</button>
         </fieldset>
       </form>
-      <p role="status">{message}</p>
+      <StatusLine message={message} />
     </section>
   );
 }

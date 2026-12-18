@@ -16,6 +16,7 @@ import {
   type FormSettings,
   type Style,
 } from './inquiry-form-style.js';
+import { StatusLine } from './StatusLine.js';
 
 // FORM-01: Bookitup's settings -> Integrationen -> Kontaktformulare. A list of
 // forms; a form opens with the areas Einstellungen, Formular and
@@ -507,7 +508,7 @@ function InquiryFormRecord({
             Verwerfen
           </button>
         )}
-        <p role="status">{message}</p>
+        <StatusLine message={message} />
       </div>
       {error && <p role="alert">{error}</p>}
     </>

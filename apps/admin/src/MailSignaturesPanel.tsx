@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { MailBodyEditor } from './MailBodyEditor.js';
+import { StatusLine } from './StatusLine.js';
 
 // MAIL-SIG-01a: several named signatures, one of them the standard that new
 // mails preselect. The text uses the mail editor; the logo is a building
@@ -237,7 +238,7 @@ export function MailSignaturesPanel({ csrfToken }: { csrfToken: string }) {
         Die Standardsignatur ist in jeder neuen Mail vorausgewählt und lässt
         sich dort durch eine andere oder „Keine Signatur“ ersetzen.
       </p>
-      <p role={error ? 'alert' : 'status'}>{message}</p>
+      <StatusLine message={message} error={error} />
       {rows === null ? (
         loadFailed && (
           <button

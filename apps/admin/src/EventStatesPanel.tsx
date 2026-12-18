@@ -6,6 +6,7 @@ import {
   useSetStatusNames,
   type EventState,
 } from './status-names.js';
+import { StatusLine } from './StatusLine.js';
 
 export { baseStatuses, stateLabel, type EventState };
 
@@ -145,7 +146,7 @@ export function EventStatesPanel({ csrfToken }: { csrfToken: string }) {
         Reservierungen, Fristen und Filter; Name und Emoji sind frei.
       </p>
       {loadFailed && <p role="alert">Status konnten nicht geladen werden.</p>}
-      <p role="status">{message}</p>
+      <StatusLine message={message} />
       {baseStatuses.map(([code, label]) => {
         const group = rows.filter((row) => row.baseStatus === code);
         return (
