@@ -8,6 +8,13 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-72 (Statusmeldung aktuell halten) – `fix: drop the created-contact notice when the choice changes`.
+      Review-Befund zum Nutzerwunsch 18.12.2026: die Meldung „Kontakt angelegt
+      und als Hauptkontakt zugeordnet." bleibt stehen, auch wenn danach ein
+      anderer Hauptkontakt gewählt oder entfernt wird (NN/g: Sichtbarkeit des
+      Systemzustands). Die Meldung verschwindet bei jeder neuen
+      Hauptkontakt-Wahl; der Bestätigungs-Dialog selbst bleibt unverändert.
+
 - [x] DESIGN-71 (Hauptkontakt aus dem Event) – `feat: create the primary contact from the event`.
       Nutzerwunsch 18.12.2026: Aus dem Event heraus einen Hauptkontakt anlegen.
       Im Event-Record („Kontakte bearbeiten") bekommt die Hauptkontakt-Auswahl

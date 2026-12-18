@@ -795,6 +795,9 @@ export const EventInlineEditor = forwardRef<
       ));
   function chooseContact(hit: ContactHit | null) {
     if (!canEdit()) return;
+    // DESIGN-72: the creation notice describes the assignment; a new choice
+    // makes it untrue, so it leaves the screen with the change.
+    setCreatedNotice('');
     onDirtyChange(true);
     const additional = [...save.values.additionalContactIds];
     if (removedContact.current) {

@@ -985,7 +985,10 @@ Kontaktformular (`ContactDialog`) im Anlegen-Modus. Gespeicherte Kontakte –
 auch ein vorhandener Dubletten-Treffer („Bestehenden Kontakt verwenden") –
 werden sofort als Hauptkontakt zugeordnet und über den bestehenden
 Inline-Speicherweg gesichert; eine Statusmeldung nennt den Ausgang. Keine
-zweite Validierung, kein zweiter Dialog-Stapel.
+zweite Validierung, kein zweiter Dialog-Stapel. Die Statusmeldung beschreibt
+den Zustand der Zuordnung: Sobald danach ein anderer Hauptkontakt gewählt
+oder entfernt wird, verschwindet sie (DESIGN-72, NN/g: Sichtbarkeit des
+Systemzustands).
 
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 
