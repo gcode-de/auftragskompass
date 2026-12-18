@@ -208,6 +208,12 @@ test('contact form settings are edited and previewed in Chromium', async ({
       .click();
     await expect(page.getByText(/Noch nicht veröffentlicht/)).toBeVisible();
     await page.getByRole('button', { name: 'Veröffentlichen' }).click();
+    // DESIGN-66 (Nr. 31): the publish act confirms inside the changes dialog.
+    const changes = page.getByRole('dialog', {
+      name: 'Änderungen vor der Veröffentlichung',
+    });
+    await expect(changes).toBeVisible();
+    await changes.getByRole('button', { name: 'Veröffentlichen' }).click();
     await expect(page.getByText(/Stand 1 veröffentlicht/)).toBeVisible();
     const published = await pool.query(
       "SELECT revision, settings->>'submitLabel' AS label FROM inquiry_form_publications WHERE tenant_id=$1",
