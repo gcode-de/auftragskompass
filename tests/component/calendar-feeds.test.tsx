@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { CalendarFeedsPanel } from '../../apps/admin/src/CalendarFeedsPanel.js';
 afterEach(() => {
@@ -96,6 +97,10 @@ test('creates optional scoped feeds, shows link once, rotates and revokes with C
     'x-csrf-token': 'fictional-csrf',
   });
   fireEvent.click(screen.getByRole('button', { name: 'Link erneuern' }));
+  const rotate = await screen.findByRole('dialog', {
+    name: 'Kalenderlink erneuern?',
+  });
+  fireEvent.click(within(rotate).getByRole('button', { name: 'Erneuern' }));
   await screen.findByText(/Den neuen Link jetzt/);
   await waitFor(() => expect(calls).toHaveLength(2));
   expect(calls[1]!.method).toBe('PUT');
@@ -110,6 +115,10 @@ test('creates optional scoped feeds, shows link once, rotates and revokes with C
     ).toBe(false),
   );
   fireEvent.click(screen.getByRole('button', { name: 'Abo widerrufen' }));
+  const revoke = await screen.findByRole('dialog', {
+    name: 'Kalender-Abo widerrufen?',
+  });
+  fireEvent.click(within(revoke).getByRole('button', { name: 'Widerrufen' }));
   await screen.findByText(/Bereits heruntergeladene/);
   expect(
     screen.queryByLabelText('Neuer Kalenderlink (nur jetzt sichtbar)'),
@@ -168,8 +177,80 @@ test('load failures and uncertain mutations clear links and allow explicit reloa
   );
   offline = true;
   fireEvent.click(screen.getByRole('button', { name: 'Link erneuern' }));
+  const offlineRotate = await screen.findByRole('dialog', {
+    name: 'Kalenderlink erneuern?',
+  });
+  fireEvent.click(
+    within(offlineRotate).getByRole('button', { name: 'Erneuern' }),
+  );
   await screen.findByText(/Änderung nicht bestätigt/);
 });
+test('confirms rotation and revocation, then copies the new link (DESIGN-69)', async () => {
+  const calls: RequestInit[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, options?: RequestInit) => {
+      if (options) {
+        calls.push(options);
+        return options.method === 'DELETE'
+          ? new Response(null, { status: 204 })
+          : Response.json({ ...row, url });
+      }
+      return Response.json(
+        path.endsWith('/resources') ? [resource] : [{ ...row }],
+      );
+    }),
+  );
+  render(<CalendarFeedsPanel csrfToken="fictional-csrf" />);
+  await waitFor(() =>
+    expect(
+      (
+        screen.getByRole('button', {
+          name: 'Link erneuern',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false),
+  );
+  // Rotation names the effect before anything changes.
+  fireEvent.click(screen.getByRole('button', { name: 'Link erneuern' }));
+  const rotate = await screen.findByRole('dialog', {
+    name: 'Kalenderlink erneuern?',
+  });
+  expect(rotate.textContent).toContain('ungültig');
+  expect(rotate.textContent).toContain('Kalenderclient ersetzen');
+  // Cancelling keeps the feed and sends nothing.
+  fireEvent.click(within(rotate).getByRole('button', { name: 'Abbrechen' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(calls).toHaveLength(0);
+  // Confirming rotates, marks the old link invalid and shows the new one.
+  fireEvent.click(screen.getByRole('button', { name: 'Link erneuern' }));
+  const second = await screen.findByRole('dialog', {
+    name: 'Kalenderlink erneuern?',
+  });
+  fireEvent.click(within(second).getByRole('button', { name: 'Erneuern' }));
+  await screen.findByText(/vorherige Link ist damit ungültig/);
+  expect(calls[0]!.method).toBe('PUT');
+  // The new link copies with one action.
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText },
+    configurable: true,
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Link kopieren' }));
+  await screen.findByText('Der Link ist in der Zwischenablage.');
+  expect(writeText).toHaveBeenCalledWith(url);
+  Reflect.deleteProperty(navigator, 'clipboard');
+  // Revocation confirms its lasting effect first.
+  fireEvent.click(screen.getByRole('button', { name: 'Abo widerrufen' }));
+  const revoke = await screen.findByRole('dialog', {
+    name: 'Kalender-Abo widerrufen?',
+  });
+  expect(revoke.textContent).toContain('Bereits heruntergeladene');
+  fireEvent.click(within(revoke).getByRole('button', { name: 'Widerrufen' }));
+  await screen.findByText(/Bereits heruntergeladene/);
+  expect(calls.at(-1)!.method).toBe('DELETE');
+});
+
 test('unmount ignores late successful or failed loading', async () => {
   const resolvers: ((r: Response) => void)[] = [];
   vi.stubGlobal(

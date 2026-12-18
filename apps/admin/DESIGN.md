@@ -967,6 +967,16 @@ wieder erteilbar). „Abbrechen“ trägt den Erstfokus und verändert nichts; e
 die Bestätigung sendet den Sperraufrag mit CSRF. „Freigeben“ bleibt direkt,
 weil es keine Sitzung beendet.
 
+### Kalender-Abos: Widerruf und Erneuerung bestätigt (DESIGN-69, Nr. 34)
+
+„Abo widerrufen“ und „Link erneuern“ öffnen denselben Bestätigungsdialog:
+Überschrift und Text nennen die Wirkung (Link sofort ungültig; bereits
+heruntergeladene Kalendereinträge können verbleiben) und den Folgeschritt
+(neuen Link im Kalenderclient ersetzen). Abbrechen verändert nichts. Der neue
+Kalenderlink bekommt eine Kopier-Aktion („Link kopieren“, mit ehrlichem
+Hinweis, wenn die Zwischenablage nicht verfügbar ist); die Meldung nach der
+Erneuerung nennt den abgelösten Link ausdrücklich als ungültig.
+
 ### Postfach
 
 Die Ordnernavigation steht auf breiten Bildschirmen links neben Liste und
