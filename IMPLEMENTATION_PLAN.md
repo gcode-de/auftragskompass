@@ -8,7 +8,14 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
-- [ ] DESIGN-79 (Statuszeile vereinheitlicht) – `refactor: route panel status through one shared line`.
+- [x] DESIGN-80 (Einstellungsfläche im Look-Spec) – `test: cover the settings area and its dialogs in the browser`.
+      UX-Schritt 4 (19.12.2026): Der Look-Spec-Stack deckte die
+      Einstellungsfläche nicht ab. `tests/e2e/settings-look.spec.ts` prüft
+      Telegram-Einstellungen und den Bestätigungsdialog (DESIGN-78) in
+      beiden Themes bei 390/1280 Breite: Axe nach WCAG, 44px-Zielhöhen,
+      Escape lässt die Konfiguration unverändert. Alle Daten sind fiktiv.
+
+- [x] DESIGN-79 (Statuszeile vereinheitlicht) – `refactor: route panel status through one shared line`.
       UX-Schritt 1 (19.12.2026): Die 33 Statusmeldungs-Stellen der
       Verwaltung wiederholten jeweils denselben ARIA-Vertrag
       (`role="status"` bzw. `role={error ? 'alert' : 'status'}`). Sie

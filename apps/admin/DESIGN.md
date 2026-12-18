@@ -1027,6 +1027,11 @@ Vorschau (Inhalt), die `fontFamily`-Werte in `DocumentLayoutPanel` sind
 Dokumentlayout-Einstellungen – beides ist kein Verwaltungs-Chrome und
 gehört daher nicht in die Design-System-Palette.
 
+Die Einstellungsfläche ist im Browser-Test sichtbar geprüft: der
+Look-Spec `settings-look.spec.ts` hält Theme, Breite, Axe-Konformität und
+den Dialog-Weg (Escape lässt die Konfiguration unverändert) fest
+(DESIGN-80).
+
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 
 Suche → Event und Suche → Kontakt kehren per Browser-Zurück und Tastatur an
