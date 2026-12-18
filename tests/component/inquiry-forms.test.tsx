@@ -348,6 +348,18 @@ test('FORM-03: a ready-made layout replaces the elements in one step', async () 
   ).toEqual(['Anrede']);
 });
 
+// DESIGN-66 (Nr. 31): the publish act waits for the changes dialog; the
+// helper performs the confirmation inside it.
+async function confirmPublish() {
+  fireEvent.click(screen.getByRole('button', { name: 'Veröffentlichen' }));
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Änderungen vor der Veröffentlichung',
+  });
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Veröffentlichen' }),
+  );
+}
+
 test('FORM-02: publishing freezes the saved state and the bar shows each stage', async () => {
   let answer: Response | (() => Response) = () =>
     Response.json({
@@ -377,19 +389,19 @@ test('FORM-02: publishing freezes the saved state and the bar shows each stage',
   expect(screen.getByText('Bitte zuerst speichern.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }));
   answer = new Response('{}', { status: 409 });
-  fireEvent.click(publish);
+  await confirmPublish();
   expect((await screen.findByRole('alert')).textContent).toContain(
     'inzwischen geändert',
   );
   answer = new Response('{}', { status: 403 });
-  fireEvent.click(publish);
+  await confirmPublish();
   expect(
     await screen.findByText(
       /Nur Administratoren können Formulare veröffentlichen/,
     ),
   ).toBeTruthy();
   answer = new Response('{}', { status: 500 });
-  fireEvent.click(publish);
+  await confirmPublish();
   expect(
     await screen.findByText(/Veröffentlichen fehlgeschlagen/),
   ).toBeTruthy();
@@ -403,7 +415,7 @@ test('FORM-02: publishing freezes the saved state and the bar shows each stage',
       },
       changed: false,
     });
-  fireEvent.click(publish);
+  await confirmPublish();
   expect(
     await screen.findByText(
       /Stand 1 veröffentlicht. Er wird bei der nächsten Synchronisierung/,
@@ -448,7 +460,7 @@ test('FORM-02: a delivered state is calm; new changes ask to publish again', asy
     await open();
     expect(screen.getByText(text)).toBeTruthy();
     if (changed) {
-      fireEvent.click(screen.getByRole('button', { name: 'Veröffentlichen' }));
+      await confirmPublish();
       expect(
         await screen.findByText(/Veröffentlichen fehlgeschlagen/),
       ).toBeTruthy();
@@ -458,6 +470,114 @@ test('FORM-02: a delivered state is calm; new changes ask to publish again', asy
       ).toBeNull();
     cleanup();
   }
+});
+
+test('DESIGN-66: publishing first lists the changes and waits for a confirmation', async () => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  let changesStatus = 200;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, ...(init ? { init } : {}) });
+      if (init?.method === 'POST')
+        return Response.json({
+          ...form,
+          // The draft still differs, so the bar keeps offering the act.
+          publication: {
+            revision: 1,
+            publishedAt: '2026-12-04T10:00:00.000Z',
+            deliveredAt: null,
+          },
+          changed: true,
+        });
+      if (url === '/api/v1/inquiry-forms')
+        return Response.json([
+          {
+            id,
+            publicId: 'fotobox-bw-main',
+            name: 'Website-Anfrage',
+            createdAt: '2026-12-04T10:00:00.000Z',
+            submissions: 7,
+          },
+        ]);
+      if (url === '/api/v1/inquiry-forms/' + id + '/changes')
+        return changesStatus === 200
+          ? Response.json({
+              published: false,
+              revision: null,
+              publishedAt: null,
+              rows: [
+                {
+                  status: 'changed',
+                  kind: 'field',
+                  name: 'phone',
+                  label: 'Telefonnummer',
+                  changes: ['required'],
+                },
+                {
+                  status: 'added',
+                  kind: 'custom',
+                  name: 'c_11111111',
+                  label: 'Fiktive Botschaft',
+                  changes: [],
+                },
+                {
+                  status: 'removed',
+                  kind: 'text',
+                  label: 'Fiktive Überschrift',
+                  changes: [],
+                },
+              ],
+            })
+          : new Response('{}', { status: 500 });
+      if (url === '/api/v1/inquiry-forms/' + id) return Response.json(form);
+      if (url === '/api/v1/website-inquiries/form-definition')
+        return Response.json(inquiryFormV1);
+      return new Response('{}', { status: 404 });
+    }),
+  );
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Veröffentlichen' }));
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Änderungen vor der Veröffentlichung',
+  });
+  expect(dialog.textContent).toContain('Geändert: Telefonnummer – Pflicht');
+  expect(dialog.textContent).toContain('Neu: Fiktive Botschaft');
+  expect(dialog.textContent).toContain('Entfernt: Fiktive Überschrift');
+  // Cancelling changes nothing and publishes nothing.
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+  expect(
+    screen.queryByRole('dialog', {
+      name: 'Änderungen vor der Veröffentlichung',
+    }),
+  ).toBeNull();
+  expect(calls.some((call) => call.init?.method === 'POST')).toBe(false);
+  // The confirmation inside the dialog is the publishing act.
+  fireEvent.click(screen.getByRole('button', { name: 'Veröffentlichen' }));
+  const confirmed = await screen.findByRole('dialog', {
+    name: 'Änderungen vor der Veröffentlichung',
+  });
+  fireEvent.click(
+    within(confirmed).getByRole('button', { name: 'Veröffentlichen' }),
+  );
+  const post = calls.find((call) => call.init?.method === 'POST')!;
+  expect(post.url).toBe('/api/v1/inquiry-forms/' + id + '/publish');
+  expect((post.init!.headers as Record<string, string>)['x-csrf-token']).toBe(
+    'fictional-csrf',
+  );
+  // The bar shows the published state once the act finished.
+  await screen.findByText(/Änderungen entdeckt/);
+  // A failing comparison stays inside the dialog and never publishes.
+  changesStatus = 500;
+  fireEvent.click(screen.getByRole('button', { name: 'Veröffentlichen' }));
+  const failed = await screen.findByRole('dialog', {
+    name: 'Änderungen vor der Veröffentlichung',
+  });
+  expect(failed.textContent).toContain(
+    'Die Änderungen konnten nicht geladen werden.',
+  );
+  expect(calls.filter((call) => call.init?.method === 'POST')).toHaveLength(1);
+  fireEvent.click(within(failed).getByRole('button', { name: 'Abbrechen' }));
 });
 
 test('loading failures offer a retry', async () => {

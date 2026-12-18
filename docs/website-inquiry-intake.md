@@ -637,7 +637,12 @@ Stand; ein veralteter `version` ergibt `409 conflict`. `GET` liefert dazu
 `publication` (`revision`, `publishedAt`, `deliveredAt`) und `changed`
 (Entwurf weicht vom letzten Stand ab). Die Formularseite zeigt das als
 Hinweisleiste mit „Veröffentlichen“; ungespeicherte Änderungen müssen zuerst
-gespeichert werden.
+gespeichert werden. „Veröffentlichen“ öffnet dafür den Dialog
+„Änderungen vor der Veröffentlichung“: Er listet die geänderten Pflichtfelder,
+Bedingungen und eigenen Felder aus dem Diff-Endpoint (je Zeile Neu, Geändert
+oder Entfernt mit den geänderten Angaben), nennt bei fehlendem Vergleich den
+Fehler und veröffentlicht erst nach Bestätigung im Dialog; „Abbrechen“ und der
+Hintergrund verworfen (Nr. 31/DESIGN-66).
 
 `GET /api/v1/inquiry-forms/:id/changes` (Administrator, leseend) vergleicht
 den gespeicherten Entwurf mit dem letzten veröffentlichten Stand – ohne
