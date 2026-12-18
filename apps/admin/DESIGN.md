@@ -845,6 +845,15 @@ lässt den Produktkatalog unberührt – Produkte werden dort archiviert oder
 gelöscht, nicht hier. Da `b266526` genutzte Produkte regulär entfernt, ist
 der tote `product_in_use`-Zweig im `ProductPanel` entfallen.
 
+Die Datei-Archivierung folgt demselben Muster: Der Zeilenknopf öffnet den
+Dialog „Datei archivieren“, der die betroffene Datei nennt und ihre Folgen
+sagt – als archiviert markiert, über die Oberfläche nicht wiederherstellbar,
+für die Bibliothek danach nicht mehr downloadbar; bestehende
+Eventzuordnungen bleiben bestehen, neue sind nicht möglich. Irreversible
+Aktionen (Datei-Archiv, Produkt-Löschung) bieten kein „Rückgängig“ an;
+Rückgängig gibt es nur bei tatsächlich reversiblen Aktionen (Aufgabentermin
+und -status, Reminder-Entscheidung) – beidseitige Tests fixen die Regel.
+
 ## Bookitup-Angleichung (UI-BKP, 25.11.2026)
 
 Gemessene Werte und Abweichungen stehen im

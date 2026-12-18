@@ -8,7 +8,7 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
-- [ ] DESIGN-64 (Events/Produkte) – `feat: explain event removal and restore in dialogs`.
+- [x] DESIGN-64 (Events/Produkte) – `feat: explain event removal and restore in dialogs`.
       UX-Prüfung Nr. 29: Folgen von Archivieren, Löschen und Wiederherstellen
       zeigen. Pro Aktion nennen, was erhalten bleibt, was entfällt und welcher
       Folgeschritt nötig ist; der Dialog nennt den betroffenen Eintrag, die
@@ -23,8 +23,10 @@
       („Produktkatalog bleibt unberührt“). Der alte product_in_use-Zweig
       entfällt, da b266526 genutzte Produkte regulär entfernt; die drei
       Fälle (vom Event lösen, global archivieren, Event wiederherstellen)
-      sind getrennt getestet. Dritte Einheit (29c): Rückgängig nur bei
-      tatsächlich reversiblen Aktionen, Angleichung der Datei-Archivierung.
+      sind getrennt getestet. Dritte Einheit (29c): Datei-Archivierung im
+      Dialog-Muster (nennt Datei und Folgen: nicht wiederherstellbar,
+      Download entfällt, Eventzuordnungen bleiben); Rückgängig nur bei
+      tatsächlich reversiblen Aktionen, beidseitig fixiert durch Tests.
 
 - [x] DESIGN-63 (Ressourcen) – `feat: prepare a block time from the calendar`.
       UX-Prüfung Nr. 28: Kalender und Sperrzeiten verbinden. Aus einer

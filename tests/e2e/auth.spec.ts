@@ -3149,14 +3149,12 @@ async function signInScenario(
     await library
       .getByRole('button', { name: 'Archivieren: synthetic-invoice.pdf' })
       .click();
-    await expect(
-      library.getByRole('group', {
-        name: 'Datei synthetic-invoice.pdf archivieren?',
-      }),
-    ).toBeVisible();
-    await library
-      .getByRole('button', { name: 'Archivieren bestätigen' })
-      .click();
+    // DESIGN-64 (Nr. 29): the archive confirmation is a consequence dialog.
+    const archiveDialog = library.getByRole('dialog', {
+      name: 'Datei archivieren',
+    });
+    await expect(archiveDialog).toBeVisible();
+    await archiveDialog.getByRole('button', { name: 'Archivieren' }).click();
     await expect(library.getByText(/wurde archiviert/)).toBeVisible();
     await expect(libraryRow).toContainText('Archiviert');
     await expect(

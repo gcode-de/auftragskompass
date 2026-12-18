@@ -1222,6 +1222,9 @@ test('a confirmed delete sends one versioned request, removes the row and reconc
   const dialog = await openDelete('Synthetic product');
   confirmDelete(dialog);
   await screen.findByText('Produkt gelöscht.');
+  // DESIGN-64 (Nr. 29): a deletion is not reversible from the surface, so
+  // no undo is offered for it.
+  expect(screen.queryByRole('button', { name: 'Rückgängig' })).toBeNull();
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({
     url: '/api/v1/products/synthetic',
