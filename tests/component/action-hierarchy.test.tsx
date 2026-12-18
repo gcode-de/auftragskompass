@@ -21,6 +21,7 @@ import { FilesPanel } from '../../apps/admin/src/FilesPanel.js';
 import { DocumentNumbersPanel } from '../../apps/admin/src/DocumentNumbersPanel.js';
 import { DocumentTemplatesPanel } from '../../apps/admin/src/DocumentTemplatesPanel.js';
 import { ImportPanel } from '../../apps/admin/src/ImportPanel.js';
+import { ImportOverview } from '../../apps/admin/src/ImportOverview.js';
 import { MasterDataPanel } from '../../apps/admin/src/MasterDataPanel.js';
 import { PasswordPanel } from '../../apps/admin/src/PasswordPanel.js';
 import { ProductPanel } from '../../apps/admin/src/ProductPanel.js';
@@ -1873,4 +1874,67 @@ test('the disabled tier states its own readable colours instead of a veil', () =
   );
   expect(disabled).toContain('border-style: dashed');
   expect(disabled).toContain('cursor: not-allowed');
+});
+
+test('the import checklist names a tier for its review buttons (DESIGN-73)', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      json({
+        counts: { events: 2 },
+        pendingPromises: 2,
+        mappings: [],
+        promises: [
+          {
+            id: 'fictional-one',
+            version: 1,
+            externalId: 'fictional-source-one',
+            name: 'Fictional promised event one',
+            eventDate: '2030-10-27',
+            startsAt: null,
+            endsAt: null,
+            timeZone: 'Europe/Berlin',
+            contact: 'Fictional Person',
+            location: 'Fictional Venue',
+            package: 'Fictional package',
+            description: '',
+            notesHtml: '',
+          },
+          {
+            id: 'fictional-two',
+            version: 1,
+            externalId: 'fictional-source-two',
+            name: 'Fictional promised event two',
+            eventDate: '2030-10-28',
+            startsAt: null,
+            endsAt: null,
+            timeZone: 'Europe/Berlin',
+            contact: 'Fictional Person',
+            location: 'Fictional Venue',
+            package: 'Fictional package',
+            description: '',
+            notesHtml: '',
+          },
+        ],
+      }),
+    ),
+  );
+  render(<ImportOverview revision={0} csrfToken="fictional-csrf" />);
+  const overview = await screen.findByRole('region', {
+    name: 'Importbestand und Ressourcen-Prüfliste',
+  });
+  // H036: two promises must not become two dominant primaries; every review
+  // button names its quiet tier instead.
+  expectAtMostOnePrimary(overview, 'Importbestand (DESIGN-73)');
+  expect(
+    classify(overview).filter((entry) => entry.tier === null),
+    'Importbestand (DESIGN-73): every visible action names its tier',
+  ).toEqual([]);
+  expect(
+    tier(
+      within(overview).getByRole('button', {
+        name: 'Ressourcen prüfen: Fictional promised event one',
+      }),
+    ),
+  ).toBe('secondary-action');
 });

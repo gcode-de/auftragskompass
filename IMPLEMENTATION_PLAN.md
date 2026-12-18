@@ -8,6 +8,15 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-73 (Prüfliste ohne Primary-Wand) – `fix: quiet the import checklist review button`.
+      Review-Befund 18.12.2026: jeder Eintrag der Ressourcen-Prüfliste
+      (`ImportOverview`) rendert einen Button ohne Tier-Klasse und damit in
+      Basis-Primärform – bei mehreren Zusagen eine Primary-Wand, die die
+      eigene Aktions-Hierarchie-Regel H036 („eine dominante Primary-Aktion
+      pro Abschnitt") bricht. Der Eintrags-Button „Ressourcen prüfen: …"
+      wird `secondary-action`; die bestehende H036-Prüfung bekommt einen
+      Szenario-Beleg mit einer echten Zusage.
+
 - [x] DESIGN-72 (Statusmeldung aktuell halten) – `fix: drop the created-contact notice when the choice changes`.
       Review-Befund zum Nutzerwunsch 18.12.2026: die Meldung „Kontakt angelegt
       und als Hauptkontakt zugeordnet." bleibt stehen, auch wenn danach ein
