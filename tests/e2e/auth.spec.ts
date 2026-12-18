@@ -3226,7 +3226,8 @@ async function signInScenario(
       .getByRole('button', { name: 'Importvorschau prüfen' })
       .click();
     await expect(
-      importPreview.getByText(/Kontakte · Zeile 1 · Telefonnummer:/),
+      // DESIGN-68: the row lists under its cause group; no trailing reason.
+      importPreview.getByText(/Kontakte · Zeile 1 · Telefonnummer/),
     ).toBeVisible();
     if (mode === 'password') {
       for (const [width, theme] of [

@@ -938,6 +938,16 @@ im Adressfeld, der Zurück-Schritt trifft die vorige Zielstelle wieder, und
 ungespeicherte Änderungen fragt der vorhandene Navigations-Guard vor dem
 Weiterwechsel ab.
 
+### Importbericht nach Ursache (DESIGN-68, Nr. 33)
+
+Der Importbericht gruppiert Fehler und Hinweise im Probelauf je Ursache: die
+Gruppenüberschrift nennt den Grund (bestehende Meldungstexte wie „Termin
+fehlt“) mit Anzahl, darunter-listen die betroffenen Zeilen mit Abschnitt,
+Zeilennummer und Feldbezeichnung. Unter „Fehler“ nennt ein Korrekturhinweis den
+Weg (Zeilen in der Quelldatei berichtigen, Vorschau erneut prüfen). Die
+Mengen-Tabelle und die Statuszuordnung der Events bleiben unverändert; der
+Bericht listet weiterhin keine Eingangsinhalte.
+
 ### Postfach
 
 Die Ordnernavigation steht auf breiten Bildschirmen links neben Liste und

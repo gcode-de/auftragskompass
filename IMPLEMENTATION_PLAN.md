@@ -8,6 +8,18 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [ ] DESIGN-68 (Import/Export) – `feat: clarify import scope and group import problems`.
+      UX-Prüfung Nr. 33: Vor dem Export den tatsächlichen Umfang nennen und
+      Importfehler nach Ursache gruppieren; nach Übernahme die
+      Ressourcenprüfliste öffnen lassen. Kein stiller zweiter Import, Filter
+      erzeugen keinen falschen Export-Eindruck, Protokolle bleiben frei
+      personenbezogener Daten. Erste Einheit (33a): Fehler- und Hinweisliste
+      im Importbericht nach Ursache gruppieren mit Anzahl, betroffenen Zeilen
+      und Korrekturhinweis. Zweite Einheit (33b): Umfang je Export direkt am
+      Link nennen, soweit sicher bekannt. Dritte Einheit (33c): Nach
+      erfolgreicher Übernahme die Ressourcenprüfliste für Events mit
+      Bestandszusage öffnen.
+
 - [x] DESIGN-67 (Einstellungen) – `feat: guide the settings search to concrete goals`.
       UX-Prüfung Nr. 32: Die vorhandene Einstellungssuche erhält Synonyme und
       konkrete Ziele wie Absenderlogo, Mailkonten, Signaturen, Fristen,
