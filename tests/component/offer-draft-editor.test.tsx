@@ -167,6 +167,7 @@ function setup(
     detailGet?: () => Response | Promise<Response>;
     products?: unknown[];
     productsGet?: () => Response | Promise<Response>;
+    simulation?: () => Response | Promise<Response>;
     productPost?: (
       body: Record<string, unknown>,
     ) => Response | Promise<Response>;
@@ -231,6 +232,10 @@ function setup(
         },
         { status: 201 },
       );
+    }
+    if (url === '/api/v1/documents/doc-1/reservation-simulation') {
+      if (options.simulation) return options.simulation();
+      return Response.json({ error: 'not_configured' }, { status: 500 });
     }
     if (url === '/api/v1/products') {
       return options.productsGet
@@ -4565,4 +4570,164 @@ test('linked products name the resources a position would reserve', async () => 
   ).toBeTruthy();
   // The unlinked product and the info text carry no reservation note.
   expect(screen.getAllByText(/^Reserviert bei: /)).toHaveLength(2);
+});
+
+test('the example dialog reports what the saved draft would reserve', async () => {
+  // DESIGN-65 (Nr. 30): "Beispiel prüfen" simulates the saved draft without
+  // booking and names shortage, optional positions and open decisions.
+  const { calls } = setup({
+    documents: [draft],
+    products: [
+      {
+        ...catalogProducts[0],
+        resources: [{ id: 'res-box', name: 'Fiktive Box' }],
+      },
+      catalogProducts[1],
+    ],
+    initial: {
+      ...detail(),
+      lines: [{ ...line, productId: 'product-net', quantity: 2 }],
+    },
+    simulation: () =>
+      Response.json({
+        reason: 'ok',
+        period: {
+          startsAt: '2031-04-29T22:00:00Z',
+          endsAt: '2031-04-30T22:00:00Z',
+        },
+        rows: [
+          {
+            resourceId: 'res-box',
+            name: 'Fiktive Box',
+            needed: 2,
+            free: 1,
+            missing: 1,
+            startsAt: '2031-04-28T22:00:00Z',
+            endsAt: '2031-05-01T22:00:00Z',
+          },
+        ],
+        optional: [
+          { productId: 'p-2', name: 'Fiktive Extra-Box', quantity: 1 },
+        ],
+        unlinked: [{ productId: 'p-3', name: 'Fiktives Druckpaket' }],
+      }),
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Beispiel prüfen' }),
+  );
+  const dialog = await screen.findByRole('dialog', { name: 'Beispiel prüfen' });
+  expect(dialog.textContent).toContain(
+    'Fiktive Box: 2 nötig, 1 frei – 1 fehlt',
+  );
+  expect(dialog.textContent).toContain(
+    'Fiktive Extra-Box (1 ×) bleibt optional',
+  );
+  expect(dialog.textContent).toContain(
+    'Fiktives Druckpaket hat keine verknüpfte Ressource.',
+  );
+  expect(
+    calls.some(
+      (call) =>
+        call.url === '/api/v1/documents/doc-1/reservation-simulation' &&
+        call.method === 'GET',
+    ),
+  ).toBe(true);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Schließen' }));
+  expect(screen.queryByRole('dialog', { name: 'Beispiel prüfen' })).toBeNull();
+});
+
+test('the example button waits for unsaved changes', async () => {
+  // The simulation reads the saved document, so untyped changes disable the
+  // button with a visible reason instead of simulating a stale state.
+  setup({
+    documents: [draft],
+    initial: { ...detail(), lines: [{ ...line, productId: 'product-net' }] },
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  const button = await screen.findByRole('button', { name: 'Beispiel prüfen' });
+  expect(button).toHaveProperty('disabled', false);
+  fireEvent.change(screen.getByLabelText('Betreff'), {
+    target: { value: 'Fiktiv geändert' },
+  });
+  expect(button).toHaveProperty('disabled', true);
+  expect(button).toHaveProperty('title', 'Änderungen zuerst speichern');
+});
+
+test('the example dialog explains a missing event date and an empty draft', async () => {
+  setup({
+    documents: [draft],
+    initial: { ...detail(), lines: [{ ...line, productId: 'product-net' }] },
+    simulation: () =>
+      Response.json({
+        reason: 'event_date_missing',
+        period: null,
+        rows: [],
+        optional: [],
+        unlinked: [],
+      }),
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Beispiel prüfen' }),
+  );
+  const dialog = await screen.findByRole('dialog', { name: 'Beispiel prüfen' });
+  expect(dialog.textContent).toContain(
+    'Dem Event fehlt ein Datum. Ohne Datum reserviert nichts automatisch.',
+  );
+});
+
+test('a draft without linked positions says it reserves nothing', async () => {
+  setup({
+    documents: [draft],
+    initial: { ...detail(), lines: [{ ...line, productId: 'product-net' }] },
+    simulation: () =>
+      Response.json({
+        reason: 'ok',
+        period: {
+          startsAt: '2031-04-29T22:00:00Z',
+          endsAt: '2031-04-30T22:00:00Z',
+        },
+        rows: [],
+        optional: [],
+        unlinked: [],
+      }),
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Beispiel prüfen' }),
+  );
+  const dialog = await screen.findByRole('dialog', { name: 'Beispiel prüfen' });
+  expect(dialog.textContent).toContain('Diese Positionen reservieren nichts.');
+});
+
+test('a failed example check says so in the dialog', async () => {
+  setup({
+    documents: [draft],
+    initial: { ...detail(), lines: [{ ...line, productId: 'product-net' }] },
+    simulation: () => Response.json({ error: 'unavailable' }, { status: 500 }),
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Beispiel prüfen' }),
+  );
+  const dialog = await screen.findByRole('dialog', { name: 'Beispiel prüfen' });
+  expect(dialog.textContent).toContain(
+    'Die Beispielprüfung ist fehlgeschlagen.',
+  );
 });

@@ -28,6 +28,8 @@ import {
   productRepository,
   registerProductRoutes,
 } from '../../packages/core/src/products.js';
+import { resourceRepository } from '../../packages/core/src/resources.js';
+import { registerReservationSimulationRoutes } from '../../packages/core/src/resource-auto.js';
 import {
   registerContactRoutes,
   contactRepository,
@@ -191,6 +193,24 @@ async function offerDraftScenario(browser: Browser) {
       position: 2,
     });
     const productSnapshot = await products.list();
+    // DESIGN-65 (Nr. 30): one fictional box linked to the net product, so the
+    // saved draft has a real reservation example to simulate.
+    const box = await resourceRepository(pool, tenantId).save(actorId, {
+      name: 'Fictional E2E box',
+      code: 'E2E-BOX',
+      category: 'Fictional equipment',
+      description: '',
+      quantity: 1,
+      beforeDays: 1,
+      afterDays: 1,
+      blocked: false,
+      state: 'active',
+      position: 10,
+    });
+    await pool.query(
+      'INSERT INTO resource_products (tenant_id,resource_id,product_id) VALUES ($1,$2,$3)',
+      [tenantId, box.id, netProduct.id],
+    );
     const config = { origin, tenantId, mode: 'password' as const };
     const storage = {
       async put(key: string, bytes: Buffer) {
@@ -211,6 +231,7 @@ async function offerDraftScenario(browser: Browser) {
     registerMasterDataRoutes(app, pool, tenantId);
     registerResourceRoutes(app, pool, tenantId);
     registerProductRoutes(app, pool, tenantId);
+    registerReservationSimulationRoutes(app, pool, tenantId);
     registerContactRoutes(app, pool, tenantId);
     registerLocationRoutes(app, pool, tenantId);
     registerEventRoutes(app, pool, tenantId);
@@ -771,6 +792,11 @@ async function offerDraftScenario(browser: Browser) {
     await expect(netPosition.getByLabel('Beschreibung')).toBeFocused();
     await expect(netPosition.getByLabel('Menge')).toHaveValue('1');
     await expect(netPosition.getByLabel('Einheit')).toHaveValue('Stück');
+    // DESIGN-65 (Nr. 30): the linked product names its resource right in the
+    // row, before anything is saved or reserved.
+    await expect(netPosition).toContainText(
+      'Reserviert bei: Fictional E2E box · je 1 Stück',
+    );
     // UI-BKP-11: the net catalog price joins the gross document converted
     // (100,00 € net at 19 % is 119,00 € gross); one switch rules the basis.
     await expect(
@@ -994,6 +1020,33 @@ async function offerDraftScenario(browser: Browser) {
     await expect(editor.getByRole('status')).toContainText(
       'Änderungen gespeichert.',
     );
+
+    // DESIGN-65 (Nr. 30): the example check reads the saved draft, reports
+    // needed, free and open decisions, and books nothing.
+    await expect(
+      editor.getByRole('button', { name: 'Beispiel prüfen' }),
+    ).toBeEnabled();
+    await editor.getByRole('button', { name: 'Beispiel prüfen' }).click();
+    const exampleDialog = editor.getByRole('dialog', {
+      name: 'Beispiel prüfen',
+    });
+    await expect(exampleDialog).toBeVisible();
+    await expect(exampleDialog).toContainText(
+      'Fictional E2E box: 1 nötig, 1 frei – gedeckt',
+    );
+    await expect(exampleDialog).toContainText(
+      'Fictional gross product hat keine verknüpfte Ressource.',
+    );
+    await exampleDialog.getByRole('button', { name: 'Schließen' }).click();
+    await expect(exampleDialog).toHaveCount(0);
+    expect(
+      (
+        await pool.query(
+          'SELECT count(*)::int AS n FROM reservations WHERE tenant_id=$1',
+          [tenantId],
+        )
+      ).rows[0]!.n,
+    ).toBe(0);
 
     const persisted = async () =>
       (
@@ -1350,30 +1403,36 @@ async function offerDraftScenario(browser: Browser) {
       editor.getByText('Gespeicherter Gesamtbetrag: 574,40 €'),
     ).toBeVisible();
 
-    const emptyCatalogRoute = (route: Route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: '[]',
-      });
-    await context.route('**/api/v1/products', emptyCatalogRoute);
+    // DESIGN-65 (Nr. 30): the catalog the reservation note needed is already
+    // loaded, so the picker reuses it and opening it fetches nothing again.
+    // The empty catalog state stays covered by the component tests.
+    let catalogRefetches = 0;
+    const countingCatalogRoute = (route: Route) => {
+      catalogRefetches++;
+      return route.continue();
+    };
+    await context.route('**/api/v1/products', countingCatalogRoute);
     await editor.getByRole('button', { name: 'Produkt hinzufügen' }).click();
+    const cachedPicker = editor.getByRole('dialog', {
+      name: 'Produkt auswählen',
+    });
+    await expect(cachedPicker).toBeVisible();
     await expect(
-      editor.getByText('Keine aktiven Produkte im Katalog.'),
+      cachedPicker.getByRole('checkbox', { name: /Fictional net product/ }),
     ).toBeVisible();
-    const emptyCatalogAxe = await new AxeBuilder({ page })
+    expect(catalogRefetches).toBe(0);
+    const cachedCatalogAxe = await new AxeBuilder({ page })
       .include('.offer-draft-editor')
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
       .analyze();
-    expect(emptyCatalogAxe.violations).toEqual([]);
-    await editor
-      .getByRole('dialog', { name: 'Produkt auswählen' })
+    expect(cachedCatalogAxe.violations).toEqual([]);
+    await cachedPicker
       .getByRole('button', { name: 'Schließen' })
       .click();
     await expect(
       editor.getByRole('dialog', { name: 'Produkt auswählen' }),
     ).toHaveCount(0);
-    await context.unroute('**/api/v1/products', emptyCatalogRoute);
+    await context.unroute('**/api/v1/products', countingCatalogRoute);
     let previewBytes: Buffer | undefined;
     await context.route(
       '**/api/v1/documents/' + draftId + '/preview',

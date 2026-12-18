@@ -8,7 +8,7 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
-- [ ] DESIGN-65 (Produkte/Reservierungen) – `feat: simulate what an offer would reserve`.
+- [x] DESIGN-65 (Produkte/Reservierungen) – `feat: simulate what an offer would reserve`.
       UX-Prüfung Nr. 30: „Beispiel prüfen“ simuliert, welche Ressource der
       Angebot-Entwurf für sein Event mit welcher Menge reservieren würde,
       ohne zu buchen. Vor dem Angebot ist klar, welche Position welche Box

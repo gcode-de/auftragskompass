@@ -890,6 +890,23 @@ die Kontextspalten `.event-context` (ab 1024 px) und `.files-context` (ab
 wenn ihre `.workspace-page` sichtbar ist; Spaltentitel `.context-title` ist
 rein visuell (`aria-hidden`), die h1 bleibt die einzige Seitenüberschrift.
 
+### Reservierungssimulation im Entwurf (DESIGN-65, Nr. 30)
+
+Jede Produktposition im Angebot-Entwurf nennt „Reserviert bei: …“ direkt in
+der Zeile: die verknüpften Ressourcennamen, kommagetrennt, plus „je
+<Menge> <Einheit>“ aus den Angaben der Position; optionale Positionen tragen
+„– bleibt optional“ dahinter. Die Verknüpfungen kommen aus `resources` je
+Produkt der Katalogliste; der Katalog lädt proaktiv, sobald der Entwurf
+Produktpositionen trägt, sonst bleibt der Picker bedarfsgesteuert. Der Knopf
+„Beispiel prüfen“ im Kopf der Positionen öffnet den Lese-Dialog
+(`ModalDialog`): Er fragt `GET /api/v1/documents/:id/reservation-simulation`
+für den **gespeicherten** Entwurf und benennt je Ressource „X nötig, Y frei –
+Z fehlt“ bzw. „ gedeckt“, optionale Positionen und Produktpositionen ohne
+Ressource als offene Entscheidung. Bei fehlendem Eventdatum oder inaktivem
+Event erklärt der Dialog den Grund; reserviert, taskt und auditiert nichts.
+Ungespeicherte Änderungen sperren den Knopf mit dem Hinweis
+„Änderungen zuerst speichern“.
+
 ### Postfach
 
 Die Ordnernavigation steht auf breiten Bildschirmen links neben Liste und
