@@ -8,6 +8,21 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [ ] DESIGN-65 (Produkte/Reservierungen) – `feat: simulate what an offer would reserve`.
+      UX-Prüfung Nr. 30: „Beispiel prüfen“ simuliert, welche Ressource der
+      Angebot-Entwurf für sein Event mit welcher Menge reservieren würde,
+      ohne zu buchen. Vor dem Angebot ist klar, welche Position welche Box
+      reservieren würde und welche optional bleibt; das Ergebnis gliedert
+      sich nach benötigter Menge, möglichen Einheiten und offenen
+      Entscheidungen und nutzt dieselbe Fachlogik wie die echte Belegung.
+      Die Simulation ist leseend: keine Reservierung, keine Aufgabe. Erste
+      Einheit (30a): leseender Simulations-Endpoint mit Integrations tests
+      für Menge 2 bei nur einer freien Einheit, deaktivierte Einheiten,
+      gesperrte Ressource, fehlendes Datum, inaktives Event, Tenant-
+      Isolierung sowie 401/404. Zweite Einheit (30b): „Reserviert bei …“
+      je Produktposition im Entwurf. Dritte Einheit (30c): Dialog „Beispiel
+      prüfen“ mit dem gegliederten Ergebnis und fiktivem Beispiel.
+
 - [x] DESIGN-64 (Events/Produkte) – `feat: explain event removal and restore in dialogs`.
       UX-Prüfung Nr. 29: Folgen von Archivieren, Löschen und Wiederherstellen
       zeigen. Pro Aktion nennen, was erhalten bleibt, was entfällt und welcher
