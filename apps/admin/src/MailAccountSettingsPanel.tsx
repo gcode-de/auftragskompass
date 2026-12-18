@@ -116,7 +116,7 @@ export function MailAccountSettingsPanel({ csrfToken }: { csrfToken: string }) {
 
   return (
     <>
-      <section aria-label="Postfächer">
+      <section id="mail-accounts" aria-label="Postfächer" tabIndex={-1}>
         <h2>Postfächer</h2>
         <p>
           Über ein Postfach versendest du Mails; mit IMAP-Host landen auch die

@@ -931,7 +931,12 @@ Signaturen (E-Mail), Absenderlogo (Dokument-Layout), Fristen
 Signatur, Absendermail oder USt. Jeder Zieltreffer zeigt „Ziel“ mit seinem
 Bereich als Zweitzeile und ersetzt den nackten Flächentreffer derselben Seite;
 die leere Anfrage bleibt die schlichte Flächenliste. Gesucht wird nur in diesen
-bekannten Begriffen.
+bekannten Begriffen. Die Auswahl steuert die Zielstelle an: Der Treffer führt
+auf `#<Bereich>?ziel=<Anker>`, die Zielsektive wird sichtbar gescrollt und
+fokussiert (`tabindex="-1"` auf den Anker); dieselbe Adresse funktioniert direkt
+im Adressfeld, der Zurück-Schritt trifft die vorige Zielstelle wieder, und
+ungespeicherte Änderungen fragt der vorhandene Navigations-Guard vor dem
+Weiterwechsel ab.
 
 ### Postfach
 

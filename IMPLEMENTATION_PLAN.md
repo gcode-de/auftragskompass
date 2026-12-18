@@ -8,7 +8,7 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
-- [ ] DESIGN-67 (Einstellungen) – `feat: guide the settings search to concrete goals`.
+- [x] DESIGN-67 (Einstellungen) – `feat: guide the settings search to concrete goals`.
       UX-Prüfung Nr. 32: Die vorhandene Einstellungssuche erhält Synonyme und
       konkrete Ziele wie Absenderlogo, Mailkonten, Signaturen, Fristen,
       Nummernkreise oder Steuersatz; jeder Treffer zeigt Ziel und Bereich, die

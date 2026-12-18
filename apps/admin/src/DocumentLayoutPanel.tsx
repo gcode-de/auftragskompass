@@ -648,7 +648,7 @@ export function DocumentLayoutPanel({
     disabled = busy || loading || blocked || loadError;
 
   return (
-    <section id="document-layout" aria-label="Dokumentlayout">
+    <section id="document-layout" aria-label="Dokumentlayout" tabIndex={-1}>
       <h2>Dokumentlayout</h2>
       <p>
         Absender, Schrift und Druckdarstellung gelten für neu erzeugte

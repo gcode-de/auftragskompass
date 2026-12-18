@@ -199,7 +199,7 @@ export function VatSettingsPanel({
 
   const locked = busy || stale;
   return (
-    <section id="vat-settings" aria-label="Mehrwertsteuer">
+    <section id="vat-settings" aria-label="Mehrwertsteuer" tabIndex={-1}>
       <h2>Mehrwertsteuer</h2>
       <p>
         Setze den allgemeinen MwSt.-Satz oder stelle auf die

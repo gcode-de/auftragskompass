@@ -443,7 +443,11 @@ test('settings finder matches tasks from a compact phone and desktop', async ({
     await expect(finder.getByRole('link')).toHaveCount(17);
     await search.fill('logo');
     const result = finder.getByRole('link', { name: /Dokument-Layout/ });
-    await expect(result).toHaveAttribute('href', '#settings-document-layout');
+    await expect(result).toHaveAttribute(
+      'href',
+      // DESIGN-67: the goal hit aims at the layout heading.
+      '#settings-document-layout?ziel=document-layout',
+    );
     await expect(finder.getByRole('link')).toHaveCount(1);
     expect(
       await finder.evaluate((node) => node.scrollWidth - node.clientWidth),
@@ -470,4 +474,35 @@ test('settings finder matches tasks from a compact phone and desktop', async ({
   await search.press('Enter');
   await expect(page).toHaveURL(/#settings-mail$/);
   await expect(finder).toBeHidden();
+});
+
+test('settings finder aims goal headings and returns on the back step (DESIGN-67)', async ({
+  page,
+}) => {
+  await open(page);
+  await page.goto('/#settings');
+  await page.getByRole('button', { name: 'Einstellungen suchen' }).click();
+  const finder = page.getByRole('dialog', { name: 'Einstellungen suchen' });
+  const search = finder.getByRole('searchbox');
+  // A clicked goal aims at its heading and focuses it.
+  await search.fill('Signatur');
+  await finder.getByRole('link', { name: /Signaturen/ }).click();
+  await expect(page).toHaveURL(/#settings-mail\?ziel=mail-signatures/);
+  await expect(page.locator('#mail-signatures')).toBeFocused();
+  await expect(
+    page.getByRole('heading', { name: 'E-Mail-Signaturen' }),
+  ).toBeVisible();
+  // Enter submits the single goal result from the keyboard.
+  await page.getByRole('button', { name: 'Einstellungen suchen' }).click();
+  await search.fill('Steuersatz');
+  await search.press('Enter');
+  await expect(page).toHaveURL(/#settings-vat\?ziel=vat-settings/);
+  await expect(page.locator('#vat-settings')).toBeFocused();
+  // The browser back step returns to the previous aim.
+  await page.goBack();
+  await expect(page).toHaveURL(/#settings-mail\?ziel=mail-signatures/);
+  await expect(page.locator('#mail-signatures')).toBeFocused();
+  // A direct address aims at the goal without opening the finder.
+  await page.goto('/#settings-templates?ziel=document-deadlines-title');
+  await expect(page.getByRole('heading', { name: 'Fristen' })).toBeFocused();
 });
