@@ -5048,7 +5048,7 @@ async function signInScenario(
       const areaBar = narrowRecord.getByRole('navigation', {
         name: 'Bereiche des Events',
       });
-      await expect(areaBar.getByRole('button')).toHaveCount(5);
+      await expect(areaBar.getByRole('button')).toHaveCount(6);
       expect((await areaBar.boundingBox())!.height).toBeLessThan(100);
       const aside = narrowRecord.locator('details.event-aside');
       await expect(aside).not.toHaveAttribute('open', '');

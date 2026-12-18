@@ -6178,9 +6178,15 @@ a.offer-draft-preview {
     margin: 0;
     padding: 0.5rem 0.5rem var(--record-nav-bottom-padding);
     display: grid;
-    /* Give the long German labels space even at 320px. */
-    grid-template-columns: 1fr 1.35fr 1fr 1fr 1.15fr;
+    /* One compact row for every area, however many they are: each label keeps
+       its natural width, a narrow one stays a 44px tap target, and the row
+       scrolls sideways only where even that exceeds the viewport. DESIGN-59
+       added the sixth area; the reserved 6rem page padding assumes one row. */
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(44px, max-content);
+    justify-content: space-between;
     column-gap: 0.125rem;
+    overflow-x: auto;
     background: var(--surface);
     border-top: 1px solid var(--border);
   }
