@@ -8,6 +8,17 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [ ] DESIGN-69 (Zugriff/Abos) – `feat: confirm access and feed changes with their effect`.
+      UX-Prüfung Nr. 34: Vor „Sperren“, „Abo widerrufen“ und „Link erneuern“
+      Ziel, Wirkung und nächste nötige Handlung benennen; nach dem Erneuern
+      den neuen Link gezielt kopieren und den abgelösten Link als ungültig
+      markieren. Keine Tokens in Logs, Screenshots oder Berichten; keine
+      automatische Weitergabe. Erste Einheit (34a): Bestätigungsdialog für
+      „Sperren“ in `AccessPanel.tsx`. Zweite Einheit (34b): Widerrufs- und
+      Erneuerungs-Dialoge in `CalendarFeedsPanel.tsx` plus Kopier-Aktion für
+      den neuen Link. Die Passwortänderung bleibt formbasiert (mehrstufig,
+      Wirkung steht im Hinweis).
+
 - [ ] DESIGN-68 (Import/Export) – `feat: clarify import scope and group import problems`.
       UX-Prüfung Nr. 33: Vor dem Export den tatsächlichen Umfang nennen und
       Importfehler nach Ursache gruppieren; nach Übernahme die

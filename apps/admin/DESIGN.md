@@ -958,6 +958,15 @@ Listen-Endpunkt den gesamten Bestand bestätigt; ohne belastbare Antwort bleibt
 die Zahl weg und der Hinweistext „unabhängig von gesetzten Filtern“ trägt den
 Umfang allein.
 
+### Sperren bestätigt (DESIGN-69, Nr. 34)
+
+„Sperren“ neben einem freigegebenen Konto öffnet denselben Bestätigungsdialog
+wie eine Positionslöschung: Die Überschrift nennt das Zielkonto, der Text die
+Wirkung (alle Sitzungen enden sofort) und den Folgeschritt (Freigabe jederzeit
+wieder erteilbar). „Abbrechen“ trägt den Erstfokus und verändert nichts; erst
+die Bestätigung sendet den Sperraufrag mit CSRF. „Freigeben“ bleibt direkt,
+weil es keine Sitzung beendet.
+
 ### Postfach
 
 Die Ordnernavigation steht auf breiten Bildschirmen links neben Liste und
