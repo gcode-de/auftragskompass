@@ -1426,9 +1426,7 @@ async function offerDraftScenario(browser: Browser) {
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
       .analyze();
     expect(cachedCatalogAxe.violations).toEqual([]);
-    await cachedPicker
-      .getByRole('button', { name: 'Schließen' })
-      .click();
+    await cachedPicker.getByRole('button', { name: 'Schließen' }).click();
     await expect(
       editor.getByRole('dialog', { name: 'Produkt auswählen' }),
     ).toHaveCount(0);
