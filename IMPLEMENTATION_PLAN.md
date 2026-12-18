@@ -8,6 +8,18 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [ ] DESIGN-63 (Ressourcen) – `feat: prepare a block time from the calendar`.
+      UX-Prüfung Nr. 28: Kalender und Sperrzeiten verbinden. Aus einer
+      Einheit am gewählten Tag „Sperrzeit vorbereiten" mit übernommenem
+      Zeitraum, Grund und Vorschau auf Konflikte öffnen; Rückkehr zu Datum
+      und Ansicht. Erste Einheit (28a): Die Kalender-API nennt je Einheit
+      ihr `resourceId` für den Deep-Link, plus Integrationstest. Zweite
+      Einheit (28b): Die Zell-Aktion „Sperrzeit vorbereiten" (Tastatur und
+      Touch) öffnet den vorhandenen Sperrzeitdialog mit Einheit und
+      Zeitraum. Dritte Einheit (28c): Konflikte werden vor dem Speichern
+      am Zeitraum erklärt; parallele Buchung zwischen Vorschau und
+      Speichern bleibt durch den Ausschlussconstraint ausgeschlossen.
+
 - [x] DESIGN-62 (Ressourcen) – `feat: show the order folder's state and path`.
       UX-Prüfung Nr. 27: Auftragsordner auffindbar machen. Für berechtigte
       Buchungen genau eine passende Zustandszeile: kopierbarer Pfad,

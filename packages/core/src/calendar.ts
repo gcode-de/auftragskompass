@@ -182,6 +182,9 @@ export function calendarRepository(pool: Pool, tenantId: string) {
           const units = await tx
             .select({
               id: resourceUnits.id,
+              // DESIGN-63 (Nr. 28): the owning resource, so a calendar cell
+              // can deep-link into that resource's record.
+              resourceId: resourceUnits.resourceId,
               name: resources.name,
               code: resources.code,
               ordinal: resourceUnits.ordinal,
@@ -272,6 +275,8 @@ export function registerCalendarRoutes(
   };
   const unitFields = {
     id: string,
+    // DESIGN-63 (Nr. 28): the owning resource for the calendar deep link.
+    resourceId: string,
     name: string,
     code: string,
     ordinal: { type: 'integer' },

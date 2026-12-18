@@ -45,6 +45,8 @@ type Calendar = {
   }[];
   units: {
     id: string;
+    // DESIGN-63 (Nr. 28): the owning resource, for the block deep link.
+    resourceId: string;
     name: string;
     code: string;
     ordinal: number;
