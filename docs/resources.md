@@ -56,3 +56,9 @@ Reservationen mit Zustand `blocked` umgesetzt und werden im selben
 im Ressourcenbereich, hinter der bewusst zu öffnenden Offenlegung
 „Sperrverwaltung öffnen/schließen“; Details siehe [Reservierungsmodell](reservations.md)). Das
 allgemeine Sperrkennzeichen im Stamm bleibt davon unabhängig ein Stammdatenzustand.
+Vor dem Speichern nennt `GET /api/v1/resource-blocks/conflicts` die
+Überschneidungen am Zeitraum (DESIGN-63, Nr. 28): harte Belegungen (`booked`,
+`blocked`) und gültige Vormerkungen, halboffen wie der Exclusion-Constraint –
+ein Randkontakt am Periodenanfang oder -ende ist keine Überschneidung.
+Abgelaufene Vormerkungen zählen nicht, ein fremder Mandant bleibt unsichtbar,
+und ein unvollständiger Zeitraum antwortet 400.
