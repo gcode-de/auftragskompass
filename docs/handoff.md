@@ -1,5 +1,27 @@
 # Projektübergabe AuftragsKompass
 
+## Aktueller Stand, 18.12.2026 (UX-Review-Stack DESIGN-71 bis 77)
+
+- **Nutzerwunsch „Hauptkontakt aus dem Event anlegen" (DESIGN-71):** Im
+  Event-Record öffnet „Neuen Kunden anlegen" das einzige Kontaktformular im
+  Anlegen-Modus; der gespeicherte Kontakt (auch ein Dubletten-Treffer) wird
+  sofort als Hauptkontakt zugeordnet und über den Inline-Speicherweg
+  gesichert.
+- **Review-Stack (alle mit RED-Test, vollen Gates, DESIGN.md-Beleg):**
+  DESIGN-72 (die Anlage-Meldung verschwindet bei neuer Kontaktwahl),
+  DESIGN-73 (Prüflisten-Retries werden `secondary-action`, keine
+  Primary-Wand), DESIGN-74 (Kalenderlink markiert sich beim Fokus),
+  DESIGN-75/76/77 (Retry-/Kopier-Buttons benennen ihre Stufe
+  `tertiary-action`/`secondary-action` konsequent; Ausnahme: der
+  EventDetails-Recovery-Button bleibt bewusst dominant). H036 („eine
+  dominante Primary-Aktion pro Abschnitt") ist damit über alle gebauten
+  Flächen konsistent; der System-Scan der Buttons ohne Tier-Klasse fand
+  nur noch bewusst dominante Einzel-Aktionen.
+- **Stage-Deployment:** Der Betreiber bestätigt, dass das Deployment auf
+  dem Host automatisch läuft (Updater auf grüne Main-Stände). Manuelle
+  Stage-Auslieferung aus dem Stage-Branch bleibt beim Betreiber bzw. nach
+  Merge-Entscheidung; keine Produktionsdienste.
+
 ## Aktueller Stand, 18.12.2026 (UX-Prüfung 23–35 abgeschlossen, Stage-Branch)
 
 - **Fertig (Branch `codex/kompass-vereinfachen`, CI grün):** Die komplette
