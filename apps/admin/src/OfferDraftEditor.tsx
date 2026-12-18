@@ -2770,7 +2770,7 @@ export function OfferDraftEditor({
       {removeCandidate && (
         <PositionRemoveDialog
           position={removeCandidate.title}
-          message="Die Position wird mit ihren Angaben erst beim Speichern aus dem Dokument entfernt."
+          message="Die Position wird mit ihren Angaben erst beim Speichern aus dem Dokument entfernt. Der Produktkatalog bleibt unberührt: Produkte werden dort archiviert oder gelöscht, nicht hier."
           onConfirm={confirmRemove}
           onCancel={cancelRemove}
         />

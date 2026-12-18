@@ -3978,6 +3978,13 @@ test('removing a position asks first and cancelling keeps it', async () => {
   const dialog = screen.getByRole('dialog', {
     name: 'Position 1 entfernen?',
   });
+  // DESIGN-64 (Nr. 29): removing a draft position stays inside the event –
+  // the product catalogue is untouched and archives or deletes products
+  // there, not here.
+  expect(dialog.textContent).toMatch(
+    /erst beim Speichern aus dem Dokument entfernt/,
+  );
+  expect(dialog.textContent).toMatch(/Produktkatalog bleibt unberührt/);
   expect(screen.getAllByLabelText('Beschreibung')).toHaveLength(2);
   expect(document.activeElement).toBe(
     within(dialog).getByRole('button', { name: 'Abbrechen' }),

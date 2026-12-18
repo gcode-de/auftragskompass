@@ -15,10 +15,15 @@
       konkreten Folgen und eine sichere Abbruchaktion. Erste
       Einheit (29a): Dialog für Event-Löschen und Wiederherstellen nennt den
       betroffenen Eintrag samt Status und konkrete Folgen; nach der
-      Wiederherstellung bietet „Ressourcen prüfen" die Akte im
-      Ressourcenbereich an. Zweite Einheit (29b): Bei genutzten Produkten
-      direkt „Archivieren" anbieten; „Vom Event lösen" und „global
-      archivieren" klar trennen. Dritte Einheit (29c): Rückgängig nur bei
+      Wiederherstellung bietet „Ressourcen prüfen“ die Akte im
+      Ressourcenbereich an. Zweite Einheit (29b): Lösch-Dialog im Katalog
+      nennt die Folgen klar (entfernt aus dem Katalog, ohne UI-Weg
+      zurückholbar, Belege behalten Referenz und gespeicherte Werte);
+      der Position-Entfernen-Dialog im Entwurf trennt Event vom Katalog
+      („Produktkatalog bleibt unberührt“). Der alte product_in_use-Zweig
+      entfällt, da b266526 genutzte Produkte regulär entfernt; die drei
+      Fälle (vom Event lösen, global archivieren, Event wiederherstellen)
+      sind getrennt getestet. Dritte Einheit (29c): Rückgängig nur bei
       tatsächlich reversiblen Aktionen, Angleichung der Datei-Archivierung.
 
 - [x] DESIGN-63 (Ressourcen) – `feat: prepare a block time from the calendar`.
