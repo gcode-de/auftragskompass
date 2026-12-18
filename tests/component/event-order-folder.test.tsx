@@ -27,6 +27,11 @@ test('the ready folder shows the path and offers copying it', async () => {
   expect(card.querySelector('code')!.textContent).toBe('Aufträge/' + path);
   expect(fetcher).toHaveBeenCalledWith('/api/v1/events/event-1/order-folder');
   // The copy button offers the full relative path, not just the tail.
+  // A copy action names its quiet tier like the calendar copy (DESIGN-76).
+  expect(
+    (screen.getByRole('button', { name: 'Pfad kopieren' }) as HTMLButtonElement)
+      .className,
+  ).toContain('secondary-action');
   fireEvent.click(screen.getByRole('button', { name: 'Pfad kopieren' }));
   expect(await screen.findByText('Pfad kopiert.')).toBeTruthy();
   expect(writeText).toHaveBeenCalledWith('Aufträge/' + path);
@@ -63,6 +68,11 @@ test('a load failure says the status is unknown and offers a re-check', async ()
   );
   const view = render(<EventOrderFolder eventId="event-1" csrfToken="csrf" />);
   expect(await screen.findByText(/Status unbekannt/)).toBeTruthy();
+  // A re-check stays a quiet tier like every other retry (DESIGN-76/H036).
+  expect(
+    (screen.getByRole('button', { name: 'Erneut prüfen' }) as HTMLButtonElement)
+      .className,
+  ).toContain('tertiary-action');
   // The re-check loads again and shows the folder once it answers.
   vi.stubGlobal('fetch', answer({ path, state: 'ready' }));
   fireEvent.click(screen.getByRole('button', { name: 'Erneut prüfen' }));

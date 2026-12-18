@@ -76,7 +76,13 @@ export function EventOrderFolder({
             <code ref={code}>Aufträge/{view.path}</code>
           </p>
           <p>
-            <button type="button" onClick={() => void copy()}>
+            {/* DESIGN-76: copy names the quiet tier like the calendar copy,
+                the re-check the retry tier like the rest of the admin. */}
+            <button
+              type="button"
+              className="secondary-action"
+              onClick={() => void copy()}
+            >
               Pfad kopieren
             </button>
           </p>
@@ -104,7 +110,7 @@ export function EventOrderFolder({
           <p>
             Status unbekannt. Der Ordner-Status konnte nicht geladen werden.
           </p>
-          <button type="button" onClick={load}>
+          <button type="button" className="tertiary-action" onClick={load}>
             Erneut prüfen
           </button>
         </>

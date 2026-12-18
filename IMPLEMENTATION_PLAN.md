@@ -8,6 +8,13 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-76 (Ordneraktionen benennen ihre Stufe) – `fix: name the action tiers in the event order folder`.
+      Review-Befund 18.12.2026: „Pfad kopieren" und „Erneut prüfen" im
+      Event-Ordnerstatus tragen keine Tier-Klasse und erscheinen in
+      Basis-Primärform. Konvention: Kopier-Aktionen sind `secondary-action`
+      (wie „Link kopieren" im Kalender-Panel), Erneut-Prüfen-Retries sind
+      `tertiary-action` (wie der Rest der Verwaltung, DESIGN-75/H036).
+
 - [x] DESIGN-75 (Retry-Buttons bleiben leise) – `fix: name the quiet tier on the inquiry retry buttons`.
       Review-Befund 18.12.2026: die Retry-Buttons „Erneut laden"
       (`InquiryPreview`) und „Originalanfrage erneut laden"

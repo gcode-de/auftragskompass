@@ -1000,7 +1000,9 @@ Schnellweg (DESIGN-74).
 
 Erneut-laden-Buttons sind ausnahmslos `tertiary-action` – auch die
 Vorschau- und Originalanfrage-Retries nennen damit ihre ruhige Stufe wie der
-Rest der Verwaltung (DESIGN-75, H036).
+Rest der Verwaltung (DESIGN-75, H036). Der Ordnerstatus folgt derselben
+Trennung: „Pfad kopieren" ist `secondary-action` wie die Kalender-Kopier-
+Aktion, „Erneut prüfen" ist `tertiary-action` wie jeder Retry (DESIGN-76).
 
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 
