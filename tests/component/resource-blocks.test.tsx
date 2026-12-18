@@ -1331,3 +1331,92 @@ test('a pending calendar prefill opens the management with unit and day', async 
   window.location.hash = '';
   sessionStorage.clear();
 });
+
+// DESIGN-63 (Nr. 28): the form previews its overlaps at the period before
+// saving; a calendar handover arrives with the period already complete.
+const conflictOverview = {
+  timeZone: 'Europe/Berlin',
+  units: [unit],
+  blocks: [],
+};
+function conflictFetcher(conflicts: unknown[]) {
+  return vi.fn(async (url: string, options?: RequestInit) => {
+    if (options) return Response.json(block);
+    if (String(url).includes('/conflicts')) return Response.json({ conflicts });
+    return Response.json(conflictOverview);
+  });
+}
+test('a complete period previews its conflicts before saving', async () => {
+  sessionStorage.setItem(
+    'ak:block-prefill',
+    JSON.stringify({
+      unitId: unit.id,
+      startsAt: '2030-10-26T22:00:00Z',
+      endsAt: '2030-10-27T23:00:00Z',
+    }),
+  );
+  window.location.hash = 'resources';
+  vi.stubGlobal(
+    'fetch',
+    conflictFetcher([
+      {
+        id: 'synthetic-conflict',
+        state: 'booked',
+        startsAt: '2030-10-27T08:00:00Z',
+        endsAt: '2030-10-27T10:00:00Z',
+        title: 'Fictional booking',
+      },
+    ]),
+  );
+  render(<ResourceBlocks csrfToken="csrf" />);
+  await waitFor(() => expect(blockDetails().open).toBe(true));
+  expect(
+    await screen.findByText(/Harte Überschneidung: Speichern wird abgelehnt/),
+  ).toBeTruthy();
+  expect(screen.getByText(/Gebucht – Fictional booking/)).toBeTruthy();
+  window.location.hash = '';
+  sessionStorage.clear();
+});
+
+test('a soft overlap with a hold keeps saving possible', async () => {
+  vi.stubGlobal(
+    'fetch',
+    conflictFetcher([
+      {
+        id: 'synthetic-hold',
+        state: 'hold',
+        startsAt: '2030-10-27T08:00:00Z',
+        endsAt: '2030-10-27T10:00:00Z',
+        title: 'Fictional hold',
+      },
+    ]),
+  );
+  await renderBlocks();
+  await fill();
+  // The preview only explains; nothing is written before an explicit save.
+  await screen.findByText(/Weiche Überschneidung/);
+  expect(screen.getByText(/Vormerkung – Fictional hold/)).toBeTruthy();
+});
+
+test('an incomplete period never queries the preview', async () => {
+  const fetcher = conflictFetcher([]);
+  vi.stubGlobal('fetch', fetcher);
+  await renderBlocks();
+  fireEvent.change(screen.getByLabelText('Zu sperrende Einheit'), {
+    target: { value: unit.id },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(
+    fetcher.mock.calls.filter(([url]) => String(url).includes('/conflicts')),
+  ).toHaveLength(0);
+  // Once the period is complete the preview confirms the empty result.
+  fireEvent.change(screen.getByLabelText('Sperrbeginn', { exact: true }), {
+    target: { value: '2030-10-27T10:00' },
+  });
+  fireEvent.change(screen.getByLabelText('Sperrende', { exact: true }), {
+    target: { value: '2030-10-27T12:00' },
+  });
+  expect(
+    await screen.findByText(/Keine Überschneidungen am Zeitraum/),
+  ).toBeTruthy();
+});
