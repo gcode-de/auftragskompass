@@ -1,5 +1,31 @@
 # Projektübergabe AuftragsKompass
 
+## Aktueller Stand, 18.12.2026 (UX-Prüfung 23–35 abgeschlossen, Stage-Branch)
+
+- **Fertig (Branch `codex/kompass-vereinfachen`, CI grün):** Die komplette
+  UX-Prüfung Nr. 23–35 aus `docs/AGENT-UEBERGABE.md` ist implementiert,
+  getestet und gepusht. Tickets DESIGN-66 bis DESIGN-70 im
+  `IMPLEMENTATION_PLAN.md` alle `[x]`. Zuletzt: Nr. 33 (Importbericht nach
+  Ursache gruppiert, Exportumfang am Link, Ressourcen-Prüfliste nach
+  Übernahme), Nr. 34 (Sperren/Abo widerrufen/Link erneuern mit
+  Bestätigungsdialog inkl. Ziel, Wirkung, Folgeschritt; Kopier-Aktion für den
+  neuen Kalenderlink), Nr. 35 (Browser-Zurück kehrt Filter, Position und
+  Fokus zum Ausgangstreffer zurück; belegte Lücke war der Fokus, gedeckt durch
+  `tests/e2e/work-context-return.spec.ts`).
+- **CI-FLAKE-02 kalibriert (18.12.2026):** Der `readyMs`-Budget im
+  auth-E2E (500 Datensätze) wurde messbasiert von 2000 auf 3000 ms gehoben:
+  lokal 608–775 ms, geteilter 4-Core-CI-Runner (2 Worker) 2290–2404 ms für
+  dieselben Seiten. Der 2-Load-Minimum bleibt; wirklich langsame Seiten
+  scheitern weiterhin deutlich darüber.
+- **Stage-Deployment offen (Blocker beim Betreiber):** Docker-Hub-Login
+  (`sgesang/auftragskompass-stage:admin-<SHA>` + `:latest`) und SSH-Key
+  (`~/.ssh/id_rsa.pub` auf pve1, 192.168.68.211) fehlen. Der Ablauf ist
+  verifiziert: `docker build --target admin` aus `infrastructure/Dockerfile`
+  mit `AK_BUILD_REVISION=<SHA>`, Konfig-Sicherung, `ak-test-admin`-Wechsel,
+  Vergleich SHA/Digest/aktive Revision. Keine Produktionsdienste.
+- **Auf Stage läuft weiterhin:** Admin `bbac1e6`, API `265198e` (laut
+  Übergabe); ein Deployment aus dem Stage-Branch hat nie stattgefunden.
+
 ## Aktueller Stand, 04.12.2026 (Kontaktformulare FORM-02 bis FORM-05)
 
 - **Fertig:** Kontaktformulare veröffentlichen (FORM-02), Formular-Baukasten
