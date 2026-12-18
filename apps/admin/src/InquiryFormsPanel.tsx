@@ -1135,6 +1135,35 @@ function PublishChangesDialog({
           ))}
         </ul>
       )}
+      {/* DESIGN-66 (Nr. 31): the fictional example names every answer's
+          target field on the way to the event takeover; it sends, reserves
+          and stores nothing. */}
+      <details>
+        <summary>Beispiel: Weg bis zur Eventübernahme</summary>
+        <p>
+          Fiktives Beispiel: es wird keine Anfrage gesendet, nichts reserviert
+          und nichts gespeichert.
+        </p>
+        <ul>
+          <li>Fiktiver Vorname und Nachname → Kontakt: Name</li>
+          <li>Fiktive E-Mail-Adresse → Kontakt: E-Mail</li>
+          <li>Fiktive Telefonnummer → Kontakt: Telefon</li>
+          <li>Fiktives Datum → Event: Veranstaltungsdatum</li>
+          <li>Fiktiver Ort → Event: Veranstaltungsort</li>
+          <li>Fiktives Paket → Event: Beschreibung (Paketwunsch)</li>
+          <li>Fiktiver Kommentar → Event: Beschreibung</li>
+          {(rows ?? [])
+            .filter((row) => row.status === 'added' && row.kind === 'custom')
+            .map((row) => (
+              <li key={row.name ?? row.label}>
+                {row.label} → Event: Beschreibung
+              </li>
+            ))}
+          <li>
+            Fiktive sehr lange Antwort → Nur im Original (vollständige Anfrage)
+          </li>
+        </ul>
+      </details>
       <div className="form-dialog-footer">
         <button type="button" className="secondary-action" onClick={onClose}>
           Abbrechen

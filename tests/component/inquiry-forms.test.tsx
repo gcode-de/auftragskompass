@@ -580,6 +580,104 @@ test('DESIGN-66: publishing first lists the changes and waits for a confirmation
   fireEvent.click(within(failed).getByRole('button', { name: 'Abbrechen' }));
 });
 
+test('DESIGN-66: the example shows the path to the event takeover', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') throw new TypeError('offline');
+      if (url === '/api/v1/inquiry-forms')
+        return Response.json([
+          {
+            id,
+            publicId: 'fotobox-bw-main',
+            name: 'Website-Anfrage',
+            createdAt: '2026-12-04T10:00:00.000Z',
+            submissions: 7,
+          },
+        ]);
+      if (url === '/api/v1/inquiry-forms/' + id + '/changes')
+        return Response.json({
+          published: false,
+          revision: null,
+          publishedAt: null,
+          rows: [
+            {
+              status: 'added',
+              kind: 'custom',
+              name: 'c_11111111',
+              label: 'Fiktive Botschaft',
+              changes: [],
+            },
+          ],
+        });
+      if (url === '/api/v1/inquiry-forms/' + id) return Response.json(form);
+      if (url === '/api/v1/website-inquiries/form-definition')
+        return Response.json(inquiryFormV1);
+      return new Response('{}', { status: 404 });
+    }),
+  );
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Veröffentlichen' }));
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Änderungen vor der Veröffentlichung',
+  });
+  expect(dialog.textContent).toContain('Neu: Fiktive Botschaft');
+  // The example is folded away and names every answer's target field.
+  const details = dialog.querySelector('details')!;
+  expect(details.open).toBe(false);
+  fireEvent.click(
+    within(dialog).getByText('Beispiel: Weg bis zur Eventübernahme'),
+  );
+  expect(details.open).toBe(true);
+  expect(dialog.textContent).toContain(
+    'Fiktive Botschaft → Event: Beschreibung',
+  );
+  expect(dialog.textContent).toContain('Kontakt: Name');
+  expect(dialog.textContent).toContain('Event: Veranstaltungsdatum');
+  expect(dialog.textContent).toContain('Event: Beschreibung (Paketwunsch)');
+  expect(dialog.textContent).toContain(
+    'Nur im Original (vollständige Anfrage)',
+  );
+  expect(dialog.textContent).toContain('es wird keine Anfrage gesendet');
+});
+
+test('DESIGN-66: an unchanged draft says that there are no field changes', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url === '/api/v1/inquiry-forms')
+        return Response.json([
+          {
+            id,
+            publicId: 'fotobox-bw-main',
+            name: 'Website-Anfrage',
+            createdAt: '2026-12-04T10:00:00.000Z',
+            submissions: 7,
+          },
+        ]);
+      if (url === '/api/v1/inquiry-forms/' + id + '/changes')
+        return Response.json({
+          published: false,
+          revision: null,
+          publishedAt: null,
+          rows: [],
+        });
+      if (url === '/api/v1/inquiry-forms/' + id) return Response.json(form);
+      if (url === '/api/v1/website-inquiries/form-definition')
+        return Response.json(inquiryFormV1);
+      return new Response('{}', { status: 404 });
+    }),
+  );
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Veröffentlichen' }));
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Änderungen vor der Veröffentlichung',
+  });
+  expect(dialog.textContent).toContain('Keine Feldänderungen.');
+  // The example stays available even without field changes.
+  expect(dialog.querySelector('details')).toBeTruthy();
+});
+
 test('loading failures offer a retry', async () => {
   vi.stubGlobal(
     'fetch',

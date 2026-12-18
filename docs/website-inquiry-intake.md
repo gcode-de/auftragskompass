@@ -642,7 +642,13 @@ gespeichert werden. „Veröffentlichen“ öffnet dafür den Dialog
 Bedingungen und eigenen Felder aus dem Diff-Endpoint (je Zeile Neu, Geändert
 oder Entfernt mit den geänderten Angaben), nennt bei fehlendem Vergleich den
 Fehler und veröffentlicht erst nach Bestätigung im Dialog; „Abbrechen“ und der
-Hintergrund verworfen (Nr. 31/DESIGN-66).
+Hintergrund verworfen (Nr. 31/DESIGN-66). Aufklappbar zeigt derselbe Dialog ein
+fiktives Beispiel „Weg bis zur Eventübernahme“: jede Beispielantwort nennt ihr
+Zielfeld (Kontakt: Name, E-Mail oder Telefon; Event: Veranstaltungsdatum,
+Veranstaltungsort, Beschreibung als Paketwunsch, Kommentar oder Antwort eines
+neu hinzugefügten eigenen Felds) oder „Nur im Original (vollständige Anfrage)“
+für zu lange Antworten. Das Beispiel löst keine Anfrage, Mail oder Reservierung
+aus.
 
 `GET /api/v1/inquiry-forms/:id/changes` (Administrator, leseend) vergleicht
 den gespeicherten Entwurf mit dem letzten veröffentlichten Stand – ohne

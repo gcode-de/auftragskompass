@@ -8,7 +8,7 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
-- [ ] DESIGN-66 (Formulare) – `feat: compare inquiry form changes before publishing`.
+- [x] DESIGN-66 (Formulare) – `feat: compare inquiry form changes before publishing`.
       UX-Prüfung Nr. 31: Vor der Veröffentlichung eine Änderungsliste
       geänderter Pflichtfelder, Bedingungen und eigener Felder zeigen und den
       Weg bis zur Eventübernahme mit einem fiktiven Beispiel nachzeichnen;

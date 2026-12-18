@@ -907,6 +907,22 @@ Event erklärt der Dialog den Grund; reserviert, taskt und auditiert nichts.
 Ungespeicherte Änderungen sperren den Knopf mit dem Hinweis
 „Änderungen zuerst speichern“.
 
+### Veröffentlichungsprüfung der Kontaktformulare (DESIGN-66, Nr. 31)
+
+„Veröffentlichen“ in der Hinweisleiste der Kontaktformulare öffnet nicht mehr
+direkt, sondern den Dialog „Änderungen vor der Veröffentlichung“. Er lädt
+leseend `GET /api/v1/inquiry-forms/:id/changes` und listet je Layout-Element
+„Neu/Geändert/Entfernt: <Bezeichnung> – <geänderte Angaben>“ (Pflicht,
+Bedingung, Bezeichnung, Platzhalter, Optionen, Breite, Typ, Text); ohne
+Veröffentlichung vergleicht er gegen das Standardformular. Kein Eintrag heißt
+„Keine Feldänderungen.“; ein scheiternder Vergleich nennt den Fehler im Dialog
+und lässt die bewusste Bestätigung trotzdem zu. Aufklappbar folgt das fiktive
+Beispiel „Weg bis zur Eventübernahme“ mit dem Zielfeld jeder Beispielantwort
+(Kontakt, Eventdatum, Ort, Paketwunsch, Beschreibung) oder „Nur im Original
+(vollständige Anfrage)“ für zu lange Antworten; es sendet, reserviert und
+speichert nichts. „Abbrechen“ und der Hintergrund verwerfen; die
+Veröffentlichung bleibt die eigene, explizite Aktion im Dialog.
+
 ### Postfach
 
 Die Ordnernavigation steht auf breiten Bildschirmen links neben Liste und
