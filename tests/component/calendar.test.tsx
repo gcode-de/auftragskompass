@@ -326,3 +326,29 @@ test('a slower earlier calendar response cannot overwrite the newer period', asy
   expect(screen.queryByText('Older')).toBeNull();
   expect(screen.getAllByText('Newer').length).toBeGreaterThan(0);
 });
+
+// DESIGN-63 (Nr. 28): the selected day's timeline cell offers "Sperrzeit
+// vorbereiten" and hands unit and day boundaries to the existing block
+// dialog through the pending prefill.
+test("the selected day's timeline cell offers preparing a block time", async () => {
+  window.location.hash = '';
+  sessionStorage.clear();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json(data)),
+  );
+  render(<CalendarPanel />);
+  await openOccupancy();
+  const action = screen.getByRole('button', {
+    name: /Sperrzeit vorbereiten/,
+  });
+  fireEvent.click(action);
+  expect(window.location.hash).toBe('#resources');
+  expect(JSON.parse(sessionStorage.getItem('ak:block-prefill')!)).toEqual({
+    unitId: 'synthetic-unit',
+    startsAt: '2030-10-26T22:00:00Z',
+    endsAt: '2030-10-27T23:00:00Z',
+  });
+  window.location.hash = '';
+  sessionStorage.clear();
+});

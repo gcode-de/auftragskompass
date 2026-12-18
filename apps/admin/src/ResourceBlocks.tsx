@@ -45,7 +45,14 @@ function intrinsicField(resolution: LocalTime, name: string) {
   return '';
 }
 type BlockUnit = Overview['units'][number];
-type BlockPrefill = { startsAt: string; endsAt: string } | null;
+// DESIGN-63 (Nr. 28): the calendar hands unit and day through this pending
+// prefill; the management consumes it once and removes it again.
+export const blockPrefillKey = 'ak:block-prefill';
+type BlockPrefill = {
+  unitId?: string;
+  startsAt: string;
+  endsAt: string;
+} | null;
 // The creation form keeps its own dirty flag inside, so remounting it with a
 // new key (after a confirmed save or an explicit adoption) clears both the
 // DOM values and that flag together.
@@ -87,7 +94,8 @@ function BlockForm({
         <legend>Zeitraum einer Einheit sperren</legend>
         <label>
           Zu sperrende Einheit
-          <select name="unitId" required defaultValue="">
+          {/* DESIGN-63: a calendar prefill arrives with its unit selected. */}
+          <select name="unitId" required defaultValue={prefill?.unitId ?? ''}>
             <option value="">Bitte wählen</option>
             {units.map((unit) => (
               <option
@@ -175,6 +183,41 @@ export function ResourceBlocks({ csrfToken }: { csrfToken: string }) {
     void refresh()
       .catch(() => setMessage('Sperren konnten nicht geladen werden.'))
       .finally(() => setLoading(false));
+  }, []);
+  // DESIGN-63 (Nr. 28): the calendar hands unit and day through the pending
+  // prefill. It is consumed exactly once, when the resources page becomes
+  // visible (hash switch) or on a mount that still carries the handover; the
+  // storage never survives that, so a reload cannot reopen it silently.
+  useEffect(() => {
+    const consume = () => {
+      if (window.location.hash.slice(1) !== 'resources') return;
+      const raw = sessionStorage.getItem(blockPrefillKey);
+      if (!raw) return;
+      sessionStorage.removeItem(blockPrefillKey);
+      let handed: { unitId?: string; startsAt?: string; endsAt?: string };
+      try {
+        handed = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      if (!handed.unitId || !handed.startsAt || !handed.endsAt) return;
+      setPrefill({
+        unitId: handed.unitId,
+        startsAt: handed.startsAt,
+        endsAt: handed.endsAt,
+      });
+      setDraftKey((current) => current + 1);
+      setDraft(true);
+      focusForm.current = true;
+      setOpen(true);
+    };
+    consume();
+    window.addEventListener('hashchange', consume);
+    window.addEventListener('popstate', consume);
+    return () => {
+      window.removeEventListener('hashchange', consume);
+      window.removeEventListener('popstate', consume);
+    };
   }, []);
   function clearFieldError(name: string) {
     const base = name.replace(/Choice$/, '');

@@ -1297,3 +1297,37 @@ test('the empty block list is announced inside the opened management only', asyn
   closeBlocks();
   expect(screen.queryByText('Noch keine zeitweisen Sperren.')).toBeNull();
 });
+
+// DESIGN-63 (Nr. 28): the calendar hands unit and day through the pending
+// prefill; the management opens by itself and consumes the handover once.
+test('a pending calendar prefill opens the management with unit and day', async () => {
+  sessionStorage.setItem(
+    'ak:block-prefill',
+    JSON.stringify({
+      unitId: unit.id,
+      startsAt: '2030-10-26T22:00:00Z',
+      endsAt: '2030-10-27T23:00:00Z',
+    }),
+  );
+  window.location.hash = 'resources';
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ ...overview, blocks: [] })),
+  );
+  render(<ResourceBlocks csrfToken="csrf" />);
+  await waitFor(() => expect(blockDetails().open).toBe(true));
+  expect(sessionStorage.getItem('ak:block-prefill')).toBeNull();
+  expect(
+    (screen.getByLabelText('Zu sperrende Einheit') as HTMLSelectElement).value,
+  ).toBe(unit.id);
+  expect(
+    (screen.getByLabelText('Sperrbeginn', { exact: true }) as HTMLInputElement)
+      .value,
+  ).toBe('2030-10-27T00:00');
+  expect(
+    (screen.getByLabelText('Sperrende', { exact: true }) as HTMLInputElement)
+      .value,
+  ).toBe('2030-10-28T00:00');
+  window.location.hash = '';
+  sessionStorage.clear();
+});

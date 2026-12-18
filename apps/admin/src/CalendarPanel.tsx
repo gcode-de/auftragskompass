@@ -1,5 +1,6 @@
 import { useStatusNames } from './status-names.js';
 import { EventViewNavigation } from './EventViewNavigation.js';
+import { blockPrefillKey } from './ResourceBlocks.js';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   emptyEventFilters,
@@ -819,6 +820,34 @@ export function CalendarPanel() {
                                 </p>
                               </div>
                             ))}
+                            {/* DESIGN-63 (Nr. 28): from the selected day a
+                                unit opens the existing block dialog with its
+                                day window already filled in. */}
+                            {day.date === agendaDate && unit.enabled && (
+                              <button
+                                type="button"
+                                className="tertiary-action"
+                                aria-label={
+                                  'Sperrzeit vorbereiten: ' +
+                                  unit.name +
+                                  ' · Einheit ' +
+                                  unit.ordinal
+                                }
+                                onClick={() => {
+                                  sessionStorage.setItem(
+                                    blockPrefillKey,
+                                    JSON.stringify({
+                                      unitId: unit.id,
+                                      startsAt: day.startsAt,
+                                      endsAt: day.endsAt,
+                                    }),
+                                  );
+                                  window.location.hash = 'resources';
+                                }}
+                              >
+                                Sperrzeit vorbereiten
+                              </button>
+                            )}
                           </td>
                         );
                       })}
