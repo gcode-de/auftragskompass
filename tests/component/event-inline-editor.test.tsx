@@ -2063,6 +2063,11 @@ test('malformed preview never releases the schedule and can be retried', async (
   fireEvent.blur(schedule);
   await screen.findByText(/Terminprüfung fehlgeschlagen/);
   expect(fetcher).toHaveBeenCalledTimes(1);
+  // A retry stays a quiet tier like every other retry in the admin (H036).
+  expect(
+    (screen.getByRole('button', { name: 'Erneut prüfen' }) as HTMLButtonElement)
+      .className,
+  ).toContain('tertiary-action');
   fireEvent.click(screen.getByRole('button', { name: 'Erneut prüfen' }));
   await waitFor(() =>
     expect(

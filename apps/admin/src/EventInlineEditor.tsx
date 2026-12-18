@@ -1341,8 +1341,11 @@ export const EventInlineEditor = forwardRef<
             </section>
           )}
           {scheduleError && !preview && (
+            /* DESIGN-77: a retry names the quiet tier like every other
+               retry in the admin (H036). */
             <button
               type="button"
+              className="tertiary-action"
               onClick={() => commitSchedule(scheduleGroup.current!)}
             >
               Erneut prüfen

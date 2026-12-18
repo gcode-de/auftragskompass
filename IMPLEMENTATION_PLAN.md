@@ -8,6 +8,15 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-77 (Termin-Retry benennt seine Stufe) – `fix: name the quiet tier on the schedule retry`.
+      Review-Befund 18.12.2026: der Retry „Erneut prüfen" in der
+      Terminprüfung des Inline-Editors ist der letzte Retry der Verwaltung
+      ohne Tier-Klasse und erscheint in Basis-Primärform. Er wird
+      `tertiary-action` wie jeder andere Retry (DESIGN-75/76, H036). Der
+      recovery-Button „Serverstand prüfen und Eingaben verwerfen" in
+      `EventDetails` bleibt bewusst dominant: im Fehlerzustand ist er die
+      einzige sichtbare Aktion und der Nutzer muss sie bewusst ausführen.
+
 - [x] DESIGN-76 (Ordneraktionen benennen ihre Stufe) – `fix: name the action tiers in the event order folder`.
       Review-Befund 18.12.2026: „Pfad kopieren" und „Erneut prüfen" im
       Event-Ordnerstatus tragen keine Tier-Klasse und erscheinen in
