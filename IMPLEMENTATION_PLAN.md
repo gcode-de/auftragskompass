@@ -8,6 +8,14 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-78 (Telegram-Deaktivierung bestätigen) – `fix: confirm disabling the telegram bot`.
+      UX-Audit 19.12.2026 (Bedienung/UX-Schritt 2): Die Deaktivierung des
+      Telegram-Bots war die einzige destruktive Aktion der Verwaltung ohne
+      Bestätigung – ein Klick beendete die Benachrichtigungen sofort. Sie
+      folgt jetzt dem etablierten `PositionRemoveDialog`-Muster (Ziel,
+      Wirkung, Folgeschritt; Abbrechen ist die sichere Wahl), wie Sperren
+      (DESIGN-69a) und Kalenderlink-Erneuerung (DESIGN-69b).
+
 - [x] DESIGN-77 (Termin-Retry benennt seine Stufe) – `fix: name the quiet tier on the schedule retry`.
       Review-Befund 18.12.2026: der Retry „Erneut prüfen" in der
       Terminprüfung des Inline-Editors ist der letzte Retry der Verwaltung

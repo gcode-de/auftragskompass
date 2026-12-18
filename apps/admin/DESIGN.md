@@ -1009,6 +1009,11 @@ Stufe (DESIGN-77). Ausnahme, bewusst nicht leise: der Recovery-Button
 „Serverstand prüfen und Eingaben verwerfen" ist im Fehlerzustand die
 einzige sichtbare Aktion und muss bewusst ausgelöst werden.
 
+Destruktive Aktionen bestätigen im Dialog: Nach dem UX-Audit am 19.12.2026
+nutzt auch die Telegram-Deaktivierung das `PositionRemoveDialog`-Muster
+(Ziel, Wirkung, Folgeschritt; „Abbrechen" ist die sichere Wahl) – wie Sperren
+und Kalenderlink-Erneuerung (DESIGN-78).
+
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 
 Suche → Event und Suche → Kontakt kehren per Browser-Zurück und Tastatur an

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { PositionRemoveDialog } from './PositionRemoveDialog.js';
 
 type TelegramSettings = {
   configured: boolean;
@@ -14,6 +15,9 @@ export function TelegramSettingsPanel({ csrfToken }: { csrfToken: string }) {
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState('');
   const [error, setError] = useState(false);
+  // DESIGN-78: disabling ends the notifications immediately, so the trigger
+  // only opens the established confirmation dialog (like DESIGN-69a/b).
+  const [confirmDisable, setConfirmDisable] = useState(false);
 
   async function load() {
     const response = await fetch('/api/v1/settings/telegram');
@@ -209,10 +213,24 @@ export function TelegramSettingsPanel({ csrfToken }: { csrfToken: string }) {
               className="secondary-action"
               type="button"
               disabled={busy}
-              onClick={() => void disable()}
+              onClick={() => setConfirmDisable(true)}
             >
               Telegram deaktivieren
             </button>
+          )}
+          {confirmDisable && settings.configured && (
+            <PositionRemoveDialog
+              position="Telegram"
+              heading="Telegram deaktivieren?"
+              confirmLabel="Deaktivieren"
+              busy={busy}
+              message="Die Benachrichtigungen über Telegram enden sofort. Du richtest den Bot jederzeit wieder ein: Bot-Token neu eingeben und speichern."
+              onConfirm={() => {
+                setConfirmDisable(false);
+                void disable();
+              }}
+              onCancel={() => setConfirmDisable(false)}
+            />
           )}
         </>
       )}
