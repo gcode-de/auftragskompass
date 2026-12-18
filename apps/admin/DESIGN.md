@@ -952,6 +952,12 @@ Ressourcen-Prüfliste“) sichtbaren Platz ein und erhält den Fokus, damit die
 offenen Bestandszusagen sofort ins Auge fallen; eine zweite Übernahme bleibt
 eine eigene, ausdrücklich bestätigte Aktion.
 
+Der Datenexport nennt den tatsächlichen Umfang: Jeder Download-Link zeigt die
+Bestandszahl („Der Export enthält 3 Kontakte.“), sobald der entsprechende
+Listen-Endpunkt den gesamten Bestand bestätigt; ohne belastbare Antwort bleibt
+die Zahl weg und der Hinweistext „unabhängig von gesetzten Filtern“ trägt den
+Umfang allein.
+
 ### Postfach
 
 Die Ordnernavigation steht auf breiten Bildschirmen links neben Liste und
