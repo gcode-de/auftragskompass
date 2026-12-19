@@ -1,5 +1,32 @@
 # Projektübergabe AuftragsKompass
 
+## Aktueller Stand, 19.12.2026 (Aufteilungs-Slices DESIGN-82 und 83)
+
+- **Die zwei weiteren Großdateien sind in abnehmbare Einheiten zerlegt
+  (Branch `codex/kompass-vereinfachen`, `4e45bde` + `ed972d6`):**
+  - `OfferDraftEditor.tsx` 2957 → 2217 Zeilen; Entwurfs-Typen,
+    Wertsumpfung, Prüftexte, Kompaktfelder-Hook und
+    Positionszeilen-Aktionen liegen in `offer-draft-support.tsx`
+    (785 Zeilen, DESIGN-82).
+  - `DocumentTemplatesPanel.tsx` 2482 → 2075 Zeilen; Vorlagen-/
+    Positions-Typen, Labels, Filter-Matching und Platzhalter-Picker
+    liegen in `document-templates-support.tsx` (450 Zeilen,
+    DESIGN-83); `templatePlaceholderOffers` bleibt per Re-Export für
+    den Bestandstest stabil.
+- **Beide Slices:** reine Verschiebungen, 1638/1638 Komponenten ohne
+  Test-Änderungen, Typecheck/Lint/Build/Format grün, `impeccable
+detect` 0 Funde, Coverage-Gates `GATE_EXIT=0` (Lines ≥95 %,
+  Branches ≥91 %).
+- **CI-Flake zweiter Beleg:** Run `50421139230` verlor einmalig den
+  Worker-Test „the real worker entrypoint serves readiness …"
+  (`startup_failed` bei Testcontainers-Postgres auf dem geteilten
+  Runner); die Commits betreffen nur `apps/admin`. Rerun läuft; falls
+  er erneut fällt, ist der Test ein Härtungs-Kandidat (Analog zum
+  mail-workspace-Test oben).
+- **Tiefere Splits (Folge-Slices, nicht begonnen):** die Komponenten-
+  selbst sind groß (`EventDocuments` ~5090, `EventPanel` ~2280 Zeilen);
+  deren Aufteilung braucht eigene Props-Verträge und eigene Tickets.
+
 ## Aktueller Stand, 19.12.2026 (Bedienung/UX-Stack DESIGN-78 bis 81)
 
 - **Alle vier Schritte aus „1. Bedienung/UX" sind umgesetzt, gepusht und
