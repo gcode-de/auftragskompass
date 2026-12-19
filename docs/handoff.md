@@ -1,5 +1,31 @@
 # Projektübergabe AuftragsKompass
 
+## Aktueller Stand, 19.12.2026 (Bedienung/UX-Stack DESIGN-78 bis 81)
+
+- **Alle vier Schritte aus „1. Bedienung/UX" sind umgesetzt, gepusht und
+  CI-verifiziert (Branch `codex/kompass-vereinfachen`, letzter SHA `4553649`,
+  Run `50417950467` success):**
+  1. **Status-Komponente (DESIGN-79, `2c41b8b`):** `StatusLine` trägt den
+     einen ARIA-Vertrag aller 33 Panel-Statusmeldungen (polite `status`,
+     Fehlzustand `alert`); DOM-identische Migration, Vertragstest
+     `tests/component/status-line.test.tsx`.
+  2. **Bestätigungsdialoge (DESIGN-78, `7f21aaf`):** Nach dem UX-Audit war
+     die Telegram-Deaktivierung die einzige destruktive Aktion ohne
+     Bestätigung; sie nutzt das `PositionRemoveDialog`-Muster.
+  3. **Große Dateien (DESIGN-81, `4553649`):** Die geschlossenen
+     Dokumenthilfen von `EventDocuments.tsx` (6283 → 5732 Zeilen) liegen in
+     `event-documents-support.tsx`; `documentMailSubject` bleibt über
+     Re-Export stabil. Weitere Kandidaten: `OfferDraftEditor.tsx` (2957),
+     `EventPanel.tsx` (2486), `DocumentTemplatesPanel.tsx` (2482).
+  4. **E2E-Goldens (DESIGN-80, `8172c3c`):** `tests/e2e/settings-look.spec.ts`
+     hält Theme, Breite, Axe-Konformität und den Dialog-Weg der
+     Einstellungsfläche fest (fiktive Daten).
+- **CI-Flake belegt:** Run `50413539157` verlor einmalig den
+  mail-workspace-Test „reopened drafts retain attachments …"
+  (`writes[1]` mit altem `fileIds`); lokal 3/3 grün, Rerun success. Der
+  Test ist reihenfolge-/timingempfindlich und ein Kandidat für eine
+  gezielte Härtung, wenn er erneut fällt.
+
 ## Aktueller Stand, 18.12.2026 (UX-Review-Stack DESIGN-71 bis 77)
 
 - **Nutzerwunsch „Hauptkontakt aus dem Event anlegen" (DESIGN-71):** Im
