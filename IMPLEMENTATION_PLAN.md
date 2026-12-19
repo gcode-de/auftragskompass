@@ -8,6 +8,14 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-82 (Angebotsentwurf-Hilfen ausgelagert) – `refactor: move the offer draft helpers out of the editor file`.
+      UX-Schritt 3 (19.12.2026): Aus `OfferDraftEditor.tsx` (2957 Zeilen)
+      liegt die geschlossene Hilfe-Gruppe – Entwurfs-Typen, Wertsumpfung
+      (`valuesOf`, `lineValuesOf`), Prüftexte (`*Invalid`), der
+      Kompaktfelder-Hook und `PositionRowActions` – in
+      `offer-draft-support.tsx` (785 Zeilen). Die Editor-Logik bleibt in
+      der Hauptdatei; die Bestandstests laufen unverändert (1638/1638).
+
 - [x] DESIGN-81 (Dokumenthilfen ausgelagert) – `refactor: move the document helpers out of the panel file`.
       UX-Schritt 3 (19.12.2026): Aus `EventDocuments.tsx` (6283 Zeilen)
       liegt die geschlossene Hilfe-Gruppe – Zeilen-/Zahlungs-Typen,

@@ -1036,7 +1036,9 @@ Große Flächen lassen sich in abnehmbare Einheiten zerlegen: die
 reinen Dokumenthilfen von `EventDocuments.tsx` (Zeilen-/Zahlungs-Typen,
 Meldungstexte, Icons, `PaymentPreview`) liegen in
 `event-documents-support.tsx`; die Panel-Logik bleibt in der
-Hauptdatei und behält ihre Exportverträge (DESIGN-81).
+Hauptdatei und behält ihre Exportverträge (DESIGN-81). Dasselbe Muster
+trägt `offer-draft-support.tsx` für Entwurfs-Typen, Wertsumpfung,
+Prüftexte und Positionszeilen-Aktionen (DESIGN-82).
 
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 
