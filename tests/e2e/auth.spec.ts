@@ -4956,8 +4956,11 @@ async function signInScenario(
         openRecord.locator('.event-record-facts .event-status'),
       ).toHaveText('Anfrage');
       // Wide frames keep contact and place beside the main information.
+      // DESIGN-85: the measurement takes the overview card; the edit form is
+      // a deliberate step and stays closed here (and .event-detail-main is
+      // display:contents in the wide frame).
       const [mainBox, asideBox] = await Promise.all([
-        openRecord.locator('.event-detail-primary').boundingBox(),
+        openRecord.locator('.event-detail-overview').boundingBox(),
         openRecord.locator('.event-detail-aside').boundingBox(),
       ]);
       if (width === 1280)

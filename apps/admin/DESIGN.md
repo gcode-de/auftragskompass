@@ -1047,6 +1047,20 @@ Der Browser der Look-Tests läuft mit `locale: 'de-DE'` und
 Zeitfelder im Format des Betreibers (`12.07.2031, 18:00`), der
 Contract-Test `browser-locale.spec.ts` hält dies fest (DESIGN-94).
 
+### Eventakte als Überblick (DESIGN-85, UX-Review Nr. 37)
+
+Die Eventakte öffnet sich als Überblick: Termin, Status, Kunde (mit
+Anruf- und Mail-Verbindung), wirksamer Ort mit Navigation und Paket
+stehen als kompakte Definitionsliste zuerst. Jeder Wert ist eine ruhige
+Aktion (`tertiary-action`-Stufe, linkhafte Darstellung über
+`.overview-value`) und öffnet genau sein eigenes Feld. Das Formular
+„Eventstammdaten direkt bearbeiten“ bleibt bis zu „Alle Angaben
+bearbeiten“ geschlossen – bewusster Schritt statt immer offenes
+Formular. Der Ort-Wert
+zeigt wie BKP013.1 den wirksamen Ort; ein gespeicherter Name hinter
+einem Override tritt nirgends im Überblick zutage. Mockup vom Betreiber
+am 19.12.2026 freigegeben.
+
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 
 Suche → Event und Suche → Kontakt kehren per Browser-Zurück und Tastatur an

@@ -49,17 +49,16 @@
 - [ ] DESIGN-86 (Status ohne Speichern-Knopf) – UX-Review Nr. 38: Status
       als Segment, das sofort speichert; nur folgenrelevante Wechsel
       öffnen den Folgen-Dialog; DESIGN-41-Muster am Feld.
-- [ ] DESIGN-85 (Eventakte öffnet als Überblick) – UX-Review Nr. 37:
-      kompakter Überblicksblock statt offenem Stammdatenformular; jeder
-      Wert öffnet sein Inline-Feld; „Alle Angaben bearbeiten" für das
-      Formular. Betreiber-Entscheidung 19.12.2026: zuerst Screenshot zum
-      Abstimmen, Umsetzung nach Freigabe.
-- [ ] DESIGN-84 (Branch in Etappen nach main) – UX-Review Nr. 36: vier
-      PRs gegen main (a) DESIGN-37–57 bis `bc93ec2`, (b) Aufgabenquelle +
-      Logistik bis `1a97048`, (c) Drucklayout +Rest bis `7f21aaf`,
-      (d) Refactorings bis `cfac030`; jeweils volle CI. Betreiber hat
-      19.12.2026 das direkte Mergen freigegeben. Bis zum letzten Merge
-      keine neuen Fachobjekte.
+- [x] DESIGN-85 (Eventakte öffnet als Überblick) – `feat: open the event record as an overview`.
+      UX-Review Nr. 37 (19.12.2026): Überblicksblock (Termin, Status,
+      Kunde mit Anruf-/Mail-Verbindung, wirksamer Ort mit Navigation,
+      Paket) als Definitionsliste; jeder Wert öffnet sein eigenes Feld;
+      „Alle Angaben bearbeiten“ öffnet das Stammdatenformular. Mockup
+      vom Betreiber freigegeben; Contract `event-overview.test.tsx`.
+- [x] DESIGN-84 (Branch in Etappen nach main) – UX-Review Nr. 36: vier
+      PRs gegen main gemerged (#269 `bc93ec2`, #270/#271 bis `7f21aaf`,
+      #272 `0297e7a`), `main` = `e5b6781`, alle CI grün
+      (19.12.2026).
 
 - [x] DESIGN-83 (Dokumentvorlagen-Hilfen ausgelagert) – `refactor: move the template helpers out of the panel file`.
       UX-Schritt 3 (19.12.2026): Aus `DocumentTemplatesPanel.tsx` (2482

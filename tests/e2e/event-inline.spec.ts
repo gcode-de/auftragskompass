@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { openEventForm } from '../helpers/open-event-form.js';
 
 async function openContactEditor(page: Page) {
   const aside = page.locator('.event-aside');
@@ -93,6 +94,7 @@ test('event details save fields on blur and Escape discards the current edit', a
   const editor = page.getByRole('region', {
     name: 'Eventstammdaten direkt bearbeiten',
   });
+  await openEventForm(page);
   const name = editor.getByLabel('Eventname');
   // The record must have loaded before editing: Escape restores the loaded
   // value, and typing earlier raced the load on slower CI runners.
@@ -298,6 +300,7 @@ for (const width of [320, 1280]) {
     const editor = page.getByRole('region', {
       name: 'Eventstammdaten direkt bearbeiten',
     });
+    await openEventForm(page);
     const contact = await openContactEditor(page);
     const group = contact.getByRole('group', { name: 'Weitere Kontakte' });
     const search = group.getByLabel('Weitere Kontakte suchen');
@@ -460,6 +463,7 @@ test('event record edits a date-only schedule with Escape and versioned blur sav
   const editor = page.getByRole('region', {
     name: 'Eventstammdaten direkt bearbeiten',
   });
+  await openEventForm(page);
   const schedule = editor.getByRole('group', { name: 'Termin' });
   const date = schedule.getByLabel('Eventdatum');
   await date.fill('2026-11-03');

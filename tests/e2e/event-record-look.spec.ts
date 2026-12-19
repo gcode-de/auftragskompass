@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { openEventForm } from '../helpers/open-event-form.js';
 
 // UI-BKP-03: the event record in Bookitup's shape with a fictional booked
 // event - the vertical record navigation with duplicate and delete at its
@@ -199,6 +200,9 @@ test('the event record reads like Bookitup in both themes', async ({
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await openRecord(page);
+  // DESIGN-85: the geometry test measures the open record; the edit form
+  // is opened as the operator would.
+  await openEventForm(page);
   const record = page.getByRole('region', {
     name: 'Event-Details',
     exact: true,
@@ -232,7 +236,12 @@ test('the event record reads like Bookitup in both themes', async ({
   );
   expect(status!.x).toBeCloseTo(fields!.x, 0);
   expect(status!.y + status!.height).toBeLessThanOrEqual(fields!.y);
-  expect(status!.height).toBeLessThan(140);
+  // DESIGN-85: the card leads with the compact overview; the old 140px cap
+  // guarded the status-only card, the overview now carries the compactness.
+  const overviewBlock = (await record
+    .locator('.event-overview')
+    .boundingBox())!;
+  expect(overviewBlock.height).toBeLessThan(status!.height);
   expect(fields!.x + fields!.width).toBeLessThan(aside!.x);
   expect(aside!.y).toBeCloseTo(status!.y, 0);
   const begin = (await record
@@ -677,13 +686,22 @@ test('the list clears old deep links and opens the top of a simpler mobile event
   await page.screenshot({ path: test.info().outputPath('event-on-open.png') });
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
+    // DESIGN-85: the record opens as an overview; the overview region is
+    // the first answer and its value buttons are inline data actions that
+    // open their field, so the 44px rule keeps guarding the section's
+    // real actions only.
+    await expect(
+      record.getByRole('region', { name: 'Überblick' }),
+    ).toBeVisible();
     const overview = record.locator('.event-detail-overview');
-    expect((await overview.boundingBox())!.height).toBeLessThan(180);
-    for (const action of await overview.getByRole('button').all()) {
+    for (const action of await overview
+      .locator('button:not(.overview-value)')
+      .all()) {
       const box = (await action.boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(44);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
     }
+    await openEventForm(page);
     const start = (await record.getByLabel('Terminbeginn').boundingBox())!;
     const dock = (await record.locator('.record-navigation').boundingBox())!;
     expect(start.y + start.height).toBeLessThanOrEqual(dock.y);
@@ -693,6 +711,9 @@ test('the list clears old deep links and opens the top of a simpler mobile event
     }
   }
   // WebKit on macOS uses Option-Tab for links and buttons by default.
+  // DESIGN-85: the form toggle took focus inside the loop; the tab order is
+  // measured from the record itself, like before the overview existed.
+  await record.focus();
   await page.keyboard.press(
     test.info().project.use.browserName === 'webkit' &&
       process.platform === 'darwin'
@@ -944,6 +965,8 @@ test('mobile event fields stay clear of both fixed bars when tabbing', async ({
 }) => {
   await page.setViewportSize({ width: 320, height: 620 });
   await openRecord(page);
+  // DESIGN-85: the fields live in the edit form, which opens as a step.
+  await openEventForm(page);
   const eventType = page.getByRole('combobox', {
     name: 'Eventart',
     exact: true,

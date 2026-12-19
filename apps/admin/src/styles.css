@@ -4330,6 +4330,48 @@ summary {
   align-content: start;
   min-width: 0;
 }
+/* DESIGN-85 (UX-Review Nr. 37): the overview is the record's first answer —
+   values in a compact definition list, each value a quiet action that opens
+   its own field. */
+.event-overview {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 0.75rem;
+}
+.event-overview dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem 1.25rem;
+  margin: 0;
+}
+.event-overview dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.event-overview dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.event-overview .overview-value {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.event-overview .overview-value:hover {
+  text-decoration-color: currentColor;
+}
 .event-detail-primary > h4:first-child,
 .event-detail-overview > h4:first-child,
 .event-detail-section > h4:first-child,

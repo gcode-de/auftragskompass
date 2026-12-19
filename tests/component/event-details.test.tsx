@@ -437,7 +437,11 @@ test('event details collect contacts, venue, notes and activities and save statu
   expect(
     screen.getByRole('link', { name: '030 000000' }).getAttribute('href'),
   ).toBe('tel:030000000');
-  expect(screen.getByText('Fictional venue')).toBeTruthy();
+  expect(
+    screen.getByText('Fictional venue', {
+      selector: '.event-aside-location p',
+    }),
+  ).toBeTruthy();
   // UI-PARITY-02: the logbook belongs to the details like in Bookitup.
   expect(screen.getByText(/Event angelegt\./)).toBeTruthy();
   fireEvent.change(screen.getByLabelText('Status des Events'), {
@@ -1601,6 +1605,11 @@ test('an active schedule draft blocks status and resource mutations', async () =
       onClose={vi.fn()}
     />,
   );
+  // DESIGN-85: the edit form opens as a deliberate step.
+  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Alle Angaben bearbeiten' }),
+  );
   const schedule = await screen.findByRole('group', { name: 'Termin' });
   const date = within(schedule).getByLabelText('Eventdatum');
   const status = screen.getByLabelText(
@@ -2255,6 +2264,11 @@ test('contact reconciliation displays the actual details from the adopted server
       onClose={() => {}}
     />,
   );
+  // DESIGN-85: the edit form opens as a deliberate step.
+  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Alle Angaben bearbeiten' }),
+  );
   fireEvent.change(await screen.findByLabelText('Hauptkontakt suchen'), {
     target: { value: 'Fictional' },
   });
@@ -2271,7 +2285,9 @@ test('contact reconciliation displays the actual details from the adopted server
     name: 'Details anzeigen: Fictional remote',
   });
   expect(
-    screen.getByRole('link', { name: 'fictional@example.invalid' }),
+    within(document.querySelector('.event-aside-contact')!).getByRole('link', {
+      name: 'fictional@example.invalid',
+    }),
   ).toBeTruthy();
 });
 

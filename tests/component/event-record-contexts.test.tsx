@@ -706,6 +706,10 @@ test('keeps a created location selectable when the event version conflicts', asy
       'Ort offen.',
     ),
   ).toBeTruthy();
+  // DESIGN-85: the edit form opens as a deliberate step.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Alle Angaben bearbeiten' }),
+  );
   expect(
     within(screen.getByLabelText('Gespeicherter Ort')).getByRole('option', {
       name: location.name,

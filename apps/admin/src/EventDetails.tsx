@@ -189,6 +189,16 @@ function effectivePlace(event: Detail['event'], location: Detail['location']) {
     .filter((part) => Boolean(part?.trim()))
     .join(', ');
 }
+// DESIGN-85 (UX-Review Nr. 37): the overview names the appointment in the
+// operator locale and timezone, like the rest of the administration.
+function overviewScheduleText(event: Detail['event']) {
+  if (!event.startsAt) return event.eventDate || 'Noch offen';
+  return new Intl.DateTimeFormat('de-DE', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: event.timeZone,
+  }).format(new Date(event.startsAt));
+}
 export function EventDetails({
   id,
   revision = 0,
@@ -416,6 +426,38 @@ export function EventDetails({
     // QW2: the tenant's cancellation reasons and the status the form shows.
     [reasons, setReasons] = useState<VenueChoice[]>([]),
     [statusChoice, setStatusChoice] = useState<string | null>(null);
+  // DESIGN-85 (UX-Review Nr. 37): the record opens as an overview; the edit
+  // form is a deliberate step and every overview value opens exactly its
+  // own field.
+  const [detailsFormOpen, setDetailsFormOpen] = useState(false);
+  const overviewFocus = useRef<
+    ((root: HTMLElement) => HTMLElement | null) | null
+  >(null);
+  const primaryColumn = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const resolve = overviewFocus.current;
+    if (!detailsFormOpen || !resolve || !primaryColumn.current) return;
+    overviewFocus.current = null;
+    resolve(primaryColumn.current)?.focus();
+  }, [detailsFormOpen]);
+  function openOverviewField(
+    resolve: (root: HTMLElement) => HTMLElement | null,
+  ) {
+    overviewFocus.current = resolve;
+    setDetailsFormOpen(true);
+  }
+  function focusFieldByLabel(root: HTMLElement, label: string) {
+    for (const field of Array.from(
+      root.querySelectorAll('.inline-field'),
+    ) as HTMLElement[]) {
+      const text = field.querySelector('label')?.textContent ?? '';
+      if (text.startsWith(label))
+        return field.querySelector(
+          'input, select, textarea',
+        ) as HTMLElement | null;
+    }
+    return null;
+  }
   const [inquirySave, setInquirySave] = useState<
     'saving' | 'saved' | 'error' | undefined
   >();
@@ -804,9 +846,11 @@ export function EventDetails({
         disclosure.querySelector<HTMLElement>('input[type=search]')?.focus();
       }
     } else if (point.key === 'date') {
-      detailsPanel.current
-        ?.querySelector<HTMLElement>('input[name="eventDate"]')
-        ?.focus();
+      // DESIGN-85 (UX-Review Nr. 37): the date field lives in the edit
+      // form, so opening the point opens the form and focuses the field.
+      openOverviewField((root) =>
+        root.querySelector('input[name="eventDate"]'),
+      );
     } else if (point.area !== 'tasks') {
       const panel = resourcesPanel.current;
       panel?.focus();
@@ -1514,6 +1558,151 @@ export function EventDetails({
                         </svg>
                       </button>
                     </div>
+                    {/* DESIGN-85 (UX-Review Nr. 37): der Überblick zeigt die
+                       wesentlichen Werte; jeder Wert öffnet sein eigenes Feld. */}
+                    <section className="event-overview" aria-label="Überblick">
+                      <dl>
+                        <div>
+                          <dt>Termin</dt>
+                          <dd>
+                            <button
+                              type="button"
+                              className="tertiary-action overview-value"
+                              onClick={() =>
+                                openOverviewField(
+                                  (root) =>
+                                    root.querySelector(
+                                      'input[name="startsAt"]',
+                                    ) ??
+                                    root.querySelector(
+                                      'input[name="eventDate"]',
+                                    ),
+                                )
+                              }
+                            >
+                              {overviewScheduleText(data.event)}
+                            </button>
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Status</dt>
+                          <dd>
+                            {statuses.find(
+                              (status) => status.code === data.event.status,
+                            )?.label ?? data.event.status}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Kunde</dt>
+                          <dd>
+                            {(() => {
+                              const contact = data.contacts.find(
+                                (item) =>
+                                  item.id === data.event.primaryContactId,
+                              );
+                              if (!contact) return 'Noch offen';
+                              const phone = contact.mobile || contact.phone;
+                              return (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="tertiary-action overview-value"
+                                    onClick={() =>
+                                      openOverviewField((root) =>
+                                        root.querySelector(
+                                          'fieldset[aria-label="Hauptkontakt"] input',
+                                        ),
+                                      )
+                                    }
+                                  >
+                                    {contact.name}
+                                  </button>
+                                  {phone && (
+                                    <a
+                                      href={`tel:${phone.replaceAll(/\s/g, '')}`}
+                                    >
+                                      {phone}
+                                    </a>
+                                  )}
+                                  {contact.email && (
+                                    <a href={`mailto:${contact.email}`}>
+                                      {contact.email}
+                                    </a>
+                                  )}
+                                </>
+                              );
+                            })()}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Ort</dt>
+                          <dd>
+                            {(() => {
+                              // BKP013.1: the overview names the effective
+                              // place; a stored name behind an override never
+                              // surfaces here.
+                              const place = data.event.venueOverride
+                                ? (data.event.venue ?? '').trim()
+                                : (data.location?.name ?? '');
+                              if (!place) return 'Noch offen';
+                              return (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="tertiary-action overview-value"
+                                    onClick={() =>
+                                      openOverviewField((root) =>
+                                        focusFieldByLabel(
+                                          root,
+                                          'Gespeicherter Ort',
+                                        ),
+                                      )
+                                    }
+                                  >
+                                    {place}
+                                  </button>
+                                  <a
+                                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                                      place,
+                                    )}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                  >
+                                    Navigation
+                                  </a>
+                                </>
+                              );
+                            })()}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Paket</dt>
+                          <dd>
+                            <button
+                              type="button"
+                              className="tertiary-action overview-value"
+                              onClick={() =>
+                                openOverviewField((root) =>
+                                  focusFieldByLabel(root, 'Fotobox-Paket'),
+                                )
+                              }
+                            >
+                              {data.package?.name ?? 'Noch offen'}
+                            </button>
+                          </dd>
+                        </div>
+                      </dl>
+                      <button
+                        type="button"
+                        className="secondary-action"
+                        aria-expanded={detailsFormOpen}
+                        onClick={() => setDetailsFormOpen((open) => !open)}
+                      >
+                        {detailsFormOpen
+                          ? 'Alle Angaben schließen'
+                          : 'Alle Angaben bearbeiten'}
+                      </button>
+                    </section>
                     {data.websiteInquiryAvailable && (
                       <WebsiteInquiry
                         key={id}
@@ -1704,7 +1893,11 @@ export function EventDetails({
                       </button>
                     )}
                   </div>
-                  <div className="event-detail-primary">
+                  <div
+                    className="event-detail-primary"
+                    ref={primaryColumn}
+                    hidden={!detailsFormOpen}
+                  >
                     <EventInlineEditor
                       ref={inline}
                       key={'inline:' + data.event.id}
