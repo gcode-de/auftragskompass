@@ -1038,7 +1038,9 @@ Meldungstexte, Icons, `PaymentPreview`) liegen in
 `event-documents-support.tsx`; die Panel-Logik bleibt in der
 Hauptdatei und behält ihre Exportverträge (DESIGN-81). Dasselbe Muster
 trägt `offer-draft-support.tsx` für Entwurfs-Typen, Wertsumpfung,
-Prüftexte und Positionszeilen-Aktionen (DESIGN-82).
+Prüftexte und Positionszeilen-Aktionen (DESIGN-82) sowie
+`document-templates-support.tsx` für Vorlagen-Typen, Labels,
+Filter-Matching und den Platzhalter-Picker (DESIGN-83).
 
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 

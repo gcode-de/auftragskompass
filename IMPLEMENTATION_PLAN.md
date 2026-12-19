@@ -8,6 +8,14 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-83 (Dokumentvorlagen-Hilfen ausgelagert) – `refactor: move the template helpers out of the panel file`.
+      UX-Schritt 3 (19.12.2026): Aus `DocumentTemplatesPanel.tsx` (2482
+      Zeilen) liegt die geschlossene Hilfe-Gruppe – Vorlagen- und
+      Positions-Typen, Arten-/Zustands-Labels, Filter-Matching,
+      Entwurfs-Defaults und der Platzhalter-Picker – in
+      `document-templates-support.tsx` (450 Zeilen). `templatePlaceholderOffers`
+      bleibt über Re-Export für den Bestandstest stabil (1638/1638).
+
 - [x] DESIGN-82 (Angebotsentwurf-Hilfen ausgelagert) – `refactor: move the offer draft helpers out of the editor file`.
       UX-Schritt 3 (19.12.2026): Aus `OfferDraftEditor.tsx` (2957 Zeilen)
       liegt die geschlossene Hilfe-Gruppe – Entwurfs-Typen, Wertsumpfung
