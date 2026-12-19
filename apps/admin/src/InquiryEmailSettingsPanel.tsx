@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { StatusLine } from './StatusLine.js';
 
 type InquiryEmailSettings = { enabled: boolean; recipients: string };
 
@@ -112,7 +113,7 @@ export function InquiryEmailSettingsPanel({
         sind. Versendet wird über das hinterlegte E-Mail-Konto; ohne aktives
         Konto entsteht kein Versand.
       </p>
-      <p role={error ? 'alert' : 'status'}>{message}</p>
+      <StatusLine message={message} error={error} />
       {settings === null ? (
         <>
           {busy && <p>Lade E-Mail-Einstellungen …</p>}

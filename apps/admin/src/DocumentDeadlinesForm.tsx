@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { registerUnsavedChanges } from './unsaved-changes.js';
+import { StatusLine } from './StatusLine.js';
 
 // FR-01: Bookitup's "Fristen" below the document templates - one offer
 // validity and one invoice payment term for every new document, instead of a
@@ -142,7 +143,7 @@ export function DocumentDeadlinesForm({ csrfToken }: { csrfToken: string }) {
       <h3 id="document-deadlines-title" tabIndex={-1}>
         Fristen
       </h3>
-      {message && <p role="status">{message}</p>}
+      {message && <StatusLine message={message} />}
       {error && <p role="alert">{error}</p>}
       {failed ? (
         <button

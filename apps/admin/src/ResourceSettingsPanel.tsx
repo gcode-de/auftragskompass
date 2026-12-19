@@ -7,6 +7,7 @@ import {
   menuToggleProps,
   rowMenuState,
 } from './popover-menu.js';
+import { StatusLine } from './StatusLine.js';
 
 // RES-BKP-01: Bookitup's resource settings (screens of 31.10.2026): one card
 // with the switch that hides the resources entry in the main navigation and
@@ -474,7 +475,7 @@ export function ResourceSettingsPanel({ csrfToken }: { csrfToken: string }) {
         </ul>
       </section>
       {error && <p role="alert">{error}</p>}
-      <p role="status">{message}</p>
+      <StatusLine message={message} />
       {editing && (
         <ModalDialog
           className="form-dialog category-dialog"

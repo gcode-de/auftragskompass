@@ -4,6 +4,7 @@ import {
   OriginalInquiryContents,
   type OriginalInquiry,
 } from './WebsiteInquiry.js';
+import { StatusLine } from './StatusLine.js';
 type Item = { id: string; original: OriginalInquiry; eventId?: string | null };
 type Page = { items: Item[]; total: number; offset: number; limit: number };
 export function WebsiteInbox({
@@ -198,7 +199,7 @@ export function WebsiteInbox({
       >
         Website-Eingänge aktualisieren
       </button>
-      {message && <p role="status">{message}</p>}
+      {message && <StatusLine message={message} />}
       {loading && <p role="status">Website-Eingänge werden geladen …</p>}
       {failed && (
         <p role="alert">

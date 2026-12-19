@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { StatusLine } from './StatusLine.js';
 
 type Sequence = {
   kind: string;
@@ -149,7 +150,7 @@ export function DocumentNumbersPanel({ csrfToken }: { csrfToken: string }) {
         nächste Nummer, ohne sie zu verbrauchen. Die nächste Nummer wird nur
         beim bewussten Speichern übernommen.
       </p>
-      <p role="status">{message}</p>
+      <StatusLine message={message} />
       {kinds.map(([kind, label]) => {
         const draft = draftFor(kind),
           configured = rows.some((entry) => entry.kind === kind);

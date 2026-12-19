@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { registerUnsavedChanges } from './unsaved-changes.js';
+import { StatusLine } from './StatusLine.js';
 
 async function resizeLogo(file: File): Promise<Blob> {
   if (file.size <= 512 * 1024) return file;
@@ -654,7 +655,7 @@ export function DocumentLayoutPanel({
         Absender, Schrift und Druckdarstellung gelten für neu erzeugte
         Dokumente. Bereits finale PDFs bleiben unverändert.
       </p>
-      {message && <p role="status">{message}</p>}
+      {message && <StatusLine message={message} />}
       {error && <p role="alert">{error}</p>}
       {!active && !loaded ? null : !loaded && loading ? (
         <p role="status">Dokumentlayout wird geladen …</p>

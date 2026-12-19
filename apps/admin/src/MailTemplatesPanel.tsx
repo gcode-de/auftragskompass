@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { MailBodyEditor } from './MailBodyEditor.js';
+import { StatusLine } from './StatusLine.js';
 
 // MAIL-TPL-01b: mail templates in the settings. The panel mirrors the sending
 // account panel; the body editor and its placeholder picker are the shared
@@ -301,7 +302,7 @@ export function MailTemplatesPanel({ csrfToken }: { csrfToken: string }) {
         formatierter Text mit den Platzhaltern des Mail-Editors. Das Speichern
         versendet keine E-Mail.
       </p>
-      <p role={error ? 'alert' : 'status'}>{message}</p>
+      <StatusLine message={message} error={error} />
       {rows === null ? (
         <>
           {busy && <p>Lade E-Mail-Vorlagen …</p>}

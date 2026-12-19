@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { StatusLine } from './StatusLine.js';
 
 // PORTAL-01: the event's customer link. One active link per event; a new
 // link replaces the old one, a blocked link stops working at once. Finalized
@@ -178,7 +179,7 @@ export function EventPortal({
     return message ? (
       <section className="event-aside-portal" aria-label="Kundenportal">
         <h4>Kundenportal</h4>
-        <p role="status">{message}</p>
+        <StatusLine message={message} />
       </section>
     ) : null;
   const { link } = view;

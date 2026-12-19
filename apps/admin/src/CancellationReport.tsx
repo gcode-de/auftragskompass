@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { StatusLine } from './StatusLine.js';
 
 // AB-06..AB-09: how many events were lost, and why, in a period of event
 // dates. "Nicht verfügbar" stays apart from customer cancellations.
@@ -176,7 +177,7 @@ export function CancellationReport({
         {choice('Eventart', 'type', eventTypeId, setEventTypeId, types)}
         {choice('Paket', 'package', packageId, setPackageId, packages)}
       </div>
-      <p role="status">{message}</p>
+      <StatusLine message={message} />
       {rows && rows.length === 0 && <p>Im Zeitraum gibt es keine Absagen.</p>}
       {rows && rows.length > 0 && (
         <>

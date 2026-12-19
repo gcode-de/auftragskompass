@@ -2,6 +2,7 @@ import { emptyEventFilters, updateUrlSearch } from './url-state.js';
 import { useEffect, useState } from 'react';
 import { ResourceAssignments } from './ResourceAssignments.js';
 import type { EventRow } from './EventPanel.js';
+import { StatusLine } from './StatusLine.js';
 type Detail = {
   event: EventRow;
   reviewAction: string | null;
@@ -87,7 +88,7 @@ export function ImportPromiseReview({
       >
         Bestandszusage aktualisieren
       </button>
-      <p role="status">{message}</p>
+      <StatusLine message={message} />
       {detail &&
         (detail.reviewAction ? (
           <p>

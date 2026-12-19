@@ -8,6 +8,100 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [ ] DESIGN-96 (Übergabe als Stand) – UX-Review Nr. 48: `docs/handoff.md`
+      auf den aktuellen Stand kürzen (~150 Zeilen: Betrieb, offene
+      Entscheidungen, nächste Schritte); ältere Abschnitte nach
+      `docs/changelog.md`. Reine Klassen-/Textkorrekturen künftig als
+      ein Ticket je Fläche bündeln.
+- [ ] DESIGN-95 (Große Komponenten teilen) – UX-Review Nr. 47: Folge von
+      DESIGN-81–83; `EventDocuments.tsx` in Liste, Entwurfseditor-Rahmen,
+      Versand und Zahlungen; `EventDetails.tsx` in Kopf, Überblick und
+      Seitenleiste; `styles.css` nach Bereichen. Je Teilung ein reiner
+      Verschiebe-Commit ohne Teständerung; keine Datei über ~1500 Zeilen.
+- [x] DESIGN-94 (Look-Tests mit deutscher Locale) – UX-Review Nr. 46:
+      `tests/playwright.config.ts` mit `locale: 'de-DE'` und
+      `timezoneId: 'Europe/Berlin'`; Look-Screenshots zeigen
+      `12.07.2031, 18:00` statt US-Format; keine E2E-Regression.
+- [ ] DESIGN-93 (Aufgabenliste mobil ruhiger) – UX-Review Nr. 45:
+      Zeilen-Tip öffnet Bearbeiten, „Verwerfen" ins Zeilenmenü,
+      „Ohne Event" entfällt; sichtbare Erledigt-Aktion plus Menü bleibt.
+- [ ] DESIGN-92 (Leere Zustände und Aktionen) – UX-Review Nr. 44:
+      Leerzustands-Verweis trägt die Knopf-Beschriftung; manuelle
+      „… aktualisieren"-Links nur im Fehlerzustand.
+- [ ] DESIGN-91 (Eventfilter ohne Absende-Knopf) – UX-Review Nr. 43:
+      Eventart filtert sofort wie die Status-Chips; „Events filtern"
+      entfällt, „Zurücksetzen" nur bei aktivem Filter; Mobil-Zähler nur
+      bei aktiven Filtern.
+- [ ] DESIGN-90 (Kopf der Eventakte entschlacken) – UX-Review Nr. 42:
+      Titel ohne „Event:", „ART OFFEN" normal/weglassen, Duplizieren
+      und Löschen ins „Mehr"-Menü; Kopf bei 390 px in drei Zeilen.
+- [ ] DESIGN-89 (Module abschaltbar) – UX-Review Nr. 41: Einstellungen →
+      „Funktionen" mit Schaltern für Logistik, Drucklayout-Freigaben,
+      Galerie-Link, Website-Anfragen. Betreiber-Entscheidung 19.12.2026:
+      Logistik zunächst aus, übrige drei an. Aus ist nirgends sichtbar,
+      Daten bleiben erhalten.
+- [ ] DESIGN-88 (Karten nach Phase) – UX-Review Nr. 40: Seitenleiste der
+      Eventakte zeigt nur Phasen-relevante Karten; Übriges unter
+      „Weitere Bereiche" aufklappbar; Karte mit Inhalt/Problem bleibt.
+- [ ] DESIGN-87 (Hilfetexte beschränken) – UX-Review Nr. 39: statische
+      Hinweissätze inventarisieren; streichen/kürzen/bei Fokus zeigen;
+      Regel in DESIGN.md: höchstens ein Hinweis je Abschnitt.
+- [ ] DESIGN-86 (Status ohne Speichern-Knopf) – UX-Review Nr. 38: Status
+      als Segment, das sofort speichert; nur folgenrelevante Wechsel
+      öffnen den Folgen-Dialog; DESIGN-41-Muster am Feld.
+- [ ] DESIGN-85 (Eventakte öffnet als Überblick) – UX-Review Nr. 37:
+      kompakter Überblicksblock statt offenem Stammdatenformular; jeder
+      Wert öffnet sein Inline-Feld; „Alle Angaben bearbeiten" für das
+      Formular. Betreiber-Entscheidung 19.12.2026: zuerst Screenshot zum
+      Abstimmen, Umsetzung nach Freigabe.
+- [ ] DESIGN-84 (Branch in Etappen nach main) – UX-Review Nr. 36: vier
+      PRs gegen main (a) DESIGN-37–57 bis `bc93ec2`, (b) Aufgabenquelle +
+      Logistik bis `1a97048`, (c) Drucklayout +Rest bis `7f21aaf`,
+      (d) Refactorings bis `cfac030`; jeweils volle CI. Betreiber hat
+      19.12.2026 das direkte Mergen freigegeben. Bis zum letzten Merge
+      keine neuen Fachobjekte.
+
+- [x] DESIGN-83 (Dokumentvorlagen-Hilfen ausgelagert) – `refactor: move the template helpers out of the panel file`.
+      UX-Schritt 3 (19.12.2026): Aus `DocumentTemplatesPanel.tsx` (2482
+      Zeilen) liegt die geschlossene Hilfe-Gruppe – Vorlagen- und
+      Positions-Typen, Arten-/Zustands-Labels, Filter-Matching,
+      Entwurfs-Defaults und der Platzhalter-Picker – in
+      `document-templates-support.tsx` (450 Zeilen). `templatePlaceholderOffers`
+      bleibt über Re-Export für den Bestandstest stabil (1638/1638).
+
+- [x] DESIGN-82 (Angebotsentwurf-Hilfen ausgelagert) – `refactor: move the offer draft helpers out of the editor file`.
+      UX-Schritt 3 (19.12.2026): Aus `OfferDraftEditor.tsx` (2957 Zeilen)
+      liegt die geschlossene Hilfe-Gruppe – Entwurfs-Typen, Wertsumpfung
+      (`valuesOf`, `lineValuesOf`), Prüftexte (`*Invalid`), der
+      Kompaktfelder-Hook und `PositionRowActions` – in
+      `offer-draft-support.tsx` (785 Zeilen). Die Editor-Logik bleibt in
+      der Hauptdatei; die Bestandstests laufen unverändert (1638/1638).
+
+- [x] DESIGN-81 (Dokumenthilfen ausgelagert) – `refactor: move the document helpers out of the panel file`.
+      UX-Schritt 3 (19.12.2026): Aus `EventDocuments.tsx` (6283 Zeilen)
+      liegt die geschlossene Hilfe-Gruppe – Zeilen-/Zahlungs-Typen,
+      Meldungstexte, Icons, `TrashButton`, `validDocuments` und
+      `PaymentPreview` – in `event-documents-support.tsx` (628 Zeilen).
+      Die Hauptdatei bleibt die Panel-Logik; `documentMailSubject` wird
+      weiter aus der Hauptdatei exportiert, die Bestandstests laufen
+      unverändert (1638/1638).
+
+- [x] DESIGN-80 (Einstellungsfläche im Look-Spec) – `test: cover the settings area and its dialogs in the browser`.
+      UX-Schritt 4 (19.12.2026): Der Look-Spec-Stack deckte die
+      Einstellungsfläche nicht ab. `tests/e2e/settings-look.spec.ts` prüft
+      Telegram-Einstellungen und den Bestätigungsdialog (DESIGN-78) in
+      beiden Themes bei 390/1280 Breite: Axe nach WCAG, 44px-Zielhöhen,
+      Escape lässt die Konfiguration unverändert. Alle Daten sind fiktiv.
+
+- [x] DESIGN-79 (Statuszeile vereinheitlicht) – `refactor: route panel status through one shared line`.
+      UX-Schritt 1 (19.12.2026): Die 33 Statusmeldungs-Stellen der
+      Verwaltung wiederholten jeweils denselben ARIA-Vertrag
+      (`role="status"` bzw. `role={error ? 'alert' : 'status'}`). Sie
+      laufen jetzt über `StatusLine` – ein Vertragstest sichert die Rollen,
+      die Migration ist DOM-identisch. Die Inhaltsfarben der
+      Formularthemen-Vorschau und die Dokument-Layout-Schriften sind als
+      bewusst außerhaltbare Farbwerte in DESIGN.md begründet.
+
 - [x] DESIGN-78 (Telegram-Deaktivierung bestätigen) – `fix: confirm disabling the telegram bot`.
       UX-Audit 19.12.2026 (Bedienung/UX-Schritt 2): Die Deaktivierung des
       Telegram-Bots war die einzige destruktive Aktion der Verwaltung ohne

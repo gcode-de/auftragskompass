@@ -6,6 +6,7 @@ import {
   type MailboxStatus,
 } from './MailboxSetupDialog.js';
 import { Snackbar } from './Snackbar.js';
+import { StatusLine } from './StatusLine.js';
 
 // MAIL-SET-01: the operator's choice over Bookitup (07.12.2026) - the
 // mailboxes are set up here, on the one mail settings page, with Bookitup's
@@ -221,7 +222,7 @@ export function MailAccountSettingsPanel({ csrfToken }: { csrfToken: string }) {
             Buchhaltungs-Mail festlegen
           </button>
         </form>
-        <p role={error ? 'alert' : 'status'}>{message}</p>
+        <StatusLine message={message} error={error} />
       </section>
     </>
   );

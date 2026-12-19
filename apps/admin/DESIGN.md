@@ -1014,6 +1014,39 @@ nutzt auch die Telegram-Deaktivierung das `PositionRemoveDialog`-Muster
 (Ziel, Wirkung, Folgeschritt; „Abbrechen" ist die sichere Wahl) – wie Sperren
 und Kalenderlink-Erneuerung (DESIGN-78).
 
+### Statuszeile und Inhaltsfarben (DESIGN-79)
+
+Jedes Panel meldet seinen Zustand über `StatusLine`: ein normaler Durchlauf
+ist ein politischer `status`, ein Fehl- oder Unsicherheitszustand ein `alert`.
+Die 33 Stellen der Verwaltung nutzen damit einen ARIA-Vertrag statt
+eigener Wiederholung.
+
+Bewusste Ausnahme für den Farbdetektor: Die Hex-Werte in
+`InquiryFormsPanel` sind die kundenseitigen Formularthemen der
+Vorschau (Inhalt), die `fontFamily`-Werte in `DocumentLayoutPanel` sind
+Dokumentlayout-Einstellungen – beides ist kein Verwaltungs-Chrome und
+gehört daher nicht in die Design-System-Palette.
+
+Die Einstellungsfläche ist im Browser-Test sichtbar geprüft: der
+Look-Spec `settings-look.spec.ts` hält Theme, Breite, Axe-Konformität und
+den Dialog-Weg (Escape lässt die Konfiguration unverändert) fest
+(DESIGN-80).
+
+Große Flächen lassen sich in abnehmbare Einheiten zerlegen: die
+reinen Dokumenthilfen von `EventDocuments.tsx` (Zeilen-/Zahlungs-Typen,
+Meldungstexte, Icons, `PaymentPreview`) liegen in
+`event-documents-support.tsx`; die Panel-Logik bleibt in der
+Hauptdatei und behält ihre Exportverträge (DESIGN-81). Dasselbe Muster
+trägt `offer-draft-support.tsx` für Entwurfs-Typen, Wertsumpfung,
+Prüftexte und Positionszeilen-Aktionen (DESIGN-82) sowie
+`document-templates-support.tsx` für Vorlagen-Typen, Labels,
+Filter-Matching und den Platzhalter-Picker (DESIGN-83).
+
+Der Browser der Look-Tests läuft mit `locale: 'de-DE'` und
+`timezoneId: 'Europe/Berlin'`: Screenshots zeigen Datums- und
+Zeitfelder im Format des Betreibers (`12.07.2031, 18:00`), der
+Contract-Test `browser-locale.spec.ts` hält dies fest (DESIGN-94).
+
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 
 Suche → Event und Suche → Kontakt kehren per Browser-Zurück und Tastatur an

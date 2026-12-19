@@ -1,6 +1,7 @@
 import { useStatusNames } from './status-names.js';
 import { PositionRemoveDialog } from './PositionRemoveDialog.js';
 import { useEffect, useState } from 'react';
+import { StatusLine } from './StatusLine.js';
 type Feed = {
   id: string;
   resourceId: string | null;
@@ -155,7 +156,7 @@ export function CalendarFeedsPanel({ csrfToken }: { csrfToken: string }) {
         Erneuern macht den alten Link sofort ungültig. Abrufintervalle bestimmt
         dein Kalenderclient.
       </p>
-      <p role="status">{message}</p>
+      <StatusLine message={message} />
       {url && (
         <>
           <label>

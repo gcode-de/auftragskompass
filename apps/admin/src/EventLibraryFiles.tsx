@@ -9,6 +9,7 @@ import {
   discardForFilesMessage,
   confirmNavigation,
 } from './unsaved-changes.js';
+import { StatusLine } from './StatusLine.js';
 
 type Row = {
   id: string;
@@ -379,7 +380,7 @@ export function EventLibraryFiles({
         </button>
       </details>
       {loading && <p role="status">Dateien werden geladen …</p>}
-      {message && <p role="status">{message}</p>}
+      {message && <StatusLine message={message} />}
       {failed && (
         <p role="alert">
           Dateiliste konnte nicht aktualisiert werden. Der letzte Stand bleibt

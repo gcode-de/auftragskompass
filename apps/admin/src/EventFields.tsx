@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { registerUnsavedChanges } from './unsaved-changes.js';
+import { StatusLine } from './StatusLine.js';
 
 // FIELDS-01: tenant-defined event fields. The settings list defines them; the
 // event record fills them in, each value saved on its own when it is left.
@@ -228,7 +229,7 @@ export function EventFieldsPanel({ csrfToken }: { csrfToken: string }) {
         erhalten.
       </p>
       {loadFailed && <p role="alert">Felder konnten nicht geladen werden.</p>}
-      <p role="status">{message}</p>
+      <StatusLine message={message} />
       <ul className="master-data-list">
         {Object.values(builtins).map((field) =>
           builtinDraft?.key === field.key ? (
@@ -659,7 +660,7 @@ export function EventCustomFields({
           );
         })}
       </div>
-      <p role="status">{message}</p>
+      <StatusLine message={message} />
     </div>
   );
 }

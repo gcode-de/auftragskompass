@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { PositionRemoveDialog } from './PositionRemoveDialog.js';
+import { StatusLine } from './StatusLine.js';
 export type Account = {
   id: string;
   email: string;
@@ -103,7 +104,7 @@ export function AccessPanel({
           </button>
         </form>
       )}
-      <p role="status">{message}</p>
+      <StatusLine message={message} />
       <ul>
         {accounts.map((account) => (
           <li key={account.id}>

@@ -1,5 +1,6 @@
 import { ImportPromiseReview } from './ImportPromiseReview.js';
 import { useEffect, useState } from 'react';
+import { StatusLine } from './StatusLine.js';
 export const sectionLabels: Record<string, string> = {
   contacts: 'Kontakte',
   locations: 'Locations',
@@ -115,7 +116,7 @@ export function ImportOverview({
       >
         Importbestand aktualisieren
       </button>
-      <p role="status">{message}</p>
+      <StatusLine message={message} />
       {overview && (
         <>
           <p>
