@@ -8,6 +8,15 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-81 (Dokumenthilfen ausgelagert) – `refactor: move the document helpers out of the panel file`.
+      UX-Schritt 3 (19.12.2026): Aus `EventDocuments.tsx` (6283 Zeilen)
+      liegt die geschlossene Hilfe-Gruppe – Zeilen-/Zahlungs-Typen,
+      Meldungstexte, Icons, `TrashButton`, `validDocuments` und
+      `PaymentPreview` – in `event-documents-support.tsx` (628 Zeilen).
+      Die Hauptdatei bleibt die Panel-Logik; `documentMailSubject` wird
+      weiter aus der Hauptdatei exportiert, die Bestandstests laufen
+      unverändert (1638/1638).
+
 - [x] DESIGN-80 (Einstellungsfläche im Look-Spec) – `test: cover the settings area and its dialogs in the browser`.
       UX-Schritt 4 (19.12.2026): Der Look-Spec-Stack deckte die
       Einstellungsfläche nicht ab. `tests/e2e/settings-look.spec.ts` prüft

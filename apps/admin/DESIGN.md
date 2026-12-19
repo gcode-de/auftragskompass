@@ -1032,6 +1032,12 @@ Look-Spec `settings-look.spec.ts` hält Theme, Breite, Axe-Konformität und
 den Dialog-Weg (Escape lässt die Konfiguration unverändert) fest
 (DESIGN-80).
 
+Große Flächen lassen sich in abnehmbare Einheiten zerlegen: die
+reinen Dokumenthilfen von `EventDocuments.tsx` (Zeilen-/Zahlungs-Typen,
+Meldungstexte, Icons, `PaymentPreview`) liegen in
+`event-documents-support.tsx`; die Panel-Logik bleibt in der
+Hauptdatei und behält ihre Exportverträge (DESIGN-81).
+
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 
 Suche → Event und Suche → Kontakt kehren per Browser-Zurück und Tastatur an
