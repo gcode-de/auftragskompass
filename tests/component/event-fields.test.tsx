@@ -359,5 +359,9 @@ test('package and source are renamed and hidden in the settings and the forms fo
   );
   expect(await screen.findByLabelText('Paket')).toBeTruthy();
   const source = screen.getByDisplayValue('Fictional source');
-  expect(source.closest('label')!.hidden).toBe(true);
+  expect(source.closest('.inline-field')!.hasAttribute('hidden')).toBe(true);
+  expect(screen.queryByRole('textbox', { name: 'Anfragequelle' })).toBeNull();
+  expect(
+    source.closest('.inline-field')!.querySelector('[role="status"]'),
+  ).toBeNull();
 });

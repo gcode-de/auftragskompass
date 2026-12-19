@@ -79,6 +79,11 @@ export function taskRepository(pool: Pool, tenantId: string) {
     if (!rows.length) throw new TaskError('event_not_found');
   }
   return {
+    async timeZone() {
+      const { rows } = await db.execute<{ timezone: string }>(sql`
+        SELECT timezone FROM tenants WHERE id = ${tenantId}`);
+      return rows[0]!.timezone;
+    },
     async list(filter: {
       status: TaskStatus | 'all';
       eventId?: string | undefined;
@@ -262,11 +267,17 @@ export function registerTaskRoutes(
         response: { 200: { type: 'array', items: taskSchema } },
       },
     },
-    (request) =>
-      repo.list({
-        status: request.query.status ?? 'open',
-        eventId: request.query.eventId,
-      }),
+    async (request, reply) => {
+      const [tasks, timeZone] = await Promise.all([
+        repo.list({
+          status: request.query.status ?? 'open',
+          eventId: request.query.eventId,
+        }),
+        repo.timeZone(),
+      ]);
+      reply.header('x-tenant-time-zone', timeZone);
+      return tasks;
+    },
   );
   app.post<{ Body: TaskInput }>(
     '/api/v1/tasks',

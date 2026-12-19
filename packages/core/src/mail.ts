@@ -11,6 +11,7 @@ import { mailboxStatuses, requestMailboxSync } from './mail-inbox.js';
 import { eventRepository } from './events.js';
 import {
   contentDispositionHeader,
+  libraryMediaTypes,
   type LibraryMediaType,
 } from './library-files.js';
 import {
@@ -292,6 +293,8 @@ type MailDraftEdit = {
   subject: string;
   bodyHtml: string;
   revision: string;
+  documentIds?: readonly string[];
+  fileIds?: readonly string[];
 };
 type MailDraftReceipt = { messageId: string };
 
@@ -306,6 +309,7 @@ export type MailMessageDetail = MailMessageSummary & {
   outbox: MailOutboxRow | null;
   // IMAP-05: what came with an incoming mail; bytes only through the route.
   inboundAttachments: MailInboundAttachment[];
+  outgoingAttachments: { kind: 'doc' | 'file'; id: string; filename: string }[];
 };
 export type MailInboundAttachment = {
   id: string;
@@ -855,6 +859,7 @@ function toDetail(
     imapUid: row.imap_uid === null ? null : Number(row.imap_uid),
     outbox,
     inboundAttachments,
+    outgoingAttachments: [],
   };
 }
 function toOutbox(row: OutboxQueryRow): MailOutboxRow {
@@ -1165,7 +1170,14 @@ export function mailRepository(
         }[];
       };
       const row = found.rows[0];
-      if (!row) throw new MailError('attachment_unavailable');
+      if (
+        !row ||
+        !libraryMediaTypes.some((type) => type === row.media_type) ||
+        !Number.isSafeInteger(Number(row.size_bytes)) ||
+        Number(row.size_bytes) < 1 ||
+        Number(row.size_bytes) > maxMailAttachmentBytes
+      )
+        throw new MailError('attachment_unavailable');
       files.push({
         libraryFileId: row.id,
         filename: libraryFileName(row.display_name, row.media_type),
@@ -1182,6 +1194,7 @@ export function mailRepository(
   async function freezeDocuments(
     connection: Connection,
     ids: readonly string[],
+    eventId: string | null,
   ): Promise<FrozenDocument[]> {
     const documentIds = [...new Set(ids)];
     if (documentIds.length > 10) throw new MailError('attachment_unavailable');
@@ -1191,7 +1204,8 @@ export function mailRepository(
     for (const documentId of documentIds) {
       const found = (await reviewed(connection).execute(
         sql`SELECT number, state, pdf_hash FROM documents
-             WHERE tenant_id=${tenantId} AND id=${documentId}::uuid`,
+             WHERE tenant_id=${tenantId} AND id=${documentId}::uuid
+               AND event_id IS NOT DISTINCT FROM ${eventId}::uuid`,
       )) as {
         rows: {
           number: string | null;
@@ -1218,6 +1232,21 @@ export function mailRepository(
       });
     }
     return documents;
+  }
+  async function attachmentReferences(
+    connection: Connection,
+    messageId: string,
+  ) {
+    const result = (await reviewed(connection).execute(sql`
+      SELECT 'doc' AS kind, document_id::text AS id, filename
+        FROM mail_attachments WHERE tenant_id=${tenantId} AND message_id=${messageId}::uuid
+      UNION ALL
+      SELECT 'file' AS kind, library_file_id::text AS id, filename
+        FROM mail_file_attachments WHERE tenant_id=${tenantId} AND message_id=${messageId}::uuid
+      ORDER BY filename`)) as {
+      rows: { kind: 'doc' | 'file'; id: string; filename: string }[];
+    };
+    return result.rows;
   }
   async function insertAttachments(
     connection: Connection,
@@ -1628,7 +1657,7 @@ export function mailRepository(
           media_type: string | null;
         }[];
       };
-      return toDetail(
+      const detail = toDetail(
         row,
         await outboxOf(db, id),
         attachments.rows.map((item) => ({
@@ -1639,6 +1668,8 @@ export function mailRepository(
           mediaType: item.media_type,
         })),
       );
+      detail.outgoingAttachments = await attachmentReferences(db, id);
+      return detail;
     },
 
     // IMAP-05: the bytes of one kept attachment, checked against the hash it
@@ -1751,9 +1782,10 @@ export function mailRepository(
           subject: string;
           body_text: string;
           in_reply_to: string | null;
+          event_id: string | null;
           revision: string;
         }>(
-          sql`SELECT direction, folder, send_state, to_addresses, subject, body_text, in_reply_to, extract(epoch from updated_at)::text AS revision
+          sql`SELECT direction, folder, send_state, to_addresses, subject, body_text, in_reply_to, event_id, extract(epoch from updated_at)::text AS revision
                FROM mail_messages
                WHERE tenant_id=${tenantId} AND id=${messageId}::uuid FOR UPDATE`,
         );
@@ -1775,6 +1807,27 @@ export function mailRepository(
         if (!['none', 'failed'].includes(found.send_state))
           throw new MailError('not_sendable');
         if (found.folder !== 'drafts') throw new MailError('not_sendable');
+        const references = await attachmentReferences(tx, messageId);
+        if (references.length && found.event_id) {
+          const event =
+            await tx.execute(sql`SELECT 1 FROM events WHERE tenant_id=${tenantId}
+            AND id=${found.event_id}::uuid AND deleted_at IS NULL`);
+          if (!event.rowCount) throw new MailError('attachment_unavailable');
+        }
+        await freezeDocuments(
+          tx,
+          references
+            .filter((item) => item.kind === 'doc')
+            .map((item) => item.id),
+          found.event_id,
+        );
+        await freezeFiles(
+          tx,
+          references
+            .filter((item) => item.kind === 'file')
+            .map((item) => item.id),
+          found.event_id,
+        );
         if (!found.to_addresses.trim())
           throw new MailError('invalid_recipients');
         if (!found.subject.trim()) throw new MailError('invalid_subject');
@@ -1897,8 +1950,43 @@ export function mailRepository(
         `)) as { rows: MessageQueryRow[] };
         const row = result.rows[0];
         if (!row) throw new MailError('not_sendable');
+        if (input.documentIds !== undefined || input.fileIds !== undefined) {
+          const existing = await attachmentReferences(tx, messageId);
+          const oldDocs = existing
+            .filter((item) => item.kind === 'doc')
+            .map((item) => item.id);
+          const oldFiles = existing
+            .filter((item) => item.kind === 'file')
+            .map((item) => item.id);
+          const docIds = input.documentIds;
+          const fileIds = input.fileIds;
+          const docs = await freezeDocuments(
+            tx,
+            (docIds ?? []).filter((id) => !oldDocs.includes(id)),
+            row.event_id,
+          );
+          const files = await freezeFiles(
+            tx,
+            (fileIds ?? []).filter((id) => !oldFiles.includes(id)),
+            row.event_id,
+          );
+          if (docIds !== undefined)
+            for (const id of oldDocs.filter((id) => !docIds.includes(id)))
+              await tx.execute(
+                sql`DELETE FROM mail_attachments WHERE tenant_id=${tenantId} AND message_id=${messageId}::uuid AND document_id=${id}::uuid`,
+              );
+          if (fileIds !== undefined)
+            for (const id of oldFiles.filter((id) => !fileIds.includes(id)))
+              await tx.execute(
+                sql`DELETE FROM mail_file_attachments WHERE tenant_id=${tenantId} AND message_id=${messageId}::uuid AND library_file_id=${id}::uuid`,
+              );
+          await insertAttachments(tx, messageId, docs, files);
+        }
         await appendAudit(tx, tenantId, 'mail.message_edited', actorId, row.id);
-        return toDetail(row, null);
+        const detail = toDetail(row, null);
+        detail.outgoingAttachments = await attachmentReferences(tx, messageId);
+        detail.hasAttachments = detail.outgoingAttachments.length > 0;
+        return detail;
       });
     },
 
@@ -2230,6 +2318,12 @@ export function mailRepository(
             references = chain.join(' ');
           }
           reply = { inReplyTo: found.message_id, references };
+          if (
+            input.eventId !== undefined &&
+            input.eventId !== found.event_id &&
+            (input.documentIds?.length || input.fileIds?.length)
+          )
+            throw new MailError('invalid_link');
           input = {
             ...input,
             accountId: input.accountId ?? found.account_id,
@@ -2299,7 +2393,11 @@ export function mailRepository(
             input.fileIds,
             input.eventId ?? null,
           ),
-          documents = await freezeDocuments(tx, input.documentIds ?? []);
+          documents = await freezeDocuments(
+            tx,
+            input.documentIds ?? [],
+            input.eventId ?? null,
+          );
         // MAIL-FWD-01: the forwarding switches resolve their addresses here;
         // an unconfigured switch refuses instead of dropping a copy.
         const cc = await resolveForwardCc(tx, tenantId, {
@@ -2437,6 +2535,7 @@ export function mailRepository(
           extraDocuments = await freezeDocuments(
             tx,
             (input.documentIds ?? []).filter((id) => id !== input.documentId),
+            document.event_id,
           );
 
         const account = await usableAccount(tx, input.accountId),
@@ -3297,6 +3396,19 @@ const detailSchema = {
     messageId: nullableText,
     imapUid: { anyOf: [{ type: 'integer', minimum: 0 }, { type: 'null' }] },
     outbox: { anyOf: [outboxSchema, { type: 'null' }] },
+    outgoingAttachments: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['kind', 'id', 'filename'],
+        properties: {
+          kind: { type: 'string', enum: ['doc', 'file'] },
+          id: { type: 'string', format: 'uuid' },
+          filename: { type: 'string' },
+        },
+      },
+    },
     inboundAttachments: {
       type: 'array',
       items: {
@@ -3478,6 +3590,118 @@ export function registerMailRoutes(
     reply.log.error({ err: error }, 'mail route failed unexpectedly');
     return reply.code(500).send({ error: 'internal' });
   }
+  // Address matches are suggestions. Return only the context needed to choose
+  // an event, scoped to the current tenant and only for authenticated members.
+  app.get<{ Querystring: { q: string; suggestedId?: string } }>(
+    '/api/v1/mail/event-choices',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          required: ['q'],
+          properties: {
+            q: { type: 'string', minLength: 2, maxLength: 200 },
+            suggestedId: { type: 'string', format: 'uuid' },
+          },
+        },
+        response: {
+          200: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['events', 'total'],
+            properties: {
+              total: { type: 'integer' },
+              events: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: [
+                    'id',
+                    'name',
+                    'status',
+                    'stateId',
+                    'eventDate',
+                    'locationName',
+                    'contactName',
+                  ],
+                  properties: {
+                    id: { type: 'string' },
+                    name: { type: 'string' },
+                    status: { type: 'string' },
+                    stateId: { type: ['string', 'null'] },
+                    eventDate: { type: ['string', 'null'] },
+                    locationName: { type: ['string', 'null'] },
+                    contactName: { type: ['string', 'null'] },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        await repo.requireMember(request.authSession!.userId);
+        const matches = await eventRepository(pool, tenantId).list(undefined, {
+          q: request.query.q,
+        });
+        // Inline suggestions contain only current open events. Keep the
+        // original suggestion visible even when earlier matches fill the page.
+        const suggestedId = request.query.suggestedId;
+        const open = suggestedId
+          ? matches.filter(
+              (event) =>
+                ['inquiry', 'option', 'booked'].includes(event.status) &&
+                (!event.eventDate ||
+                  event.eventDate >=
+                    new Intl.DateTimeFormat('sv-SE', {
+                      timeZone: event.timeZone,
+                    }).format(new Date())),
+            )
+          : matches;
+        const suggested = suggestedId
+          ? open.find((event) => event.id === suggestedId)
+          : undefined;
+        const ordered = suggestedId
+          ? suggested
+            ? [suggested, ...open.filter((event) => event.id !== suggestedId)]
+            : []
+          : open;
+        const events = ordered.slice(0, 20);
+        const context = await pool.query<{
+          id: string;
+          location_name: string | null;
+          contact_name: string | null;
+        }>(
+          `SELECT e.id::text, CASE WHEN e.venue_override THEN NULLIF(trim(e.venue), '') ELSE l.name END AS location_name,
+                  c.name AS contact_name
+             FROM events e
+             LEFT JOIN locations l ON l.tenant_id=e.tenant_id AND l.id=e.location_id
+             LEFT JOIN event_contacts ec ON ec.tenant_id=e.tenant_id AND ec.event_id=e.id AND ec.role='primary'
+             LEFT JOIN contacts c ON c.tenant_id=e.tenant_id AND c.id=ec.contact_id
+            WHERE e.tenant_id=$1 AND e.id=ANY($2::uuid[]) AND e.deleted_at IS NULL`,
+          [tenantId, events.map((event) => event.id)],
+        );
+        const names = new Map(context.rows.map((row) => [row.id, row]));
+        return {
+          total: ordered.length,
+          events: events.map(({ id, name, status, stateId, eventDate }) => ({
+            id,
+            name,
+            status,
+            stateId,
+            eventDate,
+            locationName: names.get(id)?.location_name ?? null,
+            contactName: names.get(id)?.contact_name ?? null,
+          })),
+        };
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
   // MAIL-ACCOUNT-01: the operator's sending accounts. Every answer is the
   // account whitelist above - the sealed secret never leaves the database, and
   // a missing or empty secret in a change keeps the stored one untouched.
@@ -3660,6 +3884,16 @@ export function registerMailRoutes(
             subject: { type: 'string', maxLength: 998 },
             bodyHtml: { type: 'string', maxLength: 200000 },
             revision: { type: 'string', maxLength: 100 },
+            documentIds: {
+              type: 'array',
+              maxItems: 10,
+              items: { type: 'string', format: 'uuid' },
+            },
+            fileIds: {
+              type: 'array',
+              maxItems: 20,
+              items: { type: 'string', format: 'uuid' },
+            },
           },
         },
         response: { 200: detailSchema },

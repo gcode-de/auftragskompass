@@ -1396,3 +1396,28 @@ test('a final invoice takes a payment only up to its settled claim', async () =>
   ).toMatchObject({ paidMinor: 0, claimMinor: 10000, openMinor: 10000 });
   expect(await context.payments.list(context.deposit.id)).toEqual([]);
 });
+
+test('payment request replays once and rejects changed input or another invoice', async () => {
+  const context = await tenantContext(randomUUID());
+  const input = {
+    requestId: randomUUID(),
+    receivedOn: tenantDay(),
+    amountMinor: 10000,
+    method: 'bank_transfer',
+  };
+  const [first, replay] = await Promise.all([
+    context.payments.record(context.actor, context.invoice.id, input),
+    context.payments.record(context.actor, context.invoice.id, input),
+  ]);
+  expect(replay).toEqual(first);
+  expect(await context.payments.list(context.invoice.id)).toHaveLength(1);
+  await expect(
+    context.payments.record(context.actor, context.invoice.id, {
+      ...input,
+      amountMinor: 1,
+    }),
+  ).rejects.toMatchObject({ reason: 'request_conflict' });
+  await expect(
+    context.payments.record(context.actor, context.deposit.id, input),
+  ).rejects.toMatchObject({ reason: 'request_conflict' });
+});

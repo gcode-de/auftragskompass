@@ -8,7 +8,9 @@ import {
 import { createPortal } from 'react-dom';
 import { Temporal } from '@js-temporal/polyfill';
 import { OfferDraftEditor } from './OfferDraftEditor.js';
+import { MailSendSummary, mailPlaceholderNames } from './MailSendSummary.js';
 import { MailBodyEditor } from './MailBodyEditor.js';
+import { MailAttachmentPicker } from './MailAttachmentPicker.js';
 import { ModalDialog } from './ModalDialog.js';
 import { completeTaskAction, type DocumentKind } from './TaskActions.js';
 import { InvoiceHistoryDialog } from './InvoiceHistoryDialog.js';
@@ -20,6 +22,8 @@ import {
 } from './LibraryFiles.js';
 import { exactMinorUnits } from './FilesPanel.js';
 import { parseHundredths } from './decimal.js';
+import { readPendingPayment, writePendingPayment } from './payment-pending.js';
+import { registerUnsavedChanges } from './unsaved-changes.js';
 import { useAutoRefresh } from './auto-refresh.js';
 import {
   menuPanelProps,
@@ -158,6 +162,32 @@ type MailPreview = {
 type MailTemplateOption = { id: string; name: string };
 // MAIL-TPL-01d: one standard attachment of the applied template, carried as
 // a reference to a library file.
+function pickerDate(date: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(date);
+  return match ? `${match[3]}.${match[2]}.${match[1]}` : '';
+}
+function attachmentSize(bytes: number | undefined) {
+  if (bytes === undefined || !Number.isFinite(bytes) || bytes < 0)
+    return 'unbekannt';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024)
+    return `${(bytes / 1024).toLocaleString('de-DE', { maximumFractionDigits: 1 })} KiB`;
+  return `${(bytes / (1024 * 1024)).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MiB`;
+}
+function pickerFile(file: {
+  id: string;
+  label: string;
+  sizeBytes: number;
+  uploadedDate: string;
+}) {
+  return {
+    id: 'file:' + file.id,
+    label: file.label,
+    detail: [pickerDate(file.uploadedDate), attachmentSize(file.sizeBytes)]
+      .filter(Boolean)
+      .join(' · '),
+  };
+}
 type MailFileAttachment = {
   libraryFileId: string;
   name: string;
@@ -167,6 +197,14 @@ type MailFileAttachment = {
 // ATTACH-01a: one named attachment list; every removal asks first - also the
 // document the mail was started for.
 type MailNamedAttachment = { id: string; label: string };
+type MailUpload = {
+  file: File;
+  requestId: string;
+  state: 'pending' | 'done' | 'failed';
+  message: string;
+  retry: boolean;
+  attachmentId?: string;
+};
 
 // MAIL-ATTACH-02: the stroke icons of the attachment field.
 function PaperclipIcon() {
@@ -328,6 +366,8 @@ function acceptedInputValue(value: string, timeZone: string): string {
 // One wording per rejected payment; a 409 is never silently retried.
 function paymentFailureMessage(error: string): string {
   switch (error) {
+    case 'request_conflict':
+      return 'Die Zahlung stimmt mit dem gespeicherten Stand nicht überein. Bitte Zahlungsstand prüfen.';
     case 'overpaid':
       return 'Der Betrag übersteigt den offenen Restbetrag. Bitte Betrag prüfen.';
     case 'invalid_date':
@@ -538,6 +578,66 @@ const plannedMessage =
 
 // The event file is where an offer is born: it owns the contact and the date
 // that the template placeholders need.
+function PaymentPreview({
+  entry,
+  amount,
+  date,
+  method,
+  payments,
+}: {
+  entry: DocumentRow;
+  amount: string;
+  date: string;
+  method: PaymentMethod;
+  payments: PaymentRow[];
+}) {
+  let entered: number | null = null;
+  try {
+    const parsed = parseHundredths(amount);
+    if (parsed > 0) entered = parsed;
+  } catch {
+    // Incomplete input has no calculable remainder yet.
+  }
+  const open = entry.openMinor ?? null;
+  const remainder = open !== null && entered !== null ? open - entered : null;
+  const money = (value: number | null) =>
+    value === null
+      ? '—'
+      : (value < 0 ? '−' : '') +
+        (exactMinorUnits(Math.abs(value)) ?? '—') +
+        ' €';
+  const duplicate =
+    entered !== null &&
+    payments.some(
+      (payment) =>
+        payment.amountMinor === entered &&
+        payment.method === method &&
+        payment.receivedOn === date,
+    );
+  return (
+    <section
+      className="document-payment-preview"
+      aria-label="Zahlungsübersicht"
+    >
+      <p>
+        <strong>{entry.number ?? 'Rechnung'}</strong> · Offen {money(open)} ·
+        Eingabe {money(entered)} · Rest {money(remainder)}
+      </p>
+      {duplicate && (
+        <p role="status">
+          Mögliche doppelte Zahlung: Datum, Betrag und Zahlweg stimmen überein.
+          Bitte prüfen.
+        </p>
+      )}
+      {remainder !== null && remainder < 0 && (
+        <p role="status">
+          Der Betrag übersteigt den offenen Betrag. Bitte prüfen.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function EventDocuments({
   eventId,
   contactId,
@@ -648,6 +748,9 @@ export function EventDocuments({
     [paymentMethodValue, setPaymentMethodValue] =
       useState<PaymentMethod>('bank_transfer'),
     [paymentNote, setPaymentNote] = useState(''),
+    [paymentRequest, setPaymentRequest] = useState(''),
+    [paymentUncertain, setPaymentUncertain] = useState(false),
+    [paymentReconciled, setPaymentReconciled] = useState(false),
     [payments, setPayments] = useState<PaymentRow[]>([]),
     [paymentListState, setPaymentListState] = useState<
       'idle' | 'loading' | 'ready' | 'failed'
@@ -678,6 +781,8 @@ export function EventDocuments({
     // MAIL-EVENT-02: an applied template replaces the editor content once.
     [composeReplace, setComposeReplace] = useState(0),
     [composeRequestId, setComposeRequestId] = useState(''),
+    [composeUncertain, setComposeUncertain] = useState(false),
+    [composeIssueKey, setComposeIssueKey] = useState(''),
     // MAIL-FWD-01: forwarding switches per mail; the addresses are resolved
     // on the server from the setting and the tenant's own users.
     [forwardAccounting, setForwardAccounting] = useState(false),
@@ -695,6 +800,8 @@ export function EventDocuments({
       'idle' | 'loading' | 'ready' | 'error'
     >('idle'),
     [mailPreviewError, setMailPreviewError] = useState(''),
+    [previewKey, setPreviewKey] = useState(''),
+    [mailIssueKey, setMailIssueKey] = useState(''),
     // MAIL-TPL-01c: an editable subject and the active templates to apply.
     [mailSubject, setMailSubject] = useState(''),
     [mailTemplates, setMailTemplates] = useState<MailTemplateOption[]>([]),
@@ -714,14 +821,22 @@ export function EventDocuments({
     // documents or library files can join from the two pickers below.
     [mailAttachDocument, setMailAttachDocument] = useState(true),
     [mailDocs, setMailDocs] = useState<MailNamedAttachment[]>([]),
-    [mailLibraryFiles, setMailLibraryFiles] = useState<MailNamedAttachment[]>(
-      [],
-    ),
+    [mailLibraryFiles, setMailLibraryFiles] = useState<
+      {
+        id: string;
+        label: string;
+        mediaType: string;
+        sizeBytes: number;
+        uploadedDate: string;
+        event: boolean;
+      }[]
+    >([]),
+    [mailSourceErrors, setMailSourceErrors] = useState<boolean[]>([]),
     [attachMenuOpen, setAttachMenuOpen] = useState(false),
     // ATTACH-01b: dropped or chosen files travel through the library upload.
     [uploading, setUploading] = useState(false),
-    [uploadNotice, setUploadNotice] = useState(''),
-    [uploadFail, setUploadFail] = useState(''),
+    [mailUploads, setMailUploads] = useState<MailUpload[]>([]),
+    uploadLock = useRef(false),
     [dragging, setDragging] = useState(false),
     mutating = useRef(false),
     attachFileInput = useRef<HTMLInputElement>(null),
@@ -799,6 +914,24 @@ export function EventDocuments({
     );
   const editing = editorEntry !== undefined;
   const finalizing = editing && busy === editorId;
+  useEffect(() => {
+    const changed = () =>
+      !!paymentId &&
+      (!!paymentAmount ||
+        !!paymentNote ||
+        !!paymentRequest ||
+        paymentMethodValue !== 'bank_transfer' ||
+        (!!paymentDate && paymentDate !== tenantToday(timeZone)));
+    return registerUnsavedChanges(changed, true);
+  }, [
+    paymentId,
+    paymentAmount,
+    paymentNote,
+    paymentRequest,
+    paymentMethodValue,
+    paymentDate,
+    timeZone,
+  ]);
   useEffect(() => {
     onEditingChange?.(editing);
     return () => onEditingChange?.(false);
@@ -881,6 +1014,7 @@ export function EventDocuments({
   // UI-BKP-10: like Bookitup, a document opened from the overview lands in
   // its editor when it is an editable draft, otherwise at its row.
   const openedDocument = useRef('');
+  const openedWorkAction = useRef('');
   useEffect(() => {
     if (!openDocumentId || openedDocument.current === openDocumentId) return;
     const entry = documents.find((row) => row.id === openDocumentId);
@@ -896,6 +1030,23 @@ export function EventDocuments({
     row?.scrollIntoView?.({ block: 'center' });
     row?.focus({ preventScroll: true });
   }, [openDocumentId, documents]);
+  // A work-list link may open an existing dialog. It never submits an action.
+  useEffect(() => {
+    if (!openDocumentId || openedWorkAction.current === openDocumentId) return;
+    const action = new URLSearchParams(window.location.search).get(
+      'workAction',
+    );
+    if (!action || !['payment', 'correction', 'delivery'].includes(action))
+      return;
+    const button = document.getElementById(
+      (action === 'correction' ? 'correct' : action) +
+        '-document-' +
+        openDocumentId,
+    );
+    if (!(button instanceof HTMLButtonElement) || button.disabled) return;
+    openedWorkAction.current = openDocumentId;
+    button.click();
+  }, [openDocumentId, documents, busy]);
   useEffect(() => {
     if (!composeRequest) return;
     openCompose(composeRequest.trigger, true);
@@ -2118,16 +2269,63 @@ export function EventDocuments({
   // BKP019.d: a payment is recorded explicitly and only against a finalized
   // invoice. The form opens with today's tenant-local day, and the list of what
   // was already recorded is read from the server, never reconstructed locally.
-  function openPayments(entry: DocumentRow) {
-    if (mutating.current) return;
-    setMessage('');
-    setPaymentId(entry.id);
-    setPaymentDate(tenantToday(timeZone));
-    setPaymentAmount('');
-    setPaymentMethodValue('bank_transfer');
-    setPaymentNote('');
-    setPayments([]);
-    void loadPayments(entry.id);
+  const paymentStorageKey = 'ak:pending-payment:' + eventId;
+  const restoredPayment = useRef('');
+  const openingPayment = useRef(false);
+  useEffect(() => {
+    if (loading || restoredPayment.current === eventId) return;
+    restoredPayment.current = eventId;
+    void readPendingPayment(paymentStorageKey, csrfToken)
+      .then((pending) => {
+        const entry =
+          pending && documents.find((row) => row.id === pending.documentId);
+        if (entry) void openPayments(entry);
+      })
+      .catch(() =>
+        setMessage(
+          'Offene Zahlungsprüfung konnte nicht geladen werden. Bitte Zahlungsstand prüfen.',
+        ),
+      );
+  }, [loading, eventId, paymentStorageKey, csrfToken, documents]);
+  async function openPayments(entry: DocumentRow) {
+    if (mutating.current || paymentRequest || openingPayment.current) return;
+    openingPayment.current = true;
+    try {
+      const pending = await readPendingPayment(paymentStorageKey, csrfToken);
+      if (mutating.current) return;
+      if (pending) {
+        if (!documents.some((row) => row.id === pending.documentId)) {
+          setMessage(
+            'Eine Zahlung ist noch ungeklärt. Bitte die ursprüngliche Rechnung öffnen.',
+          );
+          return;
+        }
+        setPaymentId(pending.documentId);
+        setPaymentRequest(pending.requestId);
+        setPaymentDate(pending.date);
+        setPaymentAmount(pending.amount);
+        setPaymentMethodValue(pending.method);
+        setPaymentNote(pending.note);
+        setPaymentUncertain(true);
+        setPaymentReconciled(false);
+        void loadPayments(pending.documentId);
+        return;
+      }
+      setMessage('');
+      setPaymentId(entry.id);
+      setPaymentDate(tenantToday(timeZone));
+      setPaymentAmount('');
+      setPaymentMethodValue('bank_transfer');
+      setPaymentNote('');
+      setPayments([]);
+      void loadPayments(entry.id);
+    } catch {
+      setMessage(
+        'Offene Zahlungsprüfung konnte nicht geladen werden. Bitte Zahlungsstand prüfen.',
+      );
+    } finally {
+      openingPayment.current = false;
+    }
   }
   async function loadPayments(id: string) {
     setPaymentListState('loading');
@@ -2135,22 +2333,56 @@ export function EventDocuments({
       const reply = await fetch('/api/v1/documents/' + id + '/payments');
       if (!reply.ok) throw new Error('payments');
       const rows = (await reply.json()) as PaymentRow[];
-      setPayments(
-        Array.isArray(rows)
-          ? rows.filter(
-              (row) =>
-                row &&
-                typeof row.id === 'string' &&
-                /^\d{4}-\d{2}-\d{2}$/.test(row.receivedOn ?? '') &&
-                Number.isSafeInteger(row.amountMinor) &&
-                paymentMethodLabels[row.method] !== undefined,
-            )
-          : [],
-      );
+      if (
+        !Array.isArray(rows) ||
+        !rows.every(
+          (row) =>
+            row &&
+            typeof row.id === 'string' &&
+            row.documentId === id &&
+            /^\d{4}-\d{2}-\d{2}$/.test(row.receivedOn ?? '') &&
+            Number.isSafeInteger(row.amountMinor) &&
+            row.amountMinor > 0 &&
+            paymentMethodLabels[row.method] !== undefined,
+        )
+      )
+        throw new Error('payments');
+      setPayments(rows);
       setPaymentListState('ready');
+      return rows;
     } catch {
-      // The form stays usable; only the list is unavailable.
       setPaymentListState('failed');
+      return null;
+    }
+  }
+  async function reconcilePayment(id: string) {
+    if (mutating.current) return;
+    mutating.current = true;
+    setBusy(id);
+    try {
+      const rows = await loadPayments(id);
+      const documents = await load();
+      if (!rows || !documents.some((row) => row.id === id)) return;
+      if (rows.some((row) => row.id === paymentRequest)) {
+        sessionStorage.removeItem(paymentStorageKey);
+        setPaymentRequest('');
+        setPaymentUncertain(false);
+        setPaymentReconciled(false);
+        setPaymentAmount('');
+        setPaymentNote('');
+        setMessage('Zahlung im neu geladenen Stand gefunden.');
+      } else {
+        setPaymentReconciled(true);
+        setPaymentUncertain(false);
+        setMessage(
+          'Zahlung noch nicht gefunden. Erneutes Speichern prüft denselben Vorgang.',
+        );
+      }
+    } catch {
+      setMessage('Zahlungsstand konnte nicht neu geladen werden.');
+    } finally {
+      mutating.current = false;
+      setBusy('');
     }
   }
   async function recordPayment(
@@ -2158,7 +2390,7 @@ export function EventDocuments({
     entry: DocumentRow,
   ) {
     event.preventDefault();
-    if (mutating.current || busy !== '') return;
+    if (mutating.current || busy !== '' || paymentUncertain) return;
     let amountMinor: number;
     try {
       amountMinor = parseHundredths(paymentAmount);
@@ -2174,8 +2406,28 @@ export function EventDocuments({
       setMessage('Bitte ein Zahlungsdatum wählen.');
       return;
     }
+    let requestId: string;
     mutating.current = true;
     setBusy(entry.id);
+    try {
+      requestId = paymentRequest || crypto.randomUUID();
+      await writePendingPayment(paymentStorageKey, csrfToken, {
+        documentId: entry.id,
+        requestId,
+        date: paymentDate,
+        amount: paymentAmount,
+        method: paymentMethodValue,
+        note: paymentNote,
+      });
+    } catch {
+      mutating.current = false;
+      setBusy('');
+      setMessage(
+        'Zahlung wurde nicht gesendet. Bitte sichere Verbindung und Browser-Speicher prüfen.',
+      );
+      return;
+    }
+    setPaymentRequest(requestId);
     setMessage('');
     try {
       const reply = await fetch('/api/v1/documents/' + entry.id + '/payments', {
@@ -2185,6 +2437,7 @@ export function EventDocuments({
           'x-csrf-token': csrfToken,
         },
         body: JSON.stringify({
+          requestId,
           receivedOn: paymentDate,
           amountMinor,
           method: paymentMethodValue,
@@ -2192,7 +2445,25 @@ export function EventDocuments({
         }),
       });
       if (!reply.ok) {
+        if (reply.status >= 500) throw new Error('uncertain');
         const result = (await reply.json()) as { error: string };
+        if (
+          paymentReconciled &&
+          ![
+            'overpaid',
+            'invalid_state',
+            'not_found',
+            'invalid_date',
+            'invalid_amount',
+            'invalid_method',
+            'invalid_note',
+            'invalid_kind',
+          ].includes(result.error)
+        )
+          throw new Error('uncertain');
+        sessionStorage.removeItem(paymentStorageKey);
+        setPaymentRequest('');
+        setPaymentReconciled(false);
         setMessage(paymentFailureMessage(result.error));
         // A stale claim is re-read, so the next attempt sees the real balance.
         if (
@@ -2209,9 +2480,24 @@ export function EventDocuments({
         }
         return;
       }
-      await reply.json();
+      const saved = (await reply.json()) as Partial<PaymentRow> | null;
+      if (
+        !saved ||
+        saved.id !== requestId ||
+        saved.documentId !== entry.id ||
+        saved.amountMinor !== amountMinor ||
+        saved.receivedOn !== paymentDate ||
+        saved.method !== paymentMethodValue ||
+        (saved.note ?? null) !== (paymentNote.trim() || null)
+      )
+        throw new Error('uncertain');
+      sessionStorage.removeItem(paymentStorageKey);
+      setPaymentRequest('');
+      setPaymentReconciled(false);
       setPaymentAmount('');
       setPaymentNote('');
+      setPaymentDate(tenantToday(timeZone));
+      setPaymentMethodValue('bank_transfer');
       setMessage('Zahlung erfasst.');
       await loadPayments(entry.id);
       try {
@@ -2221,7 +2507,11 @@ export function EventDocuments({
         setReloadWarning(true);
       }
     } catch {
-      setMessage('Verbindung fehlgeschlagen. Bitte erneut versuchen.');
+      setPaymentUncertain(true);
+      setPaymentReconciled(false);
+      setMessage(
+        'Antwort unklar. Zahlungsstand vor einem erneuten Versuch neu laden.',
+      );
     } finally {
       mutating.current = false;
       setBusy('');
@@ -2450,10 +2740,40 @@ export function EventDocuments({
       attachableLibraryFiles = mailLibraryFiles.filter(
         (file) => !mailFiles.some((item) => item.libraryFileId === file.id),
       );
-    // The toggle, not the closing menu, keeps the focus.
     const closeAttachMenu = () => {
       setAttachMenuOpen(false);
       document.querySelector<HTMLElement>('.mail-attach-toggle')?.focus();
+    };
+    const addAttachments = (ids: string[]) => {
+      const chosenDocs = attachableDocuments.filter((doc) =>
+        ids.includes('doc:' + doc.id),
+      );
+      const chosenFiles = attachableLibraryFiles.filter((file) =>
+        ids.includes('file:' + file.id),
+      );
+      setMailDocs((current) => [
+        ...current,
+        ...chosenDocs
+          .filter((doc) => !current.some((item) => item.id === doc.id))
+          .map((doc) => ({
+            id: doc.id,
+            label: `${kindName(doc)} ${doc.number}`,
+          })),
+      ]);
+      setMailFiles((current) => [
+        ...current,
+        ...chosenFiles
+          .filter(
+            (file) => !current.some((item) => item.libraryFileId === file.id),
+          )
+          .map((file) => ({
+            libraryFileId: file.id,
+            name: file.label,
+            mediaType: file.mediaType,
+            sizeBytes: file.sizeBytes,
+          })),
+      ]);
+      closeAttachMenu();
     };
     return (
       <>
@@ -2531,65 +2851,37 @@ export function EventDocuments({
                 >
                   {attachMenuOpen && (
                     <>
-                      <button
-                        type="button"
-                        onClick={() => {
+                      <MailAttachmentPicker
+                        groups={[
+                          {
+                            label: 'Dieses Event',
+                            unavailable: mailSourceErrors[1] === true,
+                            items: [
+                              ...attachableDocuments.map((doc) => ({
+                                id: 'doc:' + doc.id,
+                                label: `${kindName(doc)} ${doc.number}`,
+                                detail: pickerDate(doc.finalizedAt ?? ''),
+                              })),
+                              ...attachableLibraryFiles
+                                .filter((file) => file.event)
+                                .map(pickerFile),
+                            ],
+                          },
+                          {
+                            label: 'Bibliothek',
+                            unavailable: mailSourceErrors[0] === true,
+                            items: attachableLibraryFiles
+                              .filter((file) => !file.event)
+                              .map(pickerFile),
+                          },
+                        ]}
+                        onAdd={addAttachments}
+                        onCancel={closeAttachMenu}
+                        onUpload={() => {
                           closeAttachMenu();
                           attachFileInput.current?.click();
                         }}
-                      >
-                        Vom Computer hochladen …
-                      </button>
-                      <p className="mail-attach-heading">Event-Dokumente</p>
-                      {attachableDocuments.length ? (
-                        attachableDocuments.map((doc) => (
-                          <button
-                            key={doc.id}
-                            type="button"
-                            onClick={() => {
-                              setMailDocs((current) =>
-                                current.concat({
-                                  id: doc.id,
-                                  label: `${kindName(doc)} ${doc.number}`,
-                                }),
-                              );
-                              closeAttachMenu();
-                            }}
-                          >
-                            {kindName(doc)} {doc.number}
-                          </button>
-                        ))
-                      ) : (
-                        <p className="mail-attach-empty">
-                          Keine weiteren fertigen Dokumente
-                        </p>
-                      )}
-                      <p className="mail-attach-heading">Bibliothek</p>
-                      {attachableLibraryFiles.length ? (
-                        attachableLibraryFiles.map((file) => (
-                          <button
-                            key={file.id}
-                            type="button"
-                            onClick={() => {
-                              setMailFiles((current) =>
-                                current.concat({
-                                  libraryFileId: file.id,
-                                  name: file.label,
-                                  mediaType: 'application/pdf',
-                                  sizeBytes: 0,
-                                }),
-                              );
-                              closeAttachMenu();
-                            }}
-                          >
-                            {file.label}
-                          </button>
-                        ))
-                      ) : (
-                        <p className="mail-attach-empty">
-                          Keine weiteren Dateien
-                        </p>
-                      )}
+                      />
                     </>
                   )}
                 </div>
@@ -2610,9 +2902,84 @@ export function EventDocuments({
               event.target.value = '';
             }}
           />
-          {uploading && <p role="status">Datei wird hochgeladen …</p>}
-          {uploadNotice && <p role="status">{uploadNotice}</p>}
-          {uploadFail && <p role="alert">{uploadFail}</p>}
+          {mailUploads.some((entry) => entry.state !== 'done') && (
+            <ul aria-label="Uploadstatus" className="mail-upload-results">
+              {mailUploads
+                .filter((entry) => entry.state !== 'done')
+                .map((entry) => (
+                  <li key={entry.requestId}>
+                    <span role={entry.state === 'failed' ? 'alert' : 'status'}>
+                      {entry.state === 'pending'
+                        ? entry.file.name + ': Datei wird hochgeladen …'
+                        : entry.file.name + ': ' + entry.message}
+                    </span>
+                    {entry.state === 'failed' && (
+                      <>
+                        {entry.retry && (
+                          <button
+                            type="button"
+                            className="tertiary-action"
+                            disabled={busy !== '' || mailUncertain || uploading}
+                            onClick={() => void uploadFiles([], entry)}
+                          >
+                            Erneut versuchen
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="tertiary-action"
+                          disabled={busy !== '' || mailUncertain || uploading}
+                          onClick={() => {
+                            if (
+                              entry.retry &&
+                              !window.confirm(
+                                'Upload verwerfen? Die Datei wurde möglicherweise bereits gespeichert.',
+                              )
+                            )
+                              return;
+                            setMailUploads((current) =>
+                              current.filter(
+                                (item) => item.requestId !== entry.requestId,
+                              ),
+                            );
+                          }}
+                        >
+                          Entfernen
+                        </button>
+                      </>
+                    )}
+                  </li>
+                ))}
+            </ul>
+          )}
+          {(mailFiles.length > 0 ||
+            mailDocs.length > 0 ||
+            (main && mailAttachDocument)) && (
+            <p className="document-hint">
+              {mailFiles.some(
+                (file) =>
+                  Number.isFinite(file.sizeBytes) && file.sizeBytes >= 0,
+              )
+                ? 'Bekannte Anhangsgröße: ' +
+                  attachmentSize(
+                    mailFiles.reduce(
+                      (sum, file) =>
+                        sum +
+                        (Number.isFinite(file.sizeBytes) && file.sizeBytes >= 0
+                          ? file.sizeBytes
+                          : 0),
+                      0,
+                    ),
+                  )
+                : 'Anhangsgröße unbekannt'}
+              {mailFiles.some(
+                (file) =>
+                  !Number.isFinite(file.sizeBytes) || file.sizeBytes < 0,
+              ) && ' · Weitere Dateigrößen unbekannt'}
+              {(mailDocs.length > 0 || (main && mailAttachDocument)) &&
+                ' · PDF-Größen noch unbekannt'}
+            </p>
+          )}
           {(main && mailAttachDocument) ||
           mailDocs.length ||
           mailFiles.length ? (
@@ -2652,16 +3019,24 @@ export function EventDocuments({
                 <li key={file.libraryFileId}>
                   <FileIcon />
                   <span title={file.name}>{file.name}</span>
+                  {mailUploads.some(
+                    (entry) => entry.attachmentId === file.libraryFileId,
+                  ) && <small>Ungeprüft</small>}
                   <TrashButton
                     label={`${file.name} entfernen`}
                     disabled={busy !== '' || mailUncertain}
-                    onConfirm={() =>
+                    onConfirm={() => {
                       setMailFiles((current) =>
                         current.filter(
                           (item) => item.libraryFileId !== file.libraryFileId,
                         ),
-                      )
-                    }
+                      );
+                      setMailUploads((current) =>
+                        current.filter(
+                          (item) => item.attachmentId !== file.libraryFileId,
+                        ),
+                      );
+                    }}
                   />
                 </li>
               ))}
@@ -2802,25 +3177,53 @@ export function EventDocuments({
       '/api/v1/library-files',
       '/api/v1/events/' + eventId + '/library-files',
     ];
+    setMailLibraryFiles([]);
+    setMailSourceErrors([]);
     void Promise.all(
       fileLists.map(async (url) => {
         try {
           const response = await fetch(url);
-          if (!response.ok) return [];
+          if (!response.ok) throw Error('load');
           const rows: unknown = await response.json();
-          return Array.isArray(rows)
-            ? (rows as { id: string; displayName: string; state: string }[])
-            : [];
+          if (!Array.isArray(rows)) throw Error('load');
+          return rows as {
+            id: string;
+            displayName: string;
+            state: string;
+            mediaType: string;
+            sizeBytes: number;
+            uploadedDate: string;
+          }[];
         } catch {
-          return [];
+          return null;
         }
       }),
     ).then((lists) => {
-      const choices = new Map<string, { id: string; label: string }>();
-      for (const row of lists.flat()) {
-        if (row?.state === 'available')
-          choices.set(row.id, { id: row.id, label: row.displayName });
+      const choices = new Map<
+        string,
+        {
+          id: string;
+          label: string;
+          mediaType: string;
+          sizeBytes: number;
+          uploadedDate: string;
+          event: boolean;
+        }
+      >();
+      for (const [index, rows] of lists.entries()) {
+        for (const row of rows ?? []) {
+          if (row?.state === 'available')
+            choices.set(row.id, {
+              id: row.id,
+              label: row.displayName,
+              mediaType: row.mediaType,
+              sizeBytes: row.sizeBytes,
+              uploadedDate: row.uploadedDate,
+              event: index === 1,
+            });
+        }
       }
+      setMailSourceErrors(lists.map((rows) => rows === null));
       setMailLibraryFiles([...choices.values()]);
     });
     // Only active templates are offered; a failed list is a quiet notice.
@@ -2854,6 +3257,7 @@ export function EventDocuments({
     deliverTrigger.current = null;
     setDeliverId('');
     setMessage('');
+    setMailUploads([]);
     setMailSendId(entry.id);
     setMailTo(recipient);
     setMailBody('');
@@ -2869,6 +3273,7 @@ export function EventDocuments({
     setAttachMenuOpen(false);
     setMailUncertain(false);
     setMailPreview(null);
+    setMailIssueKey('');
     setMailPreviewState('idle');
     setMailPreviewError('');
     setMailRequestId(crypto.randomUUID());
@@ -2876,11 +3281,13 @@ export function EventDocuments({
     loadMailChoices();
   }
   function closeMailSend() {
-    if (busy !== '') return;
+    if (busy !== '' || uploadLock.current) return;
+    setMailUploads([]);
     setMailSendId('');
     setMailRequestId('');
     setMailUncertain(false);
     setMailPreview(null);
+    setMailIssueKey('');
     setMailPreviewState('idle');
     setMailPreviewError('');
   }
@@ -2900,14 +3307,15 @@ export function EventDocuments({
     setAttachMenuOpen(false);
     setMailTemplateId('');
     setTemplateNotice('');
-    setUploadNotice('');
-    setUploadFail('');
+    setMailUploads([]);
     setMailUncertain(false);
     loadMailChoices();
     setForwardAccounting(false);
     setForwardUserIds([]);
     composeTask.current = null;
     setComposeRequestId(crypto.randomUUID());
+    setComposeUncertain(false);
+    setComposeIssueKey('');
     setComposeOpen(true);
   }
   function applyComposeTemplate(subject: string, body: string) {
@@ -2916,7 +3324,16 @@ export function EventDocuments({
     setComposeReplace((count) => count + 1);
   }
   async function sendCompose(saveAsDraft = false) {
-    if (!composeOpen || busy !== '') return;
+    if (
+      !composeOpen ||
+      composeUncertain ||
+      busy !== '' ||
+      uploadLock.current ||
+      mailUploads.some((entry) => entry.state === 'failed') ||
+      mutating.current
+    )
+      return;
+    mutating.current = true;
     setBusy('compose');
     setMessage('');
     try {
@@ -2948,10 +3365,15 @@ export function EventDocuments({
         }),
       });
       if (!reply.ok) {
-        setMessage(documentSendFailureMessage(await failureCode(reply)));
+        if (reply.status >= 500) throw Error('uncertain');
+        const code = await failureCode(reply);
+        if (code === 'missing_placeholder' || code === 'invalid_content')
+          setComposeIssueKey(JSON.stringify([composeSubject, composeBody]));
+        setMessage(documentSendFailureMessage(code));
         return;
       }
       await reply.json();
+      setMailUploads([]);
       setComposeOpen(false);
       if (!saveAsDraft) void completeTaskAction(composeTask.current, csrfToken);
       composeTask.current = null;
@@ -2964,11 +3386,13 @@ export function EventDocuments({
       );
       onMailScheduled?.();
     } catch {
-      // The request id makes a retry safe: it can only reach the same order.
+      setComposeUncertain(true);
+      // The order may already exist; do not issue another send.
       setMessage(
-        'Der Ausgang ist unklar. Bitte den Postausgang prüfen; ein erneuter Versuch kann nur denselben Auftrag erreichen.',
+        'Der Ausgang ist unklar. Bitte zuerst den Postausgang prüfen. Es wird kein weiterer Versand ausgelöst.',
       );
     } finally {
+      mutating.current = false;
       setBusy('');
     }
   }
@@ -2999,6 +3423,15 @@ export function EventDocuments({
       // The standard attachments are visible from the start and each one can
       // be removed before the send - nothing travels unseen.
       setMailFiles(detail.attachments ?? []);
+      setMailUploads((current) =>
+        current.filter(
+          (entry) =>
+            entry.state !== 'done' ||
+            detail.attachments?.some(
+              (file) => file.libraryFileId === entry.attachmentId,
+            ),
+        ),
+      );
       setTemplateNotice('Vorlage übernommen.');
     } catch {
       setTemplateNotice('Die Vorlage konnte nicht geladen werden.');
@@ -3009,39 +3442,77 @@ export function EventDocuments({
 
   // ATTACH-01b: dropped or chosen files go through the same library upload as
   // the files area; each file is named in the outcome, good or bad.
-  async function uploadFiles(files: FileList | File[]) {
-    setUploadNotice('');
-    setUploadFail('');
+  async function uploadFiles(files: FileList | File[], retry?: MailUpload) {
+    if (uploadLock.current || mutating.current || mailUncertain || busy !== '')
+      return;
+    const entries: MailUpload[] = retry
+      ? [retry]
+      : Array.from(files)
+          .filter(
+            (file, index, all) =>
+              ![
+                ...mailUploads.map((entry) => entry.file),
+                ...all.slice(0, index),
+              ].includes(file),
+          )
+          .map((file) => ({
+            file,
+            requestId: crypto.randomUUID(),
+            state: 'pending',
+            message: '',
+            retry: false,
+          }));
+    if (!entries.length) return;
+    uploadLock.current = true;
     setUploading(true);
+    if (!retry) setMailUploads((current) => [...current, ...entries]);
+    const update = (entry: MailUpload, changes: Partial<MailUpload>) =>
+      setMailUploads((current) =>
+        current.map((item) =>
+          item.requestId === entry.requestId ? { ...item, ...changes } : item,
+        ),
+      );
     try {
-      for (const file of Array.from(files)) {
+      for (const entry of entries) {
+        const { file, requestId } = entry;
+        update(entry, { state: 'pending', message: '', retry: false });
         const mediaType = mediaTypeOf(file);
-        if (!mediaType) {
-          setUploadFail(`${file.name}: Der Dateityp wird nicht unterstützt.`);
-          continue;
-        }
-        if (file.size > maxBytes) {
-          setUploadFail(`${file.name}: Die Datei ist größer als 10 MiB.`);
+        if (!mediaType || file.size === 0 || file.size > maxBytes) {
+          update(entry, {
+            state: 'failed',
+            message: !mediaType
+              ? 'Der Dateityp wird nicht unterstützt.'
+              : file.size === 0
+                ? 'Die Datei ist leer. Bitte eine andere Datei wählen.'
+                : 'Die Datei ist größer als 10 MiB.',
+          });
           continue;
         }
         try {
-          const contentBase64 = await readFileBase64(file),
-            reply = await fetch('/api/v1/library-files', {
-              method: 'POST',
-              headers: {
-                'content-type': 'application/json',
-                'x-csrf-token': csrfToken,
-              },
-              body: JSON.stringify({
-                eventId,
-                displayName: file.name,
-                mediaType,
-                contentBase64,
-                requestId: crypto.randomUUID(),
-              }),
-            });
+          const contentBase64 = await readFileBase64(file);
+          const reply = await fetch('/api/v1/library-files', {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'x-csrf-token': csrfToken,
+            },
+            body: JSON.stringify({
+              eventId,
+              displayName: file.name,
+              mediaType,
+              contentBase64,
+              requestId,
+            }),
+          });
           if (reply.status !== 201) {
-            setUploadFail(await uploadError(reply));
+            const retryable = reply.status >= 500 || reply.status === 429;
+            update(entry, {
+              state: 'failed',
+              message: retryable
+                ? 'Der Uploadstand ist unklar. Erneut versuchen gleicht denselben Auftrag ab.'
+                : await uploadError(reply),
+              retry: retryable,
+            });
             continue;
           }
           const row = (await reply.json()) as {
@@ -3051,23 +3522,34 @@ export function EventDocuments({
             sizeBytes: number;
           };
           setMailFiles((current) =>
-            current.concat({
-              libraryFileId: row.id,
-              name: row.displayName,
-              mediaType: row.mediaType,
-              sizeBytes: row.sizeBytes,
-            }),
+            current.some((item) => item.libraryFileId === row.id)
+              ? current
+              : [
+                  ...current,
+                  {
+                    libraryFileId: row.id,
+                    name: row.displayName,
+                    mediaType: row.mediaType,
+                    sizeBytes: row.sizeBytes,
+                  },
+                ],
           );
-          setUploadNotice(
-            `${file.name} wurde angehängt. Die Datei ist ungeprüft.`,
-          );
+          update(entry, {
+            state: 'done',
+            attachmentId: row.id,
+            message: 'wurde angehängt. Die Datei ist ungeprüft.',
+          });
         } catch {
-          setUploadFail(
-            'Der Uploadstand ist unklar. Bitte die Anhänge prüfen, bevor du es erneut versuchst.',
-          );
+          update(entry, {
+            state: 'failed',
+            retry: true,
+            message:
+              'Der Uploadstand ist unklar. Erneut versuchen gleicht denselben Auftrag ab.',
+          });
         }
       }
     } finally {
+      uploadLock.current = false;
       setUploading(false);
     }
   }
@@ -3138,6 +3620,12 @@ export function EventDocuments({
   }
   // MAIL-EDITOR-01: the preview runs the same server assembly as the send and
   // stores nothing. It is a pure read with an honest loading and error state.
+  const currentPreviewKey = JSON.stringify([
+    mailSendId,
+    mailSubject,
+    mailBody,
+    mailSignatureId,
+  ]);
   async function loadMailPreview() {
     if (!mailSendId || mailPreviewState === 'loading') return;
     setMailPreviewState('loading');
@@ -3160,13 +3648,16 @@ export function EventDocuments({
         }),
       });
       if (!reply.ok) {
-        setMailPreviewError(
-          documentSendFailureMessage(await failureCode(reply)),
-        );
+        const code = await failureCode(reply);
+        if (code === 'missing_placeholder' || code === 'invalid_content')
+          setMailIssueKey(currentPreviewKey);
+        setMailPreviewError(documentSendFailureMessage(code));
         setMailPreviewState('error');
         return;
       }
+      setMailIssueKey('');
       setMailPreview((await reply.json()) as MailPreview);
+      setPreviewKey(currentPreviewKey);
       setMailPreviewState('ready');
     } catch {
       setMailPreviewError(
@@ -3180,6 +3671,8 @@ export function EventDocuments({
       !mailSendId ||
       !mailRequestId ||
       mutating.current ||
+      uploadLock.current ||
+      mailUploads.some((entry) => entry.state === 'failed') ||
       busy !== '' ||
       mailUncertain ||
       recordRemoving ||
@@ -3223,10 +3716,15 @@ export function EventDocuments({
         }),
       });
       if (!reply.ok) {
-        setMessage(documentSendFailureMessage(await failureCode(reply)));
+        if (reply.status >= 500) throw Error('uncertain');
+        const code = await failureCode(reply);
+        if (code === 'missing_placeholder' || code === 'invalid_content')
+          setMailIssueKey(currentPreviewKey);
+        setMessage(documentSendFailureMessage(code));
         return;
       }
       await reply.json();
+      setMailUploads([]);
       setMailSendId('');
       setMailRequestId('');
       setMessage(
@@ -3495,6 +3993,90 @@ export function EventDocuments({
     );
   }
 
+  function followUps(source: DocumentRow) {
+    if (source.eventId !== eventId) return [];
+    return documents.filter(
+      (entry) =>
+        entry.eventId === eventId &&
+        entry.sourceDocumentId === source.id &&
+        ((source.kind === 'offer' &&
+          (entry.kind === 'order_confirmation' || entry.kind === 'invoice')) ||
+          (source.kind === 'order_confirmation' &&
+            (entry.kind === 'deposit_invoice' ||
+              entry.kind === 'invoice' ||
+              entry.kind === 'correction')) ||
+          ((source.kind === 'invoice' || source.kind === 'deposit_invoice') &&
+            entry.kind === 'correction')),
+    );
+  }
+
+  function followUpLinks(entry: DocumentRow) {
+    const links = followUps(entry);
+    const hasInvoice =
+      entry.kind === 'order_confirmation' &&
+      entry.state === 'final' &&
+      invoicedConfirmations.has(entry.id);
+    if (!links.length && !hasInvoice) return null;
+    const invoice = hasInvoice
+      ? links.find((link) => link.kind === 'invoice')
+      : null;
+    const otherLinks = invoice
+      ? links.filter((link) => link.id !== invoice.id)
+      : [];
+    function renderLink(followUp: DocumentRow) {
+      return (
+        <a
+          key={followUp.id}
+          className="secondary-action document-follow-up-link"
+          href={'#document-row-' + followUp.id}
+          aria-label={
+            kindName(followUp) +
+            ' ' +
+            (followUp.number ?? 'Entwurf') +
+            ' öffnen'
+          }
+          onClick={(event) => {
+            event.preventDefault();
+            const row = document.getElementById('document-row-' + followUp.id);
+            row?.focus();
+            row?.scrollIntoView?.({ block: 'nearest' });
+          }}
+        >
+          {kindName(followUp)} {followUp.number ?? 'Entwurf'} öffnen
+        </a>
+      );
+    }
+    return (
+      <div className="document-follow-ups">
+        {hasInvoice ? (
+          <p>Diese Auftragsbestätigung trägt bereits eine Rechnung.</p>
+        ) : (
+          <p>Folgebelege</p>
+        )}
+        <div className="document-follow-up-links">
+          {(invoice ? [invoice] : links).map(renderLink)}
+        </div>
+        {otherLinks.length > 0 && (
+          <details className="document-card-hint">
+            <summary>Weitere Folgebelege</summary>
+            <div className="document-follow-up-links">
+              {otherLinks.map(renderLink)}
+            </div>
+          </details>
+        )}
+        {hasInvoice && (
+          <details className="document-card-hint">
+            <summary>Warum keine weitere Rechnung?</summary>
+            <p>
+              Je Bestätigung ist genau eine Rechnung möglich, als
+              Standardrechnung oder als Schlussrechnung.
+            </p>
+          </details>
+        )}
+      </div>
+    );
+  }
+
   function rows(entries: DocumentRow[]) {
     const mailUnavailable =
       busy !== '' ||
@@ -3578,6 +4160,8 @@ export function EventDocuments({
                 </p>
               )}
             {revisionOrigin(entry)}
+            {followUpLinks(entry)}
+
             {/* RG-07: the two dates of an invoice family document. The due day
                 only exists once it is final - a draft names the agreed term and
                 leaves the day to the finalization. Both are shown only when
@@ -3831,6 +4415,7 @@ export function EventDocuments({
                   preview beside every way to hand the final document out. */}
               {entry.state === 'final' && (
                 <button
+                  id={'delivery-document-' + entry.id}
                   type="button"
                   className="secondary-action"
                   disabled={busy !== '' || recordRemoving}
@@ -3901,9 +4486,10 @@ export function EventDocuments({
                 (entry.kind === 'invoice' ||
                   entry.kind === 'deposit_invoice') && (
                   <button
+                    id={'payment-document-' + entry.id}
                     type="button"
                     className="secondary-action"
-                    disabled={busy !== ''}
+                    disabled={busy !== '' || !!paymentRequest}
                     aria-label={
                       kindName(entry) +
                       ' ' +
@@ -4136,17 +4722,6 @@ export function EventDocuments({
                 </button>
               )}
             </div>
-            {/* BKP019.c3.2: the rule itself is explained where it bites, instead
-                of an action that can only end in a conflict. */}
-            {entry.state === 'final' &&
-              entry.kind === 'order_confirmation' &&
-              invoicedConfirmations.has(entry.id) && (
-                <p className="document-hint">
-                  Diese Auftragsbestätigung trägt bereits eine Rechnung. Je
-                  Bestätigung ist genau eine Rechnung möglich – als
-                  Standardrechnung oder als Schlussrechnung.
-                </p>
-              )}
             {/* BKP019.c3.2b: the same honesty one step earlier. The advances can
                 already exceed the order before the final invoice exists; the
                 finalization would be refused, so the row says it before the
@@ -4167,76 +4742,125 @@ export function EventDocuments({
                   <fieldset disabled={busy !== ''}>
                     <legend>Zahlung erfassen</legend>
                     <p className="document-hint">
-                      Eine Zahlung ist ein unveränderlicher Eingang: sie wird
-                      nicht bearbeitet und nicht gelöscht. „Bezahlt“ entsteht
-                      ausschließlich aus erfassten Zahlungen, nie aus einem
-                      Ausdruck oder einer Erzeugung. Es gibt keine Bank- oder
-                      Kartenschnittstelle – der Eingang wird manuell erfasst.
+                      Gespeicherte Zahlungen können nicht geändert oder gelöscht
+                      werden.
                     </p>
-                    <div className="offer-draft-fields">
-                      <label>
-                        Zahlungsdatum
-                        <input
-                          type="date"
-                          required
-                          value={paymentDate}
-                          onChange={(event) =>
-                            setPaymentDate(event.target.value)
-                          }
-                        />
-                      </label>
-                      <label>
-                        Betrag in €
-                        <input
-                          inputMode="decimal"
-                          required
-                          value={paymentAmount}
-                          onChange={(event) =>
-                            setPaymentAmount(event.target.value)
-                          }
-                        />
-                      </label>
-                      <label>
-                        Zahlweg
-                        <select
-                          value={paymentMethodValue}
-                          onChange={(event) =>
-                            setPaymentMethodValue(
-                              event.target.value as PaymentMethod,
-                            )
-                          }
+                    <details>
+                      <summary>Hinweise zur Zahlung</summary>
+                      <p className="document-hint">
+                        „Bezahlt“ entsteht ausschließlich aus erfassten
+                        Zahlungen, nie aus einem Ausdruck oder einer Erzeugung.
+                        Der Eingang wird manuell erfasst, ohne Bank- oder
+                        Kartenschnittstelle.
+                      </p>
+                    </details>
+                    <fieldset disabled={!!paymentRequest}>
+                      <div className="offer-draft-fields">
+                        <label>
+                          Zahlungsdatum
+                          <input
+                            type="date"
+                            required
+                            value={paymentDate}
+                            onChange={(event) =>
+                              setPaymentDate(event.target.value)
+                            }
+                          />
+                        </label>
+                        <label>
+                          Betrag in €
+                          <input
+                            inputMode="decimal"
+                            required
+                            value={paymentAmount}
+                            onChange={(event) =>
+                              setPaymentAmount(event.target.value)
+                            }
+                          />
+                        </label>
+                        <label>
+                          Zahlweg
+                          <select
+                            value={paymentMethodValue}
+                            onChange={(event) =>
+                              setPaymentMethodValue(
+                                event.target.value as PaymentMethod,
+                              )
+                            }
+                          >
+                            {paymentMethods.map((method) => (
+                              <option key={method} value={method}>
+                                {paymentMethodLabels[method]}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Notiz (optional)
+                          <textarea
+                            rows={2}
+                            maxLength={2000}
+                            value={paymentNote}
+                            onChange={(event) =>
+                              setPaymentNote(event.target.value)
+                            }
+                          />
+                        </label>
+                      </div>
+                    </fieldset>
+                    <div className="document-payment-review">
+                      <PaymentPreview
+                        entry={entry}
+                        amount={paymentAmount}
+                        date={paymentDate}
+                        method={paymentMethodValue}
+                        payments={payments}
+                      />
+                      {paymentUncertain && (
+                        <div role="alert">
+                          Antwort unklar. Bitte zuerst den Zahlungsstand neu
+                          laden.
+                          <button
+                            type="button"
+                            className="secondary-action"
+                            onClick={() => void reconcilePayment(entry.id)}
+                          >
+                            Zahlungsstand neu laden
+                          </button>
+                        </div>
+                      )}
+                      {paymentReconciled && (
+                        <p className="document-hint">
+                          Ein erneuter Versuch prüft denselben Vorgang.
+                        </p>
+                      )}
+                      <div className="document-actions">
+                        <button
+                          className="primary-action"
+                          disabled={busy !== '' || paymentUncertain}
                         >
-                          {paymentMethods.map((method) => (
-                            <option key={method} value={method}>
-                              {paymentMethodLabels[method]}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        Notiz (optional)
-                        <textarea
-                          rows={2}
-                          maxLength={2000}
-                          value={paymentNote}
-                          onChange={(event) =>
-                            setPaymentNote(event.target.value)
+                          {paymentReconciled
+                            ? 'Zahlung erneut speichern'
+                            : 'Zahlung speichern'}
+                        </button>
+                        <button
+                          type="button"
+                          className="tertiary-action"
+                          disabled={
+                            busy !== '' ||
+                            (!!paymentRequest && !paymentReconciled)
                           }
-                        />
-                      </label>
-                    </div>
-                    <div className="document-actions">
-                      <button className="primary-action" disabled={busy !== ''}>
-                        Zahlung speichern
-                      </button>
-                      <button
-                        type="button"
-                        className="tertiary-action"
-                        disabled={busy !== ''}
-                        onClick={() => setPaymentId('')}
-                      >
-                        Abbrechen
-                      </button>
+                          onClick={() => {
+                            setPaymentId('');
+                            setPaymentRequest('');
+                            setPaymentReconciled(false);
+                          }}
+                        >
+                          {paymentReconciled
+                            ? 'Prüfung später fortsetzen'
+                            : 'Abbrechen'}
+                        </button>
+                      </div>
                     </div>
                   </fieldset>
                   {paymentListState === 'loading' && (
@@ -4548,6 +5172,7 @@ export function EventDocuments({
                     <label>
                       Betreff
                       <input
+                        data-mail-subject
                         type="text"
                         maxLength={998}
                         value={mailSubject}
@@ -4618,15 +5243,16 @@ export function EventDocuments({
                           <p>{mailPreview.bodyText}</p>
                         )}
                       </div>
-                      {mailPreview.missing.length > 0 && (
-                        <p role="status">
-                          {'Ohne Wert bleiben sichtbar: ' +
-                            mailPreview.missing
-                              .map((name) => `{{${name}}}`)
-                              .join(', ') +
-                            '. Diese Stellen vor dem Versand entfernen oder ergänzen.'}
-                        </p>
-                      )}
+                      {previewKey === currentPreviewKey &&
+                        mailPreview.missing.length > 0 && (
+                          <p role="status">
+                            {'Ohne Wert bleiben sichtbar: ' +
+                              mailPreview.missing
+                                .map((name) => `{{${name}}}`)
+                                .join(', ') +
+                              '. Diese Stellen vor dem Versand entfernen oder ergänzen.'}
+                          </p>
+                        )}
                     </div>
                   )}
                   {mailUncertain && (
@@ -4639,17 +5265,63 @@ export function EventDocuments({
                   {signatureControl()}
                   {forwardingControls()}
                   {sendLaterControl()}
+                  <MailSendSummary
+                    to={mailTo}
+                    copies={[
+                      ...(forwardAccounting
+                        ? [accountingRecipient || 'Buchhaltung']
+                        : []),
+                      ...forwardUsers
+                        .filter((user) => forwardUserIds.includes(user.id))
+                        .map((user) => user.email),
+                    ]}
+                    time={
+                      mailSendAt
+                        ? new Date(mailSendAt).toLocaleString('de-DE')
+                        : 'Sofort'
+                    }
+                    files={[
+                      ...(mailAttachDocument
+                        ? [
+                            kindName(entry) +
+                              ' ' +
+                              (entry.number ?? '') +
+                              '.pdf',
+                          ]
+                        : []),
+                      ...mailDocs.map((doc) => doc.label),
+                      ...mailFiles.map((file) => file.name),
+                    ]}
+                    missing={
+                      mailIssueKey === currentPreviewKey
+                        ? mailPlaceholderNames(mailSubject, mailBody)
+                        : mailPreview && previewKey === currentPreviewKey
+                          ? mailPreview.missing
+                          : []
+                    }
+                    stale={!!mailPreview && previewKey !== currentPreviewKey}
+                  />
                   <div className="document-actions">
                     <button
                       className="primary-action"
-                      disabled={busy !== '' || mailUncertain}
+                      disabled={
+                        busy !== '' ||
+                        mailUncertain ||
+                        uploading ||
+                        mailUploads.some((entry) => entry.state === 'failed')
+                      }
                     >
                       {mailSendAt ? 'Senden planen' : 'Senden'}
                     </button>
                     <button
                       type="button"
                       className="secondary-action"
-                      disabled={busy !== '' || mailUncertain}
+                      disabled={
+                        busy !== '' ||
+                        mailUncertain ||
+                        uploading ||
+                        mailUploads.some((entry) => entry.state === 'failed')
+                      }
                       onClick={() => void sendDocument(true)}
                     >
                       Als Entwurf speichern
@@ -4657,7 +5329,7 @@ export function EventDocuments({
                     <button
                       type="button"
                       className="tertiary-action"
-                      disabled={busy !== ''}
+                      disabled={busy !== '' || uploading}
                       onClick={closeMailSend}
                     >
                       Abbrechen
@@ -4759,11 +5431,20 @@ export function EventDocuments({
             aria-labelledby="mail-compose-heading"
             onCancel={(event) => {
               event.preventDefault();
-              if (busy === '') setComposeOpen(false);
+              if (busy === '' && !uploadLock.current) {
+                setMailUploads([]);
+                setComposeOpen(false);
+              }
             }}
             // A non-modal dialog gets no cancel event; Escape closes it here.
             onKeyDown={(event) => {
-              if (composeSlot && event.key === 'Escape' && busy === '') {
+              if (
+                composeSlot &&
+                event.key === 'Escape' &&
+                busy === '' &&
+                !uploadLock.current
+              ) {
+                setMailUploads([]);
                 event.preventDefault();
                 setComposeOpen(false);
               }
@@ -4794,6 +5475,7 @@ export function EventDocuments({
               <label>
                 Betreff
                 <input
+                  data-mail-subject
                   value={composeSubject}
                   onChange={(event) =>
                     setComposeSubject(event.currentTarget.value)
@@ -4822,17 +5504,54 @@ export function EventDocuments({
               {signatureControl()}
               {forwardingControls()}
               {sendLaterControl()}
+              <MailSendSummary
+                to={composeTo}
+                copies={[
+                  ...(forwardAccounting
+                    ? [accountingRecipient || 'Buchhaltung']
+                    : []),
+                  ...forwardUsers
+                    .filter((user) => forwardUserIds.includes(user.id))
+                    .map((user) => user.email),
+                ]}
+                time={
+                  mailSendAt
+                    ? new Date(mailSendAt).toLocaleString('de-DE')
+                    : 'Sofort'
+                }
+                files={[
+                  ...mailDocs.map((doc) => doc.label),
+                  ...mailFiles.map((file) => file.name),
+                ]}
+                missing={
+                  composeIssueKey ===
+                  JSON.stringify([composeSubject, composeBody])
+                    ? mailPlaceholderNames(composeSubject, composeBody)
+                    : []
+                }
+              />
               <div className="document-actions">
                 <button
                   className="primary-action"
-                  disabled={busy !== '' || composeTo.trim() === ''}
+                  disabled={
+                    busy !== '' ||
+                    composeUncertain ||
+                    uploading ||
+                    mailUploads.some((entry) => entry.state === 'failed') ||
+                    composeTo.trim() === ''
+                  }
                 >
                   {mailSendAt ? 'Senden planen' : 'Senden'}
                 </button>
                 <button
                   type="button"
                   className="secondary-action"
-                  disabled={busy !== ''}
+                  disabled={
+                    busy !== '' ||
+                    composeUncertain ||
+                    uploading ||
+                    mailUploads.some((entry) => entry.state === 'failed')
+                  }
                   onClick={() => void sendCompose(true)}
                 >
                   Als Entwurf speichern
@@ -4840,8 +5559,11 @@ export function EventDocuments({
                 <button
                   type="button"
                   className="tertiary-action"
-                  disabled={busy !== ''}
-                  onClick={() => setComposeOpen(false)}
+                  disabled={busy !== '' || uploading}
+                  onClick={() => {
+                    setMailUploads([]);
+                    setComposeOpen(false);
+                  }}
                 >
                   Abbrechen
                 </button>
@@ -5080,15 +5802,39 @@ export function EventDocuments({
                         }}
                       >
                         <option value="offer">Angebot</option>
-                        <option value="order_confirmation">
+                        <option
+                          value="order_confirmation"
+                          disabled={!confirmationSources.length}
+                        >
                           Auftragsbestätigung
+                          {!confirmationSources.length &&
+                            ' – angenommenes Angebot erforderlich'}
                         </option>
-                        <option value="deposit_invoice">
+                        <option
+                          value="deposit_invoice"
+                          disabled={!depositSources.length}
+                        >
                           Anzahlungsrechnung
+                          {!depositSources.length &&
+                            ' – finalisierte Auftragsbestätigung erforderlich'}
                         </option>
                         <option value="invoice">Rechnung</option>
-                        <option value="final_invoice">Schlussrechnung</option>
-                        <option value="correction">Rechnungskorrektur</option>
+                        <option
+                          value="final_invoice"
+                          disabled={!invoiceSources.length}
+                        >
+                          Schlussrechnung
+                          {!invoiceSources.length &&
+                            ' – nicht abgerechnete Auftragsbestätigung erforderlich'}
+                        </option>
+                        <option
+                          value="correction"
+                          disabled={!correctionSources.length}
+                        >
+                          Rechnungskorrektur
+                          {!correctionSources.length &&
+                            ' – finalisierter Abrechnungsbeleg erforderlich'}
+                        </option>
                         <option value="reminder">Mahnung</option>
                         <option value="delivery_note">Lieferschein</option>
                         <option value="packing_list">Packliste</option>
@@ -5250,6 +5996,10 @@ export function EventDocuments({
                             )}
                           </select>
                         </label>
+                        <p className="document-hint">
+                          Die Auftragsbestätigung übernimmt die Positionen des
+                          angenommenen Angebots.
+                        </p>
                         <button
                           className="primary-action"
                           disabled={
@@ -5469,38 +6219,49 @@ export function EventDocuments({
                   RG-08: the lateness of a claim is derived and named in the row,
                   so the card no longer denies it. */}
               {group.kind === 'invoice' && (
-                <p className="document-card-hint">
-                  Eine reguläre Rechnung kann direkt zum Event angelegt werden.
-                  Aus einer Auftragsbestätigung entsteht genau eine Rechnung als
-                  Standardrechnung oder als Schlussrechnung. Die Schlussrechnung
-                  verrechnet die bereits gestellten Anzahlungen; eine
-                  finalisierte Rechnung wird nie ersetzt, sondern nur durch eine
-                  Rechnungskorrektur ergänzt. Zahlungseingänge werden manuell
-                  erfasst; Leistungsdatum und Zahlungsziel lassen sich je
-                  Rechnung im Entwurf angeben, und nach Ablauf des Zahlungsziels
-                  gilt ein offener Beleg als überfällig.
-                </p>
+                <details className="document-card-hint">
+                  <summary>Hinweise zu Rechnungen</summary>
+                  <p>
+                    Eine reguläre Rechnung kann direkt zum Event angelegt
+                    werden. Aus einer Auftragsbestätigung entsteht genau eine
+                    Rechnung als Standardrechnung oder als Schlussrechnung. Die
+                    Schlussrechnung verrechnet die bereits gestellten
+                    Anzahlungen; eine finalisierte Rechnung wird nie ersetzt,
+                    sondern nur durch eine Rechnungskorrektur ergänzt.
+                    Zahlungseingänge werden manuell erfasst; Leistungsdatum und
+                    Zahlungsziel lassen sich je Rechnung im Entwurf angeben, und
+                    nach Ablauf des Zahlungsziels gilt ein offener Beleg als
+                    überfällig.
+                  </p>
+                </details>
               )}
               {/* BKP019.c3.2: a deposit stays its own claim with its own number.
                   The settlement takes the *billed* amount over, never the paid
                   one, and it is frozen on the final invoice. */}
               {group.kind === 'deposit_invoice' && (
-                <p className="document-card-hint">
-                  Eine Anzahlungsrechnung ist ein eigener Beleg mit eigener
-                  Nummer. Der Entwurf übernimmt den Auftrag und wird dort auf
-                  die vereinbarte Anzahlung gekürzt; Zahlungseingänge werden
-                  manuell erfasst. Die Verrechnung übernimmt die
-                  Schlussrechnung: sie zieht die gestellten Anzahlungen brutto
-                  ab. Bis dahin bleibt jede Anzahlung ein eigener offener Beleg.
-                </p>
+                <details className="document-card-hint">
+                  <summary>Hinweise zu Anzahlungen</summary>
+                  <p>
+                    Eine Anzahlungsrechnung ist ein eigener Beleg mit eigener
+                    Nummer. Der Entwurf übernimmt den Auftrag und wird dort auf
+                    die vereinbarte Anzahlung gekürzt; Zahlungseingänge werden
+                    manuell erfasst. Die Verrechnung übernimmt die
+                    Schlussrechnung: sie zieht die gestellten Anzahlungen brutto
+                    ab. Bis dahin bleibt jede Anzahlung ein eigener offener
+                    Beleg.
+                  </p>
+                </details>
               )}
               {group.kind === 'correction' && (
-                <p className="document-card-hint">
-                  Eine Rechnungskorrektur ist ein eigener Beleg mit eigener
-                  Nummer: als Gutschrift mindert sie den Rechnungsbetrag, als
-                  Nachberechnung erhöht sie ihn. Die korrigierte Rechnung bleibt
-                  unverändert.
-                </p>
+                <details className="document-card-hint">
+                  <summary>Hinweise zu Korrekturen</summary>
+                  <p>
+                    Eine Rechnungskorrektur ist ein eigener Beleg mit eigener
+                    Nummer: als Gutschrift mindert sie den Rechnungsbetrag, als
+                    Nachberechnung erhöht sie ihn. Die korrigierte Rechnung
+                    bleibt unverändert.
+                  </p>
+                </details>
               )}
               {rows(group.rows)}
             </section>

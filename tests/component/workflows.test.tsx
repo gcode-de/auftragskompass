@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -67,8 +68,19 @@ const old: Row = {
   steps: [step('old', { title: 'Alt' })],
 };
 
+function expandStep(index: number) {
+  const button = screen.getAllByRole('button', { name: /^Schritt \d+:/ })[
+    index
+  ]!;
+  if (button.getAttribute('aria-expanded') !== 'true') fireEvent.click(button);
+  return screen.getByRole('group', { name: 'Schritt ' + (index + 1) });
+}
+
 // An in-memory workflow API with the two master-data catalogues.
-function api(initial: Row[], failures: { load?: boolean } = {}) {
+function api(
+  initial: Row[],
+  failures: { load?: boolean; previewCount?: number } = {},
+) {
   let flows = initial.map((row) => ({ ...row }));
   let gate: Promise<void> | null = null;
   const calls: { url: string; method: string; body?: Row }[] = [];
@@ -83,6 +95,13 @@ function api(initial: Row[], failures: { load?: boolean } = {}) {
     if (url === '/api/v1/master-data/package')
       return Response.json([{ id: 'package-big', name: 'Groß' }]);
     if (url === '/api/v1/mail-templates') return Response.json([]);
+    if (url.endsWith('/preview')) {
+      if (failures.load) return new Response(null, { status: 500 });
+      return Response.json({
+        count: failures.previewCount ?? 2,
+        examples: [{ title: 'Fiktive Aufgabe', change: 'Frist: 2031-07-18' }],
+      });
+    }
     if (url === '/api/v1/workflows' && method === 'GET' && gate) await gate;
     if (url === '/api/v1/workflows' && method === 'GET')
       return failures.load
@@ -336,13 +355,15 @@ test('the standard workflow starts prefilled; failures keep the input', async ()
     'value',
     'Standardablauf',
   );
-  expect(screen.getAllByRole('group', { name: /^Schritt / })).toHaveLength(9);
+  expect(screen.getAllByRole('button', { name: /^Schritt \d+:/ })).toHaveLength(
+    9,
+  );
   expect(screen.getByLabelText('Anwenden')).toHaveProperty('value', 'inquiry');
   // Removing every step asks for one before saving.
-  for (let left = 9; left > 0; left--)
-    fireEvent.click(
-      screen.getAllByRole('button', { name: /^Entfernen: / })[0]!,
-    );
+  for (let left = 9; left > 0; left--) {
+    expandStep(0);
+    fireEvent.click(screen.getByRole('button', { name: /^Entfernen: / }));
+  }
   fireEvent.click(screen.getByRole('button', { name: 'Ablauf anlegen' }));
   expect(screen.getByRole('alert').textContent).toBe(
     'Füge mindestens einen Schritt hinzu.',
@@ -486,11 +507,10 @@ test('steps carry an action that follows a move and is checked before saving', a
   fireEvent.click(
     await screen.findByRole('button', { name: 'Mit Standardablauf beginnen' }),
   );
-  const steps = () => screen.getAllByRole('group', { name: /^Schritt / });
   const kindOf = (index: number) =>
-    (within(steps()[index]!).getByLabelText('Aktion') as HTMLSelectElement)
+    (within(expandStep(index)).getByLabelText('Aktion') as HTMLSelectElement)
       .value;
-  expect(steps().map((_, index) => kindOf(index))).toEqual([
+  expect(Array.from({ length: 9 }, (_, index) => kindOf(index))).toEqual([
     'mail',
     'mail',
     'mail',
@@ -503,16 +523,17 @@ test('steps carry an action that follows a move and is checked before saving', a
   ]);
   expect(
     (
-      within(steps()[5]!).getByLabelText(
+      within(expandStep(5)).getByLabelText(
         'Punkte, einer pro Zeile',
       ) as HTMLTextAreaElement
     ).value,
   ).toBe('Fotobox testen\nZubehör packen\nAufbau vorbereiten');
   expect(
-    (within(steps()[8]!).getByLabelText('Dokumentart') as HTMLSelectElement)
+    (within(expandStep(8)).getByLabelText('Dokumentart') as HTMLSelectElement)
       .value,
   ).toBe('invoice');
   // The checklist travels with its step.
+  expandStep(5);
   fireEvent.click(
     screen.getByRole('button', {
       name: 'Nach oben: Fotobox und Accessoires vorbereiten',
@@ -521,12 +542,12 @@ test('steps carry an action that follows a move and is checked before saving', a
   expect(kindOf(4)).toBe('checklist');
   expect(
     (
-      within(steps()[4]!).getByLabelText(
+      within(expandStep(4)).getByLabelText(
         'Punkte, einer pro Zeile',
       ) as HTMLTextAreaElement
     ).value,
   ).toBe('Fotobox testen\nZubehör packen\nAufbau vorbereiten');
-  fireEvent.change(within(steps()[3]!).getByLabelText('Aktion'), {
+  fireEvent.change(within(expandStep(3)).getByLabelText('Aktion'), {
     target: { value: 'link' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Ablauf anlegen' }));
@@ -534,9 +555,9 @@ test('steps carry an action that follows a move and is checked before saving', a
     'Schritt 4: Gib eine Adresse ein, die mit https:// beginnt.',
   );
   expect(document.activeElement).toBe(
-    within(steps()[3]!).getByLabelText('Aktion'),
+    within(expandStep(3)).getByLabelText('Aktion'),
   );
-  fireEvent.change(within(steps()[3]!).getByLabelText('Aktion'), {
+  fireEvent.change(within(expandStep(3)).getByLabelText('Aktion'), {
     target: { value: '' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Ablauf anlegen' }));
@@ -585,11 +606,10 @@ test('step rules read as a line and are edited in their disclosure', async () =>
   fireEvent.click(
     await screen.findByRole('button', { name: 'Mit Standardablauf beginnen' }),
   );
-  const steps = screen.getAllByRole('group', { name: /^Schritt / });
-  expect(steps[0]!.querySelector('summary')!.textContent).toBe(
+  expect(expandStep(0).querySelector('summary')!.textContent).toBe(
     'Regeln: nur bei Anfrage · entfällt bei „Erste Antwort“',
   );
-  expect(steps[2]!.querySelector('summary')!.textContent).toBe(
+  expect(expandStep(2).querySelector('summary')!.textContent).toBe(
     'Regeln: nur bei Gebucht',
   );
   // Rules of a fresh step.
@@ -652,7 +672,7 @@ test('step rules read as a line and are edited in their disclosure', async () =>
   fireEvent.click(
     screen.getByRole('button', { name: 'Bearbeiten: Standardablauf' }),
   );
-  const again = screen.getAllByRole('group', { name: /^Schritt / })[1]!;
+  const again = expandStep(1);
   fireEvent.click(
     within(again).getByLabelText('Nach dem Erledigen wiederholen'),
   );
@@ -668,4 +688,114 @@ test('step rules read as a line and are edited in their disclosure', async () =>
     repeatDays: null,
     repeatMax: null,
   });
+});
+
+test('editing starts with compact steps and expands one at a time', async () => {
+  api([wedding]);
+  render(<WorkflowSettings csrfToken="csrf" />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Bearbeiten: Hochzeit' }),
+  );
+  expect(screen.queryByLabelText('Titel')).toBeNull();
+  fireEvent.click(
+    screen.getByRole('button', { name: /Schritt 1.*Fotobox vorbereiten/ }),
+  );
+  expect(screen.getByLabelText('Titel')).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole('button', { name: /Schritt 2.*Bilder übermitteln/ }),
+  );
+  expect(screen.getAllByLabelText('Titel')).toHaveLength(1);
+  expect((screen.getByLabelText('Titel') as HTMLInputElement).value).toBe(
+    'Bilder übermitteln',
+  );
+});
+
+test('impact preview shows examples and is cleared after edits', async () => {
+  const { calls } = api([wedding]);
+  render(<WorkflowSettings csrfToken="csrf" />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Bearbeiten: Hochzeit' }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Auswirkungen prüfen' }));
+  expect(
+    await screen.findByText('2 bestehende offene Aufgaben betroffen.'),
+  ).toBeTruthy();
+  expect(screen.getByText('Fiktive Aufgabe · Frist: 2031-07-18')).toBeTruthy();
+  expect(
+    calls.find((call) => call.url.endsWith('/preview'))?.body?.version,
+  ).toBe(3);
+  fireEvent.change(screen.getByLabelText('Name'), {
+    target: { value: 'Andere Hochzeit' },
+  });
+  expect(
+    screen.queryByText('2 bestehende offene Aufgaben betroffen.'),
+  ).toBeNull();
+});
+
+test('failed impact preview reports uncertainty and can be retried', async () => {
+  const failures = { load: false };
+  api([wedding], failures);
+  render(<WorkflowSettings csrfToken="csrf" />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Bearbeiten: Hochzeit' }),
+  );
+  failures.load = true;
+  fireEvent.click(screen.getByRole('button', { name: 'Auswirkungen prüfen' }));
+  expect(await screen.findByText(/Vorschau nicht verfügbar/)).toBeTruthy();
+  failures.load = false;
+  fireEvent.click(screen.getByRole('button', { name: 'Auswirkungen prüfen' }));
+  expect(
+    await screen.findByText('2 bestehende offene Aufgaben betroffen.'),
+  ).toBeTruthy();
+});
+
+test('a single impact is named and steps can be closed', async () => {
+  const options = { previewCount: 1 };
+  api([wedding], options);
+  render(<WorkflowSettings csrfToken="csrf" />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Bearbeiten: Hochzeit' }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Auswirkungen prüfen' }));
+  expect(
+    await screen.findByText('1 bestehende offene Aufgabe betroffen.'),
+  ).toBeTruthy();
+  const first = screen.getByRole('button', { name: /Schritt 1:/ });
+  fireEvent.click(first);
+  fireEvent.click(first);
+  expect(first.getAttribute('aria-expanded')).toBe('false');
+});
+
+test('outdated preview responses are ignored after editing', async () => {
+  api([wedding]);
+  const original = globalThis.fetch;
+  let finish!: (response: Response) => void;
+  vi.stubGlobal('fetch', (url: string, options?: RequestInit) =>
+    url.endsWith('/preview')
+      ? new Promise<Response>((resolve) => {
+          finish = resolve;
+        })
+      : original(url, options),
+  );
+  render(<WorkflowSettings csrfToken="csrf" />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Bearbeiten: Hochzeit' }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Auswirkungen prüfen' }));
+  fireEvent.change(screen.getByLabelText('Name'), {
+    target: { value: 'Neuer Name' },
+  });
+  await act(async () => {
+    finish(Response.json({ count: 2, examples: [] }));
+  });
+  expect(
+    (
+      screen.getByRole('button', {
+        name: 'Auswirkungen prüfen',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(false);
+  expect(
+    screen.queryByText('2 bestehende offene Aufgaben betroffen.'),
+  ).toBeNull();
 });

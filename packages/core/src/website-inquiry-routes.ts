@@ -20,6 +20,7 @@ export const websiteInquiryViewSchema = {
     'formVersion',
     'receivedAt',
     'fields',
+    'review',
     'privacyNotice',
     'privacyUrl',
   ],
@@ -29,6 +30,30 @@ export const websiteInquiryViewSchema = {
     receivedAt: { type: 'string', format: 'date-time' },
     privacyNotice: { type: 'string' },
     privacyUrl: { type: 'string' },
+    review: {
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'eventDate',
+        'location',
+        'package',
+        'firstName',
+        'lastName',
+        'email',
+        'phone',
+      ],
+      properties: Object.fromEntries(
+        [
+          'eventDate',
+          'location',
+          'package',
+          'firstName',
+          'lastName',
+          'email',
+          'phone',
+        ].map((key) => [key, { type: 'string' }]),
+      ),
+    },
     fields: {
       type: 'array',
       items: {
@@ -51,6 +76,20 @@ export function websiteInquiryView(
   if (!isWebsiteInquiry(input)) throw new Error('Invalid stored inquiry');
   const original = input;
   return {
+    review: {
+      eventDate: original.submission.fields.eventDate,
+      location: original.submission.fields.location ?? '',
+      package:
+        inquiryFormV1.fields
+          .find((field) => field.name === 'package')!
+          .options.find(
+            (option) => option.value === original.submission.fields.package,
+          )?.label ?? '',
+      firstName: original.submission.fields.firstName,
+      lastName: original.submission.fields.lastName,
+      email: original.submission.fields.email,
+      phone: original.submission.fields.phone ?? '',
+    },
     formId: original.submission.formId,
     formVersion: original.submission.formVersion,
     receivedAt: original.receivedAt,

@@ -801,3 +801,189 @@ Titel, grauer Zusammenfassung und festen Aktionsplätzen (↑, ↓, Bearbeiten,
 Entfernen). Nicht nutzbare Pfeile bleiben als Platz unsichtbar, damit die
 Spalten bündig sind; geschützte Felder haben kein Entfernen. Bearbeiten klappt
 das Element innerhalb seiner Zeile auf.
+
+DESIGN-37 führt die Ressourcenauswahl der Eventakte als flache Liste.
+Buchungsstatus und Eventzeitraum stehen vor der Auswahl. Jede Einheit zeigt
+ihren Zustand, abweichende Puffer und einen gewählten eigenen Zeitraum.
+Zeitraum & Details öffnet die einzelnen Zeitfelder und die Verfügbarkeitsprüfung.
+Die Speicherleiste bleibt oberhalb der mobilen Navigation erreichbar.
+Auswahl und Statuswechsel erhalten die Prüfung. Zeitänderungen markieren die
+betroffene Einheit, Änderungen am importierten Eventtermin alle Einheiten.
+
+DESIGN-38 stellt die Ablage in der Eventakte direkt über der Dateiliste bereit.
+Die Fläche unterstützt Ablegen und eine native Mehrfachauswahl. Jede Datei
+zeigt ihren eigenen Status. Wiederholungen verwenden dieselbe Übertragungskennung.
+Die Bibliothekszuordnung bleibt als aufklappbare Nebenaktion erreichbar.
+Eventdateien bleiben als ungeprüft gekennzeichnet.
+
+- **DESIGN-39 · Auswahl von Mail-Anhängen:** Die Büroklammer öffnet eine
+  durchsuchbare Auswahl. „Dieses Event“ steht vor „Bibliothek“. Datum und
+  Dateigröße unterscheiden gleichnamige Dateien. Einzelne Dateien lassen sich
+  direkt anhängen, mehrere werden markiert und gemeinsam übernommen. Während
+  einer Auswahl sind Direktwahl und Computer-Upload nicht verfügbar. Abbrechen
+  verwirft die Markierung. Das Dokument-PDF bleibt in der Anhangsliste sichtbar.
+  Auf schmalen Bildschirmen sitzt die Auswahl am unteren Rand mit erreichbarer
+  Abschlussleiste. Die Fläche scrollt gemeinsam. Fehler beim Laden einer
+  Quelle werden separat angezeigt.
+
+- **DESIGN-40 · Uploads in der Eventmail:** Jede lokale Datei zeigt ihren
+  eigenen Status. Fehler lassen sich einzeln entfernen, unklare oder vorübergehend
+  fehlgeschlagene Uploads mit derselben Auftragskennung wiederholen. Versand
+  und Entwurf bleiben bis zur Klärung gesperrt. Die Summe umfasst bekannte
+  Dateigrößen, die Größen erzeugter PDFs bleiben als unbekannt gekennzeichnet.
+  Status und Aktionen umbrechen auf schmalen Bildschirmen.
+
+- **DESIGN-41 · Direkte Änderungen:** Neben Kontakt- und Eventfeldern stehen
+  offene, laufende, bestätigte und prüfbedürftige Eingaben. Ein neuer Entwurf
+  bleibt offen, auch wenn eine frühere Speicherung bestätigt wird. Escape
+  verwirft die aktuelle Eingabe. Bei unklarer Speicherung bleibt sie zum
+  Kopieren erhalten; der Serverstand wird ausdrücklich geprüft. Notizen
+  verwenden „Änderungen speichern“ und „Abbrechen“.
+
+- **DESIGN-42 · Belegvorschau:** Bei gültigen Änderungen bieten Kopf und
+  Fuß „Speichern und Vorschau“. Der Gesamtbetrag kennzeichnet offene Eingaben
+  und ausgeschlossene Optionen. Die Vorschau öffnet erst nach bestätigtem
+  Speichern und Versionsprüfung. Bei einem Konflikt bleiben Eingaben erhalten.
+  Ein Vorschaufehler lässt sich ohne erneutes Speichern wiederholen. Die
+  Bearbeitungsposition bleibt beim Zurückkehren erhalten. Es wird kein Beleg
+  finalisiert.
+
+- **DESIGN-43 · Abläufe:** Die Schrittübersicht zeigt Titel und Frist. Ein
+  Schalter öffnet jeweils einen Editor und gibt seinen Zustand an assistive
+  Technik weiter. Ungültige Schritte öffnen beim Speichern automatisch.
+  „Auswirkungen prüfen“ berechnet die Änderungen bestehender offener Aufgaben
+  und zeigt bis zu fünf Beispiele. Die Oberfläche nutzt dafür
+  `POST /api/v1/workflows/:id/preview` mit der Entwurfsversion und den
+  Bearbeitungsdaten. Manuell gesetzte Fristen bleiben beim
+  Verschieben erhalten. Entfernte Schritte lassen ihre Aufgaben stehen.
+  Nach jeder Bearbeitung verschwindet die Vorschau. Bei Fehlern erscheint
+  eine erneute Prüfmöglichkeit. Die Vorschau gilt für den Zeitpunkt der
+  Prüfung und speichert keine Änderungen.
+
+- **DESIGN-44 · Disposition:** „Passendes Set vorschlagen“ öffnet eine
+  lesende Vorschau. Die Quelle und die konkreten Einheiten erscheinen vor
+  der Auswahl. Ein Website-Paketwunsch wird als unbestätigt angezeigt und
+  erzeugt keine Zuordnung. Verknüpfte Produktpositionen aus einem eindeutigen
+  aktuellen Dokument liefern die Mengen. Bei mehreren Dokumenten kann ein
+  verknüpftes Produkt bewusst gewählt werden. Ohne Datum, bei fehlendem
+  Bestand oder Konflikten bleibt die Auswahl manuell möglich. Vormerkungen
+  verhindern den Vorschlag. Bewusst geänderte oder abgewählte Einheiten
+  bleiben geschützt. „Vorschlag auswählen“ ändert nur den Entwurf.
+  „Zuweisung speichern“ prüft die Belegung erneut und schreibt sie.
+
+- **DESIGN-45 · Anfrageprüfung:** Website-Anfragen zeigen Quelle und vier
+  Angaben neben dem gespeicherten Eventstand. Datum und freier Ort lassen sich
+  ausdrücklich übernehmen. Bei vorhandenen Zeiten wird das Datum im
+  Terminbereich geprüft. Paket und Kontakt werden aus bestehenden Einträgen
+  bewusst ausgewählt. Offene Eingaben schützen die Bearbeitung. Das Original
+  bleibt aufklappbar. Eine vorbereitete Nachfrage enthält nur fehlende Angaben
+  und wird nicht automatisch versendet.
+
+- **DESIGN-46 · Nächster Schritt:** Unter dem Eventtitel steht höchstens eine
+  begründete Empfehlung aus gespeicherten Angaben. Weitere offene Punkte lassen
+  sich aufklappen und für die aktuelle Ansicht priorisieren. Erfasste Konflikte
+  bleiben vorn. Abgesagte und nicht verfügbare Events erhalten keine Empfehlung.
+  Datum, Kontakt und Ressourcen führen zu den jeweiligen Eingaben, Aufgaben zu
+  ihrer Bearbeitung. Die Aufgabenübersicht verlinkt direkt zur Aufgabe.
+  Die Empfehlung speichert nichts. Offene Eingaben schützen den Wechsel.
+  Die Detail-API liefert offene Aufgaben mandantengefiltert lesend mit.
+  Die Priorität gilt nur für die geöffnete Ansicht.
+
+- **DESIGN-47 · Kontakte bei der Eventanlage:** Weitere Kontakte werden über
+  die gemeinsame Suche einzeln hinzugefügt und entfernt. Name und Ort helfen
+  bei der Unterscheidung gleichnamiger Kontakte. Der Hauptkontakt bleibt
+  ausgeschlossen. Vor einer Neuanlage werden mögliche Treffer anhand von
+  Kontaktdaten und gleichem Namen angeboten. Nur aktive Kontakte lassen sich
+  übernehmen. Eine bewusste Neuanlage bleibt möglich. Abbruch und Fehler
+  erhalten den Evententwurf.
+
+- **DESIGN-48 · Terminänderung:** Beim Verlassen der Termineingabe prüft die
+  Verwaltung betroffene Einheiten lesend. Bei bestehenden Reservierungen
+  zeigt sie bisherige und neue Zeitfenster samt Puffern, Überschneidungen und
+  passenden möglichen Alternativen. Eigene Dispositionszeiten bleiben
+  erhalten, bis sie für eine Einheit ausdrücklich durch Eventzeiten ersetzt
+  werden. Die Übernahme prüft den aktuellen Stand erneut. Bei Konflikten bleibt
+  die Eingabe erhalten und die bisherige Buchung bestehen. Ohne zugewiesene
+  Einheiten bleibt das Speichern beim Verlassen des Feldes möglich.
+
+- **DESIGN-49 · Wiedervorlage bei Vormerkung:** Bei ausgewählten Ressourcen
+  und Buchungsstatus „Option“ erscheint die vorhandene Ablaufzeit je Einheitengruppe
+  in der Eventzeitzone. Ohne Frist steht „Kein automatischer Ablauf“.
+  Freiwillig lässt sich eine Wiedervorlage mit
+  Datum und Kontaktweg anlegen. Beide Angaben bleiben zunächst leer. Die
+  Aufgabe erscheint in der Eventakte unter Aufgaben. Ihre Bearbeitung verändert
+  die Belegung und deren Ablaufzeit nicht. Wiederholte Speicherung erzeugt
+  keine zweite offene Aufgabe mit gleichem Datum und Kontaktweg.
+
+- **DESIGN-50 · Folgebelege:** Die Eventakte zeigt vorhandene Folgebelege am
+  Ausgangsbeleg als direkte Links zur jeweiligen Zeile. Die vorhandenen
+  Erstellungsaktionen bleiben an ihre bisherigen Zustandsprüfungen gebunden.
+  Eine vorhandene Rechnung steht zuerst als direkt erreichbarer Link.
+  Weitere Folgebelege und ausführliche Hinweise sind bei Bedarf aufklappbar.
+  Die Anlage-Dialoge erklären die jeweils angebotene Übernahme.
+
+- **DESIGN-51 · Zahlung erfassen:** Rechnungsnummer, offener Betrag, Eingabe
+  und berechneter Rest stehen gemeinsam vor der Speicherung. Gleiche Daten
+  wie bei einer erfassten Zahlung und Beträge über dem offenen Saldo werden
+  angezeigt. Die Dublettenwarnung erlaubt bewusst wiederholte Teilzahlungen.
+  Nach unklarer Antwort wird der Stand neu geladen. Ein erneuter Versuch
+  verwendet dieselbe Kennung. Offene Prüfungen bleiben im aktuellen
+  Anmeldedurchlauf im Browser-Tab erhalten.
+
+- **DESIGN-52 · Forderungen bearbeiten:** Aus der offenen oder überfälligen
+  Dokumentliste öffnet sich die geordnete Arbeitsansicht für den aktuellen
+  Listenausschnitt. Vorherige und nächste Forderung sowie die Rückkehr zur
+  Liste behalten Filter und Reihenfolge. Die Eventakte öffnet vorhandene
+  Zahlungs-, Korrektur- und Bereitstellungsdialoge im selben Tab. Die
+  Navigationswache schützt ungespeicherte Eingaben. Bei Rückkehr wird der
+  Listenausschnitt neu geladen. Fehlende Treffer erhalten keine Aktionen.
+  Nachrichten stehen auf Eventebene mit Eventzeitzone, ersatzweise UTC.
+  Geplante und unklare Sendungen bleiben sichtbar. Die Ansicht sendet keine
+  Nachrichten und erfasst keine Zahlungen automatisch.
+
+- **DESIGN-53 · Aufgaben verschieben:** Das Fälligkeitsdatum einer offenen
+  manuellen Aufgabe öffnet direkt die Datumsauswahl. Morgen und der nächste
+  Werktag berücksichtigen den Mandantentag. Werktage sind Montag bis Freitag.
+  Vor der Übernahme erscheint das vollständige Datum. Rücknahme nutzt die
+  gespeicherte Aufgabenversion und erhält die übrigen Angaben. Automatische
+  Erinnerungen und Aufgaben aus Abläufen oder Wiederholungen bleiben in ihrer
+  bisherigen Bearbeitung. Nach dem Sortieren kehrt der Fokus zum Datum zurück.
+
+- **DESIGN-54 · Anhänge im Postfach:** Neue Mails, Antworten und bearbeitete
+  Entwürfe nutzen dieselbe Auswahl wie die Eventmail. Antworten bleiben nach
+  dem Einplanen im geöffneten Gespräch. Gewählte Dateien stehen einzeln mit
+  einer Entfernen-Aktion unter der Nachricht. Eingehende Anhänge werden nie
+  automatisch übernommen. Bei Eventbezug stehen dessen finale Dokumente und
+  zulässige Bibliotheksdateien zur Auswahl. Ohne Event erscheinen allgemeine
+  Bibliotheksdateien. Beim Speichern und Einplanen prüft der Server Zugehörigkeit,
+  Verfügbarkeit und die Grenzen von 10 MiB je Datei. Bestehende Anhänge behalten
+  ihre gespeicherten Dateireferenzen. Ein direkter Upload aus dem Postfach
+  bleibt bis zur Unterstützung einer Dateiüberprüfung deaktiviert.
+
+- **DESIGN-55 · Nachrichten senden:** Direkt vor der Versandaktion stehen
+  Empfänger, gewählter Zeitpunkt und vorhandene Kopien und Dateien. Leere
+  Kopien und Dateilisten bleiben ausgeblendet. Eine geänderte Dokumentmail
+  kennzeichnet ihre Vorschau als veraltet. Platzhalter-Aktionen führen zum
+  Betreff oder markieren die Textstelle im Editor. Bei einem allgemeinen
+  Platzhalterfehler werden die vorhandenen Stellen zur Prüfung angeboten.
+  Eingaben bleiben bei Fehlern erhalten. Unklare Versandantworten sperren
+  weitere Versandaktionen im geöffneten Entwurf. Der Postausgang ist vor
+  einem neuen Auftrag zu prüfen. Dokumentversand verwendet beim Abgleich
+  weiterhin dieselbe Auftragskennung. Gewöhnlicher Versand erfolgt ohne
+  zusätzliche Bestätigung.
+
+- **DESIGN-56 · Nachrichten zuweisen:** Im Lesebereich stehen bis zu zwei
+  Eventvorschläge mit Datum, Status, Ort und Kontakt zur bewussten Auswahl.
+  Die Suche im Dialog bleibt für weitere Events erreichbar. Fehlende Angaben
+  werden benannt. Nach der Zuordnung bleiben Nachricht und Antwortaktion
+  geöffnet. Beim Verlassen wird die vorübergehende Listenposition freigegeben.
+  Neue Nachrichten werden allein anhand der Absenderadresse keinem Event
+  zugeordnet. Eindeutige Antwortreferenzen und vorhandene Zuordnungen bleiben
+  erhalten.
+
+- **DESIGN-57 · Zustellung prüfen:** Fehlgeschlagene Mails führen zur
+  Bearbeitung mit sichtbarem Fehlergrund. Bei abgelehnter Adresse oder
+  unlesbarem Anhang benennt die Aktion die Korrektur. Der Editor übernimmt
+  Empfänger, Betreff, Inhalt und Anhänge. Bei unklarer Zustellung führt
+  „In Gesendet prüfen“ zum Gesendet-Ordner. Empfänger, Betreff und Zeitpunkt
+  sind im Mailprogramm abzugleichen. Die Prüfung löst keinen Versand aus.

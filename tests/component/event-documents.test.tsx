@@ -1,4 +1,7 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { webcrypto } from 'node:crypto';
+import { writePendingPayment } from '../../apps/admin/src/payment-pending.js';
+beforeEach(() => vi.stubGlobal('crypto', webcrypto));
 import {
   cleanup,
   fireEvent,
@@ -353,6 +356,7 @@ function setup(
     acceptanceCorrection?: () => Response;
     revision?: () => Response;
     library?: () => Response;
+    eventLibrary?: () => Response;
     orderConfirmation?: () => Response;
     invoice?: () => Response;
     blankInvoice?: () => Response | Promise<Response>;
@@ -428,6 +432,8 @@ function setup(
         calls.push({ url, method });
         return options.documentsResponse?.() ?? Response.json(state.documents);
       }
+      if (/^\/api\/v1\/events\/[^/]+\/library-files$/.test(url))
+        return options.eventLibrary?.() ?? Response.json([]);
       if (url === '/api/v1/library-files') {
         // ATTACH-01b: the composer uploads dropped or chosen files through the
         // same library endpoint; the answer names exactly the uploaded file.
@@ -445,7 +451,7 @@ function setup(
           if (options.libraryUpload) return await options.libraryUpload(body);
           return Response.json(
             {
-              id: 'file-up-1',
+              id: 'file-up-' + body.displayName,
               displayName: body.displayName,
               mediaType: body.mediaType,
               sizeBytes: 29,
@@ -642,7 +648,24 @@ function setup(
           return Response.json([]);
         }
         if (options.recordPayment) return options.recordPayment();
-        return Response.json(paymentRows[0]!, { status: 201 });
+        const body = JSON.parse(String(init?.body)) as {
+          requestId: string;
+          receivedOn: string;
+          amountMinor: number;
+          method: string;
+          note?: string;
+        };
+        return Response.json(
+          {
+            ...paymentRows[0]!,
+            id: body.requestId,
+            receivedOn: body.receivedOn,
+            amountMinor: body.amountMinor,
+            method: body.method,
+            note: body.note ?? null,
+          },
+          { status: 201 },
+        );
       }
       if (url === '/api/v1/access') {
         calls.push({ url, method });
@@ -5414,8 +5437,10 @@ test('the payment form defaults to today and posts the typed values', async () =
     name: 'Zahlung erfassen',
   });
   // The immutability and "no print makes it paid" facts are stated, not implied.
-  expect(within(form).getByText(/unveränderlicher Eingang/)).toBeTruthy();
-  expect(within(form).getByText(/nie aus einem Ausdruck/)).toBeTruthy();
+  expect(
+    within(form).getByText(/können nicht geändert oder gelöscht/),
+  ).toBeTruthy();
+  expect(within(form).getByText(/Hinweise zur Zahlung/)).toBeTruthy();
   const date = within(form).getByLabelText('Zahlungsdatum') as HTMLInputElement;
   expect(date.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   const method = within(form).getByLabelText('Zahlweg') as HTMLSelectElement;
@@ -5451,6 +5476,7 @@ test('the payment form defaults to today and posts the typed values', async () =
   )!;
   expect(post.url).toBe('/api/v1/documents/doc-re-1/payments');
   expect(post.body).toEqual({
+    requestId: expect.any(String),
     receivedOn: date.value,
     amountMinor: 10000,
     method: 'cash',
@@ -5622,8 +5648,10 @@ function addAttachment(dialog: HTMLElement, name: string) {
     within(dialog).getByRole('button', { name: 'Anhang hinzufügen' }),
   );
   const menu = within(dialog).getByRole('group', { name: 'Anhang hinzufügen' });
-  fireEvent.click(within(menu).getByRole('button', { name }));
-  // Adding closes the menu and hands the focus back to its toggle.
+  fireEvent.click(
+    within(menu).getByRole('button', { name: name + ' direkt anhängen' }),
+  );
+  // Direct adding closes the menu and hands focus back to its toggle.
   expect(
     within(dialog).queryByRole('group', { name: 'Anhang hinzufügen' }),
   ).toBeNull();
@@ -6464,14 +6492,14 @@ test('the attachment list names every source and each removal asks first', async
   const dialog = await openMailSend(trigger);
   // The document itself is named from the start; declining the confirmation
   // keeps it.
-  expect(within(dialog).getByText('Angebot AN-2030-0001')).toBeTruthy();
+  expect(within(dialog).getAllByText('Angebot AN-2030-0001')[0]).toBeTruthy();
   fireEvent.click(
     within(dialog).getByRole('button', {
       name: 'Angebot AN-2030-0001 entfernen',
     }),
   );
   expect(confirmSpy).toHaveBeenCalled();
-  expect(within(dialog).getByText('Angebot AN-2030-0001')).toBeTruthy();
+  expect(within(dialog).getAllByText('Angebot AN-2030-0001')[0]).toBeTruthy();
   // Confirming removes it for this one mail.
   confirmSpy.mockReturnValue(true);
   fireEvent.click(
@@ -6482,7 +6510,7 @@ test('the attachment list names every source and each removal asks first', async
   expect(within(dialog).queryByText('Angebot AN-2030-0001')).toBeNull();
   // A second event document and a library file can be added.
   addAttachment(dialog, 'Angebot AN-2030-0042');
-  expect(within(dialog).getByText('Angebot AN-2030-0042')).toBeTruthy();
+  expect(within(dialog).getAllByText('Angebot AN-2030-0042')[0]).toBeTruthy();
   addAttachment(dialog, 'Fictional Datei');
   expect(within(dialog).getByText('Fictional Datei')).toBeTruthy();
   const toggle = () =>
@@ -6493,9 +6521,15 @@ test('the attachment list names every source and each removal asks first', async
   // What is attached is no longer offered; an empty section says so.
   fireEvent.click(toggle());
   expect(
-    within(menu()).getByText('Keine weiteren fertigen Dokumente'),
+    within(
+      within(menu()).getByRole('group', { name: 'Dieses Event' }),
+    ).getByText('Keine weiteren Dateien'),
   ).toBeTruthy();
-  expect(within(menu()).getByText('Keine weiteren Dateien')).toBeTruthy();
+  expect(
+    within(within(menu()).getByRole('group', { name: 'Bibliothek' })).getByText(
+      'Keine weiteren Dateien',
+    ),
+  ).toBeTruthy();
   fireEvent.keyDown(menu(), { key: 'Escape' });
   expect(
     within(dialog).queryByRole('group', { name: 'Anhang hinzufügen' }),
@@ -6545,9 +6579,7 @@ test('dropping files on the text area uploads them into the attachment list', as
       type: 'application/pdf',
     }),
   ]);
-  await screen.findByText(
-    'Rechnung.pdf wurde angehängt. Die Datei ist ungeprüft.',
-  );
+  await screen.findByText('Rechnung.pdf');
   expect(within(dialog).getByText('Rechnung.pdf')).toBeTruthy();
   const uploads = calls.filter(
     (call) => call.url === '/api/v1/library-files' && call.method === 'POST',
@@ -6588,7 +6620,7 @@ test('several dropped files are uploaded one after another', async () => {
     }),
     new File(['png-bytes'], 'Foto.png', { type: 'image/png' }),
   ]);
-  await screen.findByText('Foto.png wurde angehängt. Die Datei ist ungeprüft.');
+  await screen.findByText('Foto.png');
   expect(within(dialog).getByText('Rechnung.pdf')).toBeTruthy();
   expect(within(dialog).getByText('Foto.png')).toBeTruthy();
   const uploads = calls.filter(
@@ -6680,7 +6712,7 @@ test('a failed upload reports the unclear state by name', async () => {
     }),
   ]);
   await screen.findByText(
-    'Der Uploadstand ist unklar. Bitte die Anhänge prüfen, bevor du es erneut versuchst.',
+    'Rechnung.pdf: Der Uploadstand ist unklar. Erneut versuchen gleicht denselben Auftrag ab.',
   );
   expect(
     calls.filter(
@@ -6712,9 +6744,7 @@ test('the file input uploads chosen files like a drop', async () => {
       value: '',
     },
   });
-  await screen.findByText(
-    'Rechnung.pdf wurde angehängt. Die Datei ist ungeprüft.',
-  );
+  await screen.findByText('Rechnung.pdf');
   expect(within(dialog).getByText('Rechnung.pdf')).toBeTruthy();
   const uploads = calls.filter(
     (call) => call.url === '/api/v1/library-files' && call.method === 'POST',
@@ -6866,25 +6896,10 @@ test('a refused free mail names its cause and keeps the dialog open', async () =
 // MAIL-EVENT-01: the composed body travels when there is one, and an
 // unclear outcome is named as such - the request id makes a retry safe.
 test('a composed body travels as html and an unclear outcome keeps the dialog', async () => {
-  let fail = true;
   const { calls } = setup({
     documents: [finalized],
     compose: () => {
-      if (fail) throw new Error('Fiktive Antwort verloren');
-      return Response.json(
-        {
-          id: 'job-compose-2',
-          messageId: 'mail-compose-2',
-          idempotencyKey: 'mail-compose:fictional-2',
-          state: 'pending',
-          attempts: 0,
-          nextAttemptAt: '2030-10-26T10:00:00.000Z',
-          lastErrorCode: null,
-          createdAt: '2030-10-26T10:00:00.000Z',
-          sentAt: null,
-        },
-        { status: 201 },
-      );
+      throw new Error('Fiktive Antwort verloren');
     },
   });
   render(
@@ -6903,20 +6918,17 @@ test('a composed body travels as html and an unclear outcome keeps the dialog', 
   await waitFor(() =>
     expect(within(dialog).getByText(/Der Ausgang ist unklar/)).toBeTruthy(),
   );
-  // The dialog stays open and the gesture can only reach the same order.
-  expect(within(dialog).getByRole('button', { name: 'Senden' })).toBeTruthy();
-  const first = calls.filter((call) => call.url === '/api/v1/mail/compose');
-  expect(first).toHaveLength(1);
-  fail = false;
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Senden' }));
-  await screen.findByText(
-    'Mail in der Warteschlange. Den Versandstatus zeigt der Bereich „E-Mails“.',
-  );
-  const second = calls.filter((call) => call.url === '/api/v1/mail/compose');
-  expect(second).toHaveLength(2);
-  expect((second[1]!.body as { requestId: string }).requestId).toBe(
-    (second[0]!.body as { requestId: string }).requestId,
-  );
+  // An uncertain response must never initiate another send.
+  expect(
+    (
+      within(dialog).getByRole('button', {
+        name: 'Senden',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  expect(
+    calls.filter((call) => call.url === '/api/v1/mail/compose'),
+  ).toHaveLength(1);
 });
 
 test('a free mail without body sends no bodyHtml and the dialog cancels cleanly', async () => {
@@ -7137,7 +7149,7 @@ test('odd forwarding answers invent nothing and a toggled user is omitted', asyn
   expect(
     within(dialog).queryByRole('group', { name: 'Kopie an App-User' }),
   ).toBeNull();
-  expect(within(dialog).queryByText(/@example\.invalid/)).toBeNull();
+  expect(within(dialog).queryByText(/Kopie an .*@example\.invalid/)).toBeNull();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Senden' }));
   await screen.findByText(
     'Mail in der Warteschlange. Den Versandstatus zeigt der Bereich „E-Mails“.',
@@ -7251,13 +7263,13 @@ test('the free event mail applies a template and carries chosen attachments', as
     target: { value: mailTemplate.id },
   });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Übernehmen' }));
-  await within(dialog).findByText('Standard Datei');
+  await within(dialog).findAllByText('Standard Datei');
   expect(within(dialog).getByLabelText('Betreff')).toHaveProperty(
     'value',
     'Erinnerung für {{contact}}',
   );
   addAttachment(dialog, 'Angebot AN-2030-0001');
-  expect(within(dialog).getByText('Angebot AN-2030-0001')).toBeTruthy();
+  expect(within(dialog).getAllByText('Angebot AN-2030-0001')[0]).toBeTruthy();
   addAttachment(dialog, 'Fictional Datei');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Senden' }));
   await screen.findByText(
@@ -7298,9 +7310,7 @@ test('a free mail upload attaches the file and a placeholder without value is na
       files: [new File(['%PDF-1.4'], 'Plan.pdf', { type: 'application/pdf' })],
     },
   });
-  await within(dialog).findByText(
-    'Plan.pdf wurde angehängt. Die Datei ist ungeprüft.',
-  );
+  await within(dialog).findAllByText('Plan.pdf');
   fireEvent.change(within(dialog).getByLabelText('Betreff'), {
     target: { value: 'Summe {{total}}' },
   });
@@ -7967,4 +7977,902 @@ test('a kind without an active template points to the template settings', async 
   ).toContain('Einstellungen → Dokumentvorlagen');
   expect(screen.queryByRole('button', { name: 'Entwurf anlegen' })).toBeNull();
   expect(calls.some((call) => call.method === 'POST')).toBe(false);
+});
+
+test('mail picker displays real sizes and tolerates missing file and document metadata', async () => {
+  setup({
+    documents: [
+      finalized,
+      {
+        ...finalized,
+        id: 'doc-undated',
+        number: 'AN-2030-0043',
+        finalizedAt: null,
+      },
+    ],
+    libraryFiles: [
+      {
+        id: 'small',
+        displayName: 'Fiktiv klein',
+        state: 'available',
+        sizeBytes: 12,
+        uploadedDate: '2030-10-26',
+      },
+      {
+        id: 'medium',
+        displayName: 'Fiktiv mittel',
+        state: 'available',
+        sizeBytes: 2048,
+        uploadedDate: '2030-10-26',
+      },
+      {
+        id: 'large',
+        displayName: 'Fiktiv groß',
+        state: 'available',
+        sizeBytes: 1572864,
+        uploadedDate: '2030-10-26',
+      },
+      {
+        id: 'unknown',
+        displayName: 'Fiktiv unbekannt',
+        state: 'available',
+        uploadedDate: '',
+      },
+    ],
+  });
+  render(
+    <EventDocuments {...props} contactEmail="synthetic@example.invalid" />,
+  );
+  const dialog = await openMailSend(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
+    }),
+  );
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Anhang hinzufügen' }),
+  );
+  const menu = within(dialog).getByRole('group', { name: 'Anhang hinzufügen' });
+  await within(menu).findByText('Fiktiv groß');
+  expect(within(menu).getByText('26.10.2030 · 12 B')).toBeTruthy();
+  expect(within(menu).getByText('26.10.2030 · 2 KiB')).toBeTruthy();
+  expect(within(menu).getByText('26.10.2030 · 1,5 MiB')).toBeTruthy();
+  expect(within(menu).getByText('Fiktiv unbekannt')).toBeTruthy();
+  expect(
+    within(menu).getByRole('checkbox', { name: 'Angebot AN-2030-0043' }),
+  ).toBeTruthy();
+});
+
+test('mail picker distinguishes failed and malformed file sources from empty lists', async () => {
+  setup({
+    documents: [finalized],
+    library: () => new Response(null, { status: 503 }),
+    eventLibrary: () => Response.json({ unexpected: true }),
+  });
+  render(
+    <EventDocuments {...props} contactEmail="synthetic@example.invalid" />,
+  );
+  const dialog = await openMailSend(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
+    }),
+  );
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Anhang hinzufügen' }),
+  );
+  const menu = within(dialog).getByRole('group', { name: 'Anhang hinzufügen' });
+  expect(
+    await within(menu).findAllByText(
+      'Diese Dateien konnten nicht geladen werden.',
+    ),
+  ).toHaveLength(2);
+});
+
+test('each invalid mail upload remains visible until explicitly removed', async () => {
+  setup({ documents: [finalized] });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  const trigger = await screen.findByRole('button', {
+    name: 'Angebot AN-2030-0001 bereitstellen',
+  });
+  const dialog = await openMailSend(trigger);
+  dropFiles(
+    within(dialog).getByRole('textbox', { name: 'Begleittext (optional)' }),
+    [
+      new File(['x'], 'Erstes.exe', { type: 'application/x-msdownload' }),
+      new File(['x'], 'Zweites.exe', { type: 'application/x-msdownload' }),
+    ],
+  );
+  await within(dialog).findByText(
+    'Zweites.exe: Der Dateityp wird nicht unterstützt.',
+  );
+  expect(
+    within(dialog).getByText(
+      'Erstes.exe: Der Dateityp wird nicht unterstützt.',
+    ),
+  ).toBeTruthy();
+  expect(
+    (
+      within(dialog).getByRole('button', {
+        name: 'Senden',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+});
+
+test('retry reconciles only the failed upload with its original request id', async () => {
+  let attempt = 0;
+  const { calls } = setup({
+    documents: [finalized],
+    libraryUpload: (body) => {
+      const file = body as { displayName: string; mediaType: string };
+      if (file.displayName === 'Zwei.pdf' && attempt++ === 0)
+        throw new Error('Netzwerk');
+      return Response.json(
+        {
+          id: file.displayName,
+          displayName: file.displayName,
+          mediaType: file.mediaType,
+          sizeBytes: 1024,
+        },
+        { status: 201 },
+      );
+    },
+  });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  const dialog = await openMailSend(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
+    }),
+  );
+  dropFiles(
+    within(dialog).getByRole('textbox', { name: 'Begleittext (optional)' }),
+    [
+      new File(['a'], 'Eins.pdf', { type: 'application/pdf' }),
+      new File(['b'], 'Zwei.pdf', { type: 'application/pdf' }),
+    ],
+  );
+  const retry = await within(dialog).findByRole('button', {
+    name: 'Erneut versuchen',
+  });
+  expect(
+    (
+      within(dialog).getByRole('button', {
+        name: 'Senden',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  fireEvent.click(retry);
+  await within(dialog).findByText('Zwei.pdf');
+  const uploads = calls
+    .filter(
+      (call) => call.url === '/api/v1/library-files' && call.method === 'POST',
+    )
+    .map((call) => call.body as { displayName: string; requestId: string });
+  expect(uploads.map((file) => file.displayName)).toEqual([
+    'Eins.pdf',
+    'Zwei.pdf',
+    'Zwei.pdf',
+  ]);
+  expect(uploads[1]!.requestId).toBe(uploads[2]!.requestId);
+  expect(within(dialog).getByText(/Bekannte Anhangsgröße: 2 KiB/)).toBeTruthy();
+  expect(within(dialog).getByText(/PDF-Größen noch unbekannt/)).toBeTruthy();
+  expect(
+    (
+      within(dialog).getByRole('button', {
+        name: 'Senden',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(false);
+});
+
+test('invalid uploads can be dismissed independently and duplicate selections are ignored', async () => {
+  const { calls } = setup({ documents: [finalized] });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  const dialog = await openMailSend(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
+    }),
+  );
+  const editor = within(dialog).getByRole('textbox', {
+    name: 'Begleittext (optional)',
+  });
+  const file = new File(['a'], 'Eins.pdf', { type: 'application/pdf' });
+  dropFiles(editor, [file, file, new File(['x'], 'Falsch.exe')]);
+  await within(dialog).findByText('Eins.pdf');
+  dropFiles(editor, [file]);
+  expect(
+    calls.filter(
+      (call) => call.url === '/api/v1/library-files' && call.method === 'POST',
+    ),
+  ).toHaveLength(1);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen' }));
+  expect(
+    (
+      within(dialog).getByRole('button', {
+        name: 'Senden',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(false);
+});
+
+test('server rejection is explained and cannot be retried as an uncertain upload', async () => {
+  setup({
+    documents: [finalized],
+    libraryUpload: () => new Response(null, { status: 415 }),
+  });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  const dialog = await openMailSend(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
+    }),
+  );
+  dropFiles(
+    within(dialog).getByRole('textbox', { name: 'Begleittext (optional)' }),
+    [new File(['a'], 'Falsch.pdf', { type: 'application/pdf' })],
+  );
+  await within(dialog).findByText(/Der Dateiinhalt passt nicht zum Dateityp/);
+  expect(
+    within(dialog).queryByRole('button', { name: 'Erneut versuchen' }),
+  ).toBeNull();
+});
+
+test('sending and closing are blocked while an upload is in progress', async () => {
+  let finish!: (response: Response) => void;
+  const { calls } = setup({
+    documents: [finalized],
+    libraryUpload: () =>
+      new Promise<Response>((resolve) => {
+        finish = resolve;
+      }),
+  });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  const dialog = await openMailSend(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
+    }),
+  );
+  dropFiles(
+    within(dialog).getByRole('textbox', { name: 'Begleittext (optional)' }),
+    [new File(['a'], 'Warten.pdf', { type: 'application/pdf' })],
+  );
+  await waitFor(() => expect(typeof finish).toBe('function'));
+  expect(
+    (
+      within(dialog).getByRole('button', {
+        name: 'Senden',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  expect(
+    (
+      within(dialog).getByRole('button', {
+        name: 'Abbrechen',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  expect(dialog.isConnected).toBe(true);
+  finish(
+    Response.json(
+      {
+        id: 'wait-file',
+        displayName: 'Warten.pdf',
+        mediaType: 'application/pdf',
+        sizeBytes: 1024,
+      },
+      { status: 201 },
+    ),
+  );
+  await within(dialog).findByText('Warten.pdf');
+  expect(
+    calls.filter((call) => call.url.includes('document-send')),
+  ).toHaveLength(0);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+  expect(dialog.isConnected).toBe(false);
+});
+
+test('empty files are rejected and equal metadata does not discard different files', async () => {
+  const { calls } = setup({ documents: [finalized] });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  const dialog = await openMailSend(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
+    }),
+  );
+  const files = ['a', 'b'].map(
+    (content) =>
+      new File([content], 'Gleich.pdf', {
+        type: 'application/pdf',
+        lastModified: 1,
+      }),
+  );
+  dropFiles(
+    within(dialog).getByRole('textbox', { name: 'Begleittext (optional)' }),
+    [...files, new File([], 'Leer.pdf', { type: 'application/pdf' })],
+  );
+  await within(dialog).findByText(
+    'Leer.pdf: Die Datei ist leer. Bitte eine andere Datei wählen.',
+  );
+  expect(
+    calls.filter(
+      (call) => call.url === '/api/v1/library-files' && call.method === 'POST',
+    ),
+  ).toHaveLength(2);
+});
+
+test('uncertain uploads require confirmation to discard', async () => {
+  const confirm = vi
+    .spyOn(window, 'confirm')
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true);
+  setup({
+    documents: [finalized],
+    libraryUpload: () => new Response(null, { status: 500 }),
+  });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  const dialog = await openMailSend(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
+    }),
+  );
+  dropFiles(
+    within(dialog).getByRole('textbox', { name: 'Begleittext (optional)' }),
+    [new File(['a'], 'Unklar.pdf', { type: 'application/pdf' })],
+  );
+  const remove = await within(dialog).findByRole('button', {
+    name: 'Entfernen',
+  });
+  fireEvent.click(remove);
+  expect(
+    within(dialog).getByText(/Unklar.pdf: Der Uploadstand ist unklar/),
+  ).toBeTruthy();
+  fireEvent.click(remove);
+  expect(
+    within(dialog).queryByText(/Unklar.pdf: Der Uploadstand ist unklar/),
+  ).toBeNull();
+  confirm.mockRestore();
+});
+
+test('opens the existing invoice from its confirmation without creating another', async () => {
+  const invoice = {
+    ...invoiceFinal,
+    sourceDocumentId: finalizedConfirmation.id,
+    sourceNumber: finalizedConfirmation.number,
+  };
+  setup({ documents: [acceptedOffer, finalizedConfirmation, invoice] });
+  render(<EventDocuments {...props} />);
+  const orders = await screen.findByRole('region', {
+    name: 'Auftragsbestätigungen',
+  });
+  const row = within(orders).getByRole('listitem');
+  const link = within(row).getByRole('link', {
+    name: /Rechnung RE-2030-0001 öffnen/,
+  });
+  expect(
+    within(row).queryByRole('button', { name: /Rechnung erstellen/ }),
+  ).toBeNull();
+  fireEvent.click(link);
+  expect(document.activeElement?.id).toBe('document-row-' + invoice.id);
+});
+
+test('shows only linked follow-ups and preserves explicit creation choices', async () => {
+  const unrelated = { ...invoiceFinal, sourceDocumentId: 'another-source' };
+  const correction = { ...correctionDraft, sourceDocumentId: invoiceFinal.id };
+  setup({
+    documents: [acceptedOffer, finalizedConfirmation, unrelated, correction],
+  });
+  render(<EventDocuments {...props} />);
+  const offers = await screen.findByRole('region', { name: 'Angebote' });
+  const offer = within(offers).getByRole('listitem');
+  expect(
+    within(offer).getByRole('link', {
+      name: /Auftragsbestätigung AB-2030-0001 öffnen/,
+    }),
+  ).toBeTruthy();
+  expect(
+    within(offer).queryByRole('link', { name: /Rechnung .* öffnen/ }),
+  ).toBeNull();
+  const orders = screen.getByRole('region', { name: 'Auftragsbestätigungen' });
+  const order = within(orders).getByRole('listitem');
+  expect(
+    within(order).getByRole('button', { name: /Rechnung erstellen/ }),
+  ).toBeTruthy();
+  expect(
+    within(order).getByRole('button', { name: /Schlussrechnung erstellen/ }),
+  ).toBeTruthy();
+  const invoices = screen.getByRole('region', { name: 'Rechnungen' });
+  expect(
+    within(invoices).getByRole('link', {
+      name: /Rechnungskorrektur Entwurf öffnen/,
+    }),
+  ).toBeTruthy();
+});
+
+test('withdrawn offers and drafts do not gain creation actions', async () => {
+  setup({
+    documents: [
+      { ...acceptedOffer, offerStatus: 'withdrawn' as const },
+      confirmationDraft,
+    ],
+  });
+  render(<EventDocuments {...props} />);
+  const offers = await screen.findByRole('region', { name: 'Angebote' });
+  const row = within(offers).getByRole('listitem');
+  expect(within(row).queryByRole('button', { name: /erstellen/ })).toBeNull();
+  expect(
+    within(row).getByRole('link', {
+      name: /Auftragsbestätigung Entwurf öffnen/,
+    }),
+  ).toBeTruthy();
+  const orders = screen.getByRole('region', { name: 'Auftragsbestätigungen' });
+  expect(
+    within(orders).queryByRole('button', { name: /Rechnung erstellen/ }),
+  ).toBeNull();
+});
+
+test('keeps the existing invoice first and folds other linked documents', async () => {
+  const invoice = {
+    ...invoiceFinal,
+    sourceDocumentId: finalizedConfirmation.id,
+  };
+  const deposit = {
+    ...depositDraft,
+    sourceDocumentId: finalizedConfirmation.id,
+  };
+  setup({ documents: [finalizedConfirmation, deposit, invoice] });
+  render(<EventDocuments {...props} />);
+  const orders = await screen.findByRole('region', {
+    name: 'Auftragsbestätigungen',
+  });
+  const row = within(orders).getByRole('listitem');
+  const invoiceLink = within(row).getByRole('link', {
+    name: /Rechnung RE-2030-0001 öffnen/,
+  });
+  const otherLinks = within(row)
+    .getByText('Weitere Folgebelege')
+    .closest('details');
+  expect(otherLinks?.querySelector('a')?.textContent).toMatch(
+    /Anzahlungsrechnung/,
+  );
+  expect(otherLinks?.contains(invoiceLink)).toBe(false);
+  expect(
+    within(row).queryByRole('button', { name: /Rechnung erstellen/ }),
+  ).toBeNull();
+});
+
+test('disables document kinds without prerequisites and enables eligible ones', async () => {
+  for (const available of [false, true]) {
+    setup({
+      documents: available ? [otherAcceptedOffer, finalizedConfirmation] : [],
+    });
+    const view = render(<EventDocuments {...props} />);
+    await openOfferCreate();
+    const select = screen.getByLabelText('Dokumentenart');
+    for (const kind of [
+      'order_confirmation',
+      'deposit_invoice',
+      'final_invoice',
+      'correction',
+    ]) {
+      const option = select.querySelector(
+        'option[value="' + kind + '"]',
+      ) as HTMLOptionElement;
+      expect(option.disabled).toBe(!available);
+      if (!available) expect(option.textContent).toMatch(/erforderlich/);
+    }
+    expect(
+      (select.querySelector('option[value="invoice"]') as HTMLOptionElement)
+        .disabled,
+    ).toBe(false);
+    view.unmount();
+    cleanup();
+  }
+});
+
+test('payment preview shows invoice, open amount, entry and remainder before saving', async () => {
+  setup({
+    documents: [invoicePartiallyPaid],
+    payments: () => Response.json(paymentRows),
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Rechnung RE-2030-0001 Zahlung erfassen',
+    }),
+  );
+  const form = await screen.findByRole('form', { name: 'Zahlung erfassen' });
+  await within(form).findByRole('list', { name: 'Erfasste Zahlungen' });
+  fireEvent.change(within(form).getByLabelText('Betrag in €'), {
+    target: { value: '100,00' },
+  });
+  expect(
+    within(form).getByLabelText('Zahlungsübersicht').textContent,
+  ).toContain('RE-2030-0001');
+  expect(
+    within(form).getByLabelText('Zahlungsübersicht').textContent,
+  ).toContain('Rest 49,00 €');
+  fireEvent.change(within(form).getByLabelText('Zahlungsdatum'), {
+    target: { value: '2030-10-26' },
+  });
+  expect(within(form).getByText(/Mögliche doppelte Zahlung/)).toBeTruthy();
+});
+
+test('uncertain payment must reload before retry with the same request', async () => {
+  const { calls } = setup({
+    documents: [invoiceFinal],
+    recordPayment: () => {
+      throw new Error('offline');
+    },
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Rechnung RE-2030-0001 Zahlung erfassen',
+    }),
+  );
+  const form = await screen.findByRole('form', { name: 'Zahlung erfassen' });
+  await within(form).findByText('Noch keine Zahlung erfasst.');
+  fireEvent.change(within(form).getByLabelText('Betrag in €'), {
+    target: { value: '12,34' },
+  });
+  fireEvent.click(
+    within(form).getByRole('button', { name: 'Zahlung speichern' }),
+  );
+  await within(form).findByText(/Antwort unklar/);
+  expect(
+    (
+      within(form).getByRole('button', {
+        name: 'Zahlung speichern',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  fireEvent.click(
+    within(form).getByRole('button', { name: 'Zahlungsstand neu laden' }),
+  );
+  const retry = await within(form).findByRole('button', {
+    name: 'Zahlung erneut speichern',
+  });
+  fireEvent.click(retry);
+  await within(form).findByText(/Antwort unklar/);
+  const posts = calls.filter(
+    (call) => call.method === 'POST' && call.url.endsWith('/payments'),
+  );
+  expect(posts).toHaveLength(2);
+  expect(posts[1]!.body).toEqual(posts[0]!.body);
+  sessionStorage.removeItem('ak:pending-payment:' + props.eventId);
+});
+
+test('a payment found on reconciliation clears the pending request without another write', async () => {
+  const id = '33333333-3333-4333-8333-333333333333';
+  const requestId = '44444444-4444-4444-8444-444444444444';
+  const key = 'ak:pending-payment:' + props.eventId;
+  await writePendingPayment(key, props.csrfToken, {
+    documentId: id,
+    requestId,
+    date: '2030-10-26',
+    amount: '100,00',
+    method: 'bank_transfer',
+    note: '',
+  });
+  const { calls } = setup({
+    documents: [{ ...invoicePartiallyPaid, id }],
+    payments: () =>
+      Response.json([{ ...paymentRows[0], id: requestId, documentId: id }]),
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Rechnung RE-2030-0001 Zahlung erfassen',
+    }),
+  );
+  const form = await screen.findByRole('form', { name: 'Zahlung erfassen' });
+  await within(form).findByText(/Antwort unklar/);
+  fireEvent.click(
+    within(form).getByRole('button', { name: 'Zahlungsstand neu laden' }),
+  );
+  await screen.findByText('Zahlung im neu geladenen Stand gefunden.');
+  expect(sessionStorage.getItem(key)).toBeNull();
+  expect(
+    calls.filter(
+      (call) => call.method === 'POST' && call.url.endsWith('/payments'),
+    ),
+  ).toHaveLength(0);
+});
+
+test('excess payment is warned about before saving', async () => {
+  setup({ documents: [invoicePartiallyPaid] });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Rechnung RE-2030-0001 Zahlung erfassen',
+    }),
+  );
+  const form = await screen.findByRole('form', { name: 'Zahlung erfassen' });
+  fireEvent.change(within(form).getByLabelText('Betrag in €'), {
+    target: { value: '150,00' },
+  });
+  expect(within(form).getByText(/übersteigt den offenen Betrag/)).toBeTruthy();
+  expect(
+    within(form).getByLabelText('Zahlungsübersicht').textContent,
+  ).toContain('Rest −1,00 €');
+});
+
+test('payment is not sent when browser storage is unavailable', async () => {
+  const { calls } = setup({ documents: [invoiceFinal] });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Rechnung RE-2030-0001 Zahlung erfassen',
+    }),
+  );
+  const form = await screen.findByRole('form', { name: 'Zahlung erfassen' });
+  fireEvent.change(within(form).getByLabelText('Betrag in €'), {
+    target: { value: '10' },
+  });
+  const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('blocked');
+  });
+  try {
+    fireEvent.click(
+      within(form).getByRole('button', { name: 'Zahlung speichern' }),
+    );
+    await screen.findByText(/Zahlung wurde nicht gesendet/);
+    expect(
+      calls.filter(
+        (call) => call.method === 'POST' && call.url.endsWith('/payments'),
+      ),
+    ).toHaveLength(0);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+test('an invalid success response remains pending until reconciliation', async () => {
+  const { calls } = setup({
+    documents: [invoiceFinal],
+    recordPayment: () => Response.json({}, { status: 201 }),
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Rechnung RE-2030-0001 Zahlung erfassen',
+    }),
+  );
+  const form = await screen.findByRole('form', { name: 'Zahlung erfassen' });
+  fireEvent.change(within(form).getByLabelText('Betrag in €'), {
+    target: { value: '10' },
+  });
+  fireEvent.click(
+    within(form).getByRole('button', { name: 'Zahlung speichern' }),
+  );
+  await within(form).findByText(/Antwort unklar/);
+  expect(
+    sessionStorage.getItem('ak:pending-payment:' + props.eventId),
+  ).not.toBeNull();
+  expect(
+    calls.filter(
+      (call) => call.method === 'POST' && call.url.endsWith('/payments'),
+    ),
+  ).toHaveLength(1);
+});
+
+test('a different login cannot restore another session payment note', async () => {
+  const id = '33333333-3333-4333-8333-333333333333';
+  const key = 'ak:pending-payment:' + props.eventId;
+  await writePendingPayment(key, 'another-session', {
+    documentId: id,
+    requestId: '44444444-4444-4444-8444-444444444444',
+    date: '2030-10-26',
+    amount: '10',
+    method: 'cash',
+    note: 'Fiktive Notiz',
+  });
+  setup({ documents: [{ ...invoiceFinal, id }] });
+  render(<EventDocuments {...props} />);
+  const button = await screen.findByRole('button', {
+    name: 'Rechnung RE-2030-0001 Zahlung erfassen',
+  });
+  fireEvent.click(button);
+  const form = await screen.findByRole('form', { name: 'Zahlung erfassen' });
+  expect(
+    (within(form).getByLabelText('Notiz (optional)') as HTMLTextAreaElement)
+      .value,
+  ).toBe('');
+  expect(sessionStorage.getItem(key)).toBeNull();
+});
+
+test('a reconciled retry rejected by the server can be corrected', async () => {
+  let attempts = 0;
+  setup({
+    documents: [invoiceFinal],
+    recordPayment: () => {
+      if (++attempts === 1) throw new Error('offline');
+      return Response.json({ error: 'overpaid' }, { status: 409 });
+    },
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Rechnung RE-2030-0001 Zahlung erfassen',
+    }),
+  );
+  const form = await screen.findByRole('form', { name: 'Zahlung erfassen' });
+  fireEvent.change(within(form).getByLabelText('Betrag in €'), {
+    target: { value: '10' },
+  });
+  fireEvent.click(
+    within(form).getByRole('button', { name: 'Zahlung speichern' }),
+  );
+  await within(form).findByText(/Antwort unklar/);
+  fireEvent.click(
+    within(form).getByRole('button', { name: 'Zahlungsstand neu laden' }),
+  );
+  fireEvent.click(
+    await within(form).findByRole('button', {
+      name: 'Zahlung erneut speichern',
+    }),
+  );
+  await screen.findByText(/Der Betrag übersteigt den offenen Restbetrag/);
+  expect(
+    (within(form).getByLabelText('Betrag in €') as HTMLInputElement).disabled,
+  ).toBe(false);
+  expect(
+    sessionStorage.getItem('ak:pending-payment:' + props.eventId),
+  ).toBeNull();
+});
+
+test('closing a reconciled payment keeps it pending for later review', async () => {
+  const id = '33333333-3333-4333-8333-333333333333';
+  const key = 'ak:pending-payment:' + props.eventId;
+  await writePendingPayment(key, props.csrfToken, {
+    documentId: id,
+    requestId: '44444444-4444-4444-8444-444444444444',
+    date: '2030-10-26',
+    amount: '10',
+    method: 'cash',
+    note: '',
+  });
+  setup({ documents: [{ ...invoicePaid, id }] });
+  render(<EventDocuments {...props} />);
+  const form = await screen.findByRole('form', { name: 'Zahlung erfassen' });
+  fireEvent.click(
+    within(form).getByRole('button', { name: 'Zahlungsstand neu laden' }),
+  );
+  await within(form).findByRole('button', {
+    name: 'Zahlung erneut speichern',
+  });
+  fireEvent.click(
+    within(form).getByRole('button', { name: 'Prüfung später fortsetzen' }),
+  );
+  expect(screen.queryByRole('form', { name: 'Zahlung erfassen' })).toBeNull();
+  expect(sessionStorage.getItem(key)).not.toBeNull();
+});
+
+test('pending payment storage contains no session secret or note', async () => {
+  const key = 'ak:pending-payment:synthetic';
+  await writePendingPayment(key, 'synthetic-session-secret', {
+    documentId: '33333333-3333-4333-8333-333333333333',
+    requestId: '44444444-4444-4444-8444-444444444444',
+    date: '2030-10-26',
+    amount: '10',
+    method: 'cash',
+    note: 'Fiktive vertrauliche Notiz',
+  });
+  const stored = sessionStorage.getItem(key)!;
+  expect(stored).not.toContain('synthetic-session-secret');
+  expect(stored).not.toContain('Fiktive vertrauliche Notiz');
+  expect(stored).not.toContain('33333333-3333-4333-8333-333333333333');
+});
+
+test.each([
+  ['payment', 'form', 'Zahlung erfassen'],
+  ['correction', 'dialog', 'Rechnungskorrektur anlegen'],
+  ['delivery', 'dialog', 'Dokument bereitstellen'],
+] as const)(
+  'opens the existing %s dialog from the receivables work list',
+  async (action, role, name) => {
+    window.history.replaceState(null, '', '/?workAction=' + action);
+    setup({ documents: [invoiceFinal] });
+    try {
+      render(<EventDocuments {...props} openDocumentId={invoiceFinal.id} />);
+      expect(await screen.findByRole(role, { name })).toBeTruthy();
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  },
+);
+
+test('a refused document mail links to the offending subject and preserves it', async () => {
+  setup({
+    documents: [finalized],
+    mailSend: () =>
+      Response.json({ error: 'missing_placeholder' }, { status: 400 }),
+  });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  const trigger = await screen.findByRole('button', {
+    name: 'Angebot AN-2030-0001 bereitstellen',
+  });
+  const dialog = await openMailSend(trigger);
+  fireEvent.change(within(dialog).getByLabelText('Betreff'), {
+    target: { value: 'Hallo {{location}}' },
+  });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Senden' }));
+  const locate = await within(dialog).findByRole('button', {
+    name: '{{location}} bearbeiten',
+  });
+  fireEvent.click(locate);
+  const subject = within(dialog).getByLabelText('Betreff') as HTMLInputElement;
+  expect(document.activeElement).toBe(subject);
+  expect(subject.value).toBe('Hallo {{location}}');
+  expect(subject.selectionStart).toBe(6);
+});
+
+test('a refused free mail points to its subject without discarding the draft', async () => {
+  setup({
+    documents: [finalized],
+    compose: () => Response.json({ error: 'invalid_content' }, { status: 400 }),
+  });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Neue Mail schreiben' }),
+  );
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Neue Mail schreiben',
+  });
+  fireEvent.change(within(dialog).getByLabelText('Betreff'), {
+    target: { value: 'Hallo {{bad_name}}' },
+  });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Senden' }));
+  fireEvent.click(
+    await within(dialog).findByRole('button', {
+      name: '{{bad_name}} bearbeiten',
+    }),
+  );
+  const subject = within(dialog).getByLabelText('Betreff') as HTMLInputElement;
+  expect(document.activeElement).toBe(subject);
+  expect(subject.value).toBe('Hallo {{bad_name}}');
 });

@@ -317,6 +317,18 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
     [message, setMessage] = useState(''),
     [formError, setFormError] = useState(''),
     [loadError, setLoadError] = useState(false);
+  const [activeStep, setActiveStep] = useState<number | null>(null);
+  const [preview, setPreview] = useState<
+    | { count: number; examples: { title: string; change: string }[] }
+    | 'loading'
+    | 'error'
+    | null
+  >(null);
+  const previewRequest = useRef(0);
+  useEffect(() => {
+    previewRequest.current++;
+    setPreview(null);
+  }, [draft]);
   const nameField = useRef<HTMLInputElement>(null),
     addButton = useRef<HTMLButtonElement>(null),
     focusNext = useRef<string | null>(null);
@@ -357,6 +369,7 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
   }, []);
 
   function open(workflow: Workflow | 'new', start: Draft = blankDraft()) {
+    setActiveStep(workflow === 'new' && start.steps.length === 1 ? 0 : null);
     setEditing(workflow);
     setFormError('');
     setMessage('');
@@ -395,6 +408,7 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
     setDraft({ ...draft, steps });
     // Follow the step; at an end the other move button is the one left.
     const to = index + by;
+    setActiveStep(to);
     const direction =
       to === 0
         ? 'down'
@@ -406,6 +420,7 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
     focusNext.current = `${id}step-${to}-${direction}`;
   }
   function removeStep(index: number) {
+    setActiveStep(null);
     setDraft({ ...draft, steps: draft.steps.filter((_, at) => at !== index) });
     focusNext.current = id + 'add-step';
   }
@@ -423,13 +438,9 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
           ? 'Füge mindestens einen Schritt hinzu.'
           : `Gib Schritt ${untitled + 1} einen Titel.`,
       );
-      document
-        .getElementById(
-          draft.steps.length === 0
-            ? id + 'add-step'
-            : `${id}step-${untitled}-title`,
-        )
-        ?.focus();
+      setActiveStep(untitled >= 0 ? untitled : null);
+      focusNext.current =
+        untitled >= 0 ? `${id}step-${untitled}-title` : id + 'add-step';
       return;
     }
     const unfinished = draft.steps.findIndex((step) =>
@@ -439,7 +450,8 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
       setFormError(
         `Schritt ${unfinished + 1}: ${actionProblem(draft.steps[unfinished]!.action)}`,
       );
-      document.getElementById(`${id}step-${unfinished}-action-kind`)?.focus();
+      setActiveStep(unfinished);
+      focusNext.current = `${id}step-${unfinished}-action-kind`;
       return;
     }
     setBusy(true);
@@ -874,166 +886,206 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
             const label = step.title.trim() || `Schritt ${index + 1}`;
             return (
               <li key={step.id ?? index}>
-                <fieldset className="workflow-step">
-                  <legend>Schritt {index + 1}</legend>
-                  {field(
-                    key + 'title',
-                    'Titel',
-                    <input
-                      id={id + key + 'title'}
-                      required
-                      maxLength={200}
-                      value={step.title}
-                      onChange={(event) =>
-                        changeStep(index, { title: event.target.value })
-                      }
-                    />,
-                    'task-form-title',
-                  )}
-                  {field(
-                    key + 'description',
-                    'Beschreibung (optional)',
-                    <textarea
-                      id={id + key + 'description'}
-                      rows={2}
-                      maxLength={4000}
-                      value={step.description}
-                      onChange={(event) =>
-                        changeStep(index, { description: event.target.value })
-                      }
-                    />,
-                    'task-form-description',
-                  )}
-                  {field(
-                    key + 'amount',
-                    'Abstand',
-                    <input
-                      id={id + key + 'amount'}
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={999}
-                      value={step.offsetAmount}
-                      onChange={(event) =>
-                        changeStep(index, {
-                          offsetAmount: Math.min(
-                            999,
-                            Math.max(0, Math.trunc(Number(event.target.value))),
-                          ),
-                        })
-                      }
-                    />,
-                  )}
-                  {field(
-                    key + 'unit',
-                    'Einheit',
-                    <select
-                      id={id + key + 'unit'}
-                      value={step.offsetUnit}
-                      onChange={(event) =>
-                        changeStep(index, {
-                          offsetUnit: event.target.value as Unit,
-                        })
-                      }
+                <button
+                  type="button"
+                  className="workflow-step-toggle"
+                  aria-expanded={activeStep === index}
+                  aria-controls={id + key + 'editor'}
+                  onClick={() =>
+                    setActiveStep(activeStep === index ? null : index)
+                  }
+                >
+                  <span className="workflow-step-heading">
+                    <span>
+                      Schritt {index + 1}: {step.title.trim() || 'Ohne Titel'}
+                    </span>
+                    <svg
+                      aria-hidden="true"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 16 16"
+                      fill="none"
                     >
-                      {Object.entries(units).map(([value, [, many]]) => (
-                        <option key={value} value={value}>
-                          {many}
-                        </option>
-                      ))}
-                    </select>,
+                      <path
+                        d="m4 6 4 4 4-4"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </span>
+                  <span className="workflow-rule">{ruleText(step, names)}</span>
+                </button>
+                <div id={id + key + 'editor'} hidden={activeStep !== index}>
+                  {activeStep === index && (
+                    <fieldset className="workflow-step">
+                      <legend>Schritt {index + 1}</legend>
+                      {field(
+                        key + 'title',
+                        'Titel',
+                        <input
+                          id={id + key + 'title'}
+                          required
+                          maxLength={200}
+                          value={step.title}
+                          onChange={(event) =>
+                            changeStep(index, { title: event.target.value })
+                          }
+                        />,
+                        'task-form-title',
+                      )}
+                      {field(
+                        key + 'description',
+                        'Beschreibung (optional)',
+                        <textarea
+                          id={id + key + 'description'}
+                          rows={2}
+                          maxLength={4000}
+                          value={step.description}
+                          onChange={(event) =>
+                            changeStep(index, {
+                              description: event.target.value,
+                            })
+                          }
+                        />,
+                        'task-form-description',
+                      )}
+                      {field(
+                        key + 'amount',
+                        'Abstand',
+                        <input
+                          id={id + key + 'amount'}
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={999}
+                          value={step.offsetAmount}
+                          onChange={(event) =>
+                            changeStep(index, {
+                              offsetAmount: Math.min(
+                                999,
+                                Math.max(
+                                  0,
+                                  Math.trunc(Number(event.target.value)),
+                                ),
+                              ),
+                            })
+                          }
+                        />,
+                      )}
+                      {field(
+                        key + 'unit',
+                        'Einheit',
+                        <select
+                          id={id + key + 'unit'}
+                          value={step.offsetUnit}
+                          onChange={(event) =>
+                            changeStep(index, {
+                              offsetUnit: event.target.value as Unit,
+                            })
+                          }
+                        >
+                          {Object.entries(units).map(([value, [, many]]) => (
+                            <option key={value} value={value}>
+                              {many}
+                            </option>
+                          ))}
+                        </select>,
+                      )}
+                      {field(
+                        key + 'direction',
+                        'Richtung',
+                        <select
+                          id={id + key + 'direction'}
+                          value={step.direction}
+                          onChange={(event) =>
+                            changeStep(index, {
+                              direction: event.target.value as Direction,
+                            })
+                          }
+                        >
+                          <option value="before">vor</option>
+                          <option value="after">nach</option>
+                        </select>,
+                      )}
+                      {field(
+                        key + 'anchor',
+                        'Bezugspunkt',
+                        <select
+                          id={id + key + 'anchor'}
+                          value={step.anchor}
+                          onChange={(event) =>
+                            changeStep(index, { anchor: event.target.value })
+                          }
+                        >
+                          {anchorLabels.map(([value]) => (
+                            <option key={value} value={value}>
+                              {anchorText(value, names)}
+                            </option>
+                          ))}
+                        </select>,
+                      )}
+                      {step.offsetUnit !== 'hours' &&
+                        field(
+                          key + 'time',
+                          'Uhrzeit (optional)',
+                          <input
+                            id={id + key + 'time'}
+                            type="time"
+                            value={step.dueTime ?? ''}
+                            onChange={(event) =>
+                              changeStep(index, {
+                                dueTime: event.target.value || null,
+                              })
+                            }
+                          />,
+                        )}
+                      <p className="workflow-rule task-form-hint">
+                        Fällig: {ruleText(step, names)}
+                      </p>
+                      <TaskActionFields
+                        id={id + key + 'action-'}
+                        value={step.action}
+                        onChange={(action) => changeStep(index, { action })}
+                        eventBound
+                      />
+                      {rulesFields(step, index, key)}
+                      <div className="task-form-actions">
+                        {index > 0 && (
+                          <button
+                            id={id + key + 'up'}
+                            type="button"
+                            className="tertiary-action"
+                            aria-label={`Nach oben: ${label}`}
+                            onClick={() => moveStep(index, -1)}
+                          >
+                            Nach oben
+                          </button>
+                        )}
+                        {index < draft.steps.length - 1 && (
+                          <button
+                            id={id + key + 'down'}
+                            type="button"
+                            className="tertiary-action"
+                            aria-label={`Nach unten: ${label}`}
+                            onClick={() => moveStep(index, 1)}
+                          >
+                            Nach unten
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="tertiary-action danger-link"
+                          aria-label={`Entfernen: ${label}`}
+                          onClick={() => removeStep(index)}
+                        >
+                          Entfernen
+                        </button>
+                      </div>
+                    </fieldset>
                   )}
-                  {field(
-                    key + 'direction',
-                    'Richtung',
-                    <select
-                      id={id + key + 'direction'}
-                      value={step.direction}
-                      onChange={(event) =>
-                        changeStep(index, {
-                          direction: event.target.value as Direction,
-                        })
-                      }
-                    >
-                      <option value="before">vor</option>
-                      <option value="after">nach</option>
-                    </select>,
-                  )}
-                  {field(
-                    key + 'anchor',
-                    'Bezugspunkt',
-                    <select
-                      id={id + key + 'anchor'}
-                      value={step.anchor}
-                      onChange={(event) =>
-                        changeStep(index, { anchor: event.target.value })
-                      }
-                    >
-                      {anchorLabels.map(([value]) => (
-                        <option key={value} value={value}>
-                          {anchorText(value, names)}
-                        </option>
-                      ))}
-                    </select>,
-                  )}
-                  {step.offsetUnit !== 'hours' &&
-                    field(
-                      key + 'time',
-                      'Uhrzeit (optional)',
-                      <input
-                        id={id + key + 'time'}
-                        type="time"
-                        value={step.dueTime ?? ''}
-                        onChange={(event) =>
-                          changeStep(index, {
-                            dueTime: event.target.value || null,
-                          })
-                        }
-                      />,
-                    )}
-                  <p className="workflow-rule task-form-hint">
-                    Fällig: {ruleText(step, names)}
-                  </p>
-                  <TaskActionFields
-                    id={id + key + 'action-'}
-                    value={step.action}
-                    onChange={(action) => changeStep(index, { action })}
-                    eventBound
-                  />
-                  {rulesFields(step, index, key)}
-                  <div className="task-form-actions">
-                    {index > 0 && (
-                      <button
-                        id={id + key + 'up'}
-                        type="button"
-                        className="tertiary-action"
-                        aria-label={`Nach oben: ${label}`}
-                        onClick={() => moveStep(index, -1)}
-                      >
-                        Nach oben
-                      </button>
-                    )}
-                    {index < draft.steps.length - 1 && (
-                      <button
-                        id={id + key + 'down'}
-                        type="button"
-                        className="tertiary-action"
-                        aria-label={`Nach unten: ${label}`}
-                        onClick={() => moveStep(index, 1)}
-                      >
-                        Nach unten
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="tertiary-action danger-link"
-                      aria-label={`Entfernen: ${label}`}
-                      onClick={() => removeStep(index)}
-                    >
-                      Entfernen
-                    </button>
-                  </div>
-                </fieldset>
+                </div>
               </li>
             );
           })}
@@ -1045,6 +1097,7 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
             className="secondary-action"
             disabled={draft.steps.length >= 50}
             onClick={() => {
+              setActiveStep(draft.steps.length);
               setDraft({ ...draft, steps: [...draft.steps, blankStep()] });
               focusNext.current = `${id}step-${draft.steps.length}-title`;
             }}
@@ -1052,6 +1105,63 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
             Schritt hinzufügen
           </button>
         </div>
+        {editing !== 'new' && editing !== null && (
+          <div className="workflow-impact">
+            <button
+              type="button"
+              className="secondary-action"
+              disabled={preview === 'loading'}
+              onClick={() => {
+                const request = ++previewRequest.current;
+                setPreview('loading');
+                void send(
+                  csrfToken,
+                  'POST',
+                  '/api/v1/workflows/' + editing.id + '/preview',
+                  {
+                    ...payload(draft),
+                    version: editing.version,
+                  },
+                )
+                  .then(async (reply) => {
+                    if (!reply.ok) throw new Error('preview');
+                    const result = (await reply.json()) as {
+                      count: number;
+                      examples: { title: string; change: string }[];
+                    };
+                    if (request === previewRequest.current) setPreview(result);
+                  })
+                  .catch(() => {
+                    if (request === previewRequest.current) setPreview('error');
+                  });
+              }}
+            >
+              Auswirkungen prüfen
+            </button>
+            <div role="status">
+              {preview === 'loading'
+                ? 'Auswirkungen werden geprüft …'
+                : preview === 'error'
+                  ? 'Vorschau nicht verfügbar. Änderungen wurden nicht gespeichert. Bitte erneut prüfen.'
+                  : preview && (
+                      <>
+                        <p>
+                          {preview.count === 1
+                            ? '1 bestehende offene Aufgabe betroffen.'
+                            : `${preview.count} bestehende offene Aufgaben betroffen.`}
+                        </p>
+                        <ul>
+                          {preview.examples.map((example, index) => (
+                            <li key={index}>
+                              {example.title} · {example.change}
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+            </div>
+          </div>
+        )}
         {editing !== 'new' && (
           <p className="task-form-hint">
             Geänderte Abstände verschieben die offenen Aufgaben, die schon aus

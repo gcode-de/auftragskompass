@@ -281,7 +281,7 @@ test('new, planned and failed mails support explicit save, reschedule and revisi
   fireEvent.click(button('Fehlgeschlagen'));
   await open();
   expect(screen.getByText(/Empfängeradresse abgelehnt/)).toBeTruthy();
-  fireEvent.click(button('Überarbeiten und erneut senden'));
+  fireEvent.click(button('Adresse korrigieren'));
   fireEvent.change(screen.getByLabelText('Betreff'), {
     target: { value: 'Synthetic revision' },
   });
@@ -385,7 +385,7 @@ test.each([
   ],
   [
     'network',
-    'Die Mailaktion konnte nicht abgeschlossen werden. Bitte den aktuellen Stand prüfen.',
+    'Der Versand ist unklar. Bitte zuerst im Postausgang prüfen. Es wird kein weiterer Versand ausgelöst.',
   ],
 ])('the composer preserves edits on %s', async (error, message) => {
   vi.stubGlobal(
@@ -502,16 +502,25 @@ function inboundFetcher(calls: { url: string; init?: RequestInit }[]) {
     calls.push({ url, ...(init ? { init } : {}) });
     if (url.startsWith('/api/v1/website-inquiries'))
       return Response.json({ items: [], total: 0, offset: 0, limit: 25 });
-    if (url.startsWith('/api/v1/events?'))
+    if (url.startsWith('/api/v1/mail/event-choices?'))
       return Response.json({
-        timeZone: 'Europe/Berlin',
-        filterCounts: { undated: 0, inquiries: 0 },
+        total: 2,
         events: [
           {
             id: 'fictional-event-2',
             name: 'Fiktive Sommerfeier',
             status: 'booked',
             eventDate: '2030-09-01',
+            locationName: 'Fiktiver Saal Nord',
+            contactName: 'Fiktive Kundin',
+          },
+          {
+            id: 'fictional-event-3',
+            name: 'Fiktive Sommerfeier',
+            status: 'booked',
+            eventDate: '2030-09-02',
+            locationName: 'Fiktiver Saal Süd',
+            contactName: 'Fiktive Kundin',
           },
         ],
       });
@@ -531,7 +540,7 @@ function inboundFetcher(calls: { url: string; init?: RequestInit }[]) {
           sentAt: null,
           eventId: null,
           contactId: 'fictional-contact',
-          suggestedEventId: 'fictional-event-1',
+          suggestedEventId: 'fictional-event-2',
           suggestedEventName: 'Fiktive Hochzeit',
         },
       ]);
@@ -539,7 +548,7 @@ function inboundFetcher(calls: { url: string; init?: RequestInit }[]) {
   });
 }
 
-test('an unassigned mail offers its suggestion and takes it with one press', async () => {
+test('an unassigned mail shows distinguishable suggestions before a deliberate assignment', async () => {
   const calls: { url: string; init?: RequestInit }[] = [];
   vi.stubGlobal('fetch', inboundFetcher(calls));
   render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
@@ -547,17 +556,36 @@ test('an unassigned mail offers its suggestion and takes it with one press', asy
   fireEvent.click(
     await screen.findByRole('button', { name: /Fiktive Rückfrage/ }),
   );
+  const choice = await screen.findByRole('button', {
+    name: /Saal Süd.*Zuweisen/,
+  });
   expect(
-    calls.some((call) => call.url.includes('folder=inbox&unassigned=true')),
-  ).toBe(true);
-  expect(screen.getByText('Fiktive Hochzeit')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Vorschlag übernehmen' }));
+    screen.getByRole('button', { name: 'Anderes Event suchen' }),
+  ).toBeTruthy();
+  expect(choice.textContent).toContain('02.09.2030');
+  expect(choice.textContent).toContain('Fiktive Kundin');
+  expect(screen.getByRole('button', { name: /Saal Nord/ })).toBeTruthy();
+  expect(calls.some((call) => call.url.endsWith('/assign'))).toBe(false);
+  fireEvent.click(choice);
   expect(await screen.findByText('Mail dem Event zugewiesen.')).toBeTruthy();
   const assign = calls.find((call) => call.url.endsWith('/assign'))!;
   expect(assign.url).toBe('/api/v1/mail/messages/fictional-in/assign');
   expect(JSON.parse(String(assign.init!.body))).toEqual({
-    eventId: 'fictional-event-1',
+    eventId: 'fictional-event-3',
   });
+  expect(screen.getByRole('button', { name: 'Antworten' })).toBeTruthy();
+  expect(
+    screen.getByRole('heading', { name: 'Fiktive Rückfrage' }),
+  ).toBeTruthy();
+  const loads = calls.filter((call) =>
+    call.url.includes('unassigned=true'),
+  ).length;
+  fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
+  await waitFor(() =>
+    expect(
+      calls.filter((call) => call.url.includes('unassigned=true')).length,
+    ).toBeGreaterThan(loads),
+  );
 });
 
 test('"Event zuweisen" searches from the known sender and assigns the chosen event', async () => {
@@ -568,17 +596,18 @@ test('"Event zuweisen" searches from the known sender and assigns the chosen eve
   fireEvent.click(
     await screen.findByRole('button', { name: /Fiktive Rückfrage/ }),
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Event zuweisen' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Anderes Event suchen' }));
   await screen.findByRole('heading', { name: 'Event zuweisen' });
   const search = screen.getByLabelText('Event suchen') as HTMLInputElement;
   expect(search.value).toBe('kunde@example.invalid');
-  const choice = await screen.findByRole('button', {
-    name: /Fiktive Sommerfeier/,
+  const choice = await within(screen.getByRole('dialog')).findByRole('button', {
+    name: /Saal Süd/,
   });
-  expect(choice.textContent).toContain('01.09.2030 · Gebucht');
+  expect(choice.textContent).toContain('02.09.2030 · Gebucht');
   expect(
     calls.some(
-      (call) => call.url === '/api/v1/events?q=kunde%40example.invalid',
+      (call) =>
+        call.url === '/api/v1/mail/event-choices?q=kunde%40example.invalid',
     ),
   ).toBe(true);
   // Without an assignment there is nothing to take off.
@@ -587,9 +616,13 @@ test('"Event zuweisen" searches from the known sender and assigns the chosen eve
   expect(await screen.findByText('Mail dem Event zugewiesen.')).toBeTruthy();
   const assign = calls.find((call) => call.url.endsWith('/assign'))!;
   expect(JSON.parse(String(assign.init!.body))).toEqual({
-    eventId: 'fictional-event-2',
+    eventId: 'fictional-event-3',
   });
   expect(screen.queryByRole('heading', { name: 'Event zuweisen' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Antworten' })).toBeTruthy();
+  expect(
+    screen.getByRole('heading', { name: 'Fiktive Rückfrage' }),
+  ).toBeTruthy();
 });
 
 // IMAP-03b: "Event daraus erstellen" and "Kontakt anlegen" at an unplaced mail.
@@ -1108,6 +1141,21 @@ test('"Antworten" drafts a reply to the sender and sends it as a reply', async (
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/v1/documents?'))
+        return Response.json([
+          {
+            id: 'fictional-doc',
+            number: 'RE-FIKTIV',
+            eventId: 'fictional-event',
+            state: 'final',
+          },
+          {
+            id: 'other-doc',
+            number: 'RE-FREMD',
+            eventId: 'other-event',
+            state: 'final',
+          },
+        ]);
       if (url.startsWith('/api/v1/website-inquiries'))
         return Response.json({ items: [], total: 0, offset: 0, limit: 25 });
       if (init?.method && init.method !== 'GET') {
@@ -1150,6 +1198,14 @@ test('"Antworten" drafts a reply to the sender and sends it as a reply', async (
   ).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Antworten' }));
   await screen.findByRole('heading', { name: 'Antworten' });
+  fireEvent.click(screen.getByRole('button', { name: 'Anhang hinzufügen' }));
+  expect(
+    await screen.findByRole('button', { name: 'RE-FIKTIV direkt anhängen' }),
+  ).toBeTruthy();
+  expect(screen.queryByText('RE-FREMD')).toBeNull();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'RE-FIKTIV direkt anhängen' }),
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
   await screen.findByText('Versand eingeplant.');
   const compose = posts.find((post) => post.url.endsWith('/compose'))!;
@@ -1157,6 +1213,7 @@ test('"Antworten" drafts a reply to the sender and sends it as a reply', async (
     to: 'a@example.invalid',
     subject: 'AW: Fiktiv offen 1',
     replyToMessageId: 'open-1',
+    documentIds: ['fictional-doc'],
   });
   expect(String(compose.body.bodyHtml)).toContain(
     '<blockquote><p>Fiktive Frage &lt;mit&gt; Zeichen</p></blockquote>',
@@ -1629,3 +1686,382 @@ test('a group shows its newest mail, opens on demand and the keyboard walks what
   fireEvent.click(toggle);
   expect(document.querySelector('[data-mail-id="m3"]')).toBeNull();
 });
+
+test('reopened drafts retain attachments and can remove them after a failed send', async () => {
+  const writes: Record<string, unknown>[] = [];
+  const row = {
+    ...toolbarRows()[1]!,
+    id: 'draft-1',
+    direction: 'out',
+    subject: 'Fiktiver Entwurf',
+    to: 'fictional@example.invalid',
+    eventId: null,
+  };
+  let revision = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        writes.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+        return Response.json({
+          revision: String(++revision),
+          outgoingAttachments: [],
+        });
+      }
+      if (url.endsWith('/send'))
+        return Response.json(
+          { error: 'attachment_unavailable' },
+          { status: 409 },
+        );
+      if (url.includes('/messages/draft-1'))
+        return Response.json({
+          revision: '0',
+          bodyText: 'Fiktiver Text',
+          cc: 'copy@example.invalid',
+          bcc: 'blind@example.invalid',
+          outgoingAttachments: [
+            { kind: 'file', id: 'file-1', filename: 'Fiktiv.pdf' },
+          ],
+        });
+      if (url.includes('/mail/messages?')) return Response.json([row]);
+      return Response.json([]);
+    }),
+  );
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Entwürfe' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Fiktiver Entwurf/ }),
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Entwurf bearbeiten' }),
+  );
+  expect(screen.getAllByText('Fiktiv.pdf')[0]).toBeTruthy();
+  const summary = screen.getByRole('region', { name: 'Versandübersicht' });
+  expect(
+    within(summary).getByText(
+      'Cc: copy@example.invalid, Bcc: blind@example.invalid',
+    ),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    'Ein Anhang',
+  );
+  expect(writes[0]).toMatchObject({ fileIds: ['file-1'] });
+  fireEvent.click(screen.getByRole('button', { name: 'Fiktiv.pdf entfernen' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Als Entwurf speichern' }),
+  );
+  await waitFor(() =>
+    expect(writes[1]).toMatchObject({ fileIds: [], documentIds: [] }),
+  );
+});
+
+test('new mail handles unavailable libraries and adds and removes a chosen file', async () => {
+  let failing = true;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url === '/api/v1/library-files') {
+        if (failing) return Response.json({}, { status: 503 });
+        return Response.json([
+          {
+            id: 'file-2',
+            displayName: 'Fiktive Liste.pdf',
+            state: 'available',
+          },
+          { id: 'file-3', displayName: 'Archiv.pdf', state: 'archived' },
+          { id: 'file-4', state: 'available' },
+        ]);
+      }
+      return Response.json([]);
+    }),
+  );
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Neue Mail' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Anhang hinzufügen' }));
+  expect(
+    (await screen.findByText('Einige Dateien konnten nicht geladen werden.'))
+      .textContent,
+  ).toBeTruthy();
+  fireEvent.click(
+    within(
+      screen
+        .getByRole('group', { name: 'Dateien' })
+        .closest('.mail-picker') as HTMLElement,
+    ).getByRole('button', { name: 'Abbrechen' }),
+  );
+  failing = false;
+  fireEvent.click(screen.getByRole('button', { name: 'Anhang hinzufügen' }));
+  expect(await screen.findByText('Fiktive Liste.pdf')).toBeTruthy();
+  expect(screen.queryByText('Archiv.pdf')).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox', { name: /Fiktive Liste.pdf/ }));
+  fireEvent.click(screen.getByRole('button', { name: '1 Anhang hinzufügen' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Fiktive Liste.pdf entfernen' }),
+  );
+  expect(screen.queryByText('Fiktive Liste.pdf')).toBeNull();
+});
+
+test('removing an assignment keeps the reader and other rows during refresh', async () => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const fallback = inboundFetcher(calls);
+  let removed = false;
+  let loads = 0;
+  const assigned = {
+    id: 'fictional-assigned',
+    subject: 'Fiktive Zuordnung',
+    direction: 'in',
+    sendState: 'none',
+    from: 'kunde@example.invalid',
+    to: 'info@example.invalid',
+    createdAt: '2030-06-15T10:00:00Z',
+    eventId: 'fictional-event-2',
+    eventName: 'Fiktive Sommerfeier',
+    eventDate: '2030-09-01',
+    contactId: 'fictional-contact',
+  };
+  const other = {
+    ...assigned,
+    id: 'fictional-other',
+    subject: 'Weitere fiktive Mail',
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/v1/mail/messages?folder=inbox&customer=true') {
+        loads++;
+        return Response.json(removed ? [other] : [assigned, other]);
+      }
+      if (url === '/api/v1/mail/messages/fictional-assigned')
+        return Response.json({ bodyText: 'Fiktiver Text', cc: '' });
+      if (url === '/api/v1/mail/messages/fictional-assigned/assign') {
+        removed = true;
+        return fallback(url, init);
+      }
+      return fallback(url, init);
+    }),
+  );
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Fiktive Zuordnung/ }),
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Anderes Event zuweisen' }),
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Zuordnung lösen' }),
+  );
+  expect(await screen.findByText('Zuordnung gelöst.')).toBeTruthy();
+  expect(calls.find((call) => call.url.endsWith('/assign'))?.init?.body).toBe(
+    JSON.stringify({ eventId: null }),
+  );
+  const beforeRefresh = loads;
+  fireEvent(window, new Event('focus'));
+  await waitFor(() => expect(loads).toBeGreaterThan(beforeRefresh));
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: /Weitere fiktive Mail/ }),
+    ).toBeTruthy(),
+  );
+  expect(
+    screen.getByRole('heading', { name: 'Fiktive Zuordnung' }),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('button', { name: /Fiktive Zuordnung/ }),
+    ).toBeNull(),
+  );
+});
+
+test('delivery links restore failed mail without sending and open the sent folder for review', async () => {
+  const item = {
+    id: '66666666-6666-4666-8666-666666666666',
+    direction: 'out',
+    sendState: 'failed',
+    sendErrorCode: 'attachment_unavailable',
+    to: 'fest@example.invalid',
+    subject: 'Fiktives Fest',
+    bodyHtml: '<p>Fiktiver Inhalt</p>',
+    bodyText: 'Fiktiver Inhalt',
+    revision: 'synthetic',
+    cc: 'kopie@example.invalid',
+    bcc: '',
+    outgoingAttachments: [
+      {
+        kind: 'file',
+        id: '44444444-4444-4444-8444-444444444444',
+        filename: 'Fiktiv.pdf',
+      },
+    ],
+    createdAt: '2030-01-01T10:00:00Z',
+    sentAt: null,
+    scheduledFor: null,
+  };
+  const fetcher = vi.fn(async (url: string) => {
+    if (url.endsWith('/' + item.id)) return Response.json(item);
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  window.location.hash = '#postfach?message=' + item.id;
+  const view = render(
+    <MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />,
+  );
+  expect(await screen.findByLabelText('Empfänger')).toHaveProperty(
+    'value',
+    item.to,
+  );
+  expect(screen.getByLabelText('Betreff')).toHaveProperty(
+    'value',
+    item.subject,
+  );
+  expect(screen.getAllByText('Fiktiv.pdf').length).toBeGreaterThan(0);
+  expect(screen.getByText(/Cc: kopie@example.invalid/)).toBeTruthy();
+  expect(fetcher.mock.calls.every((call: unknown[]) => !call[1])).toBe(true);
+  view.unmount();
+  window.location.hash = '#postfach?folder=sent';
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  await waitFor(() =>
+    expect(
+      fetcher.mock.calls.some(([url]) => url.includes('folder=sent')),
+    ).toBe(true),
+  );
+  window.location.hash = '';
+});
+
+test.each(['changed', 'error'])(
+  'delivery link handles %s without opening an editor',
+  async (mode) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.endsWith('/synthetic'))
+          return mode === 'error'
+            ? new Response('', { status: 404 })
+            : Response.json({ sendState: 'uncertain' });
+        return Response.json([]);
+      }),
+    );
+    window.location.hash = '#postfach?message=synthetic';
+    const view = render(
+      <MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />,
+    );
+    expect(
+      await screen.findByText(
+        mode === 'error'
+          ? 'Die Mail konnte nicht geladen werden. Bitte das Postfach prüfen.'
+          : 'Der Versandstatus hat sich geändert. Bitte die Mail erneut öffnen.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText('Empfänger')).toBeNull();
+    view.unmount();
+    window.location.hash = '';
+  },
+);
+
+test('delivery links handle missing IDs, plain text and cancelled navigation', async () => {
+  const fetcher = vi.fn(async (url: string) => {
+    if (url.endsWith('/plain'))
+      return Response.json({
+        id: 'plain',
+        sendState: 'failed',
+        sendErrorCode: 'provider_timeout',
+        to: 'fest@example.invalid',
+        subject: 'Fiktiv',
+        bodyText: 'Text < sicher',
+        bodyHtml: null,
+        revision: 'synthetic',
+        cc: '',
+        bcc: '',
+      });
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  window.location.hash = '#postfach?unknown=1';
+  const view = render(
+    <MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />,
+  );
+  window.location.hash = '#postfach?message=plain';
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  expect(await screen.findByLabelText('Empfänger')).toHaveProperty(
+    'value',
+    'fest@example.invalid',
+  );
+  expect(screen.getByText(/Mailserver war nicht erreichbar/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Betreff'), {
+    target: { value: 'Geändert' },
+  });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  window.location.hash = '#postfach?folder=sent';
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  expect(screen.getByLabelText('Betreff')).toHaveProperty('value', 'Geändert');
+  window.location.hash = '#postfach?message=other';
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  expect(fetcher.mock.calls.some(([url]) => url.endsWith('/other'))).toBe(
+    false,
+  );
+  confirm.mockRestore();
+  view.unmount();
+  window.location.hash = '';
+});
+
+test.each([
+  ['failed', 'attachment_unavailable', 'Anhang ersetzen'],
+  ['failed', 'provider_timeout', 'Überarbeiten und erneut senden'],
+  ['uncertain', 'provider_uncertain', 'In Gesendet prüfen'],
+])(
+  'mailbox offers a contextual action for %s / %s',
+  async (sendState, sendErrorCode, action) => {
+    const item = {
+      id: '66666666-6666-4666-8666-666666666666',
+      direction: 'out',
+      sendState,
+      sendErrorCode,
+      to: 'fest@example.invalid',
+      from: 'team@example.invalid',
+      subject: 'Fiktives Fest',
+      bodyHtml: '<p>Text</p>',
+      bodyText: 'Text',
+      revision: 'synthetic',
+      cc: '',
+      bcc: '',
+      outgoingAttachments: [],
+      createdAt: '2030-01-01T10:00:00Z',
+      sentAt: null,
+      scheduledFor: null,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.endsWith('/' + item.id)) return Response.json(item);
+        if (url.includes('stateGroup=failed')) return Response.json([item]);
+        return Response.json([]);
+      }),
+    );
+    render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Fehlgeschlagen' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Fiktives Fest/ }),
+    );
+    const button = await screen.findByRole('button', { name: action });
+    fireEvent.click(button);
+    if (sendState === 'uncertain') {
+      expect(screen.getByRole('heading', { name: 'Gesendet' })).toBeTruthy();
+    } else {
+      expect(await screen.findByLabelText('Empfänger')).toHaveProperty(
+        'value',
+        item.to,
+      );
+      if (sendErrorCode === 'attachment_unavailable') {
+        expect(
+          screen.getByRole('button', { name: 'Anhang hinzufügen' }),
+        ).toBeTruthy();
+        await waitFor(() =>
+          expect(document.activeElement).toBe(
+            screen.getByLabelText('Anhänge suchen'),
+          ),
+        );
+      }
+    }
+  },
+);

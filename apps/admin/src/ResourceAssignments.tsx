@@ -1,3 +1,4 @@
+import { suggestResources, type ResourceSet } from './resource-suggestion.js';
 import { useStatusNames } from './status-names.js';
 import { useEffect, useRef, useState } from 'react';
 import { canonicalEventRow, validEventRow } from './EventInlineEditor.js';
@@ -24,6 +25,7 @@ type Unit = {
   afterDays: number;
   startsAt: string | null;
   endsAt: string | null;
+  expiresAt: string | null;
   available: boolean;
   reason: string | null;
   conflicts: {
@@ -137,6 +139,7 @@ export function ResourceAssignments({
     uncertain = useRef(false);
   const [units, setUnits] = useState<Unit[]>([]),
     [sources, setSources] = useState<Record<string, string>>({}),
+    [selected, setSelected] = useState(new Set<string>()),
     [verified, setVerified] = useState(new Set<string>()),
     [message, setMessage] = useState(''),
     [errorsByField, setErrorsByField] = useState<Record<string, string>>({}),
@@ -152,6 +155,38 @@ export function ResourceAssignments({
           : ''),
     ),
     [dateDerived, setDateDerived] = useState(Boolean(event.startsAt));
+  const [bookingStatus, setBookingStatus] = useState(event.status),
+    [callbackEnabled, setCallbackEnabled] = useState(false);
+  const touched = useRef(new Set<string>());
+  const [suggestionsRequested, setSuggestionsRequested] = useState(false);
+  const [suggestions, setSuggestions] = useState<{
+      documents: ResourceSet[];
+      products: ResourceSet[];
+      wish: string | null;
+    } | null>(null),
+    [suggestionError, setSuggestionError] = useState(false),
+    [chosenProduct, setChosenProduct] = useState(''),
+    [suggestionRevision, setSuggestionRevision] = useState(0);
+  useEffect(() => {
+    if (importReview || !suggestionsRequested) return;
+    let active = true;
+    setSuggestions(null);
+    setSuggestionError(false);
+    void fetch(path + '/resource-suggestions')
+      .then(async (response) => {
+        if (!response.ok) throw Error('load');
+        const data = await response.json();
+        if (!Array.isArray(data.documents) || !Array.isArray(data.products))
+          throw Error('load');
+        if (active) setSuggestions(data);
+      })
+      .catch(() => {
+        if (active) setSuggestionError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [path, importReview, suggestionRevision, suggestionsRequested]);
   useEffect(() => {
     let active = true;
     void fetch(path + '/availability')
@@ -161,6 +196,11 @@ export function ResourceAssignments({
         if (!Array.isArray(data)) throw Error('load');
         if (active) {
           setUnits(data);
+          setSelected(
+            new Set(
+              data.filter((row) => row.selected).map((row) => row.unitId),
+            ),
+          );
           setVerified(new Set(data.map((row) => row.unitId)));
           setLoaded(true);
         }
@@ -408,7 +448,21 @@ export function ResourceAssignments({
             endsAt: end.kind === 'unique' ? end.instant : null,
             assignments,
           }
-        : { ...event, status: value(data, 'bookingStatus'), assignments };
+        : {
+            ...event,
+            status: value(data, 'bookingStatus'),
+            assignments,
+            ...(value(data, 'bookingStatus') === 'option' &&
+            callbackEnabled &&
+            assignments.length
+              ? {
+                  callback: {
+                    date: value(data, 'callbackDate'),
+                    channel: value(data, 'callbackChannel'),
+                  },
+                }
+              : {}),
+          };
       const response = await fetch(path, {
         method: 'PUT',
         headers: {
@@ -458,6 +512,7 @@ export function ResourceAssignments({
       }
       // The PUT is confirmed. Report it first; a failing reload is a refresh
       // problem, not a reason to submit the booking again.
+      setCallbackEnabled(false);
       setMessage('Zuweisung gespeichert.');
       dirty.current = false;
       onDirtyChange?.(false);
@@ -544,6 +599,19 @@ export function ResourceAssignments({
   function manual(unit: Unit) {
     return (sources[unit.unitId] ?? unit.periodSource) === 'manual';
   }
+  const selectedUnits = units.filter((unit) => selected.has(unit.unitId));
+  const expiryGroups = new Map<string | null, Unit[]>();
+  for (const unit of selectedUnits) {
+    const expiry = unit.expiresAt ?? null;
+    expiryGroups.set(expiry, [...(expiryGroups.get(expiry) ?? []), unit]);
+  }
+  const commonBuffer =
+    units.length > 0 &&
+    units.every(
+      (unit) =>
+        unit.beforeDays === units[0]!.beforeDays &&
+        unit.afterDays === units[0]!.afterDays,
+    );
   return (
     <section
       className="resource-assign"
@@ -581,11 +649,34 @@ export function ResourceAssignments({
       <form
         ref={form}
         onChange={(event) => {
-          clearFieldErrors(
-            (event.target as HTMLElement).getAttribute('name') ?? '',
-          );
-          ++request.current;
-          setVerified(new Set());
+          const target = event.target as HTMLElement;
+          const name = target.getAttribute('name') ?? '';
+          clearFieldErrors(name);
+          if (name.startsWith('unit-')) {
+            const id = name.slice(5),
+              checked = (target as HTMLInputElement).checked;
+            touched.current.add(id);
+            setSelected((previous) => {
+              const next = new Set(previous);
+              if (checked) next.add(id);
+              else next.delete(id);
+              return next;
+            });
+          } else {
+            const row = /^(?:source|start|end)-(.+?)(?:Choice)?$/.exec(name);
+            const globalTime =
+              importReview && /^(?:startsAt|endsAt|eventDate)/.test(name);
+            if (row || globalTime) {
+              if (row) touched.current.add(row[1]!);
+              ++request.current;
+              setVerified((previous) => {
+                if (globalTime) return new Set();
+                const next = new Set(previous);
+                next.delete(row![1]!);
+                return next;
+              });
+            }
+          }
           dirty.current = true;
           onDirtyChange?.(true);
         }}
@@ -600,7 +691,13 @@ export function ResourceAssignments({
           <legend>Buchungsstatus</legend>
           <label>
             Buchungsstatus
-            <select name="bookingStatus" defaultValue={event.status}>
+            <select
+              name="bookingStatus"
+              value={bookingStatus}
+              onChange={(e) =>
+                setBookingStatus(e.target.value as typeof event.status)
+              }
+            >
               {statuses.map((code) => (
                 <option key={code} value={code}>
                   {statusName(code)}
@@ -664,134 +761,334 @@ export function ResourceAssignments({
             Keine physischen Einheiten vorhanden. Zuerst Ressourcen anlegen.
           </p>
         )}
-        {units.map((unit) => {
-          const label = unit.name + ' · Einheit ' + unit.ordinal,
-            ownPeriod = manual(unit);
-          return (
-            <fieldset
-              key={unit.unitId}
-              className="resource-assign-unit"
-              disabled={busy || loading || !loaded || locked || unconfirmed}
-            >
-              <legend>
-                {label} ({unit.code}, {unit.category})
-              </legend>
-              <label>
-                <input
-                  type="checkbox"
-                  name={'unit-' + unit.unitId}
-                  defaultChecked={unit.selected}
-                />
-                {label} zuweisen
-              </label>
-              <p className="resource-assign-buffer">
-                {days(unit.beforeDays)} vorher, {days(unit.afterDays)} nachher.
-                Belegt: {time(unit.startsAt)} – {time(unit.endsAt)}
+        {commonBuffer && (
+          <p className="resource-assign-buffer">
+            {days(units[0]!.beforeDays)} vorher, {days(units[0]!.afterDays)}{' '}
+            nachher.
+          </p>
+        )}
+        {!importReview && loaded && (
+          <details
+            className="resource-suggestion"
+            onToggle={(e) => {
+              if (e.currentTarget.open) setSuggestionsRequested(true);
+            }}
+          >
+            <summary>Passendes Set vorschlagen</summary>
+            {suggestionsRequested && !suggestions && !suggestionError && (
+              <p role="status">Vorschläge werden geladen …</p>
+            )}
+            {!importReview && suggestionError && (
+              <p role="status">
+                Vorschläge konnten nicht geladen werden. Die manuelle Auswahl
+                bleibt möglich.{' '}
+                <button
+                  type="button"
+                  className="secondary-action"
+                  onClick={() => setSuggestionRevision((n) => n + 1)}
+                >
+                  Vorschläge erneut laden
+                </button>
               </p>
-              {/* UI-BKP-15: the outcome as a quiet coloured pill; the
-                  words stay the same. */}
-              <p
-                className="resource-assign-state"
-                data-state={
-                  !verified.has(unit.unitId)
-                    ? 'stale'
-                    : unit.reason || !unit.available
-                      ? 'blocked'
-                      : unit.conflicts.length
-                        ? 'hold'
-                        : 'free'
+            )}
+            {!importReview &&
+              suggestions &&
+              loaded &&
+              (() => {
+                const chosen = suggestions.products.find(
+                  (product) => product.id === chosenProduct,
+                );
+                const sets = chosen ? [chosen] : suggestions.documents;
+                const result = suggestResources(
+                  sets,
+                  units,
+                  Boolean(event.eventDate || event.startsAt),
+                  touched.current,
+                  selected,
+                );
+                const staleSelection = [...selected].some(
+                  (id) => !verified.has(id),
+                );
+                const unavailable =
+                  busy ||
+                  loading ||
+                  locked ||
+                  unconfirmed ||
+                  staleSelection ||
+                  event.status === 'cancelled' ||
+                  event.status === 'unavailable';
+                function applySuggestion() {
+                  if (unavailable || !result.units.length || !form.current)
+                    return;
+                  setSelected(
+                    (previous) => new Set([...previous, ...result.units]),
+                  );
+                  dirty.current = true;
+                  onDirtyChange?.(true);
+                  setMessage(
+                    'Vorschlag ausgewählt. Zum Reservieren ausdrücklich speichern.',
+                  );
                 }
+                return (
+                  <div className="resource-suggestion">
+                    {suggestions.wish && (
+                      <p>
+                        Paketwunsch der Website, unbestätigt: {suggestions.wish}
+                      </p>
+                    )}
+                    {sets.length === 1 && <p>Quelle: {sets[0]!.name}</p>}
+                    {result.reason && <p>{result.reason}</p>}
+                    {staleSelection && (
+                      <p>Geänderte Zeiträume zuerst prüfen.</p>
+                    )}
+                    {(event.status === 'cancelled' ||
+                      event.status === 'unavailable') && (
+                      <p>Für dieses Event ist keine Zuweisung möglich.</p>
+                    )}
+                    {result.units.length > 0 && (
+                      <ul aria-label="Vorgeschlagene Einheiten">
+                        {result.units.map((id) => {
+                          const unit = units.find((row) => row.unitId === id)!;
+                          return (
+                            <li key={id}>
+                              {unit.name} · Einheit {unit.ordinal}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    {result.units.length > 0 && (
+                      <button
+                        type="button"
+                        className="secondary-action"
+                        disabled={unavailable}
+                        onClick={applySuggestion}
+                      >
+                        Vorschlag auswählen
+                      </button>
+                    )}
+                    {suggestions.products.length > 0 && (
+                      <details>
+                        <summary>Verknüpftes Produkt manuell wählen</summary>
+                        <label>
+                          Produkt
+                          <select
+                            value={chosenProduct}
+                            onChange={(e) => {
+                              e.stopPropagation();
+                              setChosenProduct(e.target.value);
+                            }}
+                          >
+                            <option value="">Dokumente verwenden</option>
+                            {suggestions.products.map((product) => (
+                              <option key={product.id} value={product.id}>
+                                {product.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </details>
+                    )}
+                  </div>
+                );
+              })()}
+          </details>
+        )}
+        <div className="resource-assign-list">
+          {units.map((unit) => {
+            const label = unit.name + ' · Einheit ' + unit.ordinal,
+              ownPeriod = manual(unit),
+              stale = !verified.has(unit.unitId);
+            return (
+              <fieldset
+                key={unit.unitId}
+                className="resource-assign-unit"
+                aria-label={label}
+                disabled={busy || loading || !loaded || locked || unconfirmed}
               >
-                {!verified.has(unit.unitId)
-                  ? 'Geändert; Verfügbarkeit erneut prüfen.'
-                  : unit.reason === 'import_review_required'
-                    ? errors.import_review_required
-                    : unit.reason === 'unit_unavailable'
-                      ? 'Einheit nicht verfügbar.'
-                      : unit.reason
-                        ? 'Zeitraum noch offen oder ungültig.'
-                        : !unit.available
-                          ? 'Belegt oder zeitweise gesperrt.'
+                <div className="resource-assign-row">
+                  <label>
+                    <input
+                      type="checkbox"
+                      name={'unit-' + unit.unitId}
+                      aria-label={label + ' zuweisen'}
+                      checked={selected.has(unit.unitId)}
+                      onChange={() => {
+                        /* The form handles selection and dirty state. */
+                      }}
+                    />
+                    <span>
+                      {unit.name} ·{' '}
+                      <span className="resource-unit-ordinal">
+                        Einheit {unit.ordinal}
+                      </span>
+                    </span>
+                  </label>
+                  <span
+                    className="resource-assign-state"
+                    data-state={
+                      stale
+                        ? 'stale'
+                        : unit.reason || !unit.available
+                          ? 'blocked'
                           : unit.conflicts.length
-                            ? 'Konkurrierende Vormerkungen vorhanden.'
-                            : 'Kein Belegungskonflikt.'}
-              </p>
-              <ul>
-                {unit.conflicts.map((conflict) => (
-                  <li key={conflict.id}>
-                    {conflict.state === 'hold'
-                      ? 'Vormerkung'
-                      : conflict.state === 'blocked'
-                        ? 'Sperre'
-                        : 'Feste Buchung'}
-                    : {time(conflict.startsAt)} – {time(conflict.endsAt)}
-                  </li>
-                ))}
-              </ul>
-              <button
-                type="button"
-                className="secondary-action"
-                onClick={() => void preview(unit)}
-              >
-                Verfügbarkeit prüfen: {label}
-              </button>
-              <details>
-                <summary>
-                  Erweitert: eigener Dispositionszeitraum
-                  {ownPeriod
-                    ? unit.baseStart && unit.baseEnd
-                      ? ` (gespeichert: ${time(unit.baseStart)} bis ${time(unit.baseEnd)})`
-                      : ' (noch nicht vollständig)'
-                    : ' (aus Eventtermin)'}
-                </summary>
-                <label>
-                  Zeitraum: {label}
-                  <select
-                    name={'source-' + unit.unitId}
-                    defaultValue={unit.periodSource}
-                    onChange={(e) =>
-                      setSources((previous) => ({
-                        ...previous,
-                        [unit.unitId]: e.target.value,
-                      }))
+                            ? 'hold'
+                            : 'free'
                     }
                   >
-                    <option value="event">Aus Eventtermin</option>
-                    <option value="manual">Eigener Dispositionszeitraum</option>
+                    {stale
+                      ? 'Geändert; Verfügbarkeit erneut prüfen.'
+                      : unit.reason === 'import_review_required'
+                        ? errors.import_review_required
+                        : unit.reason === 'unit_unavailable'
+                          ? 'Einheit nicht verfügbar.'
+                          : unit.reason
+                            ? 'Zeitraum noch offen oder ungültig.'
+                            : !unit.available
+                              ? 'Belegt oder zeitweise gesperrt.'
+                              : unit.conflicts.length
+                                ? 'Konkurrierende Vormerkungen vorhanden.'
+                                : 'Frei'}
+                  </span>
+                </div>
+                {(!commonBuffer || ownPeriod) && (
+                  <p className="resource-assign-buffer">
+                    {!commonBuffer && (
+                      <>
+                        {days(unit.beforeDays)} vorher, {days(unit.afterDays)}{' '}
+                        nachher.{' '}
+                      </>
+                    )}
+                    {ownPeriod && <>Eigener Zeitraum gewählt.</>}
+                  </p>
+                )}
+                {unit.conflicts.length > 0 && (
+                  <ul className="resource-assign-conflicts">
+                    {unit.conflicts.map((conflict) => (
+                      <li key={conflict.id}>
+                        {conflict.state === 'hold'
+                          ? 'Vormerkung'
+                          : conflict.state === 'blocked'
+                            ? 'Sperre'
+                            : 'Feste Buchung'}
+                        : {time(conflict.startsAt)} – {time(conflict.endsAt)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <details>
+                  <summary aria-label={'Zeitraum & Details: ' + label}>
+                    Zeitraum &amp; Details
+                  </summary>
+                  <p className="resource-assign-buffer">
+                    {unit.code} · {unit.category}. Belegt: {time(unit.startsAt)}{' '}
+                    – {time(unit.endsAt)}
+                  </p>
+                  <label>
+                    Zeitraum: {label}
+                    <select
+                      name={'source-' + unit.unitId}
+                      defaultValue={unit.periodSource}
+                      onChange={(e) =>
+                        setSources((previous) => ({
+                          ...previous,
+                          [unit.unitId]: e.target.value,
+                        }))
+                      }
+                    >
+                      <option value="event">Aus Eventtermin</option>
+                      <option value="manual">
+                        Eigener Dispositionszeitraum
+                      </option>
+                    </select>
+                  </label>
+                  {ownPeriod && (
+                    <>
+                      <EventTimeField
+                        name={'start-' + unit.unitId}
+                        label={'Dispositionsbeginn: ' + label}
+                        timeZone={event.timeZone}
+                        idPrefix="assignment"
+                        instant={unit.baseStart}
+                        error={errorsByField['start-' + unit.unitId]}
+                      />
+                      <EventTimeField
+                        name={'end-' + unit.unitId}
+                        label={'Dispositionsende: ' + label}
+                        timeZone={event.timeZone}
+                        idPrefix="assignment"
+                        instant={unit.baseEnd}
+                        error={errorsByField['end-' + unit.unitId]}
+                      />
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className="secondary-action"
+                    onClick={() => void preview(unit)}
+                  >
+                    Verfügbarkeit prüfen: {label}
+                  </button>
+                </details>
+              </fieldset>
+            );
+          })}
+        </div>
+        {!importReview && bookingStatus === 'option' && selected.size > 0 && (
+          <fieldset
+            disabled={busy || loading || !loaded || locked || unconfirmed}
+          >
+            <legend>Vormerkung</legend>
+            {Array.from(expiryGroups, ([expiry, group]) => (
+              <p key={expiry ?? 'none'}>
+                {expiryGroups.size > 1 &&
+                  group
+                    .map((unit) => unit.name + ' · Einheit ' + unit.ordinal)
+                    .join(', ') + ' · '}
+                {expiry
+                  ? 'Vormerkung läuft ab: ' + time(expiry)
+                  : 'Vormerkung: Kein automatischer Ablauf'}
+              </p>
+            ))}
+            <p>Die Wiedervorlage ändert die Belegung und ihre Frist nicht.</p>
+            <label>
+              <input
+                type="checkbox"
+                checked={callbackEnabled}
+                onChange={(e) => setCallbackEnabled(e.target.checked)}
+              />
+              Wiedervorlage anlegen
+            </label>
+            {callbackEnabled && (
+              <>
+                <label>
+                  Wiedervorlage am{' '}
+                  <input name="callbackDate" type="date" required />
+                </label>
+                <label>
+                  Kontaktweg
+                  <select name="callbackChannel" required defaultValue="">
+                    <option value="">Bitte wählen</option>
+                    <option value="phone">Telefon</option>
+                    <option value="email">E-Mail</option>
+                    <option value="other">Sonstiger Kontaktweg</option>
                   </select>
                 </label>
-                {ownPeriod && (
-                  <>
-                    <EventTimeField
-                      name={'start-' + unit.unitId}
-                      label={'Dispositionsbeginn: ' + label}
-                      timeZone={event.timeZone}
-                      idPrefix="assignment"
-                      instant={unit.baseStart}
-                      error={errorsByField['start-' + unit.unitId]}
-                    />
-                    <EventTimeField
-                      name={'end-' + unit.unitId}
-                      label={'Dispositionsende: ' + label}
-                      timeZone={event.timeZone}
-                      idPrefix="assignment"
-                      instant={unit.baseEnd}
-                      error={errorsByField['end-' + unit.unitId]}
-                    />
-                  </>
-                )}
-              </details>
-            </fieldset>
-          );
-        })}
-        <button
-          className="primary-action"
-          disabled={busy || loading || !loaded || locked || unconfirmed}
-        >
-          {importReview
-            ? 'Geprüfte Bestandszusage übernehmen'
-            : 'Zuweisung speichern'}
-        </button>
+              </>
+            )}
+          </fieldset>
+        )}
+        <div className="resource-assign-save">
+          <span aria-live="polite">{selected.size} ausgewählt</span>
+          <button
+            className="primary-action"
+            disabled={busy || loading || !loaded || locked || unconfirmed}
+          >
+            {importReview
+              ? 'Geprüfte Bestandszusage übernehmen'
+              : 'Zuweisung speichern'}
+          </button>
+        </div>
       </form>
     </section>
   );

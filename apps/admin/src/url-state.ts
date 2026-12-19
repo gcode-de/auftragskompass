@@ -113,7 +113,24 @@ export function eventTargetHref(
   // UI-BKP-10: `doc` names the document the event file opens in "Dateien";
   // any other event link drops it.
   url.delete('doc');
+  url.delete('workAction');
+  url.delete('workReturn');
   if (documentId) url.set('doc', documentId);
   const query = url.toString();
   return (query ? '/?' + query : '/') + '#event-' + eventId;
+}
+
+// Keep workspace components mounted and use the shared navigation guard.
+export function navigateWorkspace(href: string) {
+  const url = new URL(href, window.location.origin);
+  if (
+    url.origin !== window.location.origin ||
+    url.pathname !== window.location.pathname
+  )
+    return;
+  const previous = window.location.hash;
+  window.history.pushState(null, '', url);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  if (previous !== url.hash)
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
 }

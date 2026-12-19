@@ -97,15 +97,42 @@ test('event details save fields on blur and Escape discards the current edit', a
   // The record must have loaded before editing: Escape restores the loaded
   // value, and typing earlier raced the load on slower CI runners.
   await expect(name).toHaveValue('Synthetic event');
-  await name.fill('Discard');
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const field = name.locator('..').locator('..');
+    const before = await field.boundingBox();
+    await name.fill('Discard');
+    await expect(field.getByText('Noch offen')).toBeVisible();
+    const after = await field.boundingBox();
+    expect(after!.height).toBeCloseTo(before!.height, 0);
+    await field.evaluate((element) =>
+      element.scrollIntoView({ block: 'center' }),
+    );
+    await page.screenshot({
+      path: test.info().outputPath(`inline-save-viewport-${width}.png`),
+    });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width + 1);
+    if (width === 320) {
+      await name.press('Escape');
+      await expect(name).toHaveValue('Synthetic event');
+    }
+  }
   await name.press('Escape');
   await expect(name).toHaveValue('Synthetic event');
+  await expect(
+    name.locator('..').locator('..').getByText('Noch offen'),
+  ).toHaveCount(0);
   expect(writes).toHaveLength(0);
   await name.fill('Changed event');
   await name.press('Tab');
   await expect.poll(() => writes.length).toBe(1);
   await expect(
     page.getByRole('heading', { name: 'Event: Changed event' }),
+  ).toBeVisible();
+  await expect(
+    name.locator('..').locator('..').getByText('Gespeichert'),
   ).toBeVisible();
   expect(writes[0]).toMatchObject({
     name: 'Changed event',
@@ -355,6 +382,41 @@ test('event record edits a date-only schedule with Escape and versioned blur sav
   const writes: Record<string, unknown>[] = [];
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === `/api/v1/events/${id}/schedule-preview`) {
+      const proposed = route.request().postDataJSON();
+      const unit = {
+        unitId: 'fictional-unit',
+        name: 'Fiktive Box',
+        ordinal: 1,
+        periodSource: 'manual',
+        beforeStart: '2027-01-03T08:00:00Z',
+        beforeEnd: '2027-01-03T12:00:00Z',
+        startsAt: '2027-01-03T08:00:00Z',
+        endsAt: '2027-01-03T12:00:00Z',
+        beforeDays: 1,
+        afterDays: 1,
+        available: true,
+        reason: null,
+        conflicts: [],
+      };
+      return route.fulfill({
+        json:
+          proposed.eventDate === '2026-11-03'
+            ? { units: [], assignments: [], alternatives: [] }
+            : {
+                units: [unit],
+                assignments: [
+                  {
+                    unitId: unit.unitId,
+                    periodSource: 'manual',
+                    baseStart: unit.beforeStart,
+                    baseEnd: unit.beforeEnd,
+                  },
+                ],
+                alternatives: [],
+              },
+      });
+    }
     if (path === `/api/v1/events/${id}` && route.request().method() === 'PUT') {
       const input = route.request().postDataJSON();
       writes.push(input);
@@ -415,12 +477,20 @@ test('event record edits a date-only schedule with Escape and versioned blur sav
   });
   expect(writes[0]).not.toHaveProperty('assignments');
   await expect(schedule.getByLabel('Eventdatum')).toHaveValue('2026-11-03');
+  await date.fill('2026-11-04');
+  await editor.getByLabel('Eventname').focus();
+  const review = page.getByRole('region', { name: 'Terminänderung prüfen' });
+  await expect(review).toBeVisible();
+  expect(writes).toHaveLength(1);
   for (const width of [320, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     for (const theme of ['light', 'dark'] as const) {
       if ((await page.locator('html').getAttribute('data-theme')) !== theme)
         await page.getByRole('button', { name: /modus aktivieren/i }).click();
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await review.screenshot({
+        path: test.info().outputPath(`schedule-review-${width}-${theme}.png`),
+      });
       await schedule.screenshot({
         path: test.info().outputPath(`event-schedule-${width}-${theme}.png`),
       });
@@ -429,6 +499,20 @@ test('event record edits a date-only schedule with Escape and versioned blur sav
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width + 1);
   }
+  await review.getByRole('button', { name: 'Termin übernehmen' }).click();
+  await expect.poll(() => writes.length).toBe(2);
+  expect(writes[1]).toMatchObject({
+    eventDate: '2026-11-04',
+    scheduleReviewed: true,
+    assignments: [
+      {
+        unitId: 'fictional-unit',
+        periodSource: 'manual',
+        baseStart: '2027-01-03T08:00:00Z',
+        baseEnd: '2027-01-03T12:00:00Z',
+      },
+    ],
+  });
 });
 
 // QW3: dated notes - the shared rich editor writes a note, the list shows it
@@ -531,7 +615,7 @@ test('plain event notes are added and removed after confirmation', async ({
   await editor.click();
   await expect(editor).toHaveAttribute('rows', '4');
   await editor.fill('Rückruf morgen');
-  await region.getByRole('button', { name: 'Notiz speichern' }).click();
+  await region.getByRole('button', { name: 'Änderungen speichern' }).click();
   await expect(region.getByText('Notiz hinzugefügt.')).toBeVisible();
   expect(posted[0]).toBe('<p>Rückruf morgen</p>');
   await expect(region.getByRole('listitem').first()).toContainText(

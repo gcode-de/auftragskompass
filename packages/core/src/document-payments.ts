@@ -43,7 +43,8 @@ export class DocumentPaymentError extends Error {
       | 'invalid_method'
       | 'invalid_note'
       // More than what is still open: no negative balance, no overpayment row.
-      | 'overpaid',
+      | 'overpaid'
+      | 'request_conflict',
   ) {
     super('Payment rejected');
   }
@@ -56,6 +57,7 @@ export type PaymentInput = {
   amountMinor: number;
   method: string;
   note?: string | null;
+  requestId?: string;
 };
 export type PaymentRow = {
   id: string;
@@ -368,12 +370,31 @@ export function documentPaymentRepository(
           amountMinor = amountMinorOf(input.amountMinor),
           method = methodOf(input.method),
           note = noteOf(input.note);
+        if (input.requestId) {
+          const existing = (await reviewed(tx).execute(sql`
+            SELECT ${paymentColumns} FROM document_payments p
+             WHERE p.tenant_id = ${tenantId} AND p.id = ${input.requestId}::uuid`)) as {
+            rows: PaymentQueryRow[];
+          };
+          if (existing.rows[0]) {
+            const row = toPaymentRow(existing.rows[0]);
+            if (
+              row.documentId !== documentId ||
+              row.receivedOn !== receivedOn ||
+              row.amountMinor !== amountMinor ||
+              row.method !== method ||
+              row.note !== note
+            )
+              throw new DocumentPaymentError('request_conflict');
+            return row;
+          }
+        }
         const balance = await paymentBalance(tx, tenantId, documentId);
         // No overpayment row and no negative balance: what is not owed cannot be
         // recorded here. A real overpayment stays outside this slice.
         if (balance.paidMinor + amountMinor > balance.claimMinor)
           throw new DocumentPaymentError('overpaid');
-        const id = randomUUID();
+        const id = input.requestId ?? randomUUID();
         // The row is read back through the same column list, so the answer of
         // the write is exactly what a later list returns - no second mapping.
         const inserted = (await reviewed(tx).execute(sql`
@@ -459,8 +480,8 @@ export function registerDocumentPaymentRoutes(
       // with the current state of the target, not a typing mistake.
       if (error.reason === 'invalid_state')
         return reply.code(409).send({ error: 'invalid_state' });
-      if (error.reason === 'overpaid')
-        return reply.code(409).send({ error: 'overpaid' });
+      if (error.reason === 'overpaid' || error.reason === 'request_conflict')
+        return reply.code(409).send({ error: error.reason });
       return reply.code(400).send({ error: error.reason });
     }
     throw error;
@@ -483,6 +504,7 @@ export function registerDocumentPaymentRoutes(
             amountMinor: { type: 'number' },
             method: { type: 'string', maxLength: 40 },
             note: { type: 'string' },
+            requestId: { type: 'string', format: 'uuid' },
           },
         },
         response: { 201: paymentRow },

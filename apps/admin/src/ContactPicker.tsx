@@ -106,6 +106,7 @@ export function ContactPicker({
   onCreate,
   disabled = false,
   focusRequest = 0,
+  additional,
 }: {
   search: ContactSearch;
   // A prefix keeps every id unique when two forms share the document.
@@ -121,6 +122,11 @@ export function ContactPicker({
   disabled?: boolean;
   // A counter, not a ref: the caller focuses the search after a view change.
   focusRequest?: number;
+  additional?: {
+    rows: ContactHit[];
+    onRemove: (id: string) => void;
+    excludedId: string;
+  };
 }) {
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -136,7 +142,9 @@ export function ContactPicker({
         <input
           ref={input}
           name="contactSearch"
-          placeholder={compact ? 'Name, Ort oder Kontaktdaten' : undefined}
+          placeholder={
+            compact ? 'Name, Firma, Ort oder Kontaktdaten' : undefined
+          }
           type="search"
           maxLength={200}
           autoComplete="off"
@@ -152,36 +160,62 @@ export function ContactPicker({
         />
       </label>
       <p id={helpId} className={compact ? 'sr-only' : undefined}>
-        Sucht nach Name, Ansprechpartner, Ort und Kontaktdaten.
+        Sucht nach Name, Firma, Ansprechpartner, Ort und Kontaktdaten.
       </p>
-      <input type="hidden" name={hiddenName} value={value} />
-      <p className="contact-picker-current">
-        <span>
-          {value
-            ? `Kunde: ${selected?.name ?? 'Zugeordneter Kontakt'}${
-                selected &&
-                selected.state !== 'active' &&
-                selected.state !== 'unknown'
-                  ? ' (Archiviert/Inaktiv)'
-                  : ''
-              }`
-            : compact
-              ? 'Kein Kunde ausgewählt'
-              : 'Kein Kunde ausgewählt – das Event bleibt ohne Kundenbezug.'}
-        </span>
-        {value && (
-          <button
-            type="button"
-            className="tertiary-action"
-            onClick={() => {
-              input.current?.focus();
-              onClear();
-            }}
-          >
-            Kunde entfernen
-          </button>
-        )}
-      </p>
+      {additional ? (
+        <ul
+          className="contact-picker-selected"
+          aria-label="Weitere ausgewählte Kontakte"
+        >
+          {additional.rows.map((row) => (
+            <li key={row.id}>
+              <input type="hidden" name={hiddenName} value={row.id} />
+              <span>
+                {row.name} · {contactLine(row)}
+              </span>{' '}
+              <button
+                type="button"
+                className="tertiary-action"
+                aria-label={`${row.name} · ${contactLine(row)} entfernen`}
+                onClick={() => additional.onRemove(row.id)}
+              >
+                Entfernen
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <>
+          <input type="hidden" name={hiddenName} value={value} />
+          <p className="contact-picker-current">
+            <span>
+              {value
+                ? `Kunde: ${selected?.name ?? 'Zugeordneter Kontakt'}${
+                    selected &&
+                    selected.state !== 'active' &&
+                    selected.state !== 'unknown'
+                      ? ' (Archiviert/Inaktiv)'
+                      : ''
+                  }`
+                : compact
+                  ? 'Kein Kunde ausgewählt'
+                  : 'Kein Kunde ausgewählt – das Event bleibt ohne Kundenbezug.'}
+            </span>
+            {value && (
+              <button
+                type="button"
+                className="tertiary-action"
+                onClick={() => {
+                  input.current?.focus();
+                  onClear();
+                }}
+              >
+                Kunde entfernen
+              </button>
+            )}
+          </p>
+        </>
+      )}
       {search.state === 'loading' && (
         <p role="status">Kontakte werden gesucht …</p>
       )}
@@ -205,8 +239,20 @@ export function ContactPicker({
               <button
                 type="button"
                 className="contact-picker-hit"
-                aria-pressed={row.id === value}
-                disabled={row.state !== 'active'}
+                aria-pressed={
+                  additional
+                    ? additional.rows.some((item) => item.id === row.id)
+                    : row.id === value
+                }
+                disabled={
+                  row.state !== 'active' ||
+                  Boolean(
+                    additional &&
+                    (row.id === additional.excludedId ||
+                      additional.rows.some((item) => item.id === row.id) ||
+                      additional.rows.length >= 50),
+                  )
+                }
                 onClick={() => onSelect(row)}
               >
                 <span className="contact-picker-name">{row.name}</span>

@@ -391,8 +391,6 @@ export async function assignInbound(
       LIMIT 2`,
     [tenantId, contactId, now],
   );
-  if (open.rows.length === 1)
-    return { eventId: open.rows[0]!.id, contactId, suggestedEventId: null };
   return {
     eventId: null,
     contactId,

@@ -12,6 +12,7 @@ import {
   dueLabel,
   fromReminder,
   localDay,
+  nextTaskDay,
 } from '../../apps/admin/src/Tasks.js';
 import {
   actionLabel,
@@ -985,4 +986,203 @@ test('rounds and lapsed tasks name themselves', async () => {
   expect(
     screen.getByText('Verworfene Aufgabe').closest('li')!.textContent,
   ).toContain('Verworfen');
+});
+
+test('agenda links open the exact event task and preserve modifier clicks', async () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  api([task(id, { eventId: 'event-fair', title: 'Fiktive Rückfrage' })], []);
+  window.history.replaceState(null, '', '/');
+  render(<TaskBoard csrfToken="csrf" today={today} />);
+  const link = await screen.findByRole('link', { name: 'Fiktive Rückfrage' });
+  expect(link.getAttribute('href')).toBe(
+    `?ta_area=tasks&ta_task=${id}#event-event-fair`,
+  );
+  fireEvent.click(link);
+  expect(window.location.hash).toBe('#event-event-fair');
+  expect(new URLSearchParams(window.location.search).get('ta_task')).toBe(id);
+  expect(new URLSearchParams(window.location.search).get('ta_area')).toBe(
+    'tasks',
+  );
+  window.history.replaceState(null, '', '/');
+});
+
+test('linked task focuses after loading without resetting later filters', async () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  api([task(id, { eventId: 'event-fair', title: 'Fiktive Rückfrage' })], []);
+  const focusTask = { id, request: 0 };
+  const view = render(
+    <TaskBoard
+      csrfToken="csrf"
+      today={today}
+      eventId="event-fair"
+      focusTask={focusTask}
+    />,
+  );
+  const edit = await screen.findByRole('button', {
+    name: 'Bearbeiten: Fiktive Rückfrage',
+  });
+  await waitFor(() => expect(document.activeElement).toBe(edit));
+  fireEvent.click(screen.getByLabelText('Erledigte und verworfene zeigen'));
+  view.rerender(
+    <TaskBoard
+      csrfToken="csrf"
+      today={today}
+      eventId="event-fair"
+      active={false}
+      focusTask={focusTask}
+    />,
+  );
+  view.rerender(
+    <TaskBoard
+      csrfToken="csrf"
+      today={today}
+      eventId="event-fair"
+      active
+      focusTask={focusTask}
+    />,
+  );
+  expect(
+    (
+      screen.getByLabelText(
+        'Erledigte und verworfene zeigen',
+      ) as HTMLInputElement
+    ).checked,
+  ).toBe(true);
+});
+
+test('reschedules one manual task with a dated confirmation and guarded undo', async () => {
+  const { calls } = api([
+    task('move'),
+    task('repeat', { repeatMax: 3 }),
+    task('flow', { workflowName: 'Fictional flow' }),
+  ]);
+  render(<TaskBoard csrfToken="test" today="2031-07-11" />);
+  const trigger = await screen.findByRole('button', {
+    name: /Fälligkeit ändern: Fictional task move/u,
+  });
+  expect(trigger.getAttribute('aria-label')).toBe(
+    'Seit gestern fällig · Fälligkeit ändern: Fictional task move',
+  );
+  expect(
+    screen.queryByRole('button', {
+      name: /Fälligkeit ändern: Fictional task repeat/u,
+    }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole('button', {
+      name: /Fälligkeit ändern: Fictional task flow/u,
+    }),
+  ).toBeNull();
+  fireEvent.click(trigger);
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Nächster Werktag (Mo–Fr)' }),
+  );
+  expect(screen.getByText('Montag, 14. Juli 2031')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Datum übernehmen' }));
+  await screen.findByText('Fälligkeit geändert: Fictional task move.');
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', {
+        name: /Fälligkeit ändern: Fictional task move/u,
+      }),
+    ),
+  );
+  expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
+    dueDate: '2031-07-14',
+    version: 1,
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Rückgängig' }));
+  await waitFor(() =>
+    expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(2),
+  );
+  expect(calls.filter((call) => call.method === 'PUT')[1]?.body).toMatchObject({
+    dueDate: '2031-07-10',
+    version: 2,
+  });
+});
+
+test('working days skip weekends and cross month and year boundaries', () => {
+  expect(nextTaskDay('2031-07-11', false)).toBe('2031-07-12');
+  expect(nextTaskDay('2031-07-11', true)).toBe('2031-07-14');
+  expect(nextTaskDay('2031-07-12', true)).toBe('2031-07-14');
+  expect(nextTaskDay('2031-07-13', true)).toBe('2031-07-14');
+  expect(nextTaskDay('2031-12-31', false)).toBe('2032-01-01');
+});
+
+test.each([409, 500])(
+  'date change handles HTTP %i without offering undo',
+  async (status) => {
+    const { fetcher } = api([task('move')], []);
+    vi.stubGlobal('fetch', (url: string, options?: RequestInit) =>
+      options?.method === 'PUT'
+        ? Promise.resolve(new Response(null, { status }))
+        : fetcher(url, options),
+    );
+    render(<TaskBoard csrfToken="test" today="2031-07-11" />);
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /Fälligkeit ändern: Fictional task move/u,
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Morgen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Datum übernehmen' }));
+    await screen.findByText(
+      status === 409
+        ? 'Inzwischen geändert. Die Liste ist neu geladen.'
+        : 'Speichern fehlgeschlagen. Bitte die Liste neu laden und prüfen.',
+    );
+    expect(screen.queryByRole('button', { name: 'Rückgängig' })).toBeNull();
+  },
+);
+
+test('custom date can be cancelled and reopened without saving', async () => {
+  const { calls } = api([task('move')], []);
+  render(<TaskBoard csrfToken="test" today="2031-07-11" />);
+  const trigger = await screen.findByRole('button', {
+    name: /Fälligkeit ändern: Fictional task move/u,
+  });
+  fireEvent.click(trigger);
+  fireEvent.focus(window);
+  fireEvent.click(trigger);
+  expect(screen.queryByLabelText('Datum')).toBeNull();
+  fireEvent.click(trigger);
+  fireEvent.change(screen.getByLabelText('Datum'), {
+    target: { value: '2031-08-03' },
+  });
+  expect(screen.getByText('Sonntag, 3. August 2031')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+  expect(document.activeElement).toBe(trigger);
+  expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(0);
+  fireEvent.click(trigger);
+  fireEvent.change(screen.getByLabelText('Datum'), { target: { value: '' } });
+  expect(
+    (
+      screen.getByRole('button', {
+        name: 'Datum übernehmen',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+});
+
+test('quick dates follow the tenant day even when the browser is on another day', async () => {
+  vi.setSystemTime(new Date('2031-07-11T23:30:00Z'));
+  try {
+    const { fetcher } = api([task('move')], []);
+    vi.stubGlobal('fetch', async (url: string, options?: RequestInit) => {
+      const response = await fetcher(url, options);
+      if (url.startsWith('/api/v1/tasks?'))
+        response.headers.set('x-tenant-time-zone', 'Europe/Berlin');
+      return response;
+    });
+    render(<TaskBoard csrfToken="test" />);
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /Fälligkeit ändern: Fictional task move/u,
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Morgen' }));
+    expect(screen.getByText('Sonntag, 13. Juli 2031')).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });

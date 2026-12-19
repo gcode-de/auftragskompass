@@ -560,6 +560,15 @@ test('original inquiry endpoint is tenant-scoped, read-only and keeps complete s
     });
     expect(response.statusCode).toBe(200);
     const body = response.json();
+    expect(body.review).toEqual({
+      eventDate: value.submission.fields.eventDate,
+      location: value.submission.fields.location ?? '',
+      package: 'easy print+ (400 Ausdrucke, Drucklayout)',
+      firstName: value.submission.fields.firstName,
+      lastName: value.submission.fields.lastName,
+      email: value.submission.fields.email,
+      phone: value.submission.fields.phone ?? '',
+    });
     expect(body.fields).toHaveLength(8);
     expect(
       body.fields.find((field: { label: string }) => field.label === 'Vorname')

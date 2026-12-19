@@ -104,6 +104,7 @@ function setup({
   const contactPosts: Record<string, unknown>[] = [];
   const searches: string[] = [];
   const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+    if (url === '/api/v1/contacts/duplicates') return Response.json([]);
     if (url.startsWith('/api/v1/contacts')) {
       if (options) {
         const body = JSON.parse(String(options.body)) as Record<
@@ -117,7 +118,8 @@ function setup({
         );
       }
       searches.push(url);
-      if (searchFails) return new Response(null, { status: 503 });
+      if (searchFails && contactPosts.length)
+        return new Response(null, { status: 503 });
       const query = decodeURIComponent(
         new URL(url, 'https://synthetic.invalid').searchParams.get('q') ?? '',
       ).toLowerCase();
@@ -198,7 +200,7 @@ test('a date-only create stores the business date and never invents midnight', a
   ).toBe('event-create-date-help');
   const picker = screen.getByLabelText('Kunde suchen');
   expect(picker.getAttribute('placeholder')).toBe(
-    'Name, Ort oder Kontaktdaten',
+    'Name, Firma, Ort oder Kontaktdaten',
   );
   expect(
     document.getElementById(picker.getAttribute('aria-describedby')!)
@@ -1178,4 +1180,150 @@ test('contact picker references a result list only while it exists', () => {
       ).toBeTruthy();
     }
   }
+});
+
+test('additional contacts can be selected and removed individually without changing the primary', async () => {
+  const rows = [
+    hit('contact-main', 'Synthetic Main'),
+    hit('contact-a', 'Synthetic Twin', { city: 'Fictional North' }),
+    hit('contact-b', 'Synthetic Twin', { city: 'Fictional South' }),
+  ];
+  const fetcher = vi.fn(async () => Response.json(rows));
+  vi.stubGlobal('fetch', fetcher);
+  render(<EventCreateDialog {...dialogProps} />);
+  fireEvent.change(screen.getByLabelText('Kunde suchen'), {
+    target: { value: 'Synthetic' },
+  });
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Synthetic Main/ }),
+  );
+  fireEvent.click(screen.getByText('Weitere Angaben', { exact: true }));
+  const group = within(screen.getByRole('group', { name: 'Weitere Kontakte' }));
+  const search = group.getByLabelText('Weitere Kontakte suchen');
+  fireEvent.change(search, { target: { value: 'Synthetic' } });
+  fireEvent.click(
+    await group.findByRole('button', {
+      name: /Synthetic Twin.*Fictional North/,
+    }),
+  );
+  fireEvent.change(search, { target: { value: 'Synthetic' } });
+  fireEvent.click(
+    await group.findByRole('button', {
+      name: /Synthetic Twin.*Fictional South/,
+    }),
+  );
+  fireEvent.click(
+    group.getByRole('button', {
+      name: /Synthetic Twin.*Fictional North entfernen/,
+    }),
+  );
+  expect(document.activeElement).toBe(search);
+  expect(screen.getByText(/Kunde: Synthetic Main/)).toBeTruthy();
+  expect(
+    group.getByRole('button', {
+      name: /Synthetic Twin.*Fictional South entfernen/,
+    }),
+  ).toBeTruthy();
+  expect(
+    group.queryByRole('button', {
+      name: /Synthetic Twin.*Fictional North entfernen/,
+    }),
+  ).toBeNull();
+});
+
+test('existing contact can be chosen before creating a duplicate and the event draft survives', async () => {
+  const existing = {
+    ...hit('contact-existing', 'Synthetic Existing'),
+    email: 'fictional@example.invalid',
+    phone: '',
+    mobile: '',
+  };
+  const writes: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, options?: RequestInit) => {
+      if (url === '/api/v1/contacts/duplicates')
+        return Response.json([existing]);
+      if (options) writes.push(url);
+      return Response.json(
+        url.startsWith('/api/v1/contacts?q=') ? [existing] : {},
+      );
+    }),
+  );
+  render(<EventCreateDialog {...dialogProps} />);
+  fireEvent.change(screen.getByLabelText('Eventdatum'), {
+    target: { value: '2027-05-20' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Neuen Kunden anlegen' }));
+  fireEvent.change(screen.getByLabelText('Nachname'), {
+    target: { value: 'Synthetic Existing' },
+  });
+  submitContact(
+    screen.getByRole('button', { name: 'Kontakt speichern' }).closest('form')!,
+  );
+  await screen.findByText('Mögliche Dubletten');
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Bestehenden Kontakt verwenden' }),
+  );
+  expect(screen.getByText(/Kunde: Synthetic Existing/)).toBeTruthy();
+  expect((screen.getByLabelText('Eventdatum') as HTMLInputElement).value).toBe(
+    '2027-05-20',
+  );
+  expect(writes).toEqual([]);
+});
+
+test('duplicate check failure preserves contact input and explicit override creates once', async () => {
+  const existing = {
+    ...hit('contact-archived', 'Synthetic Existing', { state: 'archived' }),
+    email: '',
+    phone: '',
+    mobile: '',
+  };
+  let fail = true;
+  const writes: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, options?: RequestInit) => {
+      if (url === '/api/v1/contacts/duplicates')
+        return fail
+          ? new Response(null, { status: 503 })
+          : Response.json([existing]);
+      if (options) {
+        writes.push(url);
+        return Response.json({
+          ...existing,
+          id: 'contact-new',
+          state: 'active',
+        });
+      }
+      return Response.json([]);
+    }),
+  );
+  render(<EventCreateDialog {...dialogProps} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Neuen Kunden anlegen' }));
+  fireEvent.change(screen.getByLabelText('Nachname'), {
+    target: { value: 'Synthetic Existing' },
+  });
+  const form = screen
+    .getByRole('button', { name: 'Kontakt speichern' })
+    .closest('form')!;
+  submitContact(form);
+  await screen.findByRole('alert');
+  expect(writes).toEqual([]);
+  expect((screen.getByLabelText('Nachname') as HTMLInputElement).value).toBe(
+    'Synthetic Existing',
+  );
+  fail = false;
+  submitContact(form);
+  await screen.findByText('Mögliche Dubletten');
+  expect(
+    (
+      screen.getByRole('button', {
+        name: 'Bestehenden Kontakt verwenden',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Trotzdem neu anlegen' }));
+  await screen.findByText(/Kunde: Synthetic Existing/);
+  expect(writes).toEqual(['/api/v1/contacts']);
 });

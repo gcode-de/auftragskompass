@@ -761,7 +761,7 @@ test('the list clears old deep links and opens the top of a simpler mobile event
   await expect(note).toHaveCSS('outline-offset', '-2px');
   await expect(note).toHaveAttribute('rows', '4');
   await note.fill('Fiktive Notiz');
-  await record.getByRole('button', { name: 'Notiz speichern' }).click();
+  await record.getByRole('button', { name: 'Änderungen speichern' }).click();
   const notice = record.getByText('Notiz hinzugefügt.');
   await expect(notice).toBeInViewport();
   expect(

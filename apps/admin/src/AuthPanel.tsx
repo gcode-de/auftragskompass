@@ -216,7 +216,11 @@ export function AuthPanel() {
               </section>
             )}
             <div className="workspace-page" hidden={route !== 'documents'}>
-              <FilesPanel active={route === 'documents'} documentsOnly />
+              <FilesPanel
+                active={route === 'documents'}
+                documentsOnly
+                csrfToken={user.csrfToken}
+              />
             </div>
             <div className="workspace-page" hidden={route !== 'calendar'}>
               <CalendarPanel key={importRevision} />

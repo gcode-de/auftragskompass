@@ -2969,14 +2969,44 @@ time {
   font-size: 0.8rem;
 }
 .mail-assign-suggestion {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1rem;
-  margin-block: 0.5rem;
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.75rem;
 }
 .mail-assign-suggestion p {
   margin: 0;
+  font-weight: 600;
+}
+.mail-assign-suggestion .event-assign-results {
+  margin: 0;
+}
+.mail-assign-suggestion li + li {
+  border-top: 1px solid var(--border);
+}
+.mail-assign-suggestion .event-assign-choice {
+  padding: 0.5rem;
+}
+.inline-event-choice {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.inline-event-choice > :not(.event-choice-action) {
+  grid-column: 1;
+  overflow-wrap: anywhere;
+}
+.inline-event-choice .event-choice-date,
+.inline-event-choice .event-choice-location {
+  color: var(--ink);
+  font-weight: 600;
+}
+.inline-event-choice .event-choice-action {
+  grid-column: 2;
+  grid-row: 1 / 5;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.4rem;
+  background: var(--action);
+  color: var(--action-ink);
+  font-weight: 600;
 }
 .form-dialog-footer {
   display: flex;
@@ -4439,7 +4469,7 @@ summary {
   .event-inline-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .event-inline-fields > label:last-child,
+  .event-inline-fields > .inline-field:last-child,
   .event-inline-fields > fieldset {
     grid-column: 1 / -1;
   }
@@ -8225,53 +8255,70 @@ fieldset.inquiry-style-group > legend {
   }
 }
 
-/* UI-BKP-15: the event's resources in Bookitup's card language - the status
-   and the schedule, then one white card per unit with its checkbox, a quiet
-   buffer line and the availability as a coloured pill. Bookitup's own
-   resource tab is locked behind its trial, so no layout is copied. */
+/* Compact event resource selection with per-unit details. */
 .resource-assign > form {
-  display: grid;
-  gap: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
 }
-.resource-assign > form > fieldset {
+.resource-assign > form > fieldset:not(.resource-assign-unit) {
   margin: 0;
-  padding: 1rem 1.25rem;
+  padding: 0.5rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
 }
 .resource-assign > form > fieldset > legend {
-  float: left;
-  width: 100%;
-  margin-bottom: 0.5rem;
-  padding: 0;
-  font-size: 1rem;
+  padding: 0 0.25rem;
   font-weight: 700;
 }
-.resource-assign > form > fieldset > legend + * {
-  clear: both;
-}
-.resource-assign-unit > label:has(> input[type='checkbox']) {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 44px;
-}
+.resource-assign-period,
 .resource-assign-buffer {
   margin: 0.25rem 0;
   color: var(--muted);
   font-size: 0.875rem;
 }
+.resource-assign-list {
+  border-top: 1px solid var(--border);
+}
+.resource-assign-unit {
+  min-width: 0;
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+}
+.resource-assign-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+}
+.resource-assign-row > label {
+  display: flex;
+  flex: 1 1 10rem;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.resource-assign-row input {
+  flex: none;
+}
+.resource-unit-ordinal {
+  white-space: nowrap;
+}
 .resource-assign-state {
-  justify-self: start;
   width: fit-content;
-  margin: 0.25rem 0 0.5rem;
+  max-width: 100%;
+  margin: 0;
   padding: 0.2rem 0.65rem;
   border-radius: 999px;
   background: var(--status-surface);
   font-size: 0.875rem;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .resource-assign-state[data-state='free'] {
   background: var(--status-booked-surface);
@@ -8283,14 +8330,49 @@ fieldset.inquiry-style-group > legend {
   background: var(--alert-surface);
   color: var(--alert-ink);
 }
-.resource-assign-unit > ul:empty {
-  display: none;
+.resource-assign-unit > details > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  width: fit-content;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
-.resource-assign-unit > details {
-  margin-top: 0.5rem;
+.resource-assign-unit > details > summary::before {
+  content: '›';
+  margin-right: 0.4rem;
+  font-size: 1.2em;
 }
-.resource-assign > form > .primary-action {
-  justify-self: start;
+.resource-assign-unit > details[open] > summary::before {
+  transform: rotate(90deg);
+}
+.resource-assign-unit > details > label {
+  display: grid;
+  gap: 0.25rem;
+}
+.resource-assign-conflicts {
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.resource-assign-save {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 600px) {
+  .event-record .resource-assign-save {
+    bottom: calc(4.25rem + var(--record-nav-bottom-padding));
+  }
 }
 
 /* RES-BKP-01: Bookitup's resource settings - one card with the navigation
@@ -9409,8 +9491,13 @@ input[type='checkbox'].switch:disabled {
   margin: 0;
   font-size: 1.25rem;
 }
-.mail-composer > fieldset {
+.mail-composer > fieldset,
+.mail-composer > .event-mail-error {
   grid-column: 1 / -1;
+  min-width: 0;
+}
+.mail-composer > .event-mail-error {
+  margin: 0;
 }
 .mail-workspace-reader .mail-composer fieldset {
   display: grid;
@@ -9756,4 +9843,543 @@ input[type='checkbox'].switch:disabled {
 .event-aside-folder .event-folder-photos p {
   margin: 0;
   text-wrap: pretty;
+}
+
+.event-file-drop {
+  position: relative;
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px dashed var(--field-border);
+  border-radius: 0.5rem;
+}
+.event-file-drop.is-dragging {
+  border-color: var(--focus);
+  background: var(--selection);
+}
+.event-file-drop:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+.event-file-picker {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.event-file-picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.event-file-picker strong {
+  color: var(--quiet-ink);
+  text-decoration: underline;
+}
+.event-file-status {
+  overflow-wrap: anywhere;
+}
+
+/* Keep the selection and its confirmation reachable inside the attachment panel. */
+.mail-picker {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.5rem;
+  min-width: 0;
+}
+.mail-picker > label,
+.mail-picker-row label {
+  display: flex;
+  gap: 0.4rem;
+}
+.mail-picker > label {
+  flex-direction: column;
+}
+.mail-picker-results {
+  min-height: 0;
+}
+.mail-picker fieldset {
+  margin: 0 0 0.5rem;
+  padding: 0.35rem;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+}
+.mail-picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.mail-picker-row label {
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  min-height: 2.75rem;
+  overflow-wrap: anywhere;
+}
+.mail-picker-row small {
+  display: block;
+  color: var(--muted);
+}
+.mail-picker-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  background: var(--surface);
+  padding: 0.35rem 0;
+}
+[popover].popover-menu.mail-attach-panel {
+  width: min(26rem, calc(100vw - 1rem));
+  max-width: calc(100vw - 1rem);
+}
+@media (max-width: 600px) {
+  [popover].popover-menu.mail-attach-panel {
+    position-area: none;
+    inset: auto 0.5rem 0.5rem;
+    margin: 0;
+    width: auto;
+    max-height: min(75dvh, 36rem);
+  }
+}
+
+.mail-upload-results {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mail-upload-results li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  overflow-wrap: anywhere;
+}
+.mail-upload-results li > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.inline-save-state,
+[role='status'].inline-save-state {
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  line-height: 1.3;
+  min-height: 1.3em;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.inline-save-state[data-state='error'] {
+  color: var(--danger-ink);
+}
+
+.inline-field {
+  min-width: 0;
+}
+@media (max-width: 63.99rem) {
+  .event-inline-fields > .inline-field:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.inline-save-state[data-state='empty'] {
+  visibility: hidden;
+}
+.event-inline-fields
+  > fieldset[aria-label='Termin']
+  > legend
+  .inline-save-state {
+  display: inline;
+  margin-inline-start: 0.5rem;
+}
+.event-inline-fields
+  > fieldset[aria-label='Termin']
+  > legend
+  .inline-save-state[data-state='empty'] {
+  display: none;
+}
+
+.offer-draft-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+@media (max-width: 640px) {
+  .offer-draft-editor-heading {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .offer-draft-editor-heading > .offer-draft-heading-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+
+.workflow-step-toggle {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.65rem 0.75rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.workflow-step-toggle[aria-expanded='true'] {
+  border-color: var(--accent);
+}
+.workflow-impact {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+.workflow-step-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+.workflow-step-heading > svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.workflow-step-toggle[aria-expanded='true'] .workflow-step-heading > svg {
+  transform: rotate(180deg);
+}
+.workflow-step-list > li,
+.workflow-step-list > li > .workflow-step-toggle {
+  margin: 0;
+}
+.workflow-step-toggle:hover:not(:disabled),
+.workflow-step-toggle:focus-visible {
+  color: var(--ink);
+  background: var(--hover-surface);
+}
+
+.inquiry-review {
+  margin-block: 1rem;
+}
+.inquiry-review ul {
+  list-style: none;
+  padding: 0;
+}
+.inquiry-review li {
+  border-block-start: 1px solid var(--border);
+  padding-block: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.inquiry-review li p {
+  margin-block: 0.25rem;
+}
+.inquiry-review textarea {
+  width: 100%;
+  min-height: 5rem;
+}
+
+.event-next-action {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+.event-next-primary,
+.event-next-action li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+.event-next-action small,
+.event-next-action summary {
+  color: var(--muted);
+}
+.event-next-action summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.event-next-action ul {
+  margin: 0.25rem 0;
+  padding-inline-start: 1.25rem;
+}
+
+.contact-picker-selected {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.contact-picker-selected > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+}
+
+.schedule-preview {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 1rem;
+}
+.schedule-preview h5 {
+  margin: 0;
+  font-size: 1rem;
+}
+.schedule-preview ul {
+  list-style: none;
+  padding: 0;
+}
+.schedule-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.schedule-preview li + li {
+  margin-top: 1rem;
+}
+.schedule-preview li p {
+  margin: 0.25rem 0;
+}
+.schedule-preview button {
+  min-height: 44px;
+}
+
+.document-follow-ups {
+  margin-block: 0.5rem;
+}
+.document-follow-ups > p {
+  margin-block: 0.25rem;
+  color: var(--muted);
+}
+.document-follow-up-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 0.75rem;
+  text-decoration: none;
+}
+.document-follow-up-link:hover {
+  background: var(--hover-surface);
+}
+.document-follow-up-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.document-follow-up-link {
+  border: 1px solid var(--quiet-action-border);
+  border-radius: var(--radius-field);
+}
+.document-follow-ups summary {
+  min-height: 44px;
+  padding-block: 0.65rem;
+  cursor: pointer;
+}
+
+.document-payment-review {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.document-payment-preview > p {
+  margin: 0;
+}
+.document-payment-preview > [role='status'] {
+  margin-top: 0.5rem;
+}
+
+.receivables-work {
+  max-width: 46rem;
+  padding: 1rem 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.receivables-work h2,
+.receivables-work p,
+.receivables-work dl,
+.receivables-work dd {
+  margin: 0;
+}
+.receivables-work-head,
+.receivables-work-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.receivables-work dl {
+  display: grid;
+  gap: 0.6rem;
+  border-block: 1px solid var(--border);
+  padding-block: 0.75rem;
+}
+.receivables-work dt {
+  color: var(--muted);
+}
+.receivables-work dd {
+  overflow-wrap: anywhere;
+}
+.receivables-work > a {
+  justify-self: start;
+}
+.receivables-work-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+@media (max-width: 600px) {
+  .receivables-work-nav > button {
+    flex: 1 1 10rem;
+    min-height: 44px;
+  }
+}
+.receivables-work-actions > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.5rem 0.85rem;
+  text-decoration: none;
+}
+.receivables-work dl {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.receivables-work dl > div:nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+.receivables-work dl > div:nth-child(-n + 2) dd {
+  font-size: 1.2rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  .receivables-work-actions {
+    flex-direction: column;
+  }
+}
+
+.task-date-trigger {
+  color: var(--quiet-ink);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+.task-date-trigger.task-overdue {
+  color: var(--alert-ink);
+}
+.task-date-editor {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 0.6rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+  background: var(--surface);
+}
+.task-date-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+}
+.task-date-options label {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.task-date-options input {
+  max-width: 100%;
+}
+
+.mail-send-summary {
+  border: 1px solid var(--quiet-action-border);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  margin-block: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.mail-send-summary dl {
+  margin: 0.4rem 0 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.mail-send-summary dl > div {
+  display: grid;
+  grid-template-columns: minmax(5rem, 0.3fr) minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.mail-send-summary dd {
+  margin: 0;
+}
+
+.mail-composer .mail-send-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.875rem;
+}
+.mail-composer .mail-send-summary dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  min-width: 0;
+}
+.mail-composer .mail-send-summary dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.mail-composer .mail-send-summary dt::after {
+  content: ':';
+}
+
+.mail-composer-delivery {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding-block: 0.25rem;
+  background: var(--surface);
+}
+@media (max-width: 540px) {
+  .mail-composer .mail-send-summary {
+    gap: 0.15rem 0.4rem;
+    padding: 0.25rem 0.4rem;
+  }
+}
+
+@media (min-width: 541px) {
+  .mail-composer-delivery {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
 }

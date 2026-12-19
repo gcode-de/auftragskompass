@@ -1,5 +1,6 @@
 import { addressFormSuffix } from './contact-links.js';
 import { BackButton } from './BackButton.js';
+import { navigateWorkspace } from './url-state.js';
 import { TaskBoard } from './Tasks.js';
 import {
   clearActionSearch,
@@ -30,7 +31,7 @@ import {
   type EventInlineHandle,
   type ConfirmedContact,
 } from './EventInlineEditor.js';
-import type { VenueChoice } from './venue.js';
+import { legacyPlaceText, type VenueChoice } from './venue.js';
 import type { ContactHit } from './ContactPicker.js';
 import { useAutoRefresh } from './auto-refresh.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
@@ -42,8 +43,14 @@ import { EventCustomFields } from './EventFields.js';
 import { EventPortal } from './EventPortal.js';
 import { EventOrderFolder } from './EventOrderFolder.js';
 import { EventPrintLayout } from './EventPrintLayout.js';
+import {
+  eventOpenPoints,
+  type OpenPoint,
+  type OpenTask,
+} from './event-next-action.js';
 type Detail = {
   event: EventRow;
+  openTasks?: OpenTask[];
   websiteInquiryAvailable?: boolean;
   contacts: {
     id: string;
@@ -230,6 +237,22 @@ export function EventDetails({
   const [area, setArea] = useState<Area>(() =>
     openDocumentId ? 'files' : (linkedAction?.area ?? 'details'),
   );
+  const [priority, setPriority] = useState<string | null>(null);
+  const [pointRequest, setPointRequest] = useState<{
+    point: OpenPoint;
+    request: number;
+  } | null>(null);
+  const [taskFocus, setTaskFocus] = useState<{
+    id: string;
+    request: number;
+  } | null>(() =>
+    linkedAction?.area === 'tasks' && linkedAction.taskId
+      ? { id: linkedAction.taskId, request: 0 }
+      : null,
+  );
+  const taskRefreshSequence = useRef(0);
+  const pointSequence = useRef(0);
+  const handledPoint = useRef(0);
   const newMailButton = useRef<HTMLButtonElement>(null),
     pendingAction = useRef<ActionRequest | null>(linkedAction),
     statusTask = useRef<{ taskId: string | null; status: string } | null>(null);
@@ -365,6 +388,9 @@ export function EventDetails({
     // QW2: the tenant's cancellation reasons and the status the form shows.
     [reasons, setReasons] = useState<VenueChoice[]>([]),
     [statusChoice, setStatusChoice] = useState<string | null>(null);
+  const [inquirySave, setInquirySave] = useState<
+    'saving' | 'saved' | 'error' | undefined
+  >();
   const [metaBlocked, setMetaBlocked] = useState(false),
     [legacyBlocked, setLegacyBlocked] = useState(false),
     [resourceVersion, setResourceVersion] = useState<number | null>(null),
@@ -429,7 +455,14 @@ export function EventDetails({
       current
         ? {
             ...current,
-            event: row,
+            event: {
+              ...row,
+              ...(row.resources
+                ? { resources: row.resources }
+                : current.event.resources
+                  ? { resources: current.event.resources }
+                  : {}),
+            },
             contacts: [row.primaryContactId, ...row.additionalContactIds]
               .filter((id): id is string => id !== null)
               .map((id) => {
@@ -518,7 +551,11 @@ export function EventDetails({
       if (!response.ok) throw Error('load');
       const next = (await response.json()) as Detail;
       if (!validEventRow(next.event, id)) throw Error('invalid event');
-      next.event = canonicalEventRow(next.event);
+      const resources = next.event.resources;
+      next.event = {
+        ...canonicalEventRow(next.event),
+        ...(resources ? { resources } : {}),
+      };
       // A slower, older request must never overwrite a newer event state.
       if (current !== loadSequence.current) return false;
       // The user started editing while this request was in flight. Keep the
@@ -543,7 +580,7 @@ export function EventDetails({
       if (
         loadedId.current === id &&
         inline.current &&
-        !inline.current.adoptExternal(next.event)
+        !inline.current.adoptExternal(canonicalEventRow(next.event))
       ) {
         setRefreshDeferred(true);
         return false;
@@ -654,6 +691,72 @@ export function EventDetails({
     }[area];
     panel.current?.focus({ preventScroll: true });
   }, [area]);
+  useEffect(() => {
+    if (
+      !pointRequest ||
+      handledPoint.current === pointRequest.request ||
+      area !== pointRequest.point.area
+    )
+      return;
+    handledPoint.current = pointRequest.request;
+    const point = pointRequest.point;
+    if (point.key === 'contact' && eventAside.current) {
+      eventAside.current.open = true;
+      const disclosure = eventAside.current.querySelector<HTMLDetailsElement>(
+        '.event-contact-edit',
+      );
+      if (disclosure) {
+        disclosure.open = true;
+        disclosure.querySelector<HTMLElement>('input[type=search]')?.focus();
+      }
+    } else if (point.key === 'date') {
+      detailsPanel.current
+        ?.querySelector<HTMLElement>('input[name="eventDate"]')
+        ?.focus();
+    } else if (point.area !== 'tasks') {
+      const panel = resourcesPanel.current;
+      panel?.focus();
+    }
+  }, [pointRequest, area]);
+  useEffect(() => {
+    const panel = resourcesPanel.current;
+    if (
+      !panel ||
+      area !== 'resources' ||
+      pointRequest?.point.area !== 'resources'
+    )
+      return;
+    const focusControl = () => {
+      if (document.activeElement !== panel) return false;
+      const control = panel.querySelector<HTMLElement>(
+        'input[type=checkbox]:not(:disabled)',
+      );
+      if (!control) return false;
+      control.focus();
+      return true;
+    };
+    if (focusControl()) return;
+    const observer = new MutationObserver(() => {
+      if (focusControl()) observer.disconnect();
+    });
+    observer.observe(panel, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['disabled'],
+    });
+    return () => observer.disconnect();
+  }, [area, pointRequest]);
+  function openPoint(point: OpenPoint) {
+    if (hasRecordChanges() || busy || loading) {
+      setMessage('Bitte zuerst die offenen Eingaben abschließen.');
+      return;
+    }
+    const request = ++pointSequence.current;
+    if (point.taskId) setTaskFocus({ id: point.taskId, request });
+    setPointRequest({ point, request });
+    setArea(point.area);
+  }
   // TASKS-03: the status choice is prefilled and focused; saving stays with
   // the operator.
   useEffect(() => {
@@ -939,6 +1042,32 @@ export function EventDetails({
       aria-busy={loading}
     >
       <div className="event-record-top-actions">
+        {new URLSearchParams(window.location.search).get('workReturn') ===
+          '1' && (
+          <a
+            className="secondary-action"
+            href={(() => {
+              const url = new URL(window.location.href);
+              for (const key of ['doc', 'workAction', 'workReturn'])
+                url.searchParams.delete(key);
+              return url.pathname + url.search + '#documents';
+            })()}
+            onClick={(event) => {
+              if (
+                event.defaultPrevented ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              )
+                return;
+              event.preventDefault();
+              navigateWorkspace(event.currentTarget.href);
+            }}
+          >
+            Zur Forderungsliste
+          </a>
+        )}
         <BackButton
           onClick={() => {
             if (
@@ -1081,6 +1210,66 @@ export function EventDetails({
                   <span className="event-source-quiet">Website</span>
                 )}
               </p>
+              {(() => {
+                const points = eventOpenPoints(data.event, data.openTasks);
+                if (!points.length)
+                  return data.event.resources?.conflict ? (
+                    <p role="status">
+                      Ressourcenkonflikt erfasst. Bitte Ressourcen prüfen.
+                    </p>
+                  ) : null;
+                // Conflicts remain first even when a different point is preferred.
+                const preferred = points.find(
+                  (point) => point.key === priority,
+                );
+                const first =
+                  points[0]!.key === 'conflict'
+                    ? points[0]!
+                    : (preferred ?? points[0]!);
+                return (
+                  <div className="event-next-action">
+                    <div className="event-next-primary">
+                      <button
+                        type="button"
+                        className="secondary-action"
+                        onClick={() => openPoint(first)}
+                      >
+                        {first.label}
+                      </button>
+                      <small>{first.reason}</small>
+                    </div>
+                    {points.length > 1 && (
+                      <details>
+                        <summary>Offene Punkte ({points.length})</summary>
+                        <ul>
+                          {points.map((point) => (
+                            <li key={point.key}>
+                              <button
+                                type="button"
+                                className="tertiary-action"
+                                onClick={() => openPoint(point)}
+                              >
+                                {point.label}
+                              </button>
+                              <small>{point.reason}</small>
+                              {point.key !== 'conflict' &&
+                                point.key !== priority && (
+                                  <button
+                                    type="button"
+                                    className="tertiary-action"
+                                    onClick={() => setPriority(point.key)}
+                                  >
+                                    Priorisieren
+                                  </button>
+                                )}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                  </div>
+                );
+              })()}
             </header>
             <nav className="record-navigation" aria-label="Bereiche des Events">
               {areas.map((entry) => (
@@ -1185,6 +1374,50 @@ export function EventDetails({
                         key={id}
                         eventId={id}
                         timeZone={data.event.timeZone}
+                        reviewContext={{
+                          current: {
+                            date: data.event.eventDate ?? '',
+                            venue: data.event.venueOverride
+                              ? (data.event.venue ?? '')
+                              : legacyPlaceText(
+                                  data.location
+                                    ? { ...data.location, state: 'active' }
+                                    : null,
+                                ),
+                            package: data.package?.name ?? '',
+                            contact: (() => {
+                              const contact = data.contacts.find(
+                                (item) =>
+                                  item.id === data.event.primaryContactId,
+                              );
+                              return contact
+                                ? {
+                                    name: contact.name,
+                                    email: contact.email,
+                                    phone: contact.phone || contact.mobile,
+                                  }
+                                : null;
+                            })(),
+                          },
+                          packages,
+                          saveState: inquirySave,
+                          canChange:
+                            !metaBlocked &&
+                            !loading &&
+                            !hasRecordChanges() &&
+                            !legacyBlocked,
+                          dateLocked: !!(
+                            data.event.startsAt || data.event.endsAt
+                          ),
+                          apply: (change) => {
+                            if (hasRecordChanges() || metaBlocked || loading)
+                              return false;
+                            const applied =
+                              inline.current?.applyInquiry(change) ?? false;
+                            if (applied) setInquirySave('saving');
+                            return applied;
+                          },
+                        }}
                       />
                     )}
                     <form
@@ -1330,7 +1563,7 @@ export function EventDetails({
                     <EventInlineEditor
                       ref={inline}
                       key={'inline:' + data.event.id}
-                      event={data.event}
+                      event={canonicalEventRow(data.event)}
                       csrfToken={csrfToken}
                       types={types}
                       packages={packages}
@@ -1347,6 +1580,7 @@ export function EventDetails({
                         !resourceUncertainRef.current
                       }
                       onDirtyChange={metadataChanged}
+                      onInquiryState={setInquirySave}
                       onConfirmed={applyConfirmed}
                     />
                     <EventCustomFields
@@ -1800,6 +2034,26 @@ export function EventDetails({
                 csrfToken={csrfToken}
                 eventId={data.event.id}
                 active={area === 'tasks'}
+                focusTask={taskFocus}
+                onMutation={() => {
+                  const sequence = ++taskRefreshSequence.current;
+                  void fetch('/api/v1/events/' + id)
+                    .then(async (response) => {
+                      if (!response.ok) throw Error('load');
+                      const fresh = (await response.json()) as Detail;
+                      if (sequence === taskRefreshSequence.current)
+                        setData((current) =>
+                          current
+                            ? { ...current, openTasks: fresh.openTasks ?? [] }
+                            : current,
+                        );
+                    })
+                    .catch(() =>
+                      setMessage(
+                        'Offene Aufgaben konnten nicht aktualisiert werden. Bitte Event neu laden.',
+                      ),
+                    );
+                }}
                 onAction={runAction}
               />
             </div>

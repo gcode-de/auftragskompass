@@ -1,5 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import {
+  act,
+  within,
   cleanup,
   fireEvent,
   render,
@@ -222,4 +224,116 @@ test('trims contact fields before saving and adopts canonical server values', as
     );
     await waitFor(() => expect(element.value).toBe(expected));
   }
+});
+
+test('a later draft stays open when an earlier save resolves', async () => {
+  let complete!: (response: Response) => void;
+  const fetcher = vi.fn(
+    () =>
+      new Promise<Response>((resolve) => {
+        complete = resolve;
+      }),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <ContactInlineEditor
+      contact={contact}
+      csrfToken="synthetic"
+      onConfirmed={vi.fn()}
+    />,
+  );
+  const name = screen.getByLabelText('Name / Firma');
+  const field = name.closest('.inline-field')!;
+  fireEvent.change(name, { target: { value: 'First' } });
+  expect(within(field as HTMLElement).getByText('Noch offen')).toBeTruthy();
+  fireEvent.blur(name);
+  expect(
+    within(field as HTMLElement).getByText('Wird gespeichert'),
+  ).toBeTruthy();
+  fireEvent.change(name, { target: { value: 'Second' } });
+  expect(within(field as HTMLElement).getByText('Noch offen')).toBeTruthy();
+  await act(async () =>
+    complete(Response.json({ ...contact, name: 'First', version: 2 })),
+  );
+  expect((name as HTMLInputElement).value).toBe('Second');
+  expect(within(field as HTMLElement).getByText('Noch offen')).toBeTruthy();
+  fireEvent.keyDown(name, { key: 'Escape' });
+  expect((name as HTMLInputElement).value).toBe('First');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test('failed save keeps the draft visible beside the field', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      throw Error('offline');
+    }),
+  );
+  render(
+    <ContactInlineEditor
+      contact={contact}
+      csrfToken="synthetic"
+      onConfirmed={vi.fn()}
+    />,
+  );
+  const name = screen.getByLabelText('Name / Firma');
+  fireEvent.change(name, { target: { value: 'Copyable' } });
+  fireEvent.blur(name);
+  await waitFor(() =>
+    expect(
+      within(name.closest('.inline-field') as HTMLElement).getByText(
+        'Prüfung erforderlich',
+      ),
+    ).toBeTruthy(),
+  );
+  expect((name as HTMLInputElement).value).toBe('Copyable');
+  expect(
+    screen.getByRole('button', { name: 'Aktuellen Stand laden' }),
+  ).toBeTruthy();
+});
+
+test('only the most recently confirmed fields retain a saved label', async () => {
+  let version = 1;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, options?: RequestInit) =>
+      Response.json({
+        ...contact,
+        ...JSON.parse(String(options?.body)),
+        version: ++version,
+      }),
+    ),
+  );
+  render(
+    <ContactInlineEditor
+      contact={contact}
+      csrfToken="synthetic"
+      onConfirmed={vi.fn()}
+    />,
+  );
+  const name = screen.getByLabelText('Name / Firma');
+  const city = screen.getByLabelText('Ort');
+  fireEvent.change(name, { target: { value: 'Changed' } });
+  fireEvent.blur(name);
+  await waitFor(() =>
+    expect(
+      within(name.closest('.inline-field') as HTMLElement).getByText(
+        'Gespeichert',
+      ),
+    ).toBeTruthy(),
+  );
+  fireEvent.change(city, { target: { value: 'Fictional town' } });
+  fireEvent.blur(city);
+  await waitFor(() =>
+    expect(
+      within(city.closest('.inline-field') as HTMLElement).getByText(
+        'Gespeichert',
+      ),
+    ).toBeTruthy(),
+  );
+  expect(
+    within(name.closest('.inline-field') as HTMLElement).queryByText(
+      'Gespeichert',
+    ),
+  ).toBeNull();
 });

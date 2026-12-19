@@ -57,12 +57,45 @@ export function mailDeliveryFailureText(code: string | null): string {
     case 'encryption_unavailable':
       return 'Das Passwort des E-Mail-Kontos ist nicht lesbar. Bitte den Betrieb prüfen.';
     case 'provider_uncertain':
-      return 'Die Verbindung brach während des Versands ab. Bitte im Postfach unter „Gesendet“ prüfen, ob die Mail angekommen ist.';
+      return 'Die Verbindung brach während des Versands ab. Bitte Empfänger, Betreff und Zeitpunkt im Gesendet-Ordner deines Mailprogramms prüfen. Ein fehlender Eintrag hier bestätigt keinen fehlgeschlagenen Versand.';
     case null:
       return 'Ohne Fehlercode.';
     default:
       return 'Fehlercode: ' + code;
   }
+}
+
+export function deliveryAction(
+  code: string | null,
+  uncertain: boolean,
+  id: string,
+) {
+  if (uncertain)
+    return { label: 'In Gesendet prüfen', href: '#postfach?folder=sent' };
+  const label =
+    code === 'provider_recipient_rejected'
+      ? 'Adresse korrigieren'
+      : code === 'attachment_unavailable'
+        ? 'Anhang ersetzen'
+        : 'Mail überarbeiten';
+  return { label, href: '#postfach?message=' + encodeURIComponent(id) };
+}
+
+export function DeliveryAction({
+  code,
+  uncertain,
+  id,
+}: {
+  code: string | null;
+  uncertain: boolean;
+  id: string;
+}) {
+  const action = deliveryAction(code, uncertain, id);
+  return (
+    <a className="tertiary-action" href={action.href}>
+      {action.label}
+    </a>
+  );
 }
 
 const inFlight = (row: MailRow) =>
@@ -341,22 +374,23 @@ export function EventMails({
                 </div>
                 {(row.sendState === 'failed' ||
                   row.sendState === 'uncertain') && (
-                  <p className="event-mail-error">
-                    {mailDeliveryFailureText(row.sendErrorCode)}
-                  </p>
+                  <div className="event-mail-error">
+                    <p>{mailDeliveryFailureText(row.sendErrorCode)}</p>
+                    <DeliveryAction
+                      code={row.sendErrorCode}
+                      uncertain={row.sendState === 'uncertain'}
+                      id={row.id}
+                    />
+                  </div>
                 )}
-                {(row.sendState === 'failed' || row.sendState === 'none') && (
+                {row.sendState === 'none' && (
                   <button
                     type="button"
                     className="secondary-action"
                     disabled={busy !== ''}
                     onClick={() => void resend(row)}
                   >
-                    {busy === row.id
-                      ? 'Wird eingereiht …'
-                      : row.sendState === 'none'
-                        ? 'Jetzt senden'
-                        : 'Erneut senden'}
+                    {busy === row.id ? 'Wird eingereiht …' : 'Jetzt senden'}
                   </button>
                 )}
                 {planned(row) && (

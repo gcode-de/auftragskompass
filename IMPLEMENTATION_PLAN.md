@@ -8,6 +8,110 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-57 (Kommunikation) – `feat: simplify delivery recovery`.
+      Fehlgeschlagene Mails gezielt im Editor korrigieren, unklare Zustellung
+      im Gesendet-Ordner prüfen. Abnahme sind erhaltene Inhalte und kein
+      automatischer Neuversand.
+
+- [x] DESIGN-56 (Kommunikation) – `feat: simplify message assignment`.
+      Eventvorschläge mit Datum, Ort und Kontakt unterscheiden. Adresstreffer
+      nur manuell zuweisen und die Nachricht nach Zuordnung geöffnet halten.
+
+- [x] DESIGN-55 (Kommunikation) – `feat: simplify message sending`.
+      Empfänger, Kopien, Zeit und Anhänge vor dem Versand zusammenfassen.
+      Veraltete Vorschauen kennzeichnen und Platzhalter direkt erreichbar machen.
+      Unklare Versandaufträge gegen doppelte Ausführung schützen.
+
+- [x] DESIGN-54 (Kommunikation) – `feat: simplify mailbox attachments`.
+      Gemeinsame Anhangsauswahl für neue Mail, Antwort und Entwurf.
+      Abnahme sind erhaltene Anhänge beim Wiederöffnen und isolierte Eventdateien.
+
+- [x] DESIGN-53 (Aufgaben) – `feat: simplify task rescheduling`.
+      Einzelne offene manuelle Aufgaben direkt am Datum verschieben. Morgen,
+      nächsten Werktag (Mo–Fr) oder Datum wählen, Datum bestätigen und geschützt
+      zurücknehmen. Automatische und wiederkehrende Aufgaben bleiben getrennt.
+
+- [x] DESIGN-52 (Dokumente) – `feat: simplify receivables work queue`.
+      Offene oder überfällige Rechnungen aus der gefilterten Liste bearbeiten.
+      Reihenfolge, Fristen, Nachrichten und ungeklärte Zahlungen sichtbar halten.
+
+- [x] DESIGN-51 (Dokumente) – `feat: simplify payment entry`.
+      Rechnungsnummer, offenen Betrag, Eingabe und Rest vor dem Speichern
+      gemeinsam zeigen. Verdächtige Beträge und mögliche Dopplungen markieren.
+      Nach unklarer Antwort den Zahlungsstand neu laden und prüfen lassen.
+
+- [x] DESIGN-50 (Dokumente) – `feat: simplify document follow-ups`.
+      Folgebelege am Ausgangsbeleg öffnen und erlaubte Folgeaktionen mit
+      Begründung anbieten. Abnahme sind vorhandene Rechnungen ohne Neuanlage
+      sowie gesperrte Wege ohne Umgehung bestehender Prüfungen.
+
+- [x] DESIGN-49 (Disposition) – `feat: plan callbacks with resource holds`.
+      Beim Vormerken optional eine datierte Wiedervorlage mit Kanal anlegen.
+      Abnahme sind getrennte Fristen und keine doppelten Aufgaben bei Wiederholung.
+
+- [x] DESIGN-48 (Eventakte) – `feat: preview event schedule changes`.
+      Betroffene Ressourcen vor Terminänderung mit Puffern und manuellen Zeiten
+      prüfen. Übernahme ausdrücklich bestätigen, Konflikte und Entwurf erhalten.
+
+- [x] DESIGN-47 (Eventanlage) – `feat: simplify event contact selection`.
+      Weitere Kontakte einzeln suchen, hinzufügen und entfernen. Hauptkontakt
+      schützen und mögliche Dubletten vor dem Anlegen zur Auswahl anbieten.
+      Abnahme sind Auswahl ohne Zusatztaste und Erhalt des Evententwurfs.
+
+- [x] DESIGN-46 (Eventakte) – `feat: suggest the next event action`.
+      Einen begründeten nächsten Schritt und aufklappbare offene Punkte aus
+      gespeicherten Zuständen zeigen. Aufgaben aus der Agenda gezielt öffnen,
+      Konflikte sichtbar halten und manuelle Priorisierung ermöglichen.
+      Abnahme sind gezielte Navigation und unveränderte Daten beim Öffnen.
+
+- [x] DESIGN-45 (Eventakte) – `feat: review website inquiries in event records`.
+      Original und aktuellen Stand für Datum, Ort, Paket und Kontakt gemeinsam
+      prüfen. Eindeutige Werte ausdrücklich übernehmen, offene Angaben für
+      eine freiwillige Nachfrage zusammenstellen. Bestehende Events verwenden.
+      Abnahme sind Vergleich, geschützte Übernahme und unveränderte Originale.
+
+- [x] DESIGN-44 (Disposition) – `feat: suggest available event resources`.
+      Verknüpfte Produktpositionen als unverbindliche Auswahl vorschlagen.
+      Abnahme sind eindeutige Verfügbarkeit, erhaltene manuelle Auswahl und
+      ausdrückliches Speichern ohne Reservierung beim Öffnen.
+
+- [x] DESIGN-43 (Abläufe / NF-09) – `feat: simplify workflow steps and preview impact`.
+      Schritte kompakt bearbeiten und Auswirkungen auf bestehende offene
+      Aufgaben vor dem Speichern mandantensicher anzeigen. Entfernte Schritte
+      und fehlgeschlagene Vorschauen ausdrücklich erklären.
+
+- [x] DESIGN-42 (Dokumente / NF-09) – `feat: save drafts before opening preview`.
+      Geänderte gültige Entwürfe mit einer Aktion speichern und die bestätigte
+      Version anzeigen. Optionen und offene Summen kennzeichnen, Konflikte
+      erhalten und Vorschaufehler ohne erneutes Speichern wiederholen.
+
+- [x] DESIGN-41 (Eventakte / NF-09) – `feat: show inline save state near edits`.
+      Kontakt- und Eventfelder lokal als offen, speichernd oder gespeichert
+      kennzeichnen. Fehler erhalten Eingaben, Escape verwirft nur offene
+      Eingaben. Notizen bleiben ausdrücklich speicherbar. Komponenten und
+      Chromium auf kleinen und großen Bildschirmen prüfen.
+
+- [x] DESIGN-40 (BKP023 / NF-09) – `feat: show individual mail upload results`.
+      Lokale Anhänge je Datei prüfen, sicher wiederholen oder entfernen.
+      Bekannte Gesamtgröße und unbekannte PDF-Größen anzeigen. Versand und
+      Entwurf während offener Uploads oder Fehler verhindern.
+
+- [x] DESIGN-39 (BKP023 / NF-09) – `feat: simplify selecting multiple mail attachments`.
+      Vorhandene Eventdateien, Dokumente und Bibliotheksdateien suchen, mehrere
+      markieren und gemeinsam anhängen. Pflicht-PDF und Direktwahl erhalten,
+      Abschluss auf kleinen Bildschirmen erreichbar halten.
+
+- [x] DESIGN-38 (BKP-Dateien / NF-09) – `feat: upload multiple files directly to an event`.
+      Dateien direkt in der Eventakte ablegen oder auswählen. Status je Datei
+      anzeigen, fehlgeschlagene Übertragungen sicher wiederholen und bestehende
+      Zuordnungen weiter anbieten.
+
+- [x] DESIGN-37 (UI-BKP-15 / RE-04–07 / NF-09) – `feat: simplify resource selection in the event record`.
+      Kompakte Auswahl mit Terminübersicht, sichtbarer Verfügbarkeit und
+      einzelnen Dispositionsdetails. Auswahl erhält geprüfte Zustände;
+      Zeitraumänderungen invalidieren nur betroffene Einheiten. Komponenten-
+      und Chromium-Prüfung mit vier Einheiten bei 320/390/1280 px.
+
 - [x] DESIGN-36 (BKP023 / BKP016 / NF-09) – `feat: put writing first in event and document mail dialogs`.
       Nachricht direkt nach dem Betreff in beiden Maildialogen. Auf 320 px
       mindestens 150 px Schreibfläche im ersten Dialogausschnitt. Vorlagen,

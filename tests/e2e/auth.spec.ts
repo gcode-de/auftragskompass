@@ -2162,6 +2162,12 @@ async function signInScenario(
     await expect(deposits.getByRole('listitem')).toHaveCount(1);
     // The rule is named, not implied away: the final invoice takes the billed
     // advances over, and until then every advance stays its own open claim.
+    const depositHints = deposits.locator('details').filter({
+      hasText: 'Hinweise zu Anzahlungen',
+    });
+    await expect(depositHints).toHaveJSProperty('open', false);
+    await depositHints.getByText('Hinweise zu Anzahlungen').click();
+    await expect(depositHints).toHaveJSProperty('open', true);
     await expect(
       deposits.getByText(/Verrechnung übernimmt die Schlussrechnung/),
     ).toBeVisible();
@@ -2527,8 +2533,9 @@ async function signInScenario(
     });
     await expect(paymentForm).toBeVisible();
     await expect(
-      paymentForm.getByText(/unveränderlicher Eingang/),
+      paymentForm.getByText(/können nicht geändert oder gelöscht/),
     ).toBeVisible();
+    await paymentForm.getByText('Hinweise zur Zahlung').click();
     await expect(paymentForm.getByText(/nie aus einem Ausdruck/)).toBeVisible();
     await expect(paymentForm.getByLabel('Zahlungsdatum')).toHaveValue(
       /^\d{4}-\d{2}-\d{2}$/,
@@ -3370,6 +3377,17 @@ async function signInScenario(
       .click();
     await expect(workflowPage.getByLabel('Name')).toBeFocused();
     await workflowPage.getByLabel('Anwenden').selectOption('manual');
+    const steps = workflowPage.getByRole('button', { name: /^Schritt \d+:/ });
+    await expect(steps).toHaveCount(9);
+    await steps.nth(1).click();
+    await expect(workflowPage.getByLabel('Titel', { exact: true })).toHaveCount(
+      1,
+    );
+    await expect(steps.nth(0)).toHaveAttribute('aria-expanded', 'false');
+    await steps.nth(1).click();
+    await expect(workflowPage.getByLabel('Titel', { exact: true })).toHaveCount(
+      0,
+    );
     expect(
       (await new AxeBuilder({ page }).include('.workflow-settings').analyze())
         .violations,
@@ -3384,6 +3402,10 @@ async function signInScenario(
       await workflowPage.screenshot({
         path: `tests/test-results/workflow-editor-${width}.png`,
       });
+      if (width === 390) {
+        const bounds = await workflowPage.boundingBox();
+        expect(bounds!.height).toBeLessThan(4000);
+      }
     }
     await page.setViewportSize({ width: 1280, height: 800 });
     await workflowPage.getByRole('button', { name: 'Ablauf anlegen' }).click();
@@ -5541,9 +5563,9 @@ async function signInScenario(
     ).toBeVisible();
     await expect(assignment.getByLabel(/UTC-Versatz/)).toHaveCount(0);
     const fb2 = assignment.getByRole('group', { name: /FB2 · Einheit 1/ });
-    await fb2.getByText(/^Erweitert: eigener Dispositionszeitraum/).click();
+    await fb2.getByText('Zeitraum & Details', { exact: true }).click();
     await expect(fb2.getByLabel('Zeitraum: FB2 · Einheit 1')).toBeVisible();
-    await fb2.getByText(/^Erweitert: eigener Dispositionszeitraum/).click();
+    await fb2.getByText('Zeitraum & Details', { exact: true }).click();
     // H037/BKP014.1: the card names the stored day and time window explicitly.
     const resourceRow = events
       .locator('li.event-card')
@@ -6209,6 +6231,10 @@ async function signInScenario(
     await review
       .getByLabel('Glamour-Paket · Einheit 1 zuweisen', { exact: true })
       .check();
+    await review
+      .getByRole('group', { name: 'FB2 · Einheit 1' })
+      .getByText('Zeitraum & Details', { exact: true })
+      .click();
     await review
       .getByRole('button', {
         name: 'Verfügbarkeit prüfen: FB2 · Einheit 1',
@@ -7070,9 +7096,15 @@ async function signInScenario(
       .getByRole('button', { name: 'Details', exact: true })
       .click();
     const original = websiteRecord.locator('details.website-inquiry');
-    await expect(original.locator('summary')).toHaveText('Website-Anfrage');
+    await expect(original.locator(':scope > summary')).toHaveText(
+      'Website-Anfrage',
+    );
     await expect(original).not.toHaveAttribute('open', '');
-    await original.locator('summary').click();
+    await original.locator(':scope > summary').click();
+    await expect(
+      original.getByRole('region', { name: 'Anfrage mit Event vergleichen' }),
+    ).toBeVisible();
+    await original.getByText('Vollständiges Original anzeigen').click();
     await expect(
       original.getByText('Fictional Website', { exact: true }),
     ).toBeVisible();

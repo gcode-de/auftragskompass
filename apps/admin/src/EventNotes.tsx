@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { InlineSaveState } from './InlineSaveState.js';
 import { Snackbar } from './Snackbar.js';
 import { MailBodyEditor } from './MailBodyEditor.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
@@ -40,7 +41,11 @@ export function EventNotes({
     [loadFailed, setLoadFailed] = useState(false),
     [draft, setDraft] = useState(''),
     [busy, setBusy] = useState(false),
+    [savingTarget, setSavingTarget] = useState<string | null>(null),
     [message, setMessage] = useState(''),
+    [failure, setFailure] = useState<{ target: string; text: string } | null>(
+      null,
+    ),
     [composerFocused, setComposerFocused] = useState(false),
     [editingId, setEditingId] = useState(''),
     [editDraft, setEditDraft] = useState('');
@@ -79,6 +84,9 @@ export function EventNotes({
   ) {
     setBusy(true);
     setMessage('');
+    setFailure(null);
+    const target = method === 'POST' ? 'new' : path.slice(1);
+    setSavingTarget(method === 'DELETE' ? null : target);
     try {
       const response = await fetch(
         '/api/v1/events/' + eventId + '/notes' + path,
@@ -95,22 +103,26 @@ export function EventNotes({
         const error = (await response.json().catch(() => null)) as {
           error?: string;
         } | null;
-        setMessage(
-          errors[error?.error ?? ''] ??
+        setFailure({
+          target,
+          text:
+            errors[error?.error ?? ''] ??
             'Die Notiz konnte nicht gespeichert werden. Bitte erneut versuchen.',
-        );
+        });
         return false;
       }
       setNotes((await response.json()) as Note[]);
       setMessage(done);
       return true;
     } catch {
-      setMessage(
-        'Verbindung fehlgeschlagen. Die Notizen bitte neu laden und prüfen.',
-      );
+      setFailure({
+        target,
+        text: 'Verbindung fehlgeschlagen. Die Notizen bitte neu laden und prüfen.',
+      });
       return false;
     } finally {
       setBusy(false);
+      setSavingTarget(null);
     }
   }
   async function add() {
@@ -177,12 +189,24 @@ export function EventNotes({
         />
         {expanded && (
           <div className="event-note-actions">
+            <InlineSaveState
+              state={
+                failure?.target === 'new'
+                  ? 'error'
+                  : savingTarget === 'new'
+                    ? 'saving'
+                    : draft.trim()
+                      ? 'pending'
+                      : undefined
+              }
+            />
+            {failure?.target === 'new' && <p role="alert">{failure.text}</p>}
             <button
               type="submit"
               className="primary-action"
               disabled={busy || !draft.trim()}
             >
-              Notiz speichern
+              Änderungen speichern
             </button>
             <button
               type="button"
@@ -190,6 +214,7 @@ export function EventNotes({
               disabled={busy}
               onClick={() => {
                 setDraft('');
+                setFailure(null);
                 setComposerFocused(false);
               }}
             >
@@ -199,6 +224,9 @@ export function EventNotes({
         )}
       </form>
       <Snackbar message={message} />
+      {failure && failure.target !== 'new' && failure.target !== editingId && (
+        <p role="alert">{failure.text}</p>
+      )}
       {loadFailed ? (
         <div role="alert">
           <p>Die Notizen konnten nicht geladen werden.</p>
@@ -260,6 +288,18 @@ export function EventNotes({
                     disabled={busy}
                   />
                   <div className="event-note-actions">
+                    <InlineSaveState
+                      state={
+                        failure?.target === note.id
+                          ? 'error'
+                          : savingTarget === note.id
+                            ? 'saving'
+                            : 'pending'
+                      }
+                    />
+                    {failure?.target === note.id && (
+                      <p role="alert">{failure.text}</p>
+                    )}
                     <button
                       type="button"
                       className="primary-action"
@@ -272,7 +312,10 @@ export function EventNotes({
                       type="button"
                       className="tertiary-action"
                       disabled={busy}
-                      onClick={() => setEditingId('')}
+                      onClick={() => {
+                        setEditingId('');
+                        setFailure(null);
+                      }}
                     >
                       Abbrechen
                     </button>

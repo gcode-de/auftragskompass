@@ -75,6 +75,33 @@ export function localDay(date: Date) {
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
+function zonedDay(date: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const part = (type: string) =>
+    parts.find((entry) => entry.type === type)!.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+export function nextTaskDay(today: string, working: boolean) {
+  const date = new Date(today + 'T00:00:00Z');
+  do {
+    date.setUTCDate(date.getUTCDate() + 1);
+  } while (working && (date.getUTCDay() === 0 || date.getUTCDay() === 6));
+  return date.toISOString().slice(0, 10);
+}
+function fullTaskDay(date: string) {
+  return new Intl.DateTimeFormat('de-DE', {
+    timeZone: 'UTC',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date(date + 'T00:00:00Z'));
+}
 function dayDifference(from: string, to: string) {
   return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 }
@@ -189,10 +216,14 @@ export function TaskBoard({
   csrfToken,
   eventId,
   active = true,
-  today = localDay(new Date()),
+  today: suppliedToday,
   onAction,
+  focusTask,
+  onMutation,
 }: {
   csrfToken: string;
+  focusTask?: { id: string; request: number } | null;
+  onMutation?: () => void;
   eventId?: string;
   active?: boolean;
   today?: string;
@@ -200,6 +231,16 @@ export function TaskBoard({
   onAction?: (request: ActionRequest) => void;
 }) {
   const id = useId();
+  const [timeZone, setTimeZone] = useState<string | null>(null);
+  const today =
+    suppliedToday ??
+    (timeZone ? zonedDay(new Date(), timeZone) : localDay(new Date()));
+  const [moving, setMoving] = useState<{ item: TaskItem; date: string } | null>(
+    null,
+  );
+  const [dateUndo, setDateUndo] = useState<{ task: Task; date: string } | null>(
+    null,
+  );
   const [items, setItems] = useState<TaskItem[] | null>(null),
     [status, setStatus] = useState<StatusFilter>('open'),
     [q, setQ] = useState(''),
@@ -235,11 +276,40 @@ export function TaskBoard({
         ? titleField.current
         : target === 'add'
           ? addButton.current
-          : document.getElementById(id + 'edit-' + target);
+          : document.getElementById(id + target);
     if (!element) return;
     focusNext.current = null;
     element.focus();
   });
+
+  const focusedTask = useRef<number | null>(null);
+  useEffect(() => {
+    if (!active || !focusTask || focusedTask.current === focusTask.request)
+      return;
+    setStatus('open');
+    setQ('');
+    setDue('all');
+    setOrigin('all');
+    setType('');
+  }, [active, focusTask]);
+  useEffect(() => {
+    if (
+      !active ||
+      !focusTask ||
+      focusedTask.current === focusTask.request ||
+      !items ||
+      status !== 'open' ||
+      q ||
+      due !== 'all' ||
+      origin !== 'all' ||
+      type
+    )
+      return;
+    const element = document.getElementById(id + 'edit-task:' + focusTask.id);
+    if (!element) return;
+    focusedTask.current = focusTask.request;
+    element.focus();
+  }, [active, focusTask, items, id, status, q, due, origin, type]);
 
   async function load(nextStatus = status) {
     const current = ++sequence.current;
@@ -257,6 +327,8 @@ export function TaskBoard({
         replies.map((reply) => reply.json()),
       )) as [Task[], ...Reminder[][]];
       if (current !== sequence.current) return;
+      const zone = replies[0]!.headers.get('x-tenant-time-zone');
+      if (zone) setTimeZone(zone);
       setItems([
         ...tasks.map(fromTask),
         ...reminders
@@ -272,16 +344,17 @@ export function TaskBoard({
   useEffect(() => {
     if (active) void load();
     // A new filter or a returning tab reads again; drafts stay untouched.
-  }, [active, status, eventId]);
+  }, [active, status, eventId, focusTask]);
   useAutoRefresh(
     () => {
       if (active) void load();
     },
-    () => busy || editing !== null,
+    () => busy || editing !== null || moving !== null,
   );
 
   async function setItemStatus(item: TaskItem, next: Status, undoable = true) {
     setBusy(true);
+    setDateUndo(null);
     setMessage('');
     try {
       const reply = item.reminder
@@ -319,6 +392,7 @@ export function TaskBoard({
               : `Wieder offen: ${item.title}.`,
         );
       }
+      onMutation?.();
       await load();
     } catch {
       setMessage('Speichern fehlgeschlagen. Bitte erneut versuchen.');
@@ -361,6 +435,7 @@ export function TaskBoard({
     else updateUrlSearch(Object.fromEntries(params), 'event-' + task.eventId);
   }
   async function tick(item: TaskItem, index: number) {
+    setDateUndo(null);
     const task = item.task!,
       action = task.action!,
       items = action.items!.map((entry, position) =>
@@ -381,6 +456,7 @@ export function TaskBoard({
         setUndo({ ...item, task: (await reply.json()) as Task });
         setMessage(`Erledigt: ${item.title}.`);
       }
+      if (reply.ok) onMutation?.();
       await load();
     } catch {
       setMessage('Speichern fehlgeschlagen. Bitte erneut versuchen.');
@@ -389,10 +465,50 @@ export function TaskBoard({
     }
   }
   async function revert() {
+    if (dateUndo) {
+      await changeDate(dateUndo.task, dateUndo.date, false);
+      return;
+    }
     if (undo) await setItemStatus(undo, 'open', false);
   }
 
+  async function changeDate(task: Task, date: string, remember = true) {
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      !Number.isFinite(Date.parse(date)) ||
+      new Date(date).toISOString().slice(0, 10) !== date ||
+      date === task.dueDate
+    )
+      return;
+    setBusy(true);
+    setUndo(null);
+    setDateUndo(null);
+    try {
+      const reply = await save(task, { dueDate: date });
+      if (reply.status === 409) {
+        setMessage('Inzwischen geändert. Die Liste ist neu geladen.');
+      } else {
+        if (!reply.ok) throw new Error('save');
+        const saved = (await reply.json()) as Task;
+        if (remember) setDateUndo({ task: saved, date: task.dueDate });
+        setMessage(`Fälligkeit geändert: ${task.title}.`);
+        onMutation?.();
+      }
+      setMoving(null);
+      await load();
+      focusNext.current = 'date-task:' + task.id;
+    } catch {
+      setMessage(
+        'Speichern fehlgeschlagen. Bitte die Liste neu laden und prüfen.',
+      );
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function openForm(item: TaskItem | 'new') {
+    setMoving(null);
     setEditing(item);
     setFormError('');
     setDraft(
@@ -418,7 +534,8 @@ export function TaskBoard({
     const item = editing;
     setEditing(null);
     setFormError('');
-    focusNext.current = item === 'new' || item === null ? 'add' : item.key;
+    focusNext.current =
+      item === 'new' || item === null ? 'add' : 'edit-' + item.key;
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -469,6 +586,8 @@ export function TaskBoard({
         editing === 'new' ? 'Aufgabe angelegt.' : 'Aufgabe gespeichert.',
       );
       setUndo(null);
+      setDateUndo(null);
+      onMutation?.();
       await load();
       closeForm();
     } catch {
@@ -683,6 +802,7 @@ export function TaskBoard({
             onApplied={async (text) => {
               setMessage(text);
               setUndo(null);
+              setDateUndo(null);
               await load();
             }}
           />
@@ -804,7 +924,7 @@ export function TaskBoard({
       )}
       <p role="status" className="task-status">
         {message}
-        {undo && (
+        {(undo || dateUndo) && (
           <>
             {' '}
             <button
@@ -878,14 +998,66 @@ export function TaskBoard({
                     }
                   />
                   <div className="task-body">
-                    <p className="task-title">{item.title}</p>
+                    <p className="task-title">
+                      {!eventId && item.eventId && item.task && open ? (
+                        <a
+                          href={`?ta_area=tasks&ta_task=${item.task.id}#event-${item.eventId}`}
+                          onClick={(event) => {
+                            if (
+                              event.button !== 0 ||
+                              event.metaKey ||
+                              event.ctrlKey ||
+                              event.shiftKey ||
+                              event.altKey
+                            )
+                              return;
+                            event.preventDefault();
+                            updateUrlSearch(
+                              { ta_area: 'tasks', ta_task: item.task!.id },
+                              'event-' + item.eventId,
+                            );
+                          }}
+                        >
+                          {item.title}
+                        </a>
+                      ) : (
+                        item.title
+                      )}
+                    </p>
                     {item.description && (
                       <p className="task-description">{item.description}</p>
                     )}
                     <p className="task-meta">
-                      <span className={overdue ? 'task-overdue' : undefined}>
-                        {dueLabel(item, today)}
-                      </span>
+                      {open &&
+                      item.task &&
+                      !item.workflowName &&
+                      item.task.repeatMax === null ? (
+                        <button
+                          id={id + 'date-' + item.key}
+                          type="button"
+                          className={
+                            'task-date-trigger' +
+                            (overdue ? ' task-overdue' : '')
+                          }
+                          aria-label={`${dueLabel(item, today)} · Fälligkeit ändern: ${item.title}`}
+                          aria-expanded={moving?.item.key === item.key}
+                          disabled={busy || editing !== null}
+                          onClick={() =>
+                            setMoving(
+                              moving?.item.key === item.key
+                                ? null
+                                : { item, date: item.dueDate },
+                            )
+                          }
+                        >
+                          {dueLabel(item, today)}{' '}
+                          <span aria-hidden="true">▾</span>
+                        </button>
+                      ) : (
+                        <span className={overdue ? 'task-overdue' : undefined}>
+                          {dueLabel(item, today)}
+                        </span>
+                      )}
                       {!eventId &&
                         (item.eventId ? (
                           <a href={'#event-' + item.eventId}>
@@ -921,6 +1093,83 @@ export function TaskBoard({
                         </span>
                       )}
                     </p>
+                    {moving?.item.key === item.key && (
+                      <div
+                        className="task-date-editor"
+                        aria-label={`Fälligkeit für ${item.title}`}
+                      >
+                        <div className="task-date-options">
+                          <button
+                            type="button"
+                            className="tertiary-action"
+                            onClick={() =>
+                              setMoving({
+                                ...moving,
+                                date: nextTaskDay(today, false),
+                              })
+                            }
+                          >
+                            Morgen
+                          </button>
+                          <button
+                            type="button"
+                            className="tertiary-action"
+                            onClick={() =>
+                              setMoving({
+                                ...moving,
+                                date: nextTaskDay(today, true),
+                              })
+                            }
+                          >
+                            Nächster Werktag (Mo–Fr)
+                          </button>
+                          <label>
+                            Datum
+                            <input
+                              type="date"
+                              value={moving.date}
+                              onChange={(event) =>
+                                setMoving({
+                                  ...moving,
+                                  date: event.target.value,
+                                })
+                              }
+                            />
+                          </label>
+                        </div>
+                        {moving.date &&
+                          /^\d{4}-\d{2}-\d{2}$/.test(moving.date) &&
+                          Number.isFinite(Date.parse(moving.date)) && (
+                            <p>{fullTaskDay(moving.date)}</p>
+                          )}
+                        <div className="task-date-options">
+                          <button
+                            type="button"
+                            className="primary-action"
+                            disabled={
+                              busy ||
+                              !moving.date ||
+                              moving.date === item.dueDate
+                            }
+                            onClick={() =>
+                              void changeDate(item.task!, moving.date)
+                            }
+                          >
+                            Datum übernehmen
+                          </button>
+                          <button
+                            type="button"
+                            className="tertiary-action"
+                            onClick={() => {
+                              setMoving(null);
+                              focusNext.current = 'date-' + item.key;
+                            }}
+                          >
+                            Abbrechen
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     {action?.kind === 'checklist' && (
                       <ul
                         className="task-checklist"

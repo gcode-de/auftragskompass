@@ -506,6 +506,69 @@ test('event API validates schedule, prevents unauthenticated access and rolls ba
     const booked = await create({ ...simple, status: 'booked' });
     expect(booked.statusCode).toBe(201);
     expect(booked.json().status).toBe('booked');
+    const suggestionUrl =
+      '/api/v1/events/' + booked.json().id + '/resource-suggestions';
+    expect((await app.inject(suggestionUrl)).statusCode).toBe(401);
+    expect((await app.inject({ url: suggestionUrl, cookies })).json()).toEqual({
+      documents: [],
+      products: [],
+      wish: null,
+    });
+    const productId = randomUUID(),
+      templateId = randomUUID(),
+      documentId = randomUUID();
+    const resourceId = (
+      await pool.query(
+        "SELECT id FROM resources WHERE tenant_id=$1 AND code='FB1'",
+        [tenantId],
+      )
+    ).rows[0].id;
+    await pool.query(
+      `INSERT INTO products(tenant_id,id,name,description,unit,price_minor,price_basis,tax_basis_points,state,position)
+      VALUES($1,$2,'Fiktives Produkt','','Stück',0,'gross',0,'active',0)`,
+      [tenantId, productId],
+    );
+    await pool.query(
+      'INSERT INTO resource_products(tenant_id,resource_id,product_id) VALUES($1,$2,$3)',
+      [tenantId, resourceId, productId],
+    );
+    await pool.query(
+      `INSERT INTO document_templates(tenant_id,id,kind,name,subject,intro_text,outro_text,state)
+      VALUES($1,$2,'offer','Fiktive Vorlage','','','', 'active')`,
+      [tenantId, templateId],
+    );
+    await pool.query(
+      `INSERT INTO documents(tenant_id,id,kind,template_id,event_id,issued_at)
+      VALUES($1,$2,'offer',$3,$4,now())`,
+      [tenantId, documentId, templateId, booked.json().id],
+    );
+    await pool.query(
+      `INSERT INTO document_lines(tenant_id,document_id,id,position,product_id,description,quantity,unit,unit_price_minor,tax_basis_points)
+      VALUES($1,$2,$3,0,$4,'Fiktiv',2,'Stück',0,0)`,
+      [tenantId, documentId, randomUUID(), productId],
+    );
+    const suggested = await app.inject({ url: suggestionUrl, cookies });
+    expect(suggested.statusCode).toBe(200);
+    expect(suggested.json()).toMatchObject({
+      documents: [{ id: documentId, demand: [{ resourceId, quantity: 2 }] }],
+      products: [{ id: productId, demand: [{ resourceId, quantity: 1 }] }],
+    });
+    await pool.query(
+      "UPDATE products SET state='archived' WHERE tenant_id=$1 AND id=$2",
+      [tenantId, productId],
+    );
+    expect(
+      (await app.inject({ url: suggestionUrl, cookies })).json(),
+    ).toMatchObject({ documents: [], products: [] });
+    expect(
+      (
+        await app.inject({
+          url: '/api/v1/events/' + randomUUID() + '/resource-suggestions',
+          cookies,
+        })
+      ).statusCode,
+    ).toBe(404);
+
     expect(
       (await create({ ...simple, eventTypeId: randomUUID() })).statusCode,
     ).toBe(400);
@@ -670,6 +733,13 @@ test('event API validates schedule, prevents unauthenticated access and rolls ba
     expect(detailNotes.json().event.notesHtml).toBe(
       savedNotes.json().notesHtml,
     );
+    expect(detailNotes.json().event.resources).toEqual({
+      units: [],
+      assigned: 0,
+      booked: 0,
+      hold: 0,
+      conflict: false,
+    });
     const staleNotes = await notesPut(noteEvent.json().id, 1, {
       notesHtml: '<p>Fictional stale</p>',
     });
@@ -1737,6 +1807,12 @@ test('the event list projects assigned units and marks stale, archived and overl
       (row: { name: string }) => row.name === 'Fictional event with one box',
     );
     expect(wire.resources).toEqual(summary('Fictional event with one box'));
+    const detail = await app.inject({
+      url: '/api/v1/events/' + wire.id,
+      cookies: { '__Host-ak-session': 'synthetic-projection-units' },
+    });
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json().event.resources).toEqual(wire.resources);
     expect(Object.keys(wire.resources.units[0]).sort()).toEqual([
       'code',
       'conflict',
@@ -1910,4 +1986,375 @@ test('the resident list reads the reservations once for one and for fifty events
     pool.query = query;
     await app.close();
   }
+});
+
+test('event detail reads only open tasks for the event without changing them', async () => {
+  const repo = eventRepository(pool, tenantId);
+  const event = await repo.save(actorId, {
+    ...input,
+    primaryContactId: null,
+    additionalContactIds: [],
+    eventTypeId: null,
+    packageId: null,
+    locationId: null,
+    eventDate: null,
+    startsAt: null,
+    endsAt: null,
+  });
+  const task = await pool.query<{ id: string }>(
+    `INSERT INTO tasks (tenant_id, event_id, title, due_date, created_by)
+     VALUES ($1, $2, 'Fiktive Aufgabe', '2031-07-01', $3) RETURNING id`,
+    [tenantId, event.id, actorId],
+  );
+  expect((await repo.detail(event.id)).openTasks).toEqual([
+    { id: task.rows[0]!.id, title: 'Fiktive Aufgabe', dueDate: '2031-07-01' },
+  ]);
+  await pool.query(
+    "UPDATE tasks SET status='done', resolved_at=now(), resolved_by=$1 WHERE tenant_id=$2 AND id=$3",
+    [actorId, tenantId, task.rows[0]!.id],
+  );
+  expect((await repo.detail(event.id)).openTasks).toEqual([]);
+});
+
+test('schedule preview is read-only and a competing reservation prevents atomic adoption', async () => {
+  const config = {
+    origin: 'https://admin.example.invalid',
+    tenantId,
+    clientId: 'synthetic',
+    clientSecret: 'synthetic',
+  };
+  const app = createHealthServer(
+    loadRuntimeConfig(
+      {
+        AK_DB_HOST: 'synthetic',
+        AK_DB_NAME: 'synthetic',
+        AK_DB_USER: 'synthetic',
+        AK_DB_PASSWORD_FILE: 'synthetic',
+        AK_LOG_LEVEL: 'silent',
+      },
+      () => 'synthetic-long-secret',
+    ),
+    { database: async () => true, worker: async () => true },
+  );
+  await registerAuth(
+    app,
+    pool,
+    config,
+    (await syntheticGoogle(config)).provider,
+  );
+  registerEventRoutes(app, pool, tenantId);
+  const cookies = { '__Host-ak-session': 'synthetic-events' };
+  const headers = {
+    origin: config.origin,
+    'x-csrf-token': digest('csrf:synthetic-events'),
+  };
+  const repo = eventRepository(pool, tenantId);
+  const resource = await resourceRepository(pool, tenantId).save(actorId, {
+    name: 'Fictional preview box',
+    code: 'SYN-PREVIEW',
+    category: 'Fictional equipment',
+    description: '',
+    quantity: 2,
+    beforeDays: 1,
+    afterDays: 1,
+    blocked: false,
+    state: 'active',
+    position: 0,
+  });
+  const units = await reservationRepository(pool, tenantId).units(resource.id);
+  const base = {
+    ...input,
+    status: 'booked' as const,
+    eventDate: '2033-06-10',
+    startsAt: null,
+    endsAt: null,
+    eventTypeId: null,
+    packageId: null,
+    locationId: null,
+    primaryContactId: null,
+    additionalContactIds: [],
+  };
+  const initial = await repo.save(actorId, base);
+  const event = await repo.save(actorId, base, initial.id, initial.version, [
+    { unitId: units[0]!.id, periodSource: 'event' },
+    {
+      unitId: units[1]!.id,
+      periodSource: 'manual',
+      baseStart: '2033-06-10T08:00:00Z',
+      baseEnd: '2033-06-10T10:00:00Z',
+    },
+  ]);
+  const other = await repo.save(actorId, { ...base, eventDate: '2033-06-20' });
+  await repo.save(
+    actorId,
+    { ...base, eventDate: '2033-06-20' },
+    other.id,
+    other.version,
+    [{ unitId: units[0]!.id, periodSource: 'event' }],
+  );
+  const url = '/api/v1/events/' + event.id + '/schedule-preview';
+  const payload = {
+    version: event.version,
+    eventDate: '2033-06-20',
+    startsAt: null,
+    endsAt: null,
+    followUnitIds: [],
+  };
+  try {
+    expect(
+      (await app.inject({ method: 'POST', url, payload })).statusCode,
+    ).toBe(401);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url,
+          cookies,
+          headers,
+          payload: { ...payload, version: 999 },
+        })
+      ).statusCode,
+    ).toBe(409);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url,
+          cookies,
+          headers,
+          payload: { ...payload, followUnitIds: [units[0]!.id] },
+        })
+      ).statusCode,
+    ).toBe(400);
+    const response = await app.inject({
+      method: 'POST',
+      url,
+      cookies,
+      headers,
+      payload,
+    });
+    expect(response.statusCode).toBe(200);
+    const preview = response.json();
+    expect(preview.units).toHaveLength(2);
+    expect(
+      preview.units.find((u: { unitId: string }) => u.unitId === units[0]!.id),
+    ).toMatchObject({ available: false, beforeDays: 1, afterDays: 1 });
+    expect(
+      preview.units.find((u: { unitId: string }) => u.unitId === units[1]!.id),
+    ).toMatchObject({ available: true, periodSource: 'manual' });
+    expect(preview.units[0].conflicts[0]).not.toHaveProperty('eventId');
+    expect((await repo.detail(event.id)).event.version).toBe(event.version);
+    await expect(
+      repo.save(
+        actorId,
+        { ...base, eventDate: payload.eventDate },
+        event.id,
+        event.version,
+        preview.assignments,
+        true,
+      ),
+    ).rejects.toThrow('resource_conflict');
+    expect((await repo.detail(event.id)).event.eventDate).toBe(base.eventDate);
+    const timed = await app.inject({
+      method: 'POST',
+      url,
+      cookies,
+      headers,
+      payload: {
+        ...payload,
+        startsAt: '2033-06-20T08:00:00Z',
+        endsAt: '2033-06-20T10:00:00Z',
+      },
+    });
+    expect(timed.statusCode).toBe(200);
+    expect(timed.json().units[0]).toMatchObject({
+      startsAt: '2033-06-19T08:00:00.000Z',
+    });
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/v1/events/' + randomUUID() + '/schedule-preview',
+          cookies,
+          headers,
+          payload,
+        })
+      ).statusCode,
+    ).toBe(404);
+    const follow = await app.inject({
+      method: 'POST',
+      url,
+      cookies,
+      headers,
+      payload: { ...payload, followUnitIds: [units[1]!.id] },
+    });
+    expect(follow.json().assignments[1]).toMatchObject({
+      periodSource: 'event',
+    });
+  } finally {
+    await app.close();
+  }
+});
+
+test('hold callbacks are validated, atomic and deduplicated without changing reservations', async () => {
+  const repo = eventRepository(pool, tenantId);
+  const box = await resourceRepository(pool, tenantId).save(actorId, {
+    name: 'Fictional callback box',
+    code: 'SYN-CALLBACK',
+    category: 'Fictional',
+    description: '',
+    quantity: 1,
+    beforeDays: 1,
+    afterDays: 1,
+    blocked: false,
+    state: 'active',
+    position: 0,
+  });
+  const unit = (await reservationRepository(pool, tenantId).units(box.id))[0]!;
+  const base = {
+    ...input,
+    status: 'option' as const,
+    eventDate: '2035-06-10',
+    startsAt: null,
+    endsAt: null,
+    primaryContactId: null,
+    additionalContactIds: [],
+    eventTypeId: null,
+    packageId: null,
+    locationId: null,
+  };
+  const initial = await repo.save(actorId, base);
+  const assignments = [{ unitId: unit.id, periodSource: 'event' as const }];
+  const callback = { date: '2035-06-08', channel: 'phone' as const };
+  await expect(
+    repo.save(actorId, base, initial.id, initial.version, assignments, false, {
+      ...callback,
+      date: '2035-02-30',
+    }),
+  ).rejects.toThrow('invalid_callback');
+  await expect(
+    repo.save(
+      actorId,
+      { ...base, status: 'booked' },
+      initial.id,
+      initial.version,
+      assignments,
+      false,
+      callback,
+    ),
+  ).rejects.toThrow('invalid_callback');
+  await expect(
+    repo.save(actorId, base, initial.id, initial.version, [], false, callback),
+  ).rejects.toThrow('invalid_callback');
+  const config = {
+    origin: 'https://admin.example.invalid',
+    tenantId,
+    clientId: 'synthetic',
+    clientSecret: 'synthetic',
+  };
+  const app = createHealthServer(
+    loadRuntimeConfig(
+      {
+        AK_DB_HOST: 'synthetic',
+        AK_DB_NAME: 'synthetic',
+        AK_DB_USER: 'synthetic',
+        AK_DB_PASSWORD_FILE: 'synthetic',
+        AK_LOG_LEVEL: 'silent',
+      },
+      () => 'synthetic-long-secret',
+    ),
+    { database: async () => true, worker: async () => true },
+  );
+  await registerAuth(
+    app,
+    pool,
+    config,
+    (await syntheticGoogle(config)).provider,
+  );
+  registerEventRoutes(app, pool, tenantId);
+  const auth = {
+    cookies: { '__Host-ak-session': 'synthetic-events' },
+    headers: {
+      origin: config.origin,
+      'x-csrf-token': digest('csrf:synthetic-events'),
+    },
+  };
+  const url = '/api/v1/events/' + initial.id;
+  const payload = { ...base, version: initial.version, assignments, callback };
+  try {
+    const invalid = await app.inject({
+      method: 'PUT',
+      url,
+      ...auth,
+      payload: { ...payload, status: 'booked' },
+    });
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.json()).toEqual({ error: 'invalid_callback' });
+    const saved = await app.inject({ method: 'PUT', url, ...auth, payload });
+    expect(saved.statusCode).toBe(200);
+    const held = saved.json() as { id: string; version: number };
+    const detail = await app.inject({ method: 'GET', url, ...auth });
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json().openTasks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          title: 'Wiedervorlage · Telefon',
+          dueDate: callback.date,
+        }),
+      ]),
+    );
+    const retry = await app.inject({ method: 'PUT', url, ...auth, payload });
+    expect(retry.statusCode).toBe(409);
+    await pool.query(
+      "UPDATE reservations SET expires_at=$1 WHERE tenant_id=$2 AND event_id=$3 AND state='hold'",
+      ['2035-06-07T10:00:00Z', tenantId, held.id],
+    );
+    const availability = await app.inject({
+      method: 'GET',
+      url: url + '/availability',
+      ...auth,
+    });
+    expect(availability.statusCode).toBe(200);
+    expect(availability.json()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          unitId: unit.id,
+          selected: true,
+          expiresAt: '2035-06-07T10:00:00.000Z',
+        }),
+      ]),
+    );
+    const repeat = await app.inject({
+      method: 'PUT',
+      url,
+      ...auth,
+      payload: { ...payload, version: held.version },
+    });
+    expect(repeat.statusCode).toBe(200);
+  } finally {
+    await app.close();
+  }
+  const tasks = await pool.query(
+    'SELECT title, due_date::text FROM tasks WHERE tenant_id=$1 AND event_id=$2',
+    [tenantId, initial.id],
+  );
+  expect(tasks.rows).toEqual([
+    { title: 'Wiedervorlage · Telefon', due_date: '2035-06-08' },
+  ]);
+  const before = await pool.query(
+    'SELECT expires_at, state FROM reservations WHERE tenant_id=$1 AND event_id=$2',
+    [tenantId, initial.id],
+  );
+  await pool.query(
+    'UPDATE tasks SET due_date=$1 WHERE tenant_id=$2 AND event_id=$3',
+    ['2035-06-09', tenantId, initial.id],
+  );
+  const after = await pool.query(
+    'SELECT expires_at, state FROM reservations WHERE tenant_id=$1 AND event_id=$2',
+    [tenantId, initial.id],
+  );
+  expect(after.rows).toEqual(before.rows);
+  expect(after.rows).toEqual([
+    { expires_at: new Date('2035-06-07T10:00:00Z'), state: 'hold' },
+  ]);
 });

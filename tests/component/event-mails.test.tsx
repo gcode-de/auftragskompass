@@ -108,28 +108,16 @@ test('a failure turning up while the list is open is announced with its cause', 
   );
 });
 
-test('a failed mail names its cause and can be queued again', async () => {
-  let resent = false;
-  const fetcher = vi.fn(async (_url: string, init?: RequestInit) => {
-    if (init?.method === 'POST') {
-      resent = true;
-      return Response.json({}, { status: 201 });
-    }
-    return Response.json([
-      resent
-        ? mail({})
-        : mail({
-            sendState: 'failed',
-            sendErrorCode: 'provider_recipient_rejected',
-          }),
-      // Incoming mail belongs to the inbox, not to the delivery list.
+test('a failed mail names its cause and opens correction without sending', async () => {
+  const fetcher = vi.fn(async () =>
+    Response.json([
       mail({
-        id: '88888888-8888-4888-8888-888888888888',
-        direction: 'in',
-        subject: 'Eingang',
+        sendState: 'failed',
+        sendErrorCode: 'provider_recipient_rejected',
       }),
-    ]);
-  });
+      mail({ direction: 'in', subject: 'Eingang' }),
+    ]),
+  );
   vi.stubGlobal('fetch', fetcher);
   render(
     <EventMails eventId={eventId} csrfToken="csrf-token" active revision={0} />,
@@ -141,19 +129,12 @@ test('a failed mail names its cause and can be queued again', async () => {
       mailDeliveryFailureText('provider_recipient_rejected'),
     ),
   ).toBeTruthy();
-  fireEvent.click(within(row).getByRole('button', { name: 'Erneut senden' }));
   expect(
-    await screen.findByText('Mail erneut in der Warteschlange.'),
-  ).toBeTruthy();
-  expect(await screen.findByText('In der Warteschlange')).toBeTruthy();
-  const post = fetcher.mock.calls.find((call) => call[1]?.method === 'POST')!;
-  expect(post[0]).toBe(
-    '/api/v1/mail/messages/66666666-6666-4666-8666-666666666666/send',
-  );
-  expect((post[1]!.headers as Record<string, string>)['x-csrf-token']).toBe(
-    'csrf-token',
-  );
-  expect(JSON.parse(String(post[1]!.body)).idempotencyKey).toBeTruthy();
+    within(row)
+      .getByRole('link', { name: 'Adresse korrigieren' })
+      .getAttribute('href'),
+  ).toContain('message=');
+  expect(fetcher.mock.calls.every((call: unknown[]) => !call[1])).toBe(true);
 });
 
 test('a refused resend and a failed load are named', async () => {
@@ -170,10 +151,7 @@ test('a refused resend and a failed load are named', async () => {
   render(<EventMails eventId={eventId} csrfToken="csrf" active revision={0} />);
   // An unknown code is quoted, never hidden.
   expect(await screen.findByText('Fehlercode: x_new')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Erneut senden' }));
-  expect((await screen.findByRole('alert')).textContent).toContain(
-    'nicht erneut in die Warteschlange',
-  );
+  expect(screen.getByRole('link', { name: 'Mail überarbeiten' })).toBeTruthy();
   cleanup();
   vi.stubGlobal(
     'fetch',
@@ -459,4 +437,35 @@ test('a late answer for an earlier mail never replaces the chosen one', async ()
   expect(within(reader).getByText('Zweiter Text')).toBeTruthy();
   expect(within(reader).queryByText('Alter Text')).toBeNull();
   expect(within(reader).queryByRole('alert')).toBeNull();
+});
+
+test('delivery problems lead to correction or sent-folder review without sending', async () => {
+  const fetcher = vi.fn(async () =>
+    Response.json([
+      mail({
+        sendState: 'failed',
+        sendErrorCode: 'provider_recipient_rejected',
+      }),
+      mail({
+        id: '99999999-9999-4999-8999-999999999999',
+        sendState: 'uncertain',
+        sendErrorCode: 'provider_uncertain',
+      }),
+    ]),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <EventMails eventId={eventId} csrfToken="csrf-token" active revision={0} />,
+  );
+  const correction = await screen.findByRole('link', {
+    name: 'Adresse korrigieren',
+  });
+  expect(correction.getAttribute('href')).toContain('message=66666666');
+  expect(
+    screen
+      .getByRole('link', { name: 'In Gesendet prüfen' })
+      .getAttribute('href'),
+  ).toBe('#postfach?folder=sent');
+  expect(screen.queryByRole('button', { name: 'Erneut senden' })).toBeNull();
+  expect(fetcher.mock.calls.every((call: unknown[]) => !call[1])).toBe(true);
 });

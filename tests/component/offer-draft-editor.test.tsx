@@ -172,6 +172,7 @@ function setup(
     ) => Response | Promise<Response>;
     blankCreate?: () => Response | Promise<Response>;
     initialLoadFail?: boolean;
+    preview?: () => Response | Promise<Response>;
     finalize?: (body: unknown) => Response | Promise<Response>;
     eventDetail?: object;
     eventRemove?: () => Promise<Response>;
@@ -285,6 +286,12 @@ function setup(
       } as ReturnType<typeof blankDetail>;
       return Response.json(createdBlank);
     }
+    if (url === '/api/v1/documents/doc-1/preview')
+      return options.preview
+        ? options.preview()
+        : new Response('%PDF-fictional', {
+            headers: { 'content-type': 'application/pdf' },
+          });
     if (url === '/api/v1/documents/doc-1' && method === 'GET') {
       getAttempts += 1;
       if (options.detailGet) return options.detailGet();
@@ -514,8 +521,8 @@ test('a draft opens focused with editable saved positions and previews only pers
     within(head as HTMLElement).getByRole('button', { name: 'Speichern' }),
   ).toHaveProperty('disabled', false);
   expect(
-    screen.getByText('Bitte zuerst speichern, damit die Vorschau stimmt.'),
-  ).toBeTruthy();
+    screen.getAllByRole('button', { name: 'Speichern und Vorschau' }),
+  ).toHaveLength(2);
   expect(
     screen.getByRole('button', { name: 'Angebot Entwurf finalisieren' }),
   ).toHaveProperty('disabled', true);
@@ -4272,4 +4279,217 @@ test('a delivery note edits quantities without price, discount or totals', async
   ).toBeNull();
   expect(screen.queryByRole('group', { name: /Gesamtrabatt/ })).toBeNull();
   expect(screen.queryByRole('group', { name: /Summen/ })).toBeNull();
+});
+
+test('changed drafts offer save and preview at both editor actions', async () => {
+  setup();
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  fireEvent.change(await screen.findByLabelText('Betreff'), {
+    target: { value: 'Fiktiver neuer Betreff' },
+  });
+  expect(
+    screen.getAllByRole('button', { name: 'Speichern und Vorschau' }),
+  ).toHaveLength(2);
+});
+
+function mockPreviewWindow() {
+  const popup = {
+    opener: {},
+    closed: false,
+    location: { href: '' },
+    close: vi.fn(),
+  };
+  vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+  vi.stubGlobal(
+    'URL',
+    Object.assign(class extends URL {}, {
+      createObjectURL: vi.fn(() => 'blob:fictional-preview'),
+      revokeObjectURL: vi.fn(),
+    }),
+  );
+  return popup;
+}
+
+test('preview waits for save and verifies the version before opening', async () => {
+  const popup = mockPreviewWindow();
+  let confirm!: (response: Response) => void;
+  const { calls } = setup({
+    put: () =>
+      new Promise((resolve) => {
+        confirm = resolve;
+      }),
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  fireEvent.change(await screen.findByLabelText('Betreff'), {
+    target: { value: 'Fiktiv geändert' },
+  });
+  fireEvent.click(
+    screen.getAllByRole('button', { name: 'Speichern und Vorschau' })[0]!,
+  );
+  expect(calls.some((c) => c.url.endsWith('/preview'))).toBe(false);
+  confirm(
+    Response.json({ ...detail(), subject: 'Fiktiv geändert', version: 2 }),
+  );
+  await waitFor(() =>
+    expect(popup.location.href).toBe('blob:fictional-preview'),
+  );
+  expect(calls.slice(-2).map((c) => c.url)).toEqual([
+    '/api/v1/documents/doc-1/preview',
+    '/api/v1/documents/doc-1',
+  ]);
+});
+
+test('a conflict closes the preview window and preserves the draft', async () => {
+  const popup = mockPreviewWindow();
+  const { calls } = setup({ put: () => Response.json({}, { status: 409 }) });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  fireEvent.change(await screen.findByLabelText('Betreff'), {
+    target: { value: 'Fiktiv geändert' },
+  });
+  fireEvent.click(
+    screen.getAllByRole('button', { name: 'Speichern und Vorschau' })[1]!,
+  );
+  await screen.findByText(/zwischenzeitlich geändert/);
+  expect(fieldValue('Betreff')).toBe('Fiktiv geändert');
+  expect(popup.close).toHaveBeenCalled();
+  expect(calls.some((c) => c.url.endsWith('/preview'))).toBe(false);
+});
+
+test('preview failure retries without a second write', async () => {
+  const popup = mockPreviewWindow();
+  let attempt = 0;
+  const { calls } = setup({
+    preview: () =>
+      ++attempt === 1
+        ? new Response(null, { status: 503 })
+        : new Response('%PDF-fictional', {
+            headers: { 'content-type': 'application/pdf' },
+          }),
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  fireEvent.change(await screen.findByLabelText('Betreff'), {
+    target: { value: 'Fiktiv geändert' },
+  });
+  fireEvent.click(
+    screen.getAllByRole('button', { name: 'Speichern und Vorschau' })[1]!,
+  );
+  await screen.findAllByRole('button', { name: 'Vorschau erneut versuchen' });
+  fireEvent.click(
+    screen.getAllByRole('button', { name: 'Vorschau erneut versuchen' })[0]!,
+  );
+  await waitFor(() =>
+    expect(popup.location.href).toBe('blob:fictional-preview'),
+  );
+  expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
+});
+
+test('a changed server version never opens the preview', async () => {
+  const popup = mockPreviewWindow();
+  let reads = 0;
+  setup({
+    detailGet: () =>
+      Response.json({ ...detail(), version: ++reads === 1 ? 1 : 9 }),
+  });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  fireEvent.change(await screen.findByLabelText('Betreff'), {
+    target: { value: 'Fiktiv geändert' },
+  });
+  fireEvent.click(
+    screen.getAllByRole('button', { name: 'Speichern und Vorschau' })[0]!,
+  );
+  await screen.findAllByRole('button', { name: 'Vorschau erneut versuchen' });
+  expect(popup.close).toHaveBeenCalled();
+  expect(popup.location.href).toBe('');
+});
+
+test('blocked popups offer a verified PDF link', async () => {
+  mockPreviewWindow();
+  vi.spyOn(window, 'open').mockReturnValue(null);
+  setup();
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  fireEvent.change(await screen.findByLabelText('Betreff'), {
+    target: { value: 'Fiktiv geändert' },
+  });
+  fireEvent.click(
+    screen.getAllByRole('button', { name: 'Speichern und Vorschau' })[0]!,
+  );
+  expect(
+    (
+      await screen.findByRole('link', { name: 'PDF-Vorschau öffnen' })
+    ).getAttribute('href'),
+  ).toBe('blob:fictional-preview');
+});
+
+test.each([
+  [
+    'HTML',
+    () =>
+      new Response('<script>fictional</script>', {
+        headers: { 'content-type': 'text/html' },
+      }),
+  ],
+  [
+    'empty PDF',
+    () => new Response('', { headers: { 'content-type': 'application/pdf' } }),
+  ],
+])('rejects %s preview responses', async (_label, preview) => {
+  const popup = mockPreviewWindow();
+  setup({ preview });
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  fireEvent.change(await screen.findByLabelText('Betreff'), {
+    target: { value: 'Fiktiv geändert' },
+  });
+  fireEvent.click(
+    screen.getAllByRole('button', { name: 'Speichern und Vorschau' })[0]!,
+  );
+  await screen.findAllByRole('button', { name: 'Vorschau erneut versuchen' });
+  expect(popup.close).toHaveBeenCalled();
+  expect(popup.location.href).toBe('');
+  expect(screen.queryByRole('link', { name: /Vorschau/ })).toBeNull();
+});
+
+test('editing and saving again removes the old fallback preview', async () => {
+  mockPreviewWindow();
+  vi.spyOn(window, 'open').mockReturnValue(null);
+  setup();
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+  );
+  const subject = await screen.findByLabelText('Betreff');
+  fireEvent.change(subject, { target: { value: 'Fiktiv geändert' } });
+  fireEvent.click(
+    screen.getAllByRole('button', { name: 'Speichern und Vorschau' })[0]!,
+  );
+  await screen.findByRole('link', { name: 'PDF-Vorschau öffnen' });
+  fireEvent.change(subject, { target: { value: 'Fiktiv erneut geändert' } });
+  expect(
+    screen.queryByRole('link', { name: 'PDF-Vorschau öffnen' }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Änderungen speichern' }));
+  await screen.findByText('Änderungen gespeichert.');
+  expect(
+    screen.queryByRole('link', { name: 'PDF-Vorschau öffnen' }),
+  ).toBeNull();
 });

@@ -2617,3 +2617,504 @@ test('an own status is chosen by name, sends its base and shows with its emoji',
     ),
   );
 });
+
+for (const outcome of ['saved', 'conflict', 'dirty'] as const) {
+  test(`website inquiry applies through the event editor with ${outcome} state`, async () => {
+    const row = { ...event, startsAt: null, endsAt: null };
+    const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.endsWith('/website-inquiry'))
+        return Response.json({
+          formId: 'fictional-form',
+          formVersion: 1,
+          receivedAt: '2026-10-15T12:00:00Z',
+          fields: [],
+          privacyNotice: 'Fictional notice',
+          privacyUrl: 'https://example.invalid/privacy',
+          review: {
+            eventDate: '2026-10-17',
+            location: '',
+            package: '',
+            firstName: 'Fictional',
+            lastName: 'Example',
+            email: 'fictional@example.invalid',
+            phone: '',
+          },
+        });
+      if (options?.method === 'PUT') {
+        if (outcome === 'conflict')
+          return Response.json({ error: 'conflict' }, { status: 409 });
+        return Response.json({
+          ...row,
+          ...JSON.parse(String(options.body)),
+          version: 2,
+        });
+      }
+      return Response.json({
+        ...detail,
+        event: row,
+        websiteInquiryAvailable: true,
+      });
+    });
+    vi.stubGlobal('fetch', fetcher);
+    render(
+      <EventDetails
+        statuses={statuses}
+        id={row.id}
+        csrfToken="csrf"
+        onChanged={vi.fn().mockResolvedValue(undefined)}
+        onEdit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const disclosure = (await screen.findByText('Website-Anfrage')).closest(
+      'details',
+    )!;
+    disclosure.open = true;
+    fireEvent(disclosure, new Event('toggle'));
+    const button = await screen.findByRole('button', {
+      name: 'Datum übernehmen',
+    });
+    if (outcome === 'dirty') {
+      fireEvent.change(screen.getByLabelText('Eventname'), {
+        target: { value: 'Unfinished fictional edit' },
+      });
+      expect((button as HTMLButtonElement).disabled).toBe(true);
+      expect(
+        fetcher.mock.calls.filter(([, options]) => options?.method === 'PUT'),
+      ).toHaveLength(0);
+      return;
+    }
+    fireEvent.click(button);
+    await screen.findByText(
+      outcome === 'saved'
+        ? 'Übernahme gespeichert.'
+        : 'Übernahme nicht bestätigt. Bitte Speicherstatus im Event prüfen.',
+    );
+    const writes = fetcher.mock.calls.filter(
+      ([, options]) => options?.method === 'PUT',
+    );
+    expect(writes).toHaveLength(1);
+    expect(JSON.parse(String(writes[0]![1]!.body))).toMatchObject({
+      version: 1,
+      eventDate: '2026-10-17',
+    });
+  });
+}
+
+test('shows one suggestion, prioritizes manually and opens the concrete contact control', async () => {
+  const fetcher = vi.fn(async () =>
+    Response.json({
+      ...detail,
+      event: { ...event, eventDate: null, startsAt: null, endsAt: null },
+      contacts: [],
+    }),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <EventDetails
+      statuses={statuses}
+      id="synthetic-event"
+      csrfToken="csrf"
+      onChanged={vi.fn().mockResolvedValue(undefined)}
+      onEdit={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  await screen.findByText('Offene Punkte (2)');
+  fireEvent.click(screen.getByText('Offene Punkte (2)'));
+  const list = screen.getByText('Offene Punkte (2)').closest('details')!;
+  fireEvent.click(
+    within(list).getAllByRole('button', { name: 'Priorisieren' })[1]!,
+  );
+  const primary = document.querySelector('.event-next-primary') as HTMLElement;
+  expect(
+    within(primary).getByRole('button', { name: 'Kontakt prüfen' }),
+  ).toBeTruthy();
+  fireEvent.click(
+    within(primary).getByRole('button', { name: 'Kontakt prüfen' }),
+  );
+  await waitFor(() =>
+    expect(document.activeElement?.getAttribute('name')).toBe('contactSearch'),
+  );
+  expect(
+    fetcher.mock.calls.every((args: unknown[]) => args[1] === undefined),
+  ).toBe(true);
+});
+
+test('does not suggest actions for cancelled records', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        ...detail,
+        event: { ...event, status: 'cancelled', eventDate: null },
+      }),
+    ),
+  );
+  render(
+    <EventDetails
+      statuses={statuses}
+      id="synthetic-event"
+      csrfToken="csrf"
+      onChanged={vi.fn().mockResolvedValue(undefined)}
+      onEdit={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  expect(screen.queryByText(/Offene Punkte \(/)).toBeNull();
+});
+
+const nextTaskId = '11111111-1111-4111-8111-111111111111';
+const nextTask = {
+  id: nextTaskId,
+  eventId: 'synthetic-event',
+  title: 'Fiktive Rückfrage',
+  description: '',
+  dueDate: '2031-07-01',
+  dueTime: null,
+  status: 'open',
+  version: 1,
+  action: null,
+  occurrence: 0,
+  repeatMax: null,
+  lapsed: false,
+};
+function nextProps() {
+  return {
+    statuses,
+    id: 'synthetic-event',
+    csrfToken: 'csrf',
+    onChanged: vi.fn().mockResolvedValue(undefined),
+    onEdit: vi.fn(),
+    onClose: vi.fn(),
+  };
+}
+function completeEvent() {
+  return { ...event, primaryContactId: 'synthetic-contact' };
+}
+for (const outcome of ['success', 'failure'] as const) {
+  test('task recommendation refresh after completion: ' + outcome, async () => {
+    let completed = false;
+    const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+      if (url === '/api/v1/tasks/' + nextTaskId && options?.method === 'PUT') {
+        completed = true;
+        return Response.json({ ...nextTask, status: 'done' });
+      }
+      if (url.startsWith('/api/v1/tasks?'))
+        return Response.json(completed ? [] : [nextTask]);
+      if (url.startsWith('/api/v1/reminders?')) return Response.json([]);
+      if (url !== '/api/v1/events/synthetic-event') return Response.json([]);
+      if (completed && outcome === 'failure')
+        return new Response(null, { status: 500 });
+      return Response.json({
+        ...detail,
+        event: completeEvent(),
+        openTasks: completed ? [] : [nextTask],
+      });
+    });
+    vi.stubGlobal('fetch', fetcher);
+    render(<EventDetails {...nextProps()} />);
+    const primary = document.querySelector('.event-next-primary');
+    const action = await screen.findByRole('button', {
+      name: 'Fiktive Rückfrage',
+    });
+    fireEvent.click(action);
+    const edit = await screen.findByRole('button', {
+      name: 'Bearbeiten: Fiktive Rückfrage',
+    });
+    await waitFor(() => expect(document.activeElement).toBe(edit));
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Erledigt: Fiktive Rückfrage' }),
+    );
+    if (outcome === 'success') {
+      await waitFor(() =>
+        expect(document.querySelector('.event-next-primary')).toBeNull(),
+      );
+    } else {
+      await screen.findByText(
+        /Offene Aufgaben konnten nicht aktualisiert werden/,
+      );
+      expect(
+        screen.getByRole('button', { name: 'Fiktive Rückfrage' }),
+      ).toBeTruthy();
+    }
+    expect(primary).toBeNull();
+  });
+}
+
+test('initial task link focuses the named task', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    '/?ta_area=tasks&ta_task=' + nextTaskId,
+  );
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.startsWith('/api/v1/tasks?')) return Response.json([nextTask]);
+      if (url !== '/api/v1/events/synthetic-event') return Response.json([]);
+      return Response.json({
+        ...detail,
+        event: completeEvent(),
+        openTasks: [nextTask],
+      });
+    }),
+  );
+  render(<EventDetails {...nextProps()} />);
+  const edit = await screen.findByRole('button', {
+    name: 'Bearbeiten: Fiktive Rückfrage',
+  });
+  await waitFor(() => expect(document.activeElement).toBe(edit));
+  expect(new URLSearchParams(window.location.search).has('ta_task')).toBe(
+    false,
+  );
+  window.history.replaceState(null, '', '/');
+});
+
+test('open points respect unsaved status changes', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      Response.json(
+        url !== '/api/v1/events/synthetic-event'
+          ? []
+          : {
+              ...detail,
+              event: {
+                ...event,
+                eventDate: null,
+                startsAt: null,
+                endsAt: null,
+              },
+            },
+      ),
+    ),
+  );
+  render(<EventDetails {...nextProps()} />);
+  await screen.findAllByText('Für die Verfügbarkeitsprüfung');
+  fireEvent.change(screen.getByLabelText('Status des Events'), {
+    target: { value: 'option' },
+  });
+  const primary = document.querySelector('.event-next-primary') as HTMLElement;
+  fireEvent.click(
+    within(primary).getByRole('button', { name: 'Datum ergänzen' }),
+  );
+  await screen.findByText('Bitte zuerst die offenen Eingaben abschließen.');
+  expect(document.activeElement?.getAttribute('name')).not.toBe('eventDate');
+});
+
+test('resource conflict opens resource controls without saving', async () => {
+  const fetcher = vi.fn(async (url: string) => {
+    if (url.endsWith('/availability'))
+      return Response.json([
+        {
+          unitId: 'unit-1',
+          resourceId: 'resource-1',
+          name: 'Fiktive Box',
+          code: 'BOX',
+          category: 'Fotobox',
+          ordinal: 1,
+          selected: true,
+          periodSource: 'event',
+          baseStart: event.startsAt,
+          baseEnd: event.endsAt,
+          beforeDays: 0,
+          afterDays: 0,
+          startsAt: event.startsAt,
+          endsAt: event.endsAt,
+          available: false,
+          reason: 'Konflikt',
+          conflicts: [],
+        },
+      ]);
+    if (url !== '/api/v1/events/synthetic-event') return Response.json([]);
+    return Response.json({
+      ...detail,
+      event: {
+        ...completeEvent(),
+        status: 'booked',
+        resources: {
+          conflict: true,
+          assigned: 1,
+          booked: 1,
+          hold: 0,
+          units: [],
+        },
+      },
+    });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(<EventDetails {...nextProps()} />);
+  const primary = await screen.findByRole('button', {
+    name: 'Ressourcen prüfen',
+  });
+  fireEvent.click(primary);
+  await waitFor(() =>
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Fiktive Box · Einheit 1 zuweisen',
+    ),
+  );
+  expect(
+    fetcher.mock.calls.every((args: unknown[]) => args[1] === undefined),
+  ).toBe(true);
+});
+
+test('date action focuses the date field and a closed conflict stays visible', async () => {
+  let cancelled = false;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url !== '/api/v1/events/synthetic-event') return Response.json([]);
+      return Response.json({
+        ...detail,
+        event: cancelled
+          ? {
+              ...event,
+              status: 'cancelled',
+              resources: {
+                conflict: true,
+                assigned: 1,
+                booked: 1,
+                hold: 0,
+                units: [],
+              },
+            }
+          : { ...event, eventDate: null, startsAt: null, endsAt: null },
+      });
+    }),
+  );
+  const props = nextProps();
+  const view = render(<EventDetails {...props} />);
+  await screen.findAllByText('Für die Verfügbarkeitsprüfung');
+  const button = within(
+    document.querySelector('.event-next-primary') as HTMLElement,
+  ).getByRole('button', { name: 'Datum ergänzen' });
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(document.activeElement?.getAttribute('name')).toBe('eventDate'),
+  );
+  view.unmount();
+  cancelled = true;
+  render(<EventDetails {...props} />);
+  await screen.findByText(
+    'Ressourcenkonflikt erfasst. Bitte Ressourcen prüfen.',
+  );
+  expect(document.querySelector('.event-next-primary')).toBeNull();
+});
+
+test('a booked event without assignments offers resource review', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      url === '/api/v1/events/synthetic-event'
+        ? Response.json({
+            ...detail,
+            event: {
+              ...completeEvent(),
+              status: 'booked',
+              resources: {
+                conflict: false,
+                assigned: 0,
+                booked: 0,
+                hold: 0,
+                units: [],
+              },
+            },
+          })
+        : Response.json([]),
+    ),
+  );
+  render(<EventDetails {...nextProps()} />);
+  await screen.findByText('Keine Ressource zugeordnet');
+  expect(screen.queryByText(/Offene Punkte \(/)).toBeNull();
+});
+
+for (const projected of [true, false]) {
+  test(
+    'metadata save retains only known resource facts: ' + projected,
+    async () => {
+      const row = { ...completeEvent(), status: 'booked' };
+      const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+        if (
+          url === '/api/v1/events/synthetic-event' &&
+          options?.method === 'PUT'
+        )
+          return Response.json({
+            ...row,
+            name: 'Fiktiver neuer Name',
+            version: 2,
+          });
+        if (url === '/api/v1/events/synthetic-event')
+          return Response.json({
+            ...detail,
+            event: {
+              ...row,
+              ...(projected
+                ? {
+                    resources: {
+                      conflict: true,
+                      assigned: 1,
+                      booked: 1,
+                      hold: 0,
+                      units: [],
+                    },
+                  }
+                : {}),
+            },
+          });
+        return Response.json([]);
+      });
+      vi.stubGlobal('fetch', fetcher);
+      render(<EventDetails {...nextProps()} />);
+      const name = await screen.findByLabelText('Eventname');
+      await waitFor(() =>
+        expect(name.closest('fieldset')?.disabled).toBe(false),
+      );
+      fireEvent.focus(name);
+      fireEvent.change(name, { target: { value: 'Fiktiver neuer Name' } });
+      fireEvent.blur(name);
+      await screen.findByRole('heading', {
+        name: 'Event: Fiktiver neuer Name',
+      });
+      if (projected)
+        expect(screen.getByText('Ressourcenkonflikt erfasst')).toBeTruthy();
+      else expect(screen.queryByText('Keine Ressource zugeordnet')).toBeNull();
+    },
+  );
+}
+
+test('returns from a receivable to the filtered document workspace', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    '/?df_payment=open&df_overdue=true&doc=synthetic&workAction=payment&workReturn=1#event-synthetic-event',
+  );
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json(detail)),
+  );
+  try {
+    render(
+      <EventDetails
+        statuses={statuses}
+        id="synthetic-event"
+        csrfToken="csrf"
+        onChanged={vi.fn().mockResolvedValue(undefined)}
+        onEdit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const link = await screen.findByRole('link', {
+      name: 'Zur Forderungsliste',
+    });
+    expect(link.getAttribute('href')).toBe(
+      '/?df_payment=open&df_overdue=true#documents',
+    );
+    fireEvent.click(link);
+    expect(window.location.hash).toBe('#documents');
+    expect(window.location.search).toBe('?df_payment=open&df_overdue=true');
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
+});

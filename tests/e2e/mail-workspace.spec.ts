@@ -225,23 +225,34 @@ test('an unassigned mail is placed at an event through the assign dialog', async
   const assigned: unknown[] = [];
   await page.route('**/api/**', (route) => {
     const url = new URL(route.request().url());
-    if (url.pathname === '/api/v1/events')
+    if (url.pathname === '/api/v1/mail/event-choices')
       return route.fulfill({
         json: {
-          timeZone: 'Europe/Berlin',
-          filterCounts: { undated: 0, inquiries: 0 },
-          events: url.searchParams.get('q')
-            ? [
-                {
-                  id: '99999999-9999-4999-8999-999999999999',
-                  name: 'Fiktive Sommerfeier mit einem recht langen Namen',
-                  status: 'booked',
-                  eventDate: '2030-09-01',
-                },
-              ]
-            : [],
+          total: 2,
+          events: [
+            {
+              id: '55555555-5555-4555-8555-555555555555',
+              name: 'Fiktive Hochzeit',
+              status: 'option',
+              stateId: null,
+              eventDate: '2030-07-01',
+              locationName: 'Fiktiver Saal Nord',
+              contactName: 'Fiktive Person',
+            },
+            {
+              id: '99999999-9999-4999-8999-999999999999',
+              name: 'Fiktive Sommerfeier mit einem recht langen Namen',
+              status: 'booked',
+              stateId: null,
+              eventDate: '2030-09-01',
+              locationName: 'Fiktiver Saal Süd',
+              contactName: 'Fiktive Person',
+            },
+          ],
         },
       });
+    if (url.pathname === '/api/v1/events')
+      return route.fulfill({ json: { events: [], timeZone: 'Europe/Berlin' } });
     if (url.pathname === '/api/v1/website-inquiries')
       return route.fulfill({
         json: { items: [], total: 0, offset: 0, limit: 25 },
@@ -292,8 +303,10 @@ test('an unassigned mail is placed at an event through the assign dialog', async
   await page.goto('/#postfach');
   await page.getByRole('button', { name: 'Ohne Eventbezug' }).click();
   await page.getByRole('button', { name: /AW: Fiktive Anfrage/ }).click();
-  await expect(page.getByText('Vorschlag: Fiktive Hochzeit')).toBeVisible();
-  await page.getByRole('button', { name: 'Event zuweisen' }).click();
+  await expect(
+    page.getByRole('button', { name: /Fiktive Hochzeit.*Zuweisen/ }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Anderes Event suchen' }).click();
   const dialog = page.getByRole('dialog', { name: 'Event zuweisen' });
   await expect(dialog.getByLabel('Event suchen')).toHaveValue(
     'kunde@example.invalid',
@@ -321,6 +334,11 @@ test('an unassigned mail is placed at an event through the assign dialog', async
     { eventId: '99999999-9999-4999-8999-999999999999' },
   ]);
   await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole('heading', { name: 'AW: Fiktive Anfrage' }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Antworten' })).toBeVisible();
+  await page.getByRole('button', { name: 'Zurück' }).click();
   await expect(page.getByText('Keine Mails in diesem Ordner.')).toBeVisible();
 });
 
@@ -563,4 +581,104 @@ test('mailbox drafts keep writing and delivery together', async ({ page }) => {
   await expect(time).toBeHidden();
   await expect(plan).toBeFocused();
   await expect(draft.getByLabel('Betreff')).toHaveValue('Sommerfest im Juni');
+});
+
+test('reply attachments stay in the conversation on desktop and phone', async ({
+  page,
+}, info) => {
+  const eventId = '77777777-7777-4777-8777-777777777777';
+  const id = '88888888-8888-4888-8888-888888888888';
+  const documentId = '99999999-9999-4999-8999-999999999999';
+  let posted: Record<string, unknown> | undefined;
+  await page.route('**/api/**', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/v1/events')
+      return route.fulfill({ json: { events: [], timeZone: 'Europe/Berlin' } });
+    if (url.pathname === '/api/v1/website-inquiries')
+      return route.fulfill({
+        json: { items: [], total: 0, offset: 0, limit: 25 },
+      });
+    if (url.pathname === '/api/v1/mail/messages')
+      return route.fulfill({
+        json: [
+          {
+            id,
+            direction: 'in',
+            sendState: 'none',
+            editState: 'open',
+            subject: 'Fiktive Rückfrage',
+            from: 'sender@example.invalid',
+            to: 'office@example.invalid',
+            createdAt: '2030-07-12T09:00:00Z',
+            eventId,
+            eventName: 'Fiktives Event',
+          },
+        ],
+      });
+    if (url.pathname === '/api/v1/mail/messages/' + id)
+      return route.fulfill({
+        json: {
+          bodyText: 'Fiktive Frage',
+          cc: '',
+          revision: '1',
+          inboundAttachments: [
+            {
+              id: documentId,
+              filename: 'Eingang.pdf',
+              state: 'available',
+              sizeBytes: 10,
+            },
+          ],
+        },
+      });
+    if (url.pathname === '/api/v1/documents')
+      return route.fulfill({
+        json: [
+          { id: documentId, number: 'RE-FIKTIV-1', eventId, state: 'final' },
+        ],
+      });
+    if (url.pathname === '/api/v1/mail/compose') {
+      posted = route.request().postDataJSON() as Record<string, unknown>;
+      return route.fulfill({ status: 201, json: {} });
+    }
+    return route.fulfill({ json: [] });
+  });
+  await page.route('**/auth/**', (route) =>
+    route.fulfill({ status: 503, json: {} }),
+  );
+  await page.route('**/auth/me', (route) =>
+    route.fulfill({
+      headers: { 'x-auth-mode': 'password' },
+      json: { email: 'fictional@example.invalid', csrfToken: 'synthetic' },
+    }),
+  );
+  for (const width of [1440, 360]) {
+    posted = undefined;
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/#events');
+    await page
+      .getByRole('navigation', { name: 'Hauptnavigation' })
+      .getByRole('link', { name: 'Mails', exact: true })
+      .click();
+    await page.setViewportSize({ width, height: 900 });
+    await page.getByRole('button', { name: /Fiktive Rückfrage/ }).click();
+    await page.getByRole('button', { name: 'Antworten' }).click();
+    await page.getByRole('button', { name: 'Anhang hinzufügen' }).click();
+    await page
+      .getByRole('button', { name: 'RE-FIKTIV-1 direkt anhängen' })
+      .click();
+    await expect(page.getByText('Eingang.pdf')).toHaveCount(0);
+    await page.screenshot({
+      path: info.outputPath('mail-attachment-' + width + '.png'),
+    });
+    await page.getByRole('button', { name: 'Senden', exact: true }).click();
+    await expect(page.getByText('Versand eingeplant.')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Fiktive Rückfrage' }),
+    ).toBeVisible();
+    expect(posted).toMatchObject({
+      replyToMessageId: id,
+      documentIds: [documentId],
+    });
+  }
 });

@@ -1,9 +1,14 @@
 import { BackButton } from './BackButton.js';
-import { EventAssignDialog } from './EventAssignDialog.js';
+import {
+  EventAssignDialog,
+  EventAssignSuggestions,
+} from './EventAssignDialog.js';
 import { ContactDialog } from './ContactDialog.js';
 import { mailChangedEvent } from './MailBell.js';
 import { useEffect, useRef, useState } from 'react';
+import { MailSendSummary, mailPlaceholderNames } from './MailSendSummary.js';
 import { MailBodyEditor } from './MailBodyEditor.js';
+import { MailAttachmentPicker } from './MailAttachmentPicker.js';
 import {
   mailboxStatusText,
   type MailboxAccount,
@@ -67,7 +72,9 @@ type Detail = {
   bodyText: string;
   bodyHtml: string | null;
   cc: string;
+  bcc?: string;
   inboundAttachments?: InboundAttachment[];
+  outgoingAttachments?: Attachment[];
 };
 type InboundAttachment = {
   id: string;
@@ -93,14 +100,19 @@ export function fileSizeText(bytes: number) {
     }) + ' MB'
   );
 }
+type Attachment = { kind: 'doc' | 'file'; id: string; filename: string };
 type Draft = {
   to: string;
   subject: string;
   bodyHtml: string;
   revision?: string;
+  attachments?: Attachment[];
+  cc?: string;
+  bcc?: string;
   // MAIL-REPLY-01: the incoming mail this draft answers.
   replyTo?: string;
 };
+class MailPlaceholderError extends Error {}
 // MAIL-REPLY-01: "AW: " once, however the customer's client prefixed it.
 export function replySubject(subject: string) {
   return /^\s*(aw|re|antw)\s*:/i.test(subject)
@@ -186,7 +198,128 @@ export function MailWorkspace({
   const [selected, setSelected] = useState<Mail | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [choices, setChoices] = useState<Attachment[]>([]);
+  const [pickerFailed, setPickerFailed] = useState(false);
+  const [pickerLoading, setPickerLoading] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    let lastHash = window.location.hash;
+    async function openDeliveryLink() {
+      ++readSequence.current;
+      const hash = window.location.hash;
+      if (!hash.startsWith('#postfach?')) return;
+      const params = new URLSearchParams(hash.slice('#postfach?'.length));
+      if (params.get('folder') === 'sent') {
+        if (closeReader(false)) setFolder('Gesendet');
+        return;
+      }
+      const id = params.get('message');
+      if (!id || !closeReader(false)) return;
+      const current = readSequence.current;
+      try {
+        const response = await fetch(
+          '/api/v1/mail/messages/' + encodeURIComponent(id),
+        );
+        if (!response.ok) throw Error('load');
+        const result = (await response.json()) as Mail & Detail;
+        if (cancelled || current !== readSequence.current) return;
+        if (result.sendState !== 'failed') {
+          setError(
+            'Der Versandstatus hat sich geändert. Bitte die Mail erneut öffnen.',
+          );
+          return;
+        }
+        if (dirty.current || working.current) return;
+        setFolder('Fehlgeschlagen');
+        setSelected(result);
+        setDetail(result);
+        beginEditing(null, false, { row: result, detail: result });
+      } catch {
+        if (!cancelled && current === readSequence.current)
+          setError(
+            'Die Mail konnte nicht geladen werden. Bitte das Postfach prüfen.',
+          );
+      }
+    }
+    void openDeliveryLink();
+    const onHashChange = () => {
+      if (lastHash === window.location.hash) return;
+      lastHash = window.location.hash;
+      void openDeliveryLink();
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('hashchange', onHashChange);
+    };
+  }, []);
+  const attachmentEvent = draft ? (selected?.eventId ?? null) : null;
+  useEffect(() => {
+    if (!pickerOpen) return;
+    let active = true;
+    setChoices([]);
+    setPickerFailed(false);
+    setPickerLoading(true);
+    const urls = [
+      '/api/v1/library-files',
+      ...(attachmentEvent
+        ? [
+            '/api/v1/events/' +
+              encodeURIComponent(attachmentEvent) +
+              '/library-files',
+            '/api/v1/documents?eventId=' +
+              encodeURIComponent(attachmentEvent) +
+              '&include=offer',
+          ]
+        : []),
+    ];
+    void Promise.all(
+      urls
+        .map(async (url): Promise<Attachment[]> => {
+          const response = await fetch(url);
+          if (!response.ok) throw Error('load');
+          const rows = (await response.json()) as {
+            id: string;
+            state: string;
+            displayName?: string;
+            number?: string;
+            eventId?: string | null;
+          }[];
+          if (!Array.isArray(rows)) throw Error('load');
+          return rows.flatMap((row): Attachment[] => {
+            if (url.startsWith('/api/v1/documents'))
+              return row.state === 'final' &&
+                row.number &&
+                row.eventId === attachmentEvent
+                ? [{ kind: 'doc', id: row.id, filename: row.number }]
+                : [];
+            return row.state === 'available' && row.displayName
+              ? [{ kind: 'file', id: row.id, filename: row.displayName }]
+              : [];
+          });
+        })
+        .map((promise) =>
+          promise.catch(() => {
+            if (active) setPickerFailed(true);
+            return [];
+          }),
+        ),
+    ).then((lists) => {
+      if (!active) return;
+      const unique = new Map(
+        lists.flat().map((item) => [item.kind + ':' + item.id, item]),
+      );
+      setChoices([...unique.values()]);
+      setPickerLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [pickerOpen, attachmentEvent]);
   const [sendAt, setSendAt] = useState('');
+  const [sendUncertain, setSendUncertain] = useState(false);
+  const [placeholderIssue, setPlaceholderIssue] = useState(false);
   const [planning, setPlanning] = useState(false);
   const planningTrigger = useRef<HTMLButtonElement | null>(null);
   const scheduleInput = useRef<HTMLInputElement | null>(null);
@@ -201,6 +334,7 @@ export function MailWorkspace({
     'contact' | 'event' | null
   >(null);
   const assignTrigger = useRef<HTMLButtonElement | null>(null);
+  const pinned = useRef<{ row: Mail; index: number } | null>(null);
   const loadSequence = useRef(0),
     readSequence = useRef(0);
   const requestId = useRef('');
@@ -312,6 +446,27 @@ export function MailWorkspace({
     }
   }, [selected?.id, Boolean(draft)]);
 
+  const recipientInput = useRef<HTMLInputElement>(null);
+  const pickerRegion = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (
+      pickerOpen &&
+      selected?.sendState === 'failed' &&
+      selected.sendErrorCode === 'attachment_unavailable'
+    )
+      pickerRegion.current
+        ?.querySelector<HTMLInputElement>('input[type="search"]')
+        ?.focus();
+  }, [pickerOpen, selected?.id]);
+  useEffect(() => {
+    if (
+      draft &&
+      selected?.sendState === 'failed' &&
+      selected.sendErrorCode === 'provider_recipient_rejected'
+    )
+      recipientInput.current?.focus();
+  }, [Boolean(draft), selected?.id]);
+
   // MAIL-UI-04: the folder numbers; a broken answer shows none.
   const [counts, setCounts] = useState<Partial<Record<FolderCount, number>>>(
     {},
@@ -345,7 +500,12 @@ export function MailWorkspace({
       );
       if (!response.ok) throw Error('list');
       const next = (await response.json()) as Mail[];
-      if (current === loadSequence.current) setRows(next);
+      if (current === loadSequence.current) {
+        const keep = pinned.current;
+        if (keep && !next.some((row) => row.id === keep.row.id))
+          next.splice(Math.min(keep.index, next.length), 0, keep.row);
+        setRows(next);
+      }
     } catch {
       if (current === loadSequence.current)
         setError('Mails konnten nicht geladen werden.');
@@ -355,6 +515,7 @@ export function MailWorkspace({
   }
 
   useEffect(() => {
+    pinned.current = null;
     void load(folder);
     return () => {
       ++loadSequence.current;
@@ -371,11 +532,16 @@ export function MailWorkspace({
   function closeReader(restoreFocus = true) {
     if (working.current || (dirty.current && !window.confirm(discard)))
       return false;
+    if (pinned.current) {
+      pinned.current = null;
+      void load();
+    }
     ++readSequence.current;
     dirty.current = false;
     setSelected(null);
     setDetail(null);
     setDraft(null);
+    setPickerOpen(false);
     setPlanning(false);
     setAssigning(false);
     setCreatingContact(null);
@@ -408,6 +574,7 @@ export function MailWorkspace({
   function beginReply() {
     if (!selected || !detail) return;
     requestId.current = crypto.randomUUID();
+    setSendUncertain(false);
     const quoted = plainAsHtml(detail.bodyText).replace(/^<p>|<\/p>$/g, '');
     setDraft({
       to: selected.from,
@@ -430,23 +597,39 @@ export function MailWorkspace({
     if (working.current || (dirty.current && !window.confirm(discard))) return;
     dirty.current = false;
     setDraft(null);
+    setPickerOpen(false);
     setPlanning(false);
     setSendAt('');
   }
 
-  function beginEditing(trigger: HTMLButtonElement, newMail = false) {
+  function beginEditing(
+    trigger: HTMLButtonElement | null,
+    newMail = false,
+    loaded?: { row: Mail; detail: Detail },
+  ) {
     if (newMail) {
       if (!closeReader(false)) return;
       backTo.current = trigger;
     }
+    const row = loaded?.row ?? selected;
+    const content = loaded?.detail ?? detail;
     requestId.current = crypto.randomUUID();
+    setSendUncertain(false);
+    setPickerOpen(
+      !newMail &&
+        row?.sendState === 'failed' &&
+        row.sendErrorCode === 'attachment_unavailable',
+    );
     setDraft(
-      !newMail && detail && selected
+      !newMail && content && row
         ? {
-            subject: selected.subject,
-            to: selected.to,
-            bodyHtml: detail.bodyHtml ?? plainAsHtml(detail.bodyText),
-            revision: detail.revision,
+            subject: row.subject,
+            to: row.to,
+            bodyHtml: content.bodyHtml ?? plainAsHtml(content.bodyText),
+            revision: content.revision,
+            attachments: content.outgoingAttachments ?? [],
+            cc: content.cc,
+            bcc: content.bcc ?? '',
           }
         : { subject: '', to: '', bodyHtml: '' },
     );
@@ -466,9 +649,15 @@ export function MailWorkspace({
       ...(payload ? { body: JSON.stringify(payload) } : {}),
     });
     if (!response.ok) {
+      if (method === 'POST' && response.status >= 500)
+        throw new TypeError('uncertain');
       const body = (await response.json().catch(() => null)) as {
         error?: string;
       } | null;
+      if (body?.error === 'attachment_unavailable')
+        throw Error(
+          'Ein Anhang ist nicht mehr verfügbar, gehört zu einem anderen Event oder überschreitet das Dateilimit von 10 MiB. Bitte Anhänge prüfen.',
+        );
       if (body?.error === 'invalid_send_at')
         throw Error('Bitte eine Uhrzeit in der Zukunft wählen.');
       if (body?.error === 'not_scheduled' || body?.error === 'not_sendable')
@@ -490,7 +679,7 @@ export function MailWorkspace({
           'Unter Einstellungen → E-Mail bitte ein aktives Versandkonto einrichten.',
         );
       if (body?.error === 'missing_placeholder')
-        throw Error(
+        throw new MailPlaceholderError(
           'Bitte fehlende Platzhalterwerte in Betreff und Nachricht ergänzen.',
         );
       throw Error(
@@ -505,9 +694,11 @@ export function MailWorkspace({
     working.current = true;
     setBusy(true);
     setError('');
+    setPlaceholderIssue(false);
     try {
       await run();
     } catch (failure) {
+      setPlaceholderIssue(failure instanceof MailPlaceholderError);
       setError(
         failure instanceof Error
           ? failure.message
@@ -628,15 +819,38 @@ export function MailWorkspace({
     });
   }
 
-  function assign(eventId: string | null) {
+  function assign(
+    event: { id: string; name: string; eventDate: string | null } | null,
+  ) {
     if (!selected) return;
     void action(async () => {
       await request('/messages/' + selected.id + '/assign', 'POST', {
-        eventId,
+        eventId: event?.id ?? null,
       });
-      await finish(
-        eventId ? 'Mail dem Event zugewiesen.' : 'Zuordnung gelöst.',
+      const updated = {
+        ...selected,
+        eventId: event?.id ?? null,
+        eventName: event?.name ?? null,
+        eventDate: event?.eventDate ?? null,
+        suggestedEventId: null,
+        suggestedEventName: null,
+      };
+      pinned.current = {
+        row: updated,
+        index: Math.max(
+          0,
+          rows.findIndex((row) => row.id === updated.id),
+        ),
+      };
+      setSelected(updated);
+      setRows((current) =>
+        current.map((row) => (row.id === updated.id ? updated : row)),
       );
+      setAssigning(false);
+      reader.current?.focus();
+      setNotice(event ? 'Mail dem Event zugewiesen.' : 'Zuordnung gelöst.');
+      window.dispatchEvent(new Event(mailChangedEvent));
+      void loadCounts();
     });
   }
 
@@ -664,40 +878,87 @@ export function MailWorkspace({
   }
 
   function save(send: boolean) {
-    if (!draft) return;
+    if (!draft || sendUncertain) return;
     void action(async () => {
-      const at = sendAt ? new Date(sendAt).toISOString() : undefined;
-      const content = {
-        to: draft.to,
-        subject: draft.subject,
-        bodyHtml: draft.bodyHtml,
-      };
-      if (send && (!draft.to.trim() || !draft.subject.trim()))
-        throw Error('Bitte Empfänger und Betreff eingeben.');
-      if (selected && !draft.replyTo) {
-        const saved = (await request('/messages/' + selected.id, 'PUT', {
-          ...content,
-          revision: draft.revision,
-        })) as Detail;
-        setDraft({ ...draft, revision: saved.revision });
-        if (send)
-          await request('/messages/' + selected.id + '/send', 'POST', {
-            idempotencyKey: requestId.current,
-            revision: saved.revision,
-            sendAt: at,
+      let sending = false;
+      try {
+        const at = sendAt ? new Date(sendAt).toISOString() : undefined;
+        const attachments = draft.attachments ?? [];
+        const attachmentPayload = {
+          documentIds: attachments
+            .filter((item) => item.kind === 'doc')
+            .map((item) => item.id),
+          fileIds: attachments
+            .filter((item) => item.kind === 'file')
+            .map((item) => item.id),
+        };
+        const content = {
+          to: draft.to,
+          subject: draft.subject,
+          bodyHtml: draft.bodyHtml,
+          ...attachmentPayload,
+        };
+        if (send && (!draft.to.trim() || !draft.subject.trim()))
+          throw Error('Bitte Empfänger und Betreff eingeben.');
+        if (selected && !draft.replyTo) {
+          const saved = (await request('/messages/' + selected.id, 'PUT', {
+            ...content,
+            revision: draft.revision,
+          })) as Detail;
+          setDraft({ ...draft, revision: saved.revision });
+          if (send) {
+            sending = true;
+            await request('/messages/' + selected.id + '/send', 'POST', {
+              idempotencyKey: requestId.current,
+              revision: saved.revision,
+              sendAt: at,
+            });
+          }
+        } else {
+          sending = send;
+          await request('/compose', 'POST', {
+            ...content,
+            requestId: requestId.current,
+            ...(draft.replyTo ? { replyToMessageId: draft.replyTo } : {}),
+            ...(send ? { sendAt: at } : { saveAsDraft: true }),
           });
-      } else {
-        await request('/compose', 'POST', {
-          ...content,
-          requestId: requestId.current,
-          ...(draft.replyTo ? { replyToMessageId: draft.replyTo } : {}),
-          ...(send ? { sendAt: at } : { saveAsDraft: true }),
-        });
+        }
+        if (draft.replyTo) {
+          dirty.current = false;
+          setDraft(null);
+          setPickerOpen(false);
+          setPlanning(false);
+          setSendAt('');
+          setNotice(send ? 'Versand eingeplant.' : 'Entwurf gespeichert.');
+          window.dispatchEvent(new Event(mailChangedEvent));
+          await load();
+        } else {
+          await finish(
+            send ? 'Versand eingeplant.' : 'Entwurf gespeichert.',
+            send ? 'Geplant' : 'Entwürfe',
+          );
+        }
+      } catch (failure) {
+        if (
+          sending &&
+          (failure instanceof TypeError || failure instanceof SyntaxError)
+        ) {
+          setSendUncertain(true);
+          throw new Error(
+            'Der Versand ist unklar. Bitte zuerst im Postausgang prüfen. Es wird kein weiterer Versand ausgelöst.',
+            { cause: failure },
+          );
+        }
+        if (
+          !sending &&
+          (failure instanceof TypeError || failure instanceof SyntaxError)
+        )
+          throw new Error(
+            'Der Entwurfsstand konnte nicht bestätigt werden. Es wurde kein Versand ausgelöst. Bitte erneut prüfen.',
+            { cause: failure },
+          );
+        throw failure;
       }
-      await finish(
-        send ? 'Versand eingeplant.' : 'Entwurf gespeichert.',
-        send ? 'Geplant' : 'Entwürfe',
-      );
     });
   }
 
@@ -951,10 +1212,16 @@ export function MailWorkspace({
                     ? 'Mail bearbeiten'
                     : 'Neue Mail'}
               </h2>
+              {selected?.sendState === 'failed' && (
+                <p className="event-mail-error">
+                  {mailDeliveryFailureText(selected.sendErrorCode)}
+                </p>
+              )}
               <fieldset disabled={busy}>
                 <label className="mail-composer-line">
                   Empfänger
                   <input
+                    ref={recipientInput}
                     value={draft.to}
                     maxLength={4000}
                     onChange={(event) => {
@@ -966,10 +1233,13 @@ export function MailWorkspace({
                 <label className="mail-composer-line">
                   Betreff
                   <input
+                    data-mail-subject
                     value={draft.subject}
                     maxLength={998}
                     onChange={(event) => {
                       dirty.current = true;
+                      setError('');
+                      setPlaceholderIssue(false);
                       setDraft({ ...draft, subject: event.target.value });
                     }}
                   />
@@ -982,9 +1252,116 @@ export function MailWorkspace({
                   withPlaceholderPicker={false}
                   onChange={(bodyHtml) => {
                     dirty.current = true;
+                    setError('');
+                    setPlaceholderIssue(false);
                     setDraft({ ...draft, bodyHtml });
                   }}
                 />
+                <div className="mail-attachments-field">
+                  <div className="mail-attachments-head">
+                    <span>Anhänge</span>
+                    <button
+                      type="button"
+                      className="secondary-action"
+                      aria-expanded={pickerOpen}
+                      onClick={() => setPickerOpen(!pickerOpen)}
+                    >
+                      Anhang hinzufügen
+                    </button>
+                  </div>
+                  {(draft.attachments ?? []).map((item) => (
+                    <div className="mail-picker-row" key={item.kind + item.id}>
+                      <span>{item.filename}</span>
+                      <button
+                        type="button"
+                        className="secondary-action"
+                        aria-label={item.filename + ' entfernen'}
+                        onClick={() => {
+                          dirty.current = true;
+                          setDraft({
+                            ...draft,
+                            attachments: (draft.attachments ?? []).filter(
+                              (entry) =>
+                                entry.kind !== item.kind ||
+                                entry.id !== item.id,
+                            ),
+                          });
+                        }}
+                      >
+                        Entfernen
+                      </button>
+                    </div>
+                  ))}
+                  {pickerOpen && (
+                    <div ref={pickerRegion}>
+                      {pickerLoading && (
+                        <p role="status">Dateien werden geladen …</p>
+                      )}
+                      {pickerFailed && (
+                        <p role="status">
+                          Einige Dateien konnten nicht geladen werden.
+                        </p>
+                      )}
+                      <MailAttachmentPicker
+                        groups={[
+                          ...(attachmentEvent
+                            ? [
+                                {
+                                  label: 'Dieses Event',
+                                  items: choices
+                                    .filter(
+                                      (item) =>
+                                        item.kind === 'doc' &&
+                                        !(draft.attachments ?? []).some(
+                                          (a) =>
+                                            a.kind === item.kind &&
+                                            a.id === item.id,
+                                        ),
+                                    )
+                                    .map((item) => ({
+                                      id: item.kind + ':' + item.id,
+                                      label: item.filename,
+                                      detail: 'Dokument',
+                                    })),
+                                },
+                              ]
+                            : []),
+                          {
+                            label: 'Dateien',
+                            items: choices
+                              .filter(
+                                (item) =>
+                                  item.kind === 'file' &&
+                                  !(draft.attachments ?? []).some(
+                                    (a) =>
+                                      a.kind === item.kind && a.id === item.id,
+                                  ),
+                              )
+                              .map((item) => ({
+                                id: item.kind + ':' + item.id,
+                                label: item.filename,
+                                detail: 'Bibliothek',
+                              })),
+                          },
+                        ]}
+                        onCancel={() => setPickerOpen(false)}
+                        onAdd={(ids) => {
+                          dirty.current = true;
+                          setDraft({
+                            ...draft,
+                            attachments: [
+                              ...(draft.attachments ?? []),
+                              ...choices.filter((item) =>
+                                ids.includes(item.kind + ':' + item.id),
+                              ),
+                            ],
+                          });
+                          setPickerOpen(false);
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
                 {planning ? (
                   <div className="mail-schedule-row">
                     <label>
@@ -1013,39 +1390,62 @@ export function MailWorkspace({
                     </button>
                   </div>
                 ) : null}
-                <div className="form-actions">
-                  {!planning && (
+                <div className="mail-composer-delivery">
+                  <MailSendSummary
+                    to={draft.to}
+                    copies={[
+                      ...(draft.cc?.trim() ? ['Cc: ' + draft.cc] : []),
+                      ...(draft.bcc?.trim() ? ['Bcc: ' + draft.bcc] : []),
+                    ]}
+                    time={
+                      sendAt
+                        ? new Date(sendAt).toLocaleString('de-DE')
+                        : 'Sofort'
+                    }
+                    files={(draft.attachments ?? []).map(
+                      (item) => item.filename,
+                    )}
+                    missing={
+                      placeholderIssue
+                        ? mailPlaceholderNames(draft.subject, draft.bodyHtml)
+                        : []
+                    }
+                  />
+                  <div className="form-actions">
+                    {!planning && (
+                      <button
+                        ref={planningTrigger}
+                        className="secondary-action"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setPlanning(true)}
+                      >
+                        Versand planen
+                      </button>
+                    )}
                     <button
-                      ref={planningTrigger}
+                      className="primary-action"
+                      type="submit"
+                      disabled={busy || sendUncertain || (planning && !sendAt)}
+                    >
+                      {planning ? 'Senden planen' : 'Senden'}
+                    </button>
+                    <button
                       className="secondary-action"
                       type="button"
-                      disabled={busy}
-                      onClick={() => setPlanning(true)}
+                      disabled={sendUncertain}
+                      onClick={() => save(false)}
                     >
-                      Versand planen
+                      Als Entwurf speichern
                     </button>
-                  )}
-                  <button
-                    className="primary-action"
-                    type="submit"
-                    disabled={busy || (planning && !sendAt)}
-                  >
-                    {planning ? 'Senden planen' : 'Senden'}
-                  </button>
-                  <button
-                    className="secondary-action"
-                    type="button"
-                    onClick={() => save(false)}
-                  >
-                    Als Entwurf speichern
-                  </button>
-                  <button
-                    className="tertiary-action"
-                    type="button"
-                    onClick={closeDraft}
-                  >
-                    Abbrechen
-                  </button>
+                    <button
+                      className="tertiary-action"
+                      type="button"
+                      onClick={closeDraft}
+                    >
+                      Abbrechen
+                    </button>
+                  </div>
                 </div>
               </fieldset>
             </form>
@@ -1148,7 +1548,27 @@ export function MailWorkspace({
                   </p>
                 )}
                 {failureText && (
-                  <p className="event-mail-error">{failureText}</p>
+                  <div className="event-mail-error">
+                    <p>{failureText}</p>
+                    {selected.sendState === 'uncertain' && (
+                      <p>
+                        Vergleiche Empfänger, Betreff und Zeitpunkt im
+                        Gesendet-Ordner deines Mailprogramms. Ein fehlender
+                        Eintrag hier bestätigt keinen fehlgeschlagenen Versand.
+                      </p>
+                    )}
+                    {selected.sendState === 'uncertain' && (
+                      <button
+                        type="button"
+                        className="tertiary-action"
+                        onClick={() => {
+                          if (closeReader(false)) setFolder('Gesendet');
+                        }}
+                      >
+                        In Gesendet prüfen
+                      </button>
+                    )}
+                  </div>
                 )}
                 {detail && (
                   <div className="event-mail-body">
@@ -1201,7 +1621,13 @@ export function MailWorkspace({
                         onClick={(event) => beginEditing(event.currentTarget)}
                       >
                         {selected.sendState === 'failed'
-                          ? 'Überarbeiten und erneut senden'
+                          ? selected.sendErrorCode ===
+                            'provider_recipient_rejected'
+                            ? 'Adresse korrigieren'
+                            : selected.sendErrorCode ===
+                                'attachment_unavailable'
+                              ? 'Anhang ersetzen'
+                              : 'Überarbeiten und erneut senden'
                           : 'Entwurf bearbeiten'}
                       </button>
                     )}
@@ -1274,7 +1700,9 @@ export function MailWorkspace({
                     >
                       {selected.eventId
                         ? 'Anderes Event zuweisen'
-                        : 'Event zuweisen'}
+                        : selected.suggestedEventId
+                          ? 'Anderes Event suchen'
+                          : 'Event zuweisen'}
                     </button>
                   )}
                   {[
@@ -1348,20 +1776,13 @@ export function MailWorkspace({
                   folder !== 'Papierkorb' &&
                   !selected.eventId &&
                   selected.suggestedEventId && (
-                    <div className="mail-assign-suggestion">
-                      <p>
-                        Vorschlag:{' '}
-                        <strong>{selected.suggestedEventName}</strong>
-                      </p>
-                      <button
-                        type="button"
-                        className="secondary-action"
-                        disabled={busy}
-                        onClick={() => assign(selected.suggestedEventId!)}
-                      >
-                        Vorschlag übernehmen
-                      </button>
-                    </div>
+                    <EventAssignSuggestions
+                      key={selected.id}
+                      query={selected.from}
+                      suggestedId={selected.suggestedEventId}
+                      busy={busy}
+                      onAssign={assign}
+                    />
                   )}
                 {planning && (
                   <form

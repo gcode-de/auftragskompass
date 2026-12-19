@@ -1054,3 +1054,12 @@ test('the collapse control never hijacks the home link or its native clicks', ()
   ).toBe(false);
   expect(within(sidebar).getByRole('link', { name: 'Events' })).toBeTruthy();
 });
+
+test('delivery links resolve to the mailbox', () => {
+  function Route() {
+    return <p>{useWorkspaceRoute()}</p>;
+  }
+  window.history.replaceState(null, '', '/#postfach?folder=sent');
+  render(<Route />);
+  expect(screen.getByText('postfach')).toBeTruthy();
+});

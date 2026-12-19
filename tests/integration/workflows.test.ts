@@ -1000,6 +1000,34 @@ test('the workflow routes need a session, CSRF and valid input', async () => {
     expect(
       listed.json().find((w: { id: string }) => w.id === saved.id),
     ).toMatchObject({ applied: false });
+    const preview = { ...body, version: 1 };
+    expect(
+      (
+        await send(
+          'POST',
+          `/api/v1/workflows/${saved.id}/preview`,
+          preview,
+          false,
+        )
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await send('POST', `/api/v1/workflows/${saved.id}/preview`, {
+          ...preview,
+          version: 0,
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect(
+      (await send('POST', `/api/v1/workflows/${randomUUID()}/preview`, preview))
+        .statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await send('POST', `/api/v1/workflows/${saved.id}/preview`, preview)
+      ).json(),
+    ).toEqual({ count: 0, examples: [] });
     const update = { ...body, version: 1 };
     expect(
       (await send('PUT', `/api/v1/workflows/${randomUUID()}`, update))
@@ -1043,4 +1071,62 @@ test('the workflow routes need a session, CSRF and valid input', async () => {
   } finally {
     await app.close();
   }
+});
+
+test('impact preview rolls back changes and respects pinned tasks, versions and tenant access', async () => {
+  const repo = workflowRepository(pool, tenantId);
+  const tasks = taskRepository(pool, tenantId);
+  const party = await event(tenantId, { date: '2034-05-20' });
+  const flow = await repo.create(
+    userId,
+    workflow('Fiktiver Vorschauablauf', [
+      step('Fiktive Vorbereitung', 'event_start', 1, 'days', 'before', '09:00'),
+      step('Fiktive Prüfung', 'event_start', 2),
+      step('Fiktive Entfernung', 'event_start', 3),
+    ]),
+  );
+  await repo.apply(userId, party, flow.id);
+  const original = await tasks.list({ status: 'open', eventId: party });
+  const pinned = original.find((task) => task.title === 'Fiktive Prüfung')!;
+  await tasks.update(userId, pinned.id, { ...pinned, dueDate: '2034-05-10' });
+  const before = await tasks.list({ status: 'all', eventId: party });
+  const input = {
+    ...flow,
+    version: flow.version,
+    steps: flow.steps.slice(0, 2).map((s) => ({ ...s, offsetAmount: 5 })),
+  };
+  const result = await repo.preview(userId, flow.id, input);
+  expect(result.count).toBe(2);
+  expect(result.examples).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        title: 'Fiktive Vorbereitung',
+        change: expect.stringContaining('15.05.2034'),
+      }),
+      expect.objectContaining({
+        title: 'Fiktive Entfernung',
+        change: expect.stringContaining('bleibt bestehen'),
+      }),
+    ]),
+  );
+  expect(await tasks.list({ status: 'all', eventId: party })).toEqual(before);
+  expect((await repo.list()).find((w) => w.id === flow.id)).toEqual(flow);
+  await expect(repo.preview(otherUser, flow.id, input)).rejects.toThrow();
+  await expect(
+    workflowRepository(pool, otherTenant).preview(otherUser, flow.id, input),
+  ).rejects.toThrow('not_found');
+  await expect(
+    repo.preview(userId, flow.id, { ...input, version: flow.version + 1 }),
+  ).rejects.toThrow('conflict');
+  expect((await repo.preview(userId, flow.id, { ...flow })).count).toBe(0);
+  const lapsed = await repo.preview(userId, flow.id, {
+    ...flow,
+    steps: flow.steps.map((s, index) =>
+      index === 0 ? { ...s, untilAnchor: 'event_start' } : s,
+    ),
+  });
+  expect(lapsed).toMatchObject({
+    count: 1,
+    examples: [{ title: 'Fiktive Vorbereitung', change: 'Aufgabe entfällt' }],
+  });
 });

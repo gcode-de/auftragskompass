@@ -919,8 +919,8 @@ async function offerDraftScenario(browser: Browser) {
       positions.getByText('Änderungen werden beim Speichern neu berechnet.'),
     ).toBeVisible();
     await expect(
-      editor.getByRole('button', { name: 'Vorschau öffnen' }),
-    ).toBeDisabled();
+      editor.getByRole('button', { name: 'Speichern und Vorschau' }).last(),
+    ).toBeEnabled();
     await expect(
       editor.getByText('Gespeicherter Gesamtbetrag: 195,00 €'),
     ).toBeVisible();
@@ -1388,8 +1388,17 @@ async function offerDraftScenario(browser: Browser) {
       .waitForEvent('response', (response) =>
         response.url().includes('/api/v1/documents/' + draftId + '/preview'),
       );
-    await editor.getByRole('link', { name: 'Vorschau öffnen' }).click();
+    await editor.getByLabel('Betreff').fill('Fictional preview subject');
+    const previewPopup = page.waitForEvent('popup');
+    await editor
+      .getByRole('button', { name: 'Speichern und Vorschau' })
+      .last()
+      .click();
+    const popup = await previewPopup;
+    const download = popup.waitForEvent('download');
     const preview = await previewResponse;
+    expect((await download).url()).toMatch(/^blob:/);
+    await popup.close();
     expect(preview.status()).toBe(200);
     expect(preview.headers()['content-type']).toContain('application/pdf');
     expect(previewBytes?.subarray(0, 5).toString()).toBe('%PDF-');
@@ -1420,7 +1429,7 @@ async function offerDraftScenario(browser: Browser) {
       number: null,
       pdf_hash: null,
       snapshot_hash: null,
-      version: 2,
+      version: 3,
     });
     expect(
       (
@@ -2187,7 +2196,7 @@ async function offerDraftScenario(browser: Browser) {
       name: 'Rechnung bearbeiten',
     });
     const library = page.getByRole('region', {
-      name: 'Eventdateien aus der Bibliothek',
+      name: 'Eventdateien',
     });
     await expect(invoiceEditor).toBeVisible();
     await expect(blankOffersAfterReload).toBeHidden();
