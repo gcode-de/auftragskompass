@@ -443,6 +443,12 @@ export function EventDetails({
   function openOverviewField(
     resolve: (root: HTMLElement) => HTMLElement | null,
   ) {
+    // With the form already open the field takes focus right away; the
+    // effect below only runs on the opening step.
+    if (detailsFormOpen && primaryColumn.current) {
+      resolve(primaryColumn.current)?.focus();
+      return;
+    }
     overviewFocus.current = resolve;
     setDetailsFormOpen(true);
   }
@@ -1608,11 +1614,14 @@ export function EventDetails({
                                     type="button"
                                     className="tertiary-action overview-value"
                                     onClick={() =>
-                                      openOverviewField((root) =>
-                                        root.querySelector(
+                                      // The contact fields live in the aside
+                                      // portal, always in reach; the click
+                                      // focuses the primary contact search.
+                                      (
+                                        detailsPanel.current?.querySelector(
                                           'fieldset[aria-label="Hauptkontakt"] input',
-                                        ),
-                                      )
+                                        ) as HTMLElement | null
+                                      )?.focus()
                                     }
                                   >
                                     {contact.name}

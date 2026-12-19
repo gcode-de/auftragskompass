@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import { EventDetails } from '../../apps/admin/src/EventDetails.js';
@@ -128,5 +129,54 @@ test('an overview value opens exactly its own field', async () => {
   );
   expect(document.activeElement).toBe(
     document.querySelector('input[name="startsAt"]'),
+  );
+});
+
+// DESIGN-85: every overview value opens its own field – the customer into
+// the aside contact search, the place and the package into their form field.
+test('customer, place and package each open their own field', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json(detail)),
+  );
+  render(
+    <EventDetails
+      statuses={statuses}
+      id="synthetic-event"
+      csrfToken="csrf"
+      onChanged={vi.fn().mockResolvedValue(undefined)}
+      onEdit={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  const overview = await screen.findByRole('region', { name: 'Überblick' });
+
+  fireEvent.click(
+    within(overview).getByRole('button', { name: 'Fictional contact' }),
+  );
+  expect(document.activeElement).toBe(
+    document.querySelector('fieldset[aria-label="Hauptkontakt"] input'),
+  );
+
+  fireEvent.click(
+    within(overview).getByRole('button', { name: 'Fictional venue' }),
+  );
+  await waitFor(() =>
+    expect(
+      (document.activeElement as HTMLElement | null)
+        ?.closest('.inline-field')
+        ?.querySelector('label')?.textContent,
+    ).toContain('Gespeicherter Ort'),
+  );
+
+  fireEvent.click(
+    within(overview).getByRole('button', { name: 'Fictional package' }),
+  );
+  await waitFor(() =>
+    expect(
+      (document.activeElement as HTMLElement | null)
+        ?.closest('.inline-field')
+        ?.querySelector('label')?.textContent,
+    ).toContain('Fotobox-Paket'),
   );
 });
