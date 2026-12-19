@@ -1042,6 +1042,11 @@ Prüftexte und Positionszeilen-Aktionen (DESIGN-82) sowie
 `document-templates-support.tsx` für Vorlagen-Typen, Labels,
 Filter-Matching und den Platzhalter-Picker (DESIGN-83).
 
+Der Browser der Look-Tests läuft mit `locale: 'de-DE'` und
+`timezoneId: 'Europe/Berlin'`: Screenshots zeigen Datums- und
+Zeitfelder im Format des Betreibers (`12.07.2031, 18:00`), der
+Contract-Test `browser-locale.spec.ts` hält dies fest (DESIGN-94).
+
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 
 Suche → Event und Suche → Kontakt kehren per Browser-Zurück und Tastatur an

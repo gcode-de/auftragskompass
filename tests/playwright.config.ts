@@ -14,7 +14,14 @@ export default defineConfig({
   // 5 s to appear. A passing step waits only as long as it needs; a broken
   // one still fails, 10 s later. No retries: they would hide real failures.
   expect: { timeout: 15_000 },
-  use: { baseURL: e2eOrigin, trace: 'retain-on-failure' },
+  // DESIGN-94 (UX-Review Nr. 46): the operator's locale and timezone so the
+  // administration and its look screenshots show German dates and times.
+  use: {
+    baseURL: e2eOrigin,
+    trace: 'retain-on-failure',
+    locale: 'de-DE',
+    timezoneId: 'Europe/Berlin',
+  },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
     command: `pnpm --filter @auftragskompass/widget build && pnpm --filter @auftragskompass/admin build && pnpm --filter @auftragskompass/admin preview --host 127.0.0.1 --port ${e2ePort} --strictPort`,

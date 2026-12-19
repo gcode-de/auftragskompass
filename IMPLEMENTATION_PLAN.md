@@ -18,7 +18,7 @@
       Versand und Zahlungen; `EventDetails.tsx` in Kopf, Überblick und
       Seitenleiste; `styles.css` nach Bereichen. Je Teilung ein reiner
       Verschiebe-Commit ohne Teständerung; keine Datei über ~1500 Zeilen.
-- [ ] DESIGN-94 (Look-Tests mit deutscher Locale) – UX-Review Nr. 46:
+- [x] DESIGN-94 (Look-Tests mit deutscher Locale) – UX-Review Nr. 46:
       `tests/playwright.config.ts` mit `locale: 'de-DE'` und
       `timezoneId: 'Europe/Berlin'`; Look-Screenshots zeigen
       `12.07.2031, 18:00` statt US-Format; keine E2E-Regression.
