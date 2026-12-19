@@ -19,27 +19,44 @@ export type CatalogProduct = {
   priceBasis: string;
   taxBasisPoints: number;
   state: string;
+  /** DESIGN-65 (Nr. 30): resources linked to the product in the catalog. */
+  resources: { id: string; name: string }[];
 };
+
+type CatalogRow = Omit<CatalogProduct, 'resources'> & { resources?: unknown };
 
 export type CatalogState = 'idle' | 'loading' | 'ready' | 'error';
 
 /** The stored catalog rows, narrowed to the ones a position may copy. */
 export function catalogProductsOf(value: unknown): CatalogProduct[] | null {
   if (!Array.isArray(value)) return null;
-  return value.filter(
-    (product): product is CatalogProduct =>
-      product &&
-      typeof product.id === 'string' &&
-      typeof product.name === 'string' &&
-      (product.description === undefined ||
-        typeof product.description === 'string') &&
-      typeof product.unit === 'string' &&
-      typeof product.priceBasis === 'string' &&
-      typeof product.state === 'string' &&
-      product.state === 'active' &&
-      Number.isSafeInteger(product.priceMinor) &&
-      Number.isInteger(product.taxBasisPoints),
-  );
+  return value
+    .filter(
+      (product): product is CatalogRow =>
+        product &&
+        typeof product.id === 'string' &&
+        typeof product.name === 'string' &&
+        (product.description === undefined ||
+          typeof product.description === 'string') &&
+        typeof product.unit === 'string' &&
+        typeof product.priceBasis === 'string' &&
+        typeof product.state === 'string' &&
+        product.state === 'active' &&
+        Number.isSafeInteger(product.priceMinor) &&
+        Number.isInteger(product.taxBasisPoints),
+    )
+    .map((product) => ({
+      ...product,
+      // Older payloads without the link list simply carry no resources.
+      resources: Array.isArray(product.resources)
+        ? product.resources.filter(
+            (row): row is { id: string; name: string } =>
+              Boolean(row) &&
+              typeof row.id === 'string' &&
+              typeof row.name === 'string',
+          )
+        : [],
+    }));
 }
 
 function basisText(priceBasis: string) {

@@ -151,6 +151,43 @@ const settingsSearchHints: Record<string, string> = {
   'settings-templates': 'Angebote · Rechnungen',
   'settings-calendar': 'ICS · Kalender · Abos',
 };
+// DESIGN-67 (Nr. 32): concrete goals inside an area. A goal hit names the
+// goal and its area, replaces the plain page hit of the same page and aims
+// the `?ziel=` hash target at the goal heading.
+const settingsSearchGoals: Record<
+  string,
+  ReadonlyArray<{ id: string; label: string; terms: string }>
+> = {
+  'settings-mail': [
+    {
+      id: 'mail-accounts',
+      label: 'Mailkonten',
+      terms: 'mailkonto postfach absendermail',
+    },
+    {
+      id: 'mail-signatures',
+      label: 'Signaturen',
+      terms: 'signatur unterschrift',
+    },
+  ],
+  'settings-document-layout': [
+    {
+      id: 'document-layout',
+      label: 'Absenderlogo',
+      terms: 'absenderlogo logo briefpapier absender',
+    },
+  ],
+  'settings-templates': [
+    {
+      id: 'document-deadlines-title',
+      label: 'Fristen',
+      terms: 'fristen dokumentfrist',
+    },
+  ],
+  'settings-vat': [
+    { id: 'vat-settings', label: 'Steuersatz', terms: 'steuersatz ust mwst' },
+  ],
+};
 export type WorkspaceRoute =
   | (typeof links)[number][0]
   | 'calendar'
@@ -215,11 +252,13 @@ const settingsHashes = {
   workflows: 'settings-workflows',
 } satisfies Partial<Record<WorkspaceRoute, string>>;
 function readRoute(): WorkspaceRoute {
-  const hash = window.location.hash.slice(1);
+  // DESIGN-67 (Nr. 32): a settings hash may carry a `?ziel=` goal target;
+  // the route reads the area only.
+  const hash = window.location.hash.slice(1).split('?')[0]!;
   // H034: locations are no longer a separate area; the old deep link leads to
   // the events overview instead of a blank or hidden master-data page.
   if (hash === 'locations') return 'events';
-  if (hash.startsWith('postfach?')) return 'postfach';
+  if (hash === 'postfach') return 'postfach';
   if (hash === 'calendar') return 'calendar';
   if (hash === 'resources') return 'resources';
   if (hash === 'products') return 'products';
@@ -290,19 +329,45 @@ export function SettingsNavigation() {
   const searchInput = useRef<HTMLInputElement | null>(null);
   const searchTrigger = useRef<HTMLButtonElement | null>(null);
   const [settingsQuery, setSettingsQuery] = useState('');
+  // DESIGN-67 (Nr. 32): the same route can re-aim at another goal, so the
+  // focus effect also follows hash changes without a route change.
+  const [hashKey, setHashKey] = useState(() => window.location.hash);
+  useEffect(() => {
+    const changed = () => setHashKey(window.location.hash);
+    window.addEventListener('hashchange', changed);
+    return () => window.removeEventListener('hashchange', changed);
+  }, []);
   const normalizedQuery = settingsQuery.trim().toLocaleLowerCase('de');
-  const settingsResults = settingsGroups.flatMap((group) =>
-    group.links
-      .filter(([hash, label]) =>
-        `${label} ${group.label ?? ''} ${settingsSearchTerms[hash] ?? ''} ${settingsSearchHints[hash] ?? ''}`
+  type SettingsSearchResult = {
+    hash: string;
+    label: string;
+    area?: string | undefined;
+    hint?: string | undefined;
+  };
+  const settingsResults: SettingsSearchResult[] = settingsGroups.flatMap(
+    (group) =>
+      group.links.flatMap(([hash, label]): SettingsSearchResult[] => {
+        // Only a real query looks for goals; the empty query keeps the plain
+        // area list.
+        const goals = normalizedQuery
+          ? (settingsSearchGoals[hash] ?? []).filter((goal) =>
+              `${goal.label} ${goal.terms}`
+                .toLocaleLowerCase('de')
+                .includes(normalizedQuery),
+            )
+          : [];
+        if (goals.length)
+          return goals.map((goal) => ({
+            hash: `${hash}?ziel=${goal.id}`,
+            label: goal.label,
+            area: label,
+          }));
+        return `${label} ${group.label ?? ''} ${settingsSearchTerms[hash] ?? ''} ${settingsSearchHints[hash] ?? ''}`
           .toLocaleLowerCase('de')
-          .includes(normalizedQuery),
-      )
-      .map(([hash, label]) => ({
-        hash,
-        label,
-        hint: settingsSearchHints[hash],
-      })),
+          .includes(normalizedQuery)
+          ? [{ hash, label, hint: settingsSearchHints[hash] }]
+          : [];
+      }),
   );
   const current = settingsHashes[route as keyof typeof settingsHashes];
   const selected = '#' + (current ?? 'settings');
@@ -322,14 +387,26 @@ export function SettingsNavigation() {
       )
         nav.scrollTop = top - (nav.clientHeight - active.offsetHeight) / 2;
     }
-    if (active.offsetHeight)
+    // DESIGN-67: a goal hit aims at its heading and focuses it, even where
+    // layout is unavailable; a plain area keeps scrolling the workspace
+    // heading into view.
+    const params = new URLSearchParams(
+      window.location.hash.split('?')[1] ?? '',
+    );
+    const goal = params.get('ziel');
+    const target = goal ? document.getElementById(goal) : null;
+    if (target) {
+      target.scrollIntoView?.({ block: 'start' });
+      target.focus({ preventScroll: true });
+    } else if (active.offsetHeight)
       document
         .querySelector<HTMLElement>('.workspace-heading')
         ?.scrollIntoView?.({ block: 'start' });
     reveal();
     window.addEventListener('resize', reveal);
     return () => window.removeEventListener('resize', reveal);
-  }, [route]);
+    // The hash key re-runs the aim for another goal of the same route.
+  }, [route, hashKey]);
   return (
     <nav
       className="settings-navigation"
@@ -417,14 +494,14 @@ export function SettingsNavigation() {
           />
           <div className="settings-search-results" aria-live="polite">
             {settingsResults.length ? (
-              settingsResults.map(({ hash, label, hint }) => (
+              settingsResults.map(({ hash, label, area, hint }) => (
                 <a
-                  key={hash}
+                  key={hash + label}
                   href={'#' + hash}
                   onClick={() => searchDialog.current?.close()}
                 >
                   {label}
-                  {hint && <small>{hint}</small>}
+                  {(area ?? hint) && <small>{area ?? hint}</small>}
                 </a>
               ))
             ) : (

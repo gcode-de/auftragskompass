@@ -12,11 +12,11 @@ bestanden sind. C074/C075 werden dadurch nicht pauschal erledigt. Jeder Schritt
 wird eigenständig geprüft und gepusht; eine Migration wird mit dem sie nutzenden
 Code und ihren Datenbanktests ausgeliefert.
 
-| Slice | Lieferumfang | Abnahme |
-|---|---|---|
-| E003.1 | Dokumentiertes, versioniertes JSON-Eingabeformat; geschützte Vorschau mit Status-/Referenzprüfung, zukünftigen Events und Fehlerbericht | Keine Schreiboperation; unbekannte Felder/Status und kaputte Referenzen abgewiesen; Bericht ohne Inhaltsdaten in Logs; synthetische API-/Komponententests |
-| E003.2 | Atomare Übernahme von Kontakten, Locations, Eventarten, Paketen und operativen Events mit mandantengebundenem Alt-ID-Mapping; gleiche Prüfungen im transaktionalen Dry-run | Wiederholung ohne Dubletten, Versionsschutz bei Delta, kompletter Rollback einschließlich Mapping/Audit, Rechte-/Tenant- und Parallelitätstests |
-| E003.3 | Sichtbare Übernahmeherkunft und Ressourcen-Prüfliste für bereits zugesagte Aufträge; Mengenabgleich und privater Abschlussbericht | Keine unbemerkte Buchungszusage oder freie Kapazität bei ungeprüften Altzusagen; synthetischer Probelauf von Vorschau bis Ressourcenabgleich |
+| Slice  | Lieferumfang                                                                                                                                                               | Abnahme                                                                                                                                                   |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E003.1 | Dokumentiertes, versioniertes JSON-Eingabeformat; geschützte Vorschau mit Status-/Referenzprüfung, zukünftigen Events und Fehlerbericht                                    | Keine Schreiboperation; unbekannte Felder/Status und kaputte Referenzen abgewiesen; Bericht ohne Inhaltsdaten in Logs; synthetische API-/Komponententests |
+| E003.2 | Atomare Übernahme von Kontakten, Locations, Eventarten, Paketen und operativen Events mit mandantengebundenem Alt-ID-Mapping; gleiche Prüfungen im transaktionalen Dry-run | Wiederholung ohne Dubletten, Versionsschutz bei Delta, kompletter Rollback einschließlich Mapping/Audit, Rechte-/Tenant- und Parallelitätstests           |
+| E003.3 | Sichtbare Übernahmeherkunft und Ressourcen-Prüfliste für bereits zugesagte Aufträge; Mengenabgleich und privater Abschlussbericht                                          | Keine unbemerkte Buchungszusage oder freie Kapazität bei ungeprüften Altzusagen; synthetischer Probelauf von Vorschau bis Ressourcenabgleich              |
 
 Die ausdrückliche Übernahme und Bestätigung physischer Boxen ist mit
 [C076](import-resource-review.md) implementiert; die echte Ressourcenabnahme bleibt offen.
@@ -48,7 +48,9 @@ angemeldeten Sitzung beziehungsweise lokalen Betriebskonfiguration; eine Datei
 darf ihn nicht bestimmen. Unbekannte Felder, unbekannte Formatversionen,
 unbekannte Status, doppelte Quell-IDs und fehlende Referenzen werden ausdrücklich
 beanstandet. Ein Gesamtfehlerbericht identifiziert Abschnitt, Zeilennummer und
-Fehlercode. Namen, Adressen, Nachrichtentexte und andere Eingangswerte dürfen
+Fehlercode; in der Verwaltung listet er die Probleme nach Fehlerursache gruppiert
+mit Anzahl und betroffenen Zeilen (DESIGN-68). Namen, Adressen,
+Nachrichtentexte und andere Eingangswerte dürfen
 nicht in technische Logs oder ungefilterte Fehlermeldungen gelangen.
 
 Für Events gilt ausschließlich der freigegebene operative Zukunftsumfang. Der
@@ -158,12 +160,12 @@ Alle folgenden `data`-Felder müssen vorhanden sein, auch wenn ihr Wert leer ode
 stillschweigend in Text umgewandelt. Die Feldgrenzen entsprechen den normalen
 Admin-Eingaben; die Vorschau verwendet deren gemeinsame Schemas.
 
-| Abschnitt | `data`-Felder |
-|---|---|
-| `contacts` | `kind` (`private`/`company`), `name`, `contactPerson`, `street`, `postalCode`, `city`, `country`, `email`, `phone`, `mobile`, `state` (`active`/`archived`) |
-| `locations` | `name`, `street`, `postalCode`, `city`, `country`, `state` (`active`/`archived`) |
-| `eventTypes`, `packages` | `name`, `position` (Ganzzahl 0–9999), `state` (`active`/`inactive`/`archived`) |
-| `events` | `name`, `status`, `eventTypeId`, `packageId`, `locationId`, `primaryContactId`, `additionalContactIds`, `source`, `eventDate`, `startsAt`, `endsAt`, `description`, `notesHtml` |
+| Abschnitt                | `data`-Felder                                                                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contacts`               | `kind` (`private`/`company`), `name`, `contactPerson`, `street`, `postalCode`, `city`, `country`, `email`, `phone`, `mobile`, `state` (`active`/`archived`)                     |
+| `locations`              | `name`, `street`, `postalCode`, `city`, `country`, `state` (`active`/`archived`)                                                                                                |
+| `eventTypes`, `packages` | `name`, `position` (Ganzzahl 0–9999), `state` (`active`/`inactive`/`archived`)                                                                                                  |
+| `events`                 | `name`, `status`, `eventTypeId`, `packageId`, `locationId`, `primaryContactId`, `additionalContactIds`, `source`, `eventDate`, `startsAt`, `endsAt`, `description`, `notesHtml` |
 
 `country` ist ein zweistelliger Großbuchstabencode. Kontaktdaten und sonstige
 Textfelder dürfen soweit von den normalen Masken erlaubt leer bleiben; ein Name
@@ -290,7 +292,6 @@ Datenbankkonflikte HTTP 409; fehlende Sitzungen oder Rechte HTTP 401/403. Der
 Fehlervertrag enthält `error`, `section`, `row` und `candidates` für fachliche
 Importfehler. Unerwartete Fehler verwenden den allgemeinen, inhaltsfreien
 HTTP-500-Vertrag. Jeder Fehler verwirft die gesamte Übernahme.
-
 
 ## Abgleich und Bedienfolge (E003.3)
 

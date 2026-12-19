@@ -1222,6 +1222,9 @@ test('a confirmed delete sends one versioned request, removes the row and reconc
   const dialog = await openDelete('Synthetic product');
   confirmDelete(dialog);
   await screen.findByText('Produkt gelöscht.');
+  // DESIGN-64 (Nr. 29): a deletion is not reversible from the surface, so
+  // no undo is offered for it.
+  expect(screen.queryByRole('button', { name: 'Rückgängig' })).toBeNull();
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({
     url: '/api/v1/products/synthetic',
@@ -1245,42 +1248,23 @@ test('a confirmed delete sends one versioned request, removes the row and reconc
   );
 });
 
-test('a product in use stays, names archiving as the way forward and is asked only once', async () => {
-  const { writes } = deletionFetcher([row], (method) =>
-    method === 'PUT'
-      ? Response.json({ ...row, state: 'archived', version: 2 })
-      : Response.json({ error: 'product_in_use' }, { status: 409 }),
-  );
+// DESIGN-64 (Nr. 29): the catalog delete dialog names what stays, what goes
+// and the follow-up step. Removing a product leaves the catalogue without a
+// UI way back, while existing document and template lines keep their
+// reference and saved values; archiving stays the reversible alternative.
+test('the delete dialog names what stays, what goes and the follow-up step', async () => {
+  const { writes } = deletionFetcher([row]);
   render(<ProductPanel csrfToken="csrf" />);
   await screen.findByText(summaryText(rowText));
   const dialog = await openDelete('Synthetic product');
-  confirmDelete(dialog);
-  const alert = await screen.findByRole('alert');
-  expect(alert.textContent).toBe(
-    'Produkt wird in Dokumenten oder Vorlagen verwendet. Statt löschen archivieren.',
-  );
-  expect(writes).toHaveLength(1);
+  expect(dialog.textContent).toContain('Synthetic product');
+  expect(dialog.textContent).toMatch(/nicht wiederherstellen/);
+  expect(dialog.textContent).toMatch(/gespeicherten Werte/);
+  expect(dialog.textContent).toMatch(/archivieren/);
+  expect(writes).toHaveLength(0);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.getByText(summaryText(rowText))).toBeTruthy();
-  // The disclosure reopens on the failed row, so archiving is one step away.
-  const toggle = actionToggle('Synthetic product');
-  await waitFor(() =>
-    expect(toggle.getAttribute('aria-expanded')).toBe('true'),
-  );
-  expect(
-    screen.getByRole('button', {
-      name: 'Produkt archivieren: Synthetic product',
-    }),
-  ).toBeTruthy();
-  await waitFor(() => expect(document.activeElement).toBe(toggle));
-  fireEvent.click(
-    screen.getByRole('button', {
-      name: 'Produkt archivieren: Synthetic product',
-    }),
-  );
-  await waitFor(() => expect(writes).toHaveLength(2));
-  expect(writes[1]!.method).toBe('PUT');
-  expect(writes[1]!.body.state).toBe('archived');
 });
 
 test('a stale delete version is explained and keeps the row', async () => {
@@ -1369,6 +1353,33 @@ test('a rejected delete keeps the row and reopens its actions for a later attemp
     expect(toggle.getAttribute('aria-expanded')).toBe('true'),
   );
   await waitFor(() => expect(document.activeElement).toBe(toggle));
+});
+
+// DESIGN-64 (Nr. 29): a delete that meets an already gone product reports it
+// honestly and never repeats the deletion; the message survives the failing
+// reconciliation read.
+test('a delete that meets an already gone product reports it without retrying', async () => {
+  let deleted = false;
+  const fetcher = vi.fn(async (_url: string, options?: RequestInit) => {
+    if (!options) {
+      if (deleted) throw Error('offline');
+      return Response.json([row]);
+    }
+    deleted = true;
+    return Response.json({ error: 'not_found' }, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(<ProductPanel csrfToken="csrf" />);
+  await screen.findByText(summaryText(rowText));
+  const dialog = await openDelete('Synthetic product');
+  confirmDelete(dialog);
+  expect(
+    await screen.findByText(
+      'Produkt nicht mehr vorhanden. Bitte Produkte aktualisieren.',
+    ),
+  ).toBeTruthy();
+  // The deletion is not sent again.
+  expect(fetcher.mock.calls.filter((call) => Boolean(call[1]))).toHaveLength(1);
 });
 
 test('a deleted row is reported honestly when the following list read fails', async () => {

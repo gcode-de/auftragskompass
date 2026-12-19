@@ -1,5 +1,11 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { ImportPanel } from '../../apps/admin/src/ImportPanel.js';
 afterEach(() => {
   cleanup();
@@ -74,13 +80,62 @@ test('preview sends protected JSON and shows counts, source promises and actiona
   });
   expect(screen.getByRole('table', { name: 'Importmengen' })).toBeTruthy();
   expect(screen.getByText('Ungeprüfte Bestandszusage')).toBeTruthy();
-  expect(screen.getByText(/Kontakte · Zeile 2: Felder/)).toBeTruthy();
-  expect(screen.getByText(/Events · Zeile 2: Vergangenes/)).toBeTruthy();
+  // DESIGN-68: causes head the groups; rows list under them.
+  expect(
+    screen.getByRole('heading', {
+      name: /Felder, Status oder Feldgrenzen ungültig \(1\)/,
+    }),
+  ).toBeTruthy();
+  expect(screen.getByText('Kontakte · Zeile 2')).toBeTruthy();
+  expect(
+    screen.getByRole('heading', {
+      name: /Vergangenes Event ausgeschlossen \(1\)/,
+    }),
+  ).toBeTruthy();
+  expect(screen.getByText('Events · Zeile 2')).toBeTruthy();
   fireEvent.change(screen.getByLabelText('Normalisierte Importdaten'), {
     target: { value: '{' },
   });
   expect(screen.queryByRole('table')).toBeNull();
 });
+test('import groups problems by cause with count, rows and a fix hint (DESIGN-68)', async () => {
+  const fetcher = vi.fn().mockResolvedValue(
+    Response.json({
+      ...report,
+      errors: [
+        { section: 'events', row: 2, code: 'missing_date' },
+        { section: 'events', row: 5, code: 'missing_date' },
+        { section: 'contacts', row: 3, code: 'invalid_fields', field: 'email' },
+      ],
+      warnings: [],
+      events: [],
+    }),
+  );
+  stubPreview(fetcher);
+  render(<ImportPanel csrfToken="fictional" />);
+  submit();
+  await screen.findByText(
+    'Vorschau enthält Fehler. Es wurden keine Daten übernommen.',
+  );
+  // One group per cause: the heading names the cause and its count.
+  expect(
+    screen.getByRole('heading', { name: /Termin fehlt \(2\)/ }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole('heading', {
+      name: /Felder, Status oder Feldgrenzen ungültig \(1\)/,
+    }),
+  ).toBeTruthy();
+  // The rows of a cause list directly below it.
+  expect(screen.getAllByText('Events · Zeile 2')).toHaveLength(1);
+  expect(screen.getByText('Events · Zeile 5')).toBeTruthy();
+  expect(screen.getByText('Kontakte · Zeile 3 · E-Mail-Adresse')).toBeTruthy();
+  // The fix hint tells how to continue after fixing the rows.
+  expect(
+    screen.getByText(/Quelldatei berichtigen und die Vorschau erneut prüfen/),
+  ).toBeTruthy();
+});
+
 test('invalid JSON remains local and valid empty results make no import claim', async () => {
   const fetcher = vi.fn().mockResolvedValue(
     Response.json({
@@ -194,6 +249,30 @@ test('transfer requires a successful dry-run and explicit approval, then refresh
   expect(
     JSON.parse(fetcher.mock.calls.at(-1)![1]!.body as string),
   ).toMatchObject({ mode: 'apply', allowUpdates: false, decisions: [] });
+});
+
+test('the takeover opens the resource review list (DESIGN-68)', async () => {
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) =>
+    url.endsWith('/preview')
+      ? Response.json(validReport)
+      : Response.json({
+          ...transfer,
+          applied: JSON.parse(init!.body as string).mode === 'apply',
+        }),
+  );
+  stubPreview(fetcher);
+  render(<ImportPanel csrfToken="fictional-csrf" />);
+  await ready();
+  await dryRun();
+  fireEvent.click(screen.getByLabelText(confirmation));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Geprüfte Daten übernehmen' }),
+  );
+  await screen.findByText(
+    'Daten übernommen. Altzusagen benötigen weiterhin Ressourcenprüfung.',
+  );
+  // The resource review list takes the focus after the takeover.
+  await waitFor(() => expect(document.activeElement?.id).toBe('import-review'));
 });
 
 test('changes to data, update permission and a renewed preview invalidate transfer approval', async () => {
@@ -383,8 +462,14 @@ test('preview labels safe field hints and never displays unknown field names', a
   );
   render(<ImportPanel csrfToken="fictional-csrf" />);
   submit();
-  await screen.findByText(/Kontakte · Zeile 2 · Telefonnummer:/);
-  expect(screen.getByText(/Locations · Zeile 3 · Ländercode:/)).toBeTruthy();
-  expect(screen.getByText(/Kontakte · Zeile 4: Felder/)).toBeTruthy();
+  // DESIGN-68: the three field problems form one cause group.
+  expect(
+    await screen.findByRole('heading', {
+      name: /Felder, Status oder Feldgrenzen ungültig \(3\)/,
+    }),
+  ).toBeTruthy();
+  expect(screen.getByText('Kontakte · Zeile 2 · Telefonnummer')).toBeTruthy();
+  expect(screen.getByText('Locations · Zeile 3 · Ländercode')).toBeTruthy();
+  expect(screen.getByText('Kontakte · Zeile 4')).toBeTruthy();
   expect(screen.queryByText(/function Object/)).toBeNull();
 });

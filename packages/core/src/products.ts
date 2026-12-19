@@ -121,8 +121,20 @@ export function registerProductRoutes(
   };
   // PRINT-01: optional so older callers keep working; every row has it.
   const printLayout = { type: 'boolean' };
+  // DESIGN-65 (Nr. 30): the resources linked to a product, so the offer draft
+  // can name what a product position would reserve.
+  const linkedResource = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['id', 'name'],
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      name: { type: 'string' },
+    },
+  };
   const version = { type: 'integer', minimum: 1 },
-    row = {
+    // The stored product row, exactly as create and update answer it.
+    storedRow = {
       type: 'object',
       additionalProperties: false,
       required: [...Object.keys(fields), 'id', 'version', 'printLayout'],
@@ -131,6 +143,16 @@ export function registerProductRoutes(
         printLayout,
         id: { type: 'string', format: 'uuid' },
         version,
+      },
+    },
+    // DESIGN-65 (Nr. 30): the list adds the resources linked to each
+    // product, so the offer draft can name what a position would reserve.
+    row = {
+      ...storedRow,
+      required: [...storedRow.required, 'resources'],
+      properties: {
+        ...storedRow.properties,
+        resources: { type: 'array', items: linkedResource },
       },
     };
   function failure(error: unknown, reply: FastifyReply) {
@@ -145,7 +167,31 @@ export function registerProductRoutes(
   app.get(
     '/api/v1/products',
     { schema: { response: { 200: { type: 'array', items: row } } } },
-    () => repo.list(),
+    async () => {
+      const rows = await repo.list();
+      const { rows: links } = await pool.query<{
+        product_id: string;
+        resource_id: string;
+        name: string;
+      }>(
+        `SELECT rp.product_id, r.id AS resource_id, r.name
+           FROM resource_products rp
+           JOIN resources r ON r.tenant_id = rp.tenant_id AND r.id = rp.resource_id
+          WHERE rp.tenant_id = $1
+          ORDER BY r.position, lower(r.name), r.id`,
+        [tenantId],
+      );
+      const byProduct = new Map<string, { id: string; name: string }[]>();
+      for (const link of links) {
+        const list = byProduct.get(link.product_id) ?? [];
+        list.push({ id: link.resource_id, name: link.name });
+        byProduct.set(link.product_id, list);
+      }
+      return rows.map((product) => ({
+        ...product,
+        resources: byProduct.get(product.id) ?? [],
+      }));
+    },
   );
   app.get('/api/v1/products/export.csv', async (_request, reply) => {
     const rows = await repo.list();
@@ -182,7 +228,7 @@ export function registerProductRoutes(
           required: Object.keys(fields),
           properties: { ...fields, printLayout },
         },
-        response: { 201: row },
+        response: { 201: storedRow },
       },
     },
     async (request, reply) => {
@@ -213,7 +259,7 @@ export function registerProductRoutes(
           required: [...Object.keys(fields), 'version'],
           properties: { ...fields, printLayout, version },
         },
-        response: { 200: row },
+        response: { 200: storedRow },
       },
     },
     async (request, reply) => {

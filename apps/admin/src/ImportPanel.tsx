@@ -84,6 +84,16 @@ const codes: Record<string, string> = {
   notes_sanitized: 'Unsichere Inhalte werden aus Notizen entfernt',
   past_event_excluded: 'Vergangenes Event ausgeschlossen',
 };
+// DESIGN-68 (Nr. 33): one entry per cause code, insertion order preserved.
+function groupIssues(issues: Issue[]) {
+  const groups = new Map<string, Issue[]>();
+  for (const issue of issues) {
+    const group = groups.get(issue.code) ?? [];
+    group.push(issue);
+    groups.set(issue.code, group);
+  }
+  return [...groups];
+}
 type Decision = {
   section: string;
   externalId: string;
@@ -197,6 +207,13 @@ export function ImportPanel({
         throw Error();
       setTransfer(result);
       setDryRunReady(mode === 'dry_run');
+      if (result.applied) {
+        // DESIGN-68 (Nr. 33): after the takeover the resource review list
+        // takes focus, so the open Bestandszusagen stay in view.
+        const review = document.getElementById('import-review');
+        review?.scrollIntoView?.({ block: 'start' });
+        review?.focus?.({ preventScroll: true });
+      }
       setStatus(
         result.applied
           ? 'Daten übernommen. Altzusagen benötigen weiterhin Ressourcenprüfung.'
@@ -475,17 +492,34 @@ export function ImportPanel({
             <div key={title}>
               <h3>{title}</h3>
               {issues.length ? (
-                <ul>
-                  {issues.map((issue, i) => (
-                    <li key={i}>
-                      {sections[issue.section]} · Zeile {issue.row}
-                      {issue.field && Object.hasOwn(fieldLabels, issue.field)
-                        ? ' · ' + fieldLabels[issue.field]
-                        : ''}
-                      : {codes[issue.code] ?? issue.code}
-                    </li>
+                <>
+                  {title === 'Fehler' && (
+                    <p>
+                      Korrekturweg: die genannten Zeilen in der Quelldatei
+                      berichtigen und die Vorschau erneut prüfen.
+                    </p>
+                  )}
+                  {/* DESIGN-68 (Nr. 33): one group per cause, with its
+                      count and the affected rows below it. */}
+                  {groupIssues(issues).map(([code, group]) => (
+                    <div key={code}>
+                      <h4>
+                        {codes[code] ?? code} ({group.length})
+                      </h4>
+                      <ul>
+                        {group.map((issue, i) => (
+                          <li key={i}>
+                            {sections[issue.section]} · Zeile {issue.row}
+                            {issue.field &&
+                            Object.hasOwn(fieldLabels, issue.field)
+                              ? ' · ' + fieldLabels[issue.field]
+                              : ''}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   ))}
-                </ul>
+                </>
               ) : (
                 <p>Keine {title}.</p>
               )}

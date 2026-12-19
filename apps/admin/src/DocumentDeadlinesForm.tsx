@@ -139,7 +139,9 @@ export function DocumentDeadlinesForm({ csrfToken }: { csrfToken: string }) {
       aria-labelledby="document-deadlines-title"
       className="document-deadlines"
     >
-      <h3 id="document-deadlines-title">Fristen</h3>
+      <h3 id="document-deadlines-title" tabIndex={-1}>
+        Fristen
+      </h3>
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}
       {failed ? (

@@ -551,10 +551,6 @@ test('the open record duplicates its event and links its contacts', async () => 
 
 test('confirmed event removal refreshes both lists and reports refresh failures', async () => {
   window.history.replaceState(null, '', '/#event-synthetic');
-  vi.stubGlobal(
-    'confirm',
-    vi.fn(() => true),
-  );
   const base = mocker();
   let removed = false;
   vi.stubGlobal(
@@ -586,6 +582,10 @@ test('confirmed event removal refreshes both lists and reports refresh failures'
   render(<EventPanel csrfToken="csrf" />);
   await screen.findByRole('heading', { name: 'Event: Synthetic event' });
   fireEvent.click(screen.getByRole('button', { name: 'Event löschen' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Event löschen' });
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Event löschen' }),
+  );
   await screen.findByText(/Listenaktualisierung fehlgeschlagen/);
   expect(
     screen.queryByRole('heading', { name: 'Event: Synthetic event' }),
@@ -596,10 +596,6 @@ test('confirmed event removal refreshes both lists and reports refresh failures'
 test.each(['rejected', 'reload failed'])(
   'restore reports %s without pretending the lists are current',
   async (failure) => {
-    vi.stubGlobal(
-      'confirm',
-      vi.fn(() => true),
-    );
     let attempted = false;
     const base = mocker();
     vi.stubGlobal(
@@ -634,6 +630,12 @@ test.each(['rejected', 'reload failed'])(
     );
     fireEvent.click(
       await screen.findByRole('button', { name: 'Event wiederherstellen' }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Event wiederherstellen',
+    });
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Wiederherstellen' }),
     );
     await screen.findByText(
       failure === 'rejected'
@@ -4049,8 +4051,6 @@ test('a delayed PUT confirmation cannot replace a newer event from the list', as
 });
 
 test('removed events can be restored without silently restoring old bookings', async () => {
-  const confirm = vi.fn(() => true);
-  vi.stubGlobal('confirm', confirm);
   let activeRows: Record<string, unknown>[] = [];
   let removedRows = [
     {
@@ -4098,8 +4098,13 @@ test('removed events can be restored without silently restoring old bookings', a
   fireEvent.click(
     within(removed).getByRole('button', { name: 'Event wiederherstellen' }),
   );
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Event wiederherstellen',
+  });
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Wiederherstellen' }),
+  );
   await screen.findByText(/frühere Buchungsstatus wurde auf Option gesetzt/);
-  expect(confirm).toHaveBeenCalledOnce();
   expect(fetcher).toHaveBeenCalledWith(
     '/api/v1/events/synthetic/restore',
     expect.objectContaining({
@@ -4114,6 +4119,97 @@ test('removed events can be restored without silently restoring old bookings', a
     await screen.findByRole('link', { name: /Synthetic event/ }),
   ).toBeTruthy();
   expect(removedRows).toHaveLength(0);
+});
+
+// DESIGN-64 (Nr. 29): the restore dialog names the affected event and its
+// date, keeps the released history honest, and after a confirmed restore the
+// follow-up step "Ressourcen prüfen" opens the record's resources area.
+test('the restore dialog names the event and offers the resources check', async () => {
+  let restored = 0;
+  let removedList = [
+    {
+      id: row.id,
+      name: row.name,
+      status: 'booked',
+      eventDate: null,
+      version: 2,
+      deletedAt: '2032-01-01T00:00:00Z',
+    },
+  ];
+  const base = mocker();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, options?: RequestInit) => {
+      if (url === '/api/v1/events/removed') return Response.json(removedList);
+      if (
+        options?.method === 'POST' &&
+        url === '/api/v1/events/synthetic/restore'
+      ) {
+        removedList = [];
+        restored++;
+        return Response.json({ ...row, status: 'option', version: 3 });
+      }
+      if (url === '/api/v1/events/synthetic')
+        return Response.json({
+          event: { ...row, status: 'option', version: 3 },
+          contacts: [],
+          location: null,
+          eventType: null,
+          package: null,
+          activities: [],
+        });
+      if (url.endsWith('/availability')) return Response.json([]);
+      return base(url, options);
+    }),
+  );
+  render(<EventPanel csrfToken="csrf" />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Entfernte Events anzeigen' }),
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Event wiederherstellen' }),
+  );
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Event wiederherstellen',
+  });
+  // The dialog names the affected entry, its status and removal date.
+  expect(dialog.textContent).toContain('Synthetic event');
+  expect(dialog.textContent).toContain('Gebucht');
+  expect(dialog.textContent).toMatch(/entfernt/);
+  // Released history stays released; a booked event returns as option.
+  expect(dialog.textContent).toMatch(/bleiben freigegeben/);
+  expect(dialog.textContent).toMatch(/Option gesetzt/);
+  expect(dialog.textContent).toMatch(/neu zugewiesen/);
+  // A safe cancel restores nothing.
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+  expect(
+    screen.queryByRole('dialog', { name: 'Event wiederherstellen' }),
+  ).toBeNull();
+  expect(restored).toBe(0);
+  // Confirming restores once and offers the concrete follow-up step.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Event wiederherstellen' }),
+  );
+  const confirmed = await screen.findByRole('dialog', {
+    name: 'Event wiederherstellen',
+  });
+  fireEvent.click(
+    within(confirmed).getByRole('button', { name: 'Wiederherstellen' }),
+  );
+  await screen.findByText(/Event wiederhergestellt/);
+  const check = await screen.findByRole('button', {
+    name: 'Ressourcen prüfen',
+  });
+  fireEvent.click(check);
+  await screen.findByRole('heading', { name: 'Event: Synthetic event' });
+  await waitFor(() =>
+    expect(
+      screen
+        .getByRole('button', { name: 'Ressourcen' })
+        .getAttribute('aria-current'),
+    ).toBe('location'),
+  );
+  expect(restored).toBe(1);
 });
 
 // UI-BKP-02 / UI-NATIVE-02: the row menu is a native popover; the browser

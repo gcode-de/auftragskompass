@@ -1836,3 +1836,148 @@ test('resource block HTTP contract requires authorization, validates fields, and
     await app.close();
   }
 });
+
+// DESIGN-63 (Nr. 28): the block dialog previews its conflicts at the period
+// before saving. Hard overlaps (booked, blocked) and live holds are named;
+// exact half-open boundaries and expired holds are not; another tenant stays
+// invisible; without a session the route answers 401.
+test('the block preview names hard and soft overlaps at the period', async () => {
+  const app = createHealthServer(
+    loadRuntimeConfig(
+      {
+        AK_DB_HOST: 'synthetic',
+        AK_DB_NAME: 'synthetic',
+        AK_DB_USER: 'synthetic',
+        AK_DB_PASSWORD_FILE: 'synthetic',
+        AK_LOG_LEVEL: 'silent',
+      },
+      () => 'synthetic-long-secret',
+    ),
+    { database: async () => true, worker: async () => true },
+  );
+  const config = {
+    origin: 'https://admin.example.invalid',
+    tenantId,
+    clientId: 'synthetic',
+    clientSecret: 'synthetic',
+  };
+  await registerAuth(
+    app,
+    pool,
+    config,
+    (await syntheticGoogle(config)).provider,
+  );
+  registerResourceRoutes(app, pool, tenantId);
+  const cookies = { '__Host-ak-session': 'synthetic-events' };
+  const { units, event } = await conflictFixture();
+  const unit = units[0]!.id;
+  const heldEvent = await eventRepository(pool, tenantId).save(
+    actorId,
+    eventInput,
+  );
+  const staleEvent = await eventRepository(pool, tenantId).save(
+    actorId,
+    eventInput,
+  );
+  // Hard overlap: a confirmed booking inside the preview period.
+  const bookedId = await insertReservation(pool, unit, event.id);
+  // Exact half-open boundaries: a block ending at the period start and one
+  // starting at the period end do not overlap.
+  await insertReservation(
+    pool,
+    unit,
+    null,
+    'blocked',
+    new Date(start.getTime() - 7200000),
+    start,
+  );
+  await insertReservation(
+    pool,
+    unit,
+    null,
+    'blocked',
+    end,
+    new Date(end.getTime() + 3600000),
+  );
+  // Soft overlap: a live hold counts, an expired one stops counting.
+  const heldId = await insertReservation(pool, unit, heldEvent.id, 'hold');
+  const staleId = await insertReservation(pool, unit, staleEvent.id, 'hold');
+  await pool.query('UPDATE reservations SET expires_at=$2 WHERE id=$1', [
+    staleId,
+    new Date(Date.now() - 3600000),
+  ]);
+  // Another tenant's booking on an identical period stays invisible.
+  const previewTenant = randomUUID();
+  await pool.query(
+    "INSERT INTO tenants VALUES($1,'Synthetic preview tenant','Europe/Berlin')",
+    [previewTenant],
+  );
+  const foreignUnit = (
+    await pool.query(
+      'SELECT u.id FROM resource_units u JOIN resources r ON r.tenant_id=u.tenant_id AND r.id=u.resource_id WHERE u.tenant_id=$1 LIMIT 1',
+      [previewTenant],
+    )
+  ).rows[0].id as string;
+  const foreignEvent = randomUUID();
+  await pool.query(
+    "INSERT INTO events(tenant_id,id,name,status,source,event_date,starts_at,ends_at,time_zone,description,notes_html) VALUES($1,$2,'Synthetic preview event','option','Synthetic',$3,$4,$5,'Europe/Berlin','','')",
+    [previewTenant, foreignEvent, start.toISOString().slice(0, 10), start, end],
+  );
+  await insertReservation(
+    pool,
+    foreignUnit,
+    foreignEvent,
+    'booked',
+    start,
+    end,
+    previewTenant,
+  );
+  const query = (unitId: string, from: Date, to: Date) =>
+    '/api/v1/resource-blocks/conflicts?unitId=' +
+    unitId +
+    '&startsAt=' +
+    from.toISOString() +
+    '&endsAt=' +
+    to.toISOString();
+  expect((await app.inject({ url: query(unit, start, end) })).statusCode).toBe(
+    401,
+  );
+  const response = await app.inject({ url: query(unit, start, end), cookies });
+  expect(response.statusCode).toBe(200);
+  const conflicts = response.json().conflicts as {
+    id: string;
+    state: string;
+    startsAt: string;
+    endsAt: string;
+    title: string;
+  }[];
+  expect(conflicts).toHaveLength(2);
+  expect(conflicts.find((row) => row.id === bookedId)).toMatchObject({
+    state: 'booked',
+    title: 'Synthetic event',
+    startsAt: start.toISOString(),
+    endsAt: end.toISOString(),
+  });
+  expect(conflicts.find((row) => row.id === heldId)).toMatchObject({
+    state: 'hold',
+  });
+  // An inverted period is refused.
+  expect(
+    (
+      await app.inject({
+        url: query(unit, end, start),
+        cookies,
+      })
+    ).statusCode,
+  ).toBe(400);
+  // The foreign tenant's unit sees nothing through this tenant's route.
+  expect(
+    (
+      await app.inject({
+        url: query(foreignUnit, start, end),
+        cookies,
+      })
+    ).json().conflicts,
+  ).toEqual([]);
+  await app.close();
+});

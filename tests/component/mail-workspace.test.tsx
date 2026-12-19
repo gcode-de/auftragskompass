@@ -2065,3 +2065,123 @@ test.each([
     }
   },
 );
+
+// DESIGN-58 (Nr. 23, zweite Einheit): an assigned incoming message offers
+// "Als Aufgabe" into the event record; a task source link opens the message
+// back in the mailbox, and a gone source says so.
+test('an assigned incoming mail offers "Als Aufgabe" and an unassigned one does not', async () => {
+  vi.stubGlobal('fetch', vi.fn(toolbarFetcher([])));
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Fiktiv offen 1/ }),
+  );
+  const link = await screen.findByRole('link', {
+    name: 'Als Aufgabe: Fiktiv offen 1',
+  });
+  expect(link.getAttribute('href')).toBe(
+    '?ta_taskmail=open-1#event-fictional-event',
+  );
+  fireEvent.click(screen.getByRole('button', { name: /Fiktiv offen 2/ }));
+  await waitFor(() =>
+    expect(screen.queryByRole('link', { name: /^Als Aufgabe:/ })).toBeNull(),
+  );
+});
+
+test('a task source link opens the message in the inbox', async () => {
+  const item = {
+    id: 'msg-1',
+    subject: 'Fiktive Rückfrage',
+    direction: 'in',
+    sendState: 'none',
+    from: 'a@example.invalid',
+    to: 'info@example.invalid',
+    createdAt: '2030-06-15T08:00:00Z',
+    sentAt: null,
+    scheduledFor: null,
+    sendErrorCode: null,
+    eventId: 'fictional-event',
+    editState: 'open',
+    revision: '1',
+    bodyText: 'Fiktiv',
+    bodyHtml: null,
+    cc: '',
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      url === '/api/v1/mail/messages/msg-1'
+        ? Response.json(item)
+        : Response.json([]),
+    ),
+  );
+  window.location.hash = '#postfach?tasksource=msg-1';
+  const view = render(
+    <MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />,
+  );
+  expect(
+    await screen.findByRole('heading', { name: 'Fiktive Rückfrage' }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole('link', { name: 'Als Aufgabe: Fiktive Rückfrage' }),
+  ).toBeTruthy();
+  view.unmount();
+  window.location.hash = '';
+});
+
+test('a gone task source says so instead of pretending', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      url === '/api/v1/mail/messages/ghost'
+        ? new Response('', { status: 404 })
+        : Response.json([]),
+    ),
+  );
+  window.location.hash = '#postfach?tasksource=ghost';
+  const view = render(
+    <MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />,
+  );
+  expect(
+    await screen.findByText('Die Quelle ist nicht mehr verfügbar.'),
+  ).toBeTruthy();
+  view.unmount();
+  window.location.hash = '';
+});
+
+test('a task source without a subject still names the message action', async () => {
+  const item = {
+    id: 'msg-blank',
+    subject: '',
+    direction: 'in',
+    sendState: 'none',
+    from: 'a@example.invalid',
+    to: 'info@example.invalid',
+    createdAt: '2030-06-15T08:00:00Z',
+    sentAt: null,
+    scheduledFor: null,
+    sendErrorCode: null,
+    eventId: 'fictional-event',
+    editState: 'open',
+    revision: '1',
+    bodyText: 'Fiktiv',
+    bodyHtml: null,
+    cc: '',
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      url === '/api/v1/mail/messages/msg-blank'
+        ? Response.json(item)
+        : Response.json([]),
+    ),
+  );
+  window.location.hash = '#postfach?tasksource=msg-blank';
+  const view = render(
+    <MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />,
+  );
+  expect(
+    await screen.findByRole('link', { name: 'Als Aufgabe: (ohne Betreff)' }),
+  ).toBeTruthy();
+  view.unmount();
+  window.location.hash = '';
+});

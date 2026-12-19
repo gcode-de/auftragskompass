@@ -126,3 +126,31 @@ test('the photo card shows the gallery link only while photos are live', async (
   render(<EventPhotoRelease eventId="event-1" csrfToken="csrf-1" />);
   expect(await screen.findByLabelText('Galerie-Link für Gäste')).toBeTruthy();
 });
+
+// DESIGN-61 (Nr. 26): the audience comes first and names the content.
+test('the guest row states its audience and its content', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json(link('erster'))),
+  );
+  render(<EventGuestGallery eventId="event-1" csrfToken="csrf-1" />);
+  expect(await screen.findByText('Für Gäste')).toBeTruthy();
+  expect(screen.getByText(/nur die Fotos aus dem Auftragsordner/)).toBeTruthy();
+  // The state row keeps naming what guests do not see.
+  expect(
+    screen.getByText('Online · zeigt nur die Fotos, keine Dokumente'),
+  ).toBeTruthy();
+});
+
+// DESIGN-61 (Nr. 26): the preview comes before sharing, and copying stays
+// out until the access is valid.
+test('an unpublished gallery link offers the preview but no copy', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json(link('erster', false))),
+  );
+  render(<EventGuestGallery eventId="event-1" csrfToken="csrf-1" />);
+  expect(await screen.findByText(/Wird übertragen/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Vorschau' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Link kopieren' })).toBeNull();
+});

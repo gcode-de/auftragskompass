@@ -344,7 +344,7 @@ Gemeinsame Eingabefelder und Knöpfe verwenden 9 px Radius, Karten 10 px. Bis 60
 - **Seltene Vorlagenaktionen (BKP015.7):** Bearbeiten bleibt sichtbar; der ruhige benannte Schalter „Aktionen“ öffnet Duplizieren und Archivieren nur für eine Zeile. Native Buttons in einer benannten Gruppe, keine ARIA-Menürolle mit unvollständigem Tastaturmodell. Die Gruppe bleibt im normalen Layoutfluss und bricht mobil um; kein abgeschnittenes Overlay. Escape schließt und fokussiert den Schalter, ein Wechsel nach außen schließt ohne Fokusübernahme. Duplizieren/Archivieren verwenden den sichtbaren Schalter als Rückkehrziel. Archivierte Vorlagen behalten die deaktivierte Archivaktion. Bestehende Touchziele, Fokusrahmen und Aktionsstufen bleiben erhalten; keine neue Farbe, Animation oder Einstellung.
 - **Fiktive Vorlagenvorschau (BKP015.8):** Im offenen Editor eine sekundäre Inhaltsvorschauaktion, Speichern bleibt primär. Der Hinweis grenzt Beispieldaten und neutrales Briefpapier von echten Geschäftsdaten ab. Fortschritt/Erfolg in genau einer Statusmeldung, Fehler als verständlicher Hinweis mit erhaltenen Eingaben. Erst eine geprüfte PDF-Antwort bietet den bewussten Download über den vorhandenen mindestens44px hohen `document-download`-Link. Nach Entwurfsänderungen verschwindet die veraltete Vorschau mit Hinweis zum erneuten Erstellen. Kein Popup, kein zusätzlicher Dialog, keine neue Farbe oder Bewegung; vorhandene responsive Formulargruppen und Fokusrahmen bleiben maßgeblich.
 - **Freier Rechnungsentwurf (DOC-BLANK-INVOICE-02):** „Dokument anlegen“ öffnet die bekannte Dokumentauswahl. „Rechnung ohne Auftragsbestätigung“ zeigt den Eventkontakt und eine primäre Anlageaktion. Ein unklarer Auftrag lässt sich aus demselben Dialog mit seiner gespeicherten Vorgangs-ID samt Event und Kontakt wiederholen. Der Dialog zeigt die Sperre bei verändertem Hauptkontakt an. Eine beschädigte Vorgangs-ID kann erst nach Listenabgleich und ausdrücklichem Verwerfen mit Dublettenhinweis freigegeben werden. Der bestätigte Entwurf öffnet im bestehenden Rechnungseditor; Schließen gibt den Fokus an den Auslöser zurück. Feldraster, Dialoggröße, Farben und Tastaturverhalten folgen der vorhandenen Gestaltung.
-- **Aufgaben (TASKS-01):** Hauptmenüpunkt „Aufgaben“ und Reiter „Aufgaben“ in der Eventakte nutzen dieselbe Liste. Filter (Suche, Status, Fällig, Herkunft, Eventart, Sortieren) stehen als beschriftete native Felder in einem umbrechenden Raster (`minmax(9.5rem, 1fr)`), im Event nur der Schalter „Erledigte und verworfene zeigen“. Nach Fälligkeit sortiert gruppiert die offene Liste in Überfällig, Heute, Nächste 7 Tage und Später; die Gruppenüberschrift ist h2 auf der Seite und h4 im Event (`0.95rem`), die Anzahl steht in `muted` daneben. Überfällig ist in Wort und `alert-ink` benannt, nie nur farbig. Zeilen sind Trennlinien-Zeilen ohne Karte: native Checkbox „Erledigt: Titel“, Titel (Gewicht 600), Beschreibung und Meta-Zeile (`0.875rem`, `muted`) mit Fälligkeit, Eventlink oder „Ohne Event“ und den umrandeten Hinweisen „Erinnerung“ beziehungsweise „Ablauf: Name“ und „Datum fest“; rechts ruhige Textaktionen Bearbeiten und Verwerfen, unter `40rem` darunter. Anlegen und Bearbeiten öffnen ein Inline-Formular in derselben Fläche, Fokus auf den Titel und danach zurück zum Auslöser. Erledigen und Verwerfen melden sich in einer Statuszeile mit „Rückgängig“. Die mobile Leiste der Eventbereiche verteilt beliebig viele Bereiche auf eine Zeile (`grid-auto-flow: column`) und trennt lange Wörter mit `hyphens: auto`.
+- **Aufgaben (TASKS-01):** Hauptmenüpunkt „Aufgaben“ und Reiter „Aufgaben“ in der Eventakte nutzen dieselbe Liste. Filter (Suche, Status, Fällig, Herkunft, Eventart, Sortieren) stehen als beschriftete native Felder in einem umbrechenden Raster (`minmax(9.5rem, 1fr)`), im Event nur der Schalter „Erledigte und verworfene zeigen“. Nach Fälligkeit sortiert gruppiert die offene Liste in Überfällig, Heute, Nächste 7 Tage und Später; die Gruppenüberschrift ist h2 auf der Seite und h4 im Event (`0.95rem`), die Anzahl steht in `muted` daneben. Überfällig ist in Wort und `alert-ink` benannt, nie nur farbig. Zeilen sind Trennlinien-Zeilen ohne Karte: native Checkbox „Erledigt: Titel“, Titel (Gewicht 600), Beschreibung und Meta-Zeile (`0.875rem`, `muted`) mit Fälligkeit, Eventlink oder „Ohne Event“ und den umrandeten Hinweisen „Erinnerung“ beziehungsweise „Ablauf: Name“ und „Datum fest“; rechts ruhige Textaktionen Bearbeiten und Verwerfen, bei gesourcer Aufgaben zusätzlich „Zur Quelle“ (innerhalb der Eventakte fokussiert die Quelle, in der Gesamtliste öffnet sie die Eventakte), unter `40rem` darunter. Anlegen und Bearbeiten öffnen ein Inline-Formular in derselben Fläche, Fokus auf den Titel und danach zurück zum Auslöser. Erledigen und Verwerfen melden sich in einer Statuszeile mit „Rückgängig“. Die mobile Leiste der Eventbereiche verteilt beliebig viele Bereiche auf eine Zeile (`grid-auto-flow: column`) und trennt lange Wörter mit `hyphens: auto`.
 - **Aktionen (TASKS-03):** Die Aktion einer Aufgabe steht als erste ruhige Aktion rechts in der Zeile, ein echter Link im Kleid von `secondary-action` (Rand `quiet-action-border`, `0.4rem` Radius, 44px), mit Aufgabentitel im zugänglichen Namen („Mail schreiben: Titel“, „Rechnung erstellen: …“, „Status „Gebucht“ setzen: …“, „Anrufen: …“, „Link öffnen: … (neues Fenster)“). Ohne Telefonnummer steht gedämpft „Keine Telefonnummer“. Eine Checkliste ist eine schlichte Liste nativer Checkboxen im Zeilenkörper (44px Zeilen), der Stand „n von m abgehakt“ in der Meta-Zeile. Im Formular und im Ablauf-Schritt bilden „Aktion“ und ihre Felder eine eigene Rasterzeile (`minmax(12rem, 1fr)`), Checkliste und Adresse über die ganze Breite, darunter der Schalter „Erledigt, sobald …“ in Worten der Aktion. Die Ablaufliste nennt die Aktion gedämpft nach der Regel.
 - **Regeln (TASKS-04):** Unter Aktion jedes Ablauf-Schritts ein natives `<details>` „Regeln“, dessen Zusammenfassung die Regeln als Satz nennt („Regeln: nur bei Gebucht · entfällt bei „Rechnung bezahlt“ · alle 7 Tage, höchstens 3-mal“, Gewicht 600, 44px). Darin „Nur bei Status (leer: immer)“ als umbrechende Reihe nativer Checkboxen ohne Rahmen, „Entfällt, sobald eintritt“ als Auswahl und der Schalter „Nach dem Erledigen wiederholen“, der „Abstand in Tagen“ und „Höchstens, insgesamt“ zeigt. Die Ablaufliste nennt dieselbe Regelzeile gedämpft. Aufgabenzeilen zeigen in der Meta-Zeile „Runde n von m“ und statt „Verworfen“ „Entfallen“.
 - **Tägliche Zusammenfassung (TASKS-05):** Eigener Abschnitt unter den Abläufen (h2, gedämpfte Einleitung). Ein schlichtes einspaltiges Formular (`max-width: 36rem`) ohne Karte: Schalter „Zusammenfassung senden“, „Kanal“ und „Wochentage“ als umbrechende Reihen nativer Checkboxen ohne Rahmen (Wochentage sichtbar „Mo … So“, zugänglich ausgeschrieben), Zieladressen nur bei E-Mail, natives Zeitfeld, Schalter „Nur senden, wenn etwas fällig ist“ und `secondary-action` „Zusammenfassung speichern“. Fehlendes wird vor dem Speichern in einer `alert`-Zeile benannt.
@@ -508,10 +508,30 @@ Die Notizen sind datierte Einträge wie in Bookitup. Oben steht der gemeinsame
 Texteditor aus den Mail-Dialogen (`MailBodyEditor`, ohne Platzhalter-Menü) mit
 „Notiz hinzufügen“ als sekundärer Aktion. Darunter folgt die Liste, die neueste
 zuerst: Zeitpunkt und Verfasser gedämpft (`0.85rem`, `muted`, tabellarische
-Ziffern), „Löschen“ als tertiäre Aktion am Zeilenende, darunter der Text. Neutrale
-`border`-Trenner, keine Kartenfarbe, keine Animation. Bei 320px bricht die
-Metazeile um. Die Formatierknöpfe sind Umschalter einer Werkzeugleiste und
-tragen keine Aktionsstufe.
+Ziffern), darunter der Text. Neutrale `border`-Trenner, keine Kartenfarbe,
+keine Animation. Bei 320px bricht die Metazeile um. Die Formatierknöpfe sind
+Umschalter einer Werkzeugleiste und tragen keine Aktionsstufe.
+
+Quellen (DESIGN-58, Nr. 23): Unter jeder Notiz stehen die zeilenbezogenen
+ruhigen Aktionen in einer zentrierten, umbrechenden Zeile: „Als Aufgabe“
+(öffnet das Aufgabenformular des Events mit Titel und Quellenhinweis, die
+Fälligkeit bleibt leer), „Zur Aufgabe“ (nur wenn die Notiz eine Aufgabe hat)
+und „Event-Notiz löschen“. Der Eintrag trägt `id="note-<id>"` und
+`tabIndex=-1`, damit „Zur Quelle“ aus der Aufgabe heraus die Notiz fokussieren
+kann (`scroll-margin-top: 7rem`); eine gelöschte Quelle meldet offen, dass sie
+nicht mehr verfügbar ist. Der Notiztext wird nie in die Aufgabenliste kopiert.
+Das Aufgabenformular nennt unter dem Titel „Quelle: Notiz vom <Zeitpunkt>“ und
+lässt das Fälligkeitsdatum leer, bis es bewusst gewählt ist.
+
+Die zweite Einheit führt dieselbe Quelle ins Postfach: Der Mailleser einer
+zugeordneten Eingangsnachricht trägt unter den Aktionen einen ruhigen Link
+„Als Aufgabe“ (`?ta_taskmail=<id>#event-<id>`), der die Eventakte mit
+vorgefülltem Aufgabenformular öffnet – Titel aus dem Betreff, „Quelle:
+Nachricht vom <Zeitpunkt>“, leere Fälligkeit. Ohne zugeordnetes Event fehlt
+der Link; die Eventzuordnung steht direkt daneben im Leser. „Zur Quelle“
+einer Nachrichtenaufgabe öffnet das Postfach mit der Nachricht
+(`#postfach?tasksource=<id>`); eine gelöschte Nachricht meldet dieselbe
+offene Hinweiszeile wie bei Notizen.
 
 Die Eventfilter zeigen keine technische Zeitzonenzeile; Zeiträume verwenden weiterhin die konfigurierte Geschäftszeitzone.
 
@@ -736,6 +756,104 @@ zugehörige PDF.
 
 Nach Bookitups Logbuch: neuester Eintrag zuerst, je Eintrag der Text und darunter das Datum in `muted` (`0.85rem`, `tabular-nums`). Links eine neutrale Kreismarke (`0.65rem`, 2px `quiet-ink`, Fläche `surface`) auf einer 2px-Linie in `border`, die beim letzten Eintrag endet. Keine Statusfarben in der Zeitleiste.
 
+### Logistik (DESIGN-59, Nr. 24)
+
+Die Eventakte führt Abholung, Lieferung und Rückgabe als eigenen Bereich
+hinter den Aufgaben. Je vereinbarter Art steht eine aufklappbare Zeile mit
+Art, Zeitfenster, Ort und dem Textstatus „Offen"/„Erledigt" (`accent`); im
+Aufgeklappten stehen Ansprechpartner, Reservierungskonflikte in `alert-ink`
+und die Zubehör-Checkliste als ruhige Checkboxen. „Erledigt" folgt der
+Checkliste; eine leere Checkliste behält das manuelle Flag. Fehlende Angaben
+nennt der Zeilentext („Zeitfenster fehlt", „Ort fehlt"). Arten ohne Zeile
+bieten „… vereinbaren"; das Formular nennt Zeitfenster, Ort, Kontakt und
+Checkliste und bittet bei einem einseitigen Zeitfenster erneut. Alle Zeiten
+rechnet die Oberfläche in die Mandantenzeitzone. Das Speichern einer
+Vereinbarung verändert keine Reservierung. Bei 320 px bleibt das Formular
+einspaltig und die Bereichsleiste ohne Quetschung bedienbar.
+
+### Drucklayout-Freigaben (DESIGN-60, Nr. 25)
+
+Die Sidebar führt neben der PRINT-01-Festlegung die Freigabe des
+Drucklayouts: Die neueste Datei ist die aktive, mit Dateiname, Version,
+Freigabezeile („Freigegeben von <E-Mail> am <Zeitpunkt>“ oder „Freigabe
+ausstehend“) und Gerätestand („Auf Gerät geprüft am <Zeitpunkt>“ /
+„Nicht auf Gerät geprüft“) sowie den ruhigen Aktionen „Freigeben“,
+„Auf Gerät prüfen“ und „Gerätestand zurücknehmen“. Ältere Versionen stehen
+zugeklappt unter „Verlauf (n)“, jede mit denselben Angaben und Aktionen.
+Zeiten rechnet die Oberfläche in die Mandantenzeitzone; nur die
+Fehlermeldung trägt `alert-ink`. Eine Freigabe wird nie geerbt: Eine neue
+Datei zeigt „Freigabe ausstehend“, auch wenn eine ältere Version
+freigegeben ist.
+
+### Portal und Gästegalerie (DESIGN-61, Nr. 26)
+
+Kundenportal und Gästegalerie bleiben klar getrennt: Jede Zeile nennt das
+Publikum zuerst („Für Auftraggeber · Eckdaten, freigegebene Dokumente und
+Online-Buchung“ in der Sidebar, „Für Gäste · nur die Fotos aus dem
+Auftragsordner“ in der Fotokarte) und den Freigabestand mit Ablaufdatum.
+Die Vorschau („Öffnen“ im neuen Tab, `rel="noopener noreferrer"`) steht vor
+dem Teilen; „Link kopieren“ erscheint erst bei gültigem Zugriff
+(`published`), ein gesperrter oder abgelaufener Link ist keine Kopieroption.
+Erneuern und Sperren benennen ihre Folge im Bestätigungstext bzw. in der
+Statuszeile. Die Gästegalerie zeigt nie Dokumente, Verträge oder Rechnungen.
+
+### Auftragsordner (DESIGN-62, Nr. 27)
+
+Die Karte „Auftragsordner" zeigt genau eine Zustandszeile zum aktuellen
+Stand: den kopierbaren NAS-Pfad mit „Pfad kopieren" (bei verweigerter
+Clipboard-Nutzung wird der Pfad markiert), „Wird vorbereitet" für eine
+berechtigte Buchung ohne Ordner oder „Status unbekannt" mit „Erneut prüfen"
+bei Ladefehler. Der Hinweis nennt die NAS-Arbeitskopie als getrennt von
+Bibliothek und Kundenfreigabe; ohne Ordner und ohne bestätigten Grund
+bleibt die Karte verborgen.
+
+### Kalender und Sperrzeiten (DESIGN-63, Nr. 28)
+
+Die Ressourcen-Zeitleiste bietet am gewählten Tag je aktiver Einheit
+„Sperrzeit vorbereiten": Einheit und Tageszeitraum gehen als einmalige
+Übergabe an die vorhandene Sperrverwaltung, die sich dabei selbst öffnet und
+den Zeitraum editierbar übernimmt – ohne erneute Eingabe von Einheit und
+Datum. Das Formular führt die Überschneidungen am Zeitraum, bevor
+„Zeitraum sperren" schreibt: harte Überschneidungen (Gebucht, Sperre) nennt
+Titel und Zeitraum und bleibt eine Ablehnung durch den Speicherversuch,
+weiche Überschneidungen mit Vormerkungen erklären die sichtbare
+Konfliktnachricht. Der Kalender behält Datum und Ansicht über den
+Round-Trip; Randzeiten folgen dem halboffenen Constraint.
+
+### Event löschen und wiederherstellen (DESIGN-64, Nr. 29)
+
+„Event löschen“ in der Akte und „Event wiederherstellen“ in den
+entfernten Events sind keine Sofortaktionen mehr: Der Knopf öffnet je
+einen Bestätigungsdialog (`ModalDialog` mit `form-dialog`-Klasse), der
+den betroffenen Eintrag mit Status nennt (beim Wiederherstellen auch
+das Entferndatum), die konkreten Folgen auflistet – bei der Löschung:
+aktive Ressourcen werden freigegeben, finale Dokumente und Historie
+bleiben erhalten, frühere Buchungen werden nicht reaktiviert – und
+den Folgeschritt zeigt (Wiederherstellung über „Entfernte Events
+anzeigen“). „Abbrechen“ verwirft ohne Wirkung, der Bestätigungsknopf
+heißt wie die Aktion. Nach einer bestätigten Wiederherstellung bietet
+die Liste „Ressourcen prüfen“ an: der Knopf öffnet die Akte direkt im
+Bereich „Ressourcen“. `window.confirm` ist aus beiden Pfaden
+entfernt; ungespeicherte Entwürfe sperren den Löschknopf weiterhin.
+
+Der Löschdialog im Produktkatalog und der Dialog „Position entfernen“ im
+Entwurfs-Editor trennen die beiden Entfernungsorte klar: Ein Produkt aus
+dem Katalog zu löschen, entfernt es ohne UI-Weg zurückholbar, bestehende
+Dokument- und Vorlagenpositionen behalten aber ihre Referenz und ihre
+gespeicherten Werte; eine Position aus dem Event-Entwurf zu entfernen
+lässt den Produktkatalog unberührt – Produkte werden dort archiviert oder
+gelöscht, nicht hier. Da `b266526` genutzte Produkte regulär entfernt, ist
+der tote `product_in_use`-Zweig im `ProductPanel` entfallen.
+
+Die Datei-Archivierung folgt demselben Muster: Der Zeilenknopf öffnet den
+Dialog „Datei archivieren“, der die betroffene Datei nennt und ihre Folgen
+sagt – als archiviert markiert, über die Oberfläche nicht wiederherstellbar,
+für die Bibliothek danach nicht mehr downloadbar; bestehende
+Eventzuordnungen bleiben bestehen, neue sind nicht möglich. Irreversible
+Aktionen (Datei-Archiv, Produkt-Löschung) bieten kein „Rückgängig“ an;
+Rückgängig gibt es nur bei tatsächlich reversiblen Aktionen (Aufgabentermin
+und -status, Reminder-Entscheidung) – beidseitige Tests fixen die Regel.
+
 ## Bookitup-Angleichung (UI-BKP, 25.11.2026)
 
 Gemessene Werte und Abweichungen stehen im
@@ -771,6 +889,140 @@ die Kontextspalten `.event-context` (ab 1024 px) und `.files-context` (ab
 1280 px) stehen `position: fixed` mit 17,125rem Breite neben der Leiste, nur
 wenn ihre `.workspace-page` sichtbar ist; Spaltentitel `.context-title` ist
 rein visuell (`aria-hidden`), die h1 bleibt die einzige Seitenüberschrift.
+
+### Reservierungssimulation im Entwurf (DESIGN-65, Nr. 30)
+
+Jede Produktposition im Angebot-Entwurf nennt „Reserviert bei: …“ direkt in
+der Zeile: die verknüpften Ressourcennamen, kommagetrennt, plus „je
+<Menge> <Einheit>“ aus den Angaben der Position; optionale Positionen tragen
+„– bleibt optional“ dahinter. Die Verknüpfungen kommen aus `resources` je
+Produkt der Katalogliste; der Katalog lädt proaktiv, sobald der Entwurf
+Produktpositionen trägt, sonst bleibt der Picker bedarfsgesteuert. Der Knopf
+„Beispiel prüfen“ im Kopf der Positionen öffnet den Lese-Dialog
+(`ModalDialog`): Er fragt `GET /api/v1/documents/:id/reservation-simulation`
+für den **gespeicherten** Entwurf und benennt je Ressource „X nötig, Y frei –
+Z fehlt“ bzw. „ gedeckt“, optionale Positionen und Produktpositionen ohne
+Ressource als offene Entscheidung. Bei fehlendem Eventdatum oder inaktivem
+Event erklärt der Dialog den Grund; reserviert, taskt und auditiert nichts.
+Ungespeicherte Änderungen sperren den Knopf mit dem Hinweis
+„Änderungen zuerst speichern“.
+
+### Veröffentlichungsprüfung der Kontaktformulare (DESIGN-66, Nr. 31)
+
+„Veröffentlichen“ in der Hinweisleiste der Kontaktformulare öffnet nicht mehr
+direkt, sondern den Dialog „Änderungen vor der Veröffentlichung“. Er lädt
+leseend `GET /api/v1/inquiry-forms/:id/changes` und listet je Layout-Element
+„Neu/Geändert/Entfernt: <Bezeichnung> – <geänderte Angaben>“ (Pflicht,
+Bedingung, Bezeichnung, Platzhalter, Optionen, Breite, Typ, Text); ohne
+Veröffentlichung vergleicht er gegen das Standardformular. Kein Eintrag heißt
+„Keine Feldänderungen.“; ein scheiternder Vergleich nennt den Fehler im Dialog
+und lässt die bewusste Bestätigung trotzdem zu. Aufklappbar folgt das fiktive
+Beispiel „Weg bis zur Eventübernahme“ mit dem Zielfeld jeder Beispielantwort
+(Kontakt, Eventdatum, Ort, Paketwunsch, Beschreibung) oder „Nur im Original
+(vollständige Anfrage)“ für zu lange Antworten; es sendet, reserviert und
+speichert nichts. „Abbrechen“ und der Hintergrund verwerfen; die
+Veröffentlichung bleibt die eigene, explizite Aktion im Dialog.
+
+### Einstellungssuche mit Zielen (DESIGN-67, Nr. 32)
+
+Die Einstellungssuche kennt neben Flächen auch konkrete Ziele: Mailkonten und
+Signaturen (E-Mail), Absenderlogo (Dokument-Layout), Fristen
+(Dokument-Vorlagen) und Steuersatz (Mehrwertsteuer), jeweils mit Synonymen wie
+Signatur, Absendermail oder USt. Jeder Zieltreffer zeigt „Ziel“ mit seinem
+Bereich als Zweitzeile und ersetzt den nackten Flächentreffer derselben Seite;
+die leere Anfrage bleibt die schlichte Flächenliste. Gesucht wird nur in diesen
+bekannten Begriffen. Die Auswahl steuert die Zielstelle an: Der Treffer führt
+auf `#<Bereich>?ziel=<Anker>`, die Zielsektive wird sichtbar gescrollt und
+fokussiert (`tabindex="-1"` auf den Anker); dieselbe Adresse funktioniert direkt
+im Adressfeld, der Zurück-Schritt trifft die vorige Zielstelle wieder, und
+ungespeicherte Änderungen fragt der vorhandene Navigations-Guard vor dem
+Weiterwechsel ab.
+
+### Importbericht nach Ursache (DESIGN-68, Nr. 33)
+
+Der Importbericht gruppiert Fehler und Hinweise im Probelauf je Ursache: die
+Gruppenüberschrift nennt den Grund (bestehende Meldungstexte wie „Termin
+fehlt“) mit Anzahl, darunter-listen die betroffenen Zeilen mit Abschnitt,
+Zeilennummer und Feldbezeichnung. Unter „Fehler“ nennt ein Korrekturhinweis den
+Weg (Zeilen in der Quelldatei berichtigen, Vorschau erneut prüfen). Die
+Mengen-Tabelle und die Statuszuordnung der Events bleiben unverändert; der
+Bericht listet weiterhin keine Eingangsinhalte. Nach einer erfolgreichen
+Übernahme nimmt die Ressourcen-Prüfliste („Importbestand und
+Ressourcen-Prüfliste“) sichtbaren Platz ein und erhält den Fokus, damit die
+offenen Bestandszusagen sofort ins Auge fallen; eine zweite Übernahme bleibt
+eine eigene, ausdrücklich bestätigte Aktion.
+
+Der Datenexport nennt den tatsächlichen Umfang: Jeder Download-Link zeigt die
+Bestandszahl („Der Export enthält 3 Kontakte.“), sobald der entsprechende
+Listen-Endpunkt den gesamten Bestand bestätigt; ohne belastbare Antwort bleibt
+die Zahl weg und der Hinweistext „unabhängig von gesetzten Filtern“ trägt den
+Umfang allein.
+
+### Sperren bestätigt (DESIGN-69, Nr. 34)
+
+„Sperren“ neben einem freigegebenen Konto öffnet denselben Bestätigungsdialog
+wie eine Positionslöschung: Die Überschrift nennt das Zielkonto, der Text die
+Wirkung (alle Sitzungen enden sofort) und den Folgeschritt (Freigabe jederzeit
+wieder erteilbar). „Abbrechen“ trägt den Erstfokus und verändert nichts; erst
+die Bestätigung sendet den Sperraufrag mit CSRF. „Freigeben“ bleibt direkt,
+weil es keine Sitzung beendet.
+
+### Kalender-Abos: Widerruf und Erneuerung bestätigt (DESIGN-69, Nr. 34)
+
+„Abo widerrufen“ und „Link erneuern“ öffnen denselben Bestätigungsdialog:
+Überschrift und Text nennen die Wirkung (Link sofort ungültig; bereits
+heruntergeladene Kalendereinträge können verbleiben) und den Folgeschritt
+(neuen Link im Kalenderclient ersetzen). Abbrechen verändert nichts. Der neue
+Kalenderlink bekommt eine Kopier-Aktion („Link kopieren“, mit ehrlichem
+Hinweis, wenn die Zwischenablage nicht verfügbar ist); die Meldung nach der
+Erneuerung nennt den abgelösten Link ausdrücklich als ungültig.
+
+### Hauptkontakt aus dem Event anlegen (DESIGN-71, Nutzerwunsch 18.12.2026)
+
+Im Event-Record („Kontakte bearbeiten") bietet die Hauptkontakt-Auswahl dieselbe
+Anlage wie die Eventanlage: „Neuen Kunden anlegen" öffnet das einzige
+Kontaktformular (`ContactDialog`) im Anlegen-Modus. Gespeicherte Kontakte –
+auch ein vorhandener Dubletten-Treffer („Bestehenden Kontakt verwenden") –
+werden sofort als Hauptkontakt zugeordnet und über den bestehenden
+Inline-Speicherweg gesichert; eine Statusmeldung nennt den Ausgang. Keine
+zweite Validierung, kein zweiter Dialog-Stapel. Die Statusmeldung beschreibt
+den Zustand der Zuordnung: Sobald danach ein anderer Hauptkontakt gewählt
+oder entfernt wird, verschwindet sie (DESIGN-72, NN/g: Sichtbarkeit des
+Systemzustands).
+
+Jeder Eintrag der Ressourcen-Prüfliste nennt seine Aktionsstufe: der
+„Ressourcen prüfen"-Button ist `secondary-action` wie der Nachbar-Download,
+damit mehrere Zusagen keine Primary-Wand bilden (DESIGN-73, H036).
+
+Der einmal sichtbare Kalenderlink markiert sich beim Fokus vollständig, damit
+Kopieren ohne manuelles Markieren funktioniert; der Kopier-Button bleibt der
+Schnellweg (DESIGN-74).
+
+Erneut-laden-Buttons sind ausnahmslos `tertiary-action` – auch die
+Vorschau- und Originalanfrage-Retries nennen damit ihre ruhige Stufe wie der
+Rest der Verwaltung (DESIGN-75, H036). Der Ordnerstatus folgt derselben
+Trennung: „Pfad kopieren" ist `secondary-action` wie die Kalender-Kopier-
+Aktion, „Erneut prüfen" ist `tertiary-action` wie jeder Retry (DESIGN-76).
+
+Auch der Termin-Retry „Erneut prüfen" im Inline-Editor nennt damit seine
+Stufe (DESIGN-77). Ausnahme, bewusst nicht leise: der Recovery-Button
+„Serverstand prüfen und Eingaben verwerfen" ist im Fehlerzustand die
+einzige sichtbare Aktion und muss bewusst ausgelöst werden.
+
+Destruktive Aktionen bestätigen im Dialog: Nach dem UX-Audit am 19.12.2026
+nutzt auch die Telegram-Deaktivierung das `PositionRemoveDialog`-Muster
+(Ziel, Wirkung, Folgeschritt; „Abbrechen" ist die sichere Wahl) – wie Sperren
+und Kalenderlink-Erneuerung (DESIGN-78).
+
+### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
+
+Suche → Event und Suche → Kontakt kehren per Browser-Zurück und Tastatur an
+denselben Treffer zurück: Der URL-State trägt den Filter (`?q=`) und die
+Scrollposition überleben das Öffnen der Details bereits. Die Fokus-Rückkehr
+holt das Panel nach: Beim Öffnen merkt sich `EventPanel` und `ContactPanel`
+den Treffer-Link und setzt den Fokus dorthin zurück, sobald die Details den
+Hash verlassen – derselbe Weg wie die eigene „Zurück"-Aktion. Bleibt der
+Treffer weg (gelöschter Eintrag), bleibt die nutzbare Liste stehen.
 
 ### Postfach
 

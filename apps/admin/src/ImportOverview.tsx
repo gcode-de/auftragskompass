@@ -106,6 +106,7 @@ export function ImportOverview({
     <section
       id="import-review"
       aria-label="Importbestand und Ressourcen-Prüfliste"
+      tabIndex={-1}
     >
       <h3>Importbestand und Ressourcen-Prüfliste</h3>
       <button
@@ -169,7 +170,13 @@ export function ImportOverview({
                   {promise.package ?? 'Paket offen'}
                 </p>
                 {csrfToken && (
-                  <button onClick={() => setSelected(promise.id)}>
+                  // H036/DESIGN-73: many promises must not become many
+                  // dominant primaries; the review action names its quiet
+                  // tier like the neighbouring download action.
+                  <button
+                    className="secondary-action"
+                    onClick={() => setSelected(promise.id)}
+                  >
                     Ressourcen prüfen: {promise.name}
                   </button>
                 )}

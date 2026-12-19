@@ -8,6 +8,235 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-78 (Telegram-Deaktivierung bestätigen) – `fix: confirm disabling the telegram bot`.
+      UX-Audit 19.12.2026 (Bedienung/UX-Schritt 2): Die Deaktivierung des
+      Telegram-Bots war die einzige destruktive Aktion der Verwaltung ohne
+      Bestätigung – ein Klick beendete die Benachrichtigungen sofort. Sie
+      folgt jetzt dem etablierten `PositionRemoveDialog`-Muster (Ziel,
+      Wirkung, Folgeschritt; Abbrechen ist die sichere Wahl), wie Sperren
+      (DESIGN-69a) und Kalenderlink-Erneuerung (DESIGN-69b).
+
+- [x] DESIGN-77 (Termin-Retry benennt seine Stufe) – `fix: name the quiet tier on the schedule retry`.
+      Review-Befund 18.12.2026: der Retry „Erneut prüfen" in der
+      Terminprüfung des Inline-Editors ist der letzte Retry der Verwaltung
+      ohne Tier-Klasse und erscheint in Basis-Primärform. Er wird
+      `tertiary-action` wie jeder andere Retry (DESIGN-75/76, H036). Der
+      recovery-Button „Serverstand prüfen und Eingaben verwerfen" in
+      `EventDetails` bleibt bewusst dominant: im Fehlerzustand ist er die
+      einzige sichtbare Aktion und der Nutzer muss sie bewusst ausführen.
+
+- [x] DESIGN-76 (Ordneraktionen benennen ihre Stufe) – `fix: name the action tiers in the event order folder`.
+      Review-Befund 18.12.2026: „Pfad kopieren" und „Erneut prüfen" im
+      Event-Ordnerstatus tragen keine Tier-Klasse und erscheinen in
+      Basis-Primärform. Konvention: Kopier-Aktionen sind `secondary-action`
+      (wie „Link kopieren" im Kalender-Panel), Erneut-Prüfen-Retries sind
+      `tertiary-action` (wie der Rest der Verwaltung, DESIGN-75/H036).
+
+- [x] DESIGN-75 (Retry-Buttons bleiben leise) – `fix: name the quiet tier on the inquiry retry buttons`.
+      Review-Befund 18.12.2026: die Retry-Buttons „Erneut laden"
+      (`InquiryPreview`) und „Originalanfrage erneut laden"
+      (`WebsiteInquiry`) tragen keine Tier-Klasse und erscheinen damit in
+      voll besetzter Primärform – obwohl jeder andere Erneut-laden-Button der
+      Verwaltung (`tertiary-action` laut Konvention und H036-Testreihe) eine
+      ruhige Stufe nennt. Beide Buttons werden `tertiary-action`; die
+      bestehenden Retry-Tests führen die Stufen-Assertion.
+
+- [x] DESIGN-74 (Kalenderlink mitnehmen) – `feat: select the new calendar link when it receives focus`.
+      Review-Befund 18.12.2026: der einmal sichtbare Kalenderlink muss zum
+      Kopieren manuell markiert werden. Beim Fokus (Klick oder Tab) markiert
+      sich der vollständige Link automatisch, damit Zwischenablage-Kopieren
+      ohne Suchen funktioniert (NN/g: Fehlervermeidung, geringere
+      Anstrengung). Die Kopier-Aktion bleibt unverändert.
+
+- [x] DESIGN-73 (Prüfliste ohne Primary-Wand) – `fix: quiet the import checklist review button`.
+      Review-Befund 18.12.2026: jeder Eintrag der Ressourcen-Prüfliste
+      (`ImportOverview`) rendert einen Button ohne Tier-Klasse und damit in
+      Basis-Primärform – bei mehreren Zusagen eine Primary-Wand, die die
+      eigene Aktions-Hierarchie-Regel H036 („eine dominante Primary-Aktion
+      pro Abschnitt") bricht. Der Eintrags-Button „Ressourcen prüfen: …"
+      wird `secondary-action`; die bestehende H036-Prüfung bekommt einen
+      Szenario-Beleg mit einer echten Zusage.
+
+- [x] DESIGN-72 (Statusmeldung aktuell halten) – `fix: drop the created-contact notice when the choice changes`.
+      Review-Befund zum Nutzerwunsch 18.12.2026: die Meldung „Kontakt angelegt
+      und als Hauptkontakt zugeordnet." bleibt stehen, auch wenn danach ein
+      anderer Hauptkontakt gewählt oder entfernt wird (NN/g: Sichtbarkeit des
+      Systemzustands). Die Meldung verschwindet bei jeder neuen
+      Hauptkontakt-Wahl; der Bestätigungs-Dialog selbst bleibt unverändert.
+
+- [x] DESIGN-71 (Hauptkontakt aus dem Event) – `feat: create the primary contact from the event`.
+      Nutzerwunsch 18.12.2026: Aus dem Event heraus einen Hauptkontakt anlegen.
+      Im Event-Record („Kontakte bearbeiten") bekommt die Hauptkontakt-Auswahl
+      dieselbe Anlage wie die Eventanlage: „Neuen Kunden anlegen" öffnet das
+      einzige Kontaktformular (`ContactDialog`) im Anlegen-Modus; ein
+      gespeicherter Kontakt (auch ein vorhandener Dubletten-Treffer) wird
+      sofort als Hauptkontakt zugeordnet und über den bestehenden
+      Inline-Speicherweg gesichert. Keine zweite Validierung, kein zweiter
+      Dialog-Stapel, keine echten Daten.
+
+- [x] DESIGN-70 (Arbeitskontext) – `feat: return the work context focus to the search hit`.
+      UX-Prüfung Nr. 35 verifikationsgetrieben: die Regressionstests
+      (`tests/e2e/work-context-return.spec.ts`) belegen für den Weg
+      Suche → Event bzw. Suche → Kontakt, dass Filter (`?q=`) und
+      Scrollposition den Browser-Zurück bereits überleben; die konkret
+      belegte Lücke war der fehlende Fokus auf den Ausgangstreffer.
+      `EventPanel.tsx` und `ContactPanel.tsx` merken den Öffnungs-Treffer und
+      geben den Fokus beim Verlassen der Details per `requestAnimationFrame`
+      zurück (wie schon die eigene „Zurück"-Aktion). Ein geloeschter Treffer
+      bleibt in der nutzbaren Liste. Kein Umbau der Navigation.
+
+- [x] DESIGN-69 (Zugriff/Abos) – `feat: confirm access and feed changes with their effect`.
+      UX-Prüfung Nr. 34: Vor „Sperren“, „Abo widerrufen“ und „Link erneuern“
+      Ziel, Wirkung und nächste nötige Handlung benennen; nach dem Erneuern
+      den neuen Link gezielt kopieren und den abgelösten Link als ungültig
+      markieren. Keine Tokens in Logs, Screenshots oder Berichten; keine
+      automatische Weitergabe. Erste Einheit (34a): Bestätigungsdialog für
+      „Sperren“ in `AccessPanel.tsx`. Zweite Einheit (34b): Widerrufs- und
+      Erneuerungs-Dialoge in `CalendarFeedsPanel.tsx` plus Kopier-Aktion für
+      den neuen Link. Die Passwortänderung bleibt formbasiert (mehrstufig,
+      Wirkung steht im Hinweis).
+
+- [x] DESIGN-68 (Import/Export) – `feat: clarify import scope and group import problems`.
+      UX-Prüfung Nr. 33: Vor dem Export den tatsächlichen Umfang nennen und
+      Importfehler nach Ursache gruppieren; nach Übernahme die
+      Ressourcenprüfliste öffnen lassen. Kein stiller zweiter Import, Filter
+      erzeugen keinen falschen Export-Eindruck, Protokolle bleiben frei
+      personenbezogener Daten. Erste Einheit (33a): Fehler- und Hinweisliste
+      im Importbericht nach Ursache gruppieren mit Anzahl, betroffenen Zeilen
+      und Korrekturhinweis. Zweite Einheit (33b): Umfang je Export direkt am
+      Link nennen, soweit sicher bekannt. Dritte Einheit (33c): Nach
+      erfolgreicher Übernahme die Ressourcenprüfliste für Events mit
+      Bestandszusage öffnen.
+
+- [x] DESIGN-67 (Einstellungen) – `feat: guide the settings search to concrete goals`.
+      UX-Prüfung Nr. 32: Die vorhandene Einstellungssuche erhält Synonyme und
+      konkrete Ziele wie Absenderlogo, Mailkonten, Signaturen, Fristen,
+      Nummernkreise oder Steuersatz; jeder Treffer zeigt Ziel und Bereich, die
+      Auswahl steuert die Zielüberschrift an und fokussiert sie. Nur bekannte
+      Einstellungsbegriffe werden durchsucht; ungespeicherte Änderungen und
+      bestehende URLs bleiben respektiert. Erste Einheit (32a): Synonyme und
+      Zieltreffer mit „Ziel – Bereich“-Anzeige in `Navigation.tsx`. Zweite
+      Einheit (32b): Zielüberschriften per Hash-Ziel ansteuern und fokussieren,
+      inklusive direkter URL, Rücksprung und Tastaturauswahl.
+
+- [x] DESIGN-66 (Formulare) – `feat: compare inquiry form changes before publishing`.
+      UX-Prüfung Nr. 31: Vor der Veröffentlichung eine Änderungsliste
+      geänderter Pflichtfelder, Bedingungen und eigener Felder zeigen und den
+      Weg bis zur Eventübernahme mit einem fiktiven Beispiel nachzeichnen;
+      jede Beispielantwort bekommt ihr Zielfeld oder „Nur im Original“.
+      Veröffentlichung bleibt eine eigene, explizite Entscheidung. Erste
+      Einheit (31a): leseender Diff-Endpoint
+      `GET /api/v1/inquiry-forms/:id/changes` (Entwurf gegen letzten
+      Stand, ohne Stand gegen Standardformular) mit Unit- und
+      Integrationstests. Zweite Einheit (31b): Änderungsliste im
+      Veröffentlichungs-Dialog. Dritte Einheit (31c): fiktives Beispiel mit
+      Zielfeld-Zuordnung; Testdaten lösen keine echte Anfrage, Mail oder
+      Reservierung aus.
+
+- [x] DESIGN-65 (Produkte/Reservierungen) – `feat: simulate what an offer would reserve`.
+      UX-Prüfung Nr. 30: „Beispiel prüfen“ simuliert, welche Ressource der
+      Angebot-Entwurf für sein Event mit welcher Menge reservieren würde,
+      ohne zu buchen. Vor dem Angebot ist klar, welche Position welche Box
+      reservieren würde und welche optional bleibt; das Ergebnis gliedert
+      sich nach benötigter Menge, möglichen Einheiten und offenen
+      Entscheidungen und nutzt dieselbe Fachlogik wie die echte Belegung.
+      Die Simulation ist leseend: keine Reservierung, keine Aufgabe. Erste
+      Einheit (30a): leseender Simulations-Endpoint mit Integrations tests
+      für Menge 2 bei nur einer freien Einheit, deaktivierte Einheiten,
+      gesperrte Ressource, fehlendes Datum, inaktives Event, Tenant-
+      Isolierung sowie 401/404. Zweite Einheit (30b): „Reserviert bei …“
+      je Produktposition im Entwurf. Dritte Einheit (30c): Dialog „Beispiel
+      prüfen“ mit dem gegliederten Ergebnis und fiktivem Beispiel.
+
+- [x] DESIGN-64 (Events/Produkte) – `feat: explain event removal and restore in dialogs`.
+      UX-Prüfung Nr. 29: Folgen von Archivieren, Löschen und Wiederherstellen
+      zeigen. Pro Aktion nennen, was erhalten bleibt, was entfällt und welcher
+      Folgeschritt nötig ist; der Dialog nennt den betroffenen Eintrag, die
+      konkreten Folgen und eine sichere Abbruchaktion. Erste
+      Einheit (29a): Dialog für Event-Löschen und Wiederherstellen nennt den
+      betroffenen Eintrag samt Status und konkrete Folgen; nach der
+      Wiederherstellung bietet „Ressourcen prüfen“ die Akte im
+      Ressourcenbereich an. Zweite Einheit (29b): Lösch-Dialog im Katalog
+      nennt die Folgen klar (entfernt aus dem Katalog, ohne UI-Weg
+      zurückholbar, Belege behalten Referenz und gespeicherte Werte);
+      der Position-Entfernen-Dialog im Entwurf trennt Event vom Katalog
+      („Produktkatalog bleibt unberührt“). Der alte product_in_use-Zweig
+      entfällt, da b266526 genutzte Produkte regulär entfernt; die drei
+      Fälle (vom Event lösen, global archivieren, Event wiederherstellen)
+      sind getrennt getestet. Dritte Einheit (29c): Datei-Archivierung im
+      Dialog-Muster (nennt Datei und Folgen: nicht wiederherstellbar,
+      Download entfällt, Eventzuordnungen bleiben); Rückgängig nur bei
+      tatsächlich reversiblen Aktionen, beidseitig fixiert durch Tests.
+
+- [x] DESIGN-63 (Ressourcen) – `feat: prepare a block time from the calendar`.
+      UX-Prüfung Nr. 28: Kalender und Sperrzeiten verbinden. Aus einer
+      Einheit am gewählten Tag „Sperrzeit vorbereiten" mit übernommenem
+      Zeitraum, Grund und Vorschau auf Konflikte öffnen; Rückkehr zu Datum
+      und Ansicht. Erste Einheit (28a): Die Kalender-API nennt je Einheit
+      ihr `resourceId` für den Deep-Link, plus Integrationstest. Zweite
+      Einheit (28b): Die Zell-Aktion „Sperrzeit vorbereiten" (Tastatur und
+      Touch) öffnet den vorhandenen Sperrzeitdialog mit Einheit und
+      Zeitraum. Dritte Einheit (28c): Konflikte werden vor dem Speichern
+      am Zeitraum erklärt; parallele Buchung zwischen Vorschau und
+      Speichern bleibt durch den Ausschlussconstraint ausgeschlossen.
+
+- [x] DESIGN-62 (Ressourcen) – `feat: show the order folder's state and path`.
+      UX-Prüfung Nr. 27: Auftragsordner auffindbar machen. Für berechtigte
+      Buchungen genau eine passende Zustandszeile: kopierbarer Pfad,
+      „Wird vorbereitet" (gebucht, Ordner noch ausstehend) oder „Status
+      unbekannt" mit „Erneut prüfen" bei Netzfehler. NAS-Arbeitskopie,
+      Bibliothek und Kundenfreigabe unterscheiden; „Noch nicht erstellt" nur
+      bei bestätigtem Zustand. Erste Einheit (27a): Die Route
+      `GET /order-folder` nennt neben dem Pfad den Zustand `ready`,
+      `pending` (berechtigt, noch ausstehend) oder `none` nach derselben
+      Regel wie der Worker, plus Integrationstests. Zweite Einheit (27b):
+      Zustände und „Pfad kopieren"/„Erneut prüfen" in
+      `EventOrderFolder.tsx` plus Komponenten-Tests.
+
+- [x] DESIGN-61 (Ressourcen) – `feat: tell the portal and guest audiences apart`.
+      UX-Prüfung Nr. 26: Kundenportal und Gästegalerie klar trennen. Zwei
+      getrennte Zeilen mit Publikum zuerst („Für Auftraggeber“/„Für Gäste“),
+      je mit Inhaltsarten, Freigabestand und Ablaufdatum; „Vorschau“ vor dem
+      Teilen, „Link kopieren“ nur bei gültigem Zugriff. Sperren/Erneuern
+      konkret benennen, Gästegalerie nie mit Verträgen oder Rechnungen.
+      Erste Einheit (26a) in `7c5a0aa`: Sichtbare Trennung und Inhaltsangaben
+      in `EventPortal.tsx`/`EventGuestGallery.tsx` plus Komponenten-Tests.
+      Zweite Einheit (26b): „Vorschau“ vor dem Teilen, „Link kopieren“ erst
+      bei gültigem Zugriff (`published`), Integrationstest für den
+      abgelaufenen Kundenportal-Link (Kern und Gateway altern zusammen).
+
+- [x] DESIGN-60 (Ressourcen) – `feat: track print layout releases per version`.
+      UX-Prüfung Nr. 25: Drucklayout bis zur Freigabe verfolgen. Aktiver
+      Dateiname mit Version, Freigabe und Gerätestand; ältere Versionen unter
+      „Verlauf“. Nach neuer Datei steht „Freigabe ausstehend“, und keine
+      Datei erbt die Freigabe einer anderen. Erste Einheit (Datenmodell
+      `print_layout_reviews`, Migration 0138, API mit Integrationstests) in
+      `dc73bfa`; Zweite Einheit (Freigabe-Anzeige in der Eventakte mit
+      Komponenten- und E2E-Tests) folgt in diesem Eintrag.
+
+- [x] DESIGN-59 (Ressourcen) – `feat: track agreed pickup, delivery and return`.
+      UX-Prüfung Nr. 24: Abholung, Lieferung und Rückgabe getrennt führen.
+      Je Event eine Zeile je Art mit vereinbartem Zeitfenster, Ort,
+      Ansprechpartner und Zubehör-Checkliste; „erledigt“ folgt der Checkliste
+      (leere Checkliste: manuell), fehlende Angaben und Konflikte zur
+      Ressourcenbelegung in Textform. Erste Einheit (Datenmodell
+      `event_logistics`, Migration 0137, Kern und API mit
+      Integrationstests) in `67360e2`; Zweite Einheit (Logistikbereich in der
+      Eventakte mit Komponenten- und E2E-Tests) folgt in diesem Eintrag. Ein
+      logistischer Termin verändert keine bestätigte Reservierung.
+
+- [x] DESIGN-58 (Aufgaben) – `feat: create tasks from event notes and messages`.
+      UX-Prüfung Nr. 23: Telefonabsprachen in eine Aufgabe überführen. Aus
+      einer Event-Notiz oder zugeordneten Nachricht „Als Aufgabe" öffnen;
+      Event, kurzer Titel und Quellenverweis (`tasks.source`, Migration 0136) sind vorbelegt, die Fälligkeit bleibt leer und wird bewusst
+      gewählt. Erst „Aufgabe anlegen" speichert; danach zeigt die Notiz
+      „Zur Aufgabe" und die Aufgabe „Zur Quelle". Der Quellentext wird nie
+      in die Aufgabenliste kopiert. Erste Einheit (Datenmodell, Notizen,
+      Rückverfolgung) in `d82c882`; Zweite Einheit (zugeordnete Nachrichten
+      im Postfach, `?ta_taskmail` in die Eventakte, „Zur Quelle" öffnet das
+      Postfach) folgt in diesem Eintrag. Ohne zugeordnetes Event fehlt der
+      Auftrag-link gezielt; die Zuordnung steht direkt im Mailleser daneben.
+
 - [x] DESIGN-57 (Kommunikation) – `feat: simplify delivery recovery`.
       Fehlgeschlagene Mails gezielt im Editor korrigieren, unklare Zustellung
       im Gesendet-Ordner prüfen. Abnahme sind erhaltene Inhalte und kein

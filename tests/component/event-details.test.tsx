@@ -2328,7 +2328,14 @@ test('event area buttons use decorative icons without changing their names', asy
   const nav = await screen.findByRole('navigation', {
     name: 'Bereiche des Events',
   });
-  const labels = ['Details', 'Ressourcen', 'Dateien', 'E-Mails', 'Aufgaben'];
+  const labels = [
+    'Details',
+    'Ressourcen',
+    'Dateien',
+    'E-Mails',
+    'Aufgaben',
+    'Logistik',
+  ];
   for (const label of labels) {
     const button = within(nav).getByRole('button', { name: label });
     expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
@@ -2337,9 +2344,7 @@ test('event area buttons use decorative icons without changing their names', asy
 });
 
 test('event removal is confirmed, versioned and refuses unsaved drafts', async () => {
-  const confirm = vi.fn(() => true),
-    onRemoved = vi.fn();
-  vi.stubGlobal('confirm', confirm);
+  const onRemoved = vi.fn();
   const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
     if (options?.method === 'DELETE')
       return Response.json({
@@ -2376,10 +2381,16 @@ test('event removal is confirmed, versioned and refuses unsaved drafts', async (
   await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
   const cleanRemove = screen.getByRole('button', { name: 'Event löschen' });
   expect((cleanRemove as HTMLButtonElement).disabled).toBe(false);
+  // DESIGN-64 (Nr. 29): the trigger opens the dialog; the dialog confirms.
   fireEvent.click(cleanRemove);
-  fireEvent.click(cleanRemove);
+  const dialog = await screen.findByRole('dialog', { name: 'Event löschen' });
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Event löschen' }),
+  );
+  // The busy trigger cannot open a second removal while the request runs.
+  fireEvent.click(screen.getByRole('button', { name: 'Event löschen' }));
+  expect(screen.queryByRole('dialog', { name: 'Event löschen' })).toBeNull();
   await waitFor(() => expect(onRemoved).toHaveBeenCalledOnce());
-  expect(confirm).toHaveBeenCalledOnce();
   expect(
     fetcher.mock.calls.filter(([, options]) => options?.method === 'DELETE'),
   ).toHaveLength(1);
@@ -2395,10 +2406,6 @@ test('event removal is confirmed, versioned and refuses unsaved drafts', async (
 
 test('a missing event after a removal attempt keeps the record open for reconciliation', async () => {
   const onRemoved = vi.fn();
-  vi.stubGlobal(
-    'confirm',
-    vi.fn(() => true),
-  );
   const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
     if (options?.method === 'DELETE')
       return Response.json({ error: 'not_found' }, { status: 404 });
@@ -2420,6 +2427,10 @@ test('a missing event after a removal attempt keeps the record open for reconcil
   );
   await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
   fireEvent.click(screen.getByRole('button', { name: 'Event löschen' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Event löschen' });
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Event löschen' }),
+  );
   await screen.findByText(
     'Event konnte nicht entfernt werden. Serverstand prüfen.',
   );
@@ -2430,10 +2441,6 @@ test.each(['server', 'malformed', 'offline'])(
   'an unconfirmed removal (%s) requires list reconciliation',
   async (failure) => {
     const onRemoved = vi.fn();
-    vi.stubGlobal(
-      'confirm',
-      vi.fn(() => true),
-    );
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, options?: RequestInit) => {
@@ -2462,11 +2469,88 @@ test.each(['server', 'malformed', 'offline'])(
       name: 'Event: Synthetic detail event',
     });
     fireEvent.click(screen.getByRole('button', { name: 'Event löschen' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Event löschen',
+    });
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Event löschen' }),
+    );
     await waitFor(() =>
       expect(onRemoved).toHaveBeenCalledWith(expect.stringMatching(/unklar/)),
     );
   },
 );
+
+// DESIGN-64 (Nr. 29): the removal dialog names the affected event with its
+// status and consequences, and a cancel deletes nothing.
+test('the removal dialog names the event and its consequences before deleting', async () => {
+  const onRemoved = vi.fn();
+  const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
+    if (options?.method === 'DELETE')
+      return Response.json({
+        id: event.id,
+        version: 2,
+        deletedAt: '2032-01-01T00:00:00.000Z',
+      });
+    if (url === '/api/v1/events/' + event.id) return Response.json(detail);
+    if (url.endsWith('/availability')) return Response.json([]);
+    return Response.json([]);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(
+    <EventDetails
+      id={event.id}
+      csrfToken="synthetic-csrf"
+      statuses={statuses}
+      onChanged={async () => {}}
+      onEdit={vi.fn()}
+      onClose={vi.fn()}
+      onRemoved={onRemoved}
+    />,
+  );
+  await screen.findByRole('heading', {
+    name: 'Event: Synthetic detail event',
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Event löschen' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Event löschen' });
+  // The dialog names the affected entry with its status.
+  expect(dialog.textContent).toContain('Synthetic detail event');
+  expect(dialog.textContent).toContain('Anfrage');
+  // What stays, what goes, and the follow-up step.
+  expect(dialog.textContent).toMatch(/Aktive Ressourcen werden freigegeben/);
+  expect(dialog.textContent).toMatch(
+    /Finale Dokumente und Historie bleiben erhalten/,
+  );
+  expect(dialog.textContent).toMatch(/nicht reaktiviert/);
+  expect(dialog.textContent).toMatch(/Entfernte Events/);
+  // A safe cancel deletes nothing and leaves the record untouched.
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+  expect(screen.queryByRole('dialog', { name: 'Event löschen' })).toBeNull();
+  expect(
+    fetcher.mock.calls.filter(([, options]) => options?.method === 'DELETE'),
+  ).toHaveLength(0);
+  expect(onRemoved).not.toHaveBeenCalled();
+  // Confirming deletes exactly once, with the stored version.
+  fireEvent.click(screen.getByRole('button', { name: 'Event löschen' }));
+  const confirmed = await screen.findByRole('dialog', {
+    name: 'Event löschen',
+  });
+  fireEvent.click(
+    within(confirmed).getByRole('button', { name: 'Event löschen' }),
+  );
+  await waitFor(() => expect(onRemoved).toHaveBeenCalledOnce());
+  expect(
+    fetcher.mock.calls.filter(([, options]) => options?.method === 'DELETE'),
+  ).toHaveLength(1);
+  expect(fetcher).toHaveBeenCalledWith(
+    '/api/v1/events/' + event.id,
+    expect.objectContaining({
+      method: 'DELETE',
+      headers: expect.objectContaining({ 'x-csrf-token': 'synthetic-csrf' }),
+      body: JSON.stringify({ version: event.version, confirm: true }),
+    }),
+  );
+});
 
 test('the logbook shows the newest entry first with its date below', async () => {
   vi.stubGlobal(
@@ -3117,4 +3201,283 @@ test('returns from a receivable to the filtered document workspace', async () =>
   } finally {
     window.history.replaceState(null, '', '/');
   }
+});
+
+// DESIGN-58 (Nr. 23): the record wires note and task board to each other -
+// "Als Aufgabe" opens the prefilled form, a created task links back and
+// "ZurQuelle" returns to the note.
+const sourcedNote = {
+  id: 'note-1',
+  bodyHtml: '<p>Rückruf zur Abholung</p>',
+  createdAt: '2031-07-10T11:00:00Z',
+  author: null,
+};
+const sourcedTask = {
+  id: 'task-1',
+  eventId: 'synthetic-event',
+  title: 'Rückruf zur Abholung',
+  description: '',
+  dueDate: '2031-07-15',
+  dueTime: null,
+  status: 'open',
+  version: 1,
+  action: null,
+  occurrence: 0,
+  repeatMax: null,
+  lapsed: false,
+  source: { kind: 'note', id: 'note-1' },
+  eventName: 'Synthetic detail event',
+  eventDate: '2026-10-16',
+  eventTypeName: null,
+  workflowName: null,
+  pinned: false,
+  contactPhone: null,
+  resolvedAt: null,
+};
+test('a note becomes a task and both ways back stay wired', async () => {
+  let posted = false;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, options?: RequestInit) => {
+      if (url === '/api/v1/events/synthetic-event/notes')
+        return Response.json([sourcedNote]);
+      if (url === '/api/v1/tasks' && options?.method === 'POST') {
+        posted = true;
+        return Response.json(sourcedTask, { status: 201 });
+      }
+      if (url.startsWith('/api/v1/tasks?'))
+        return Response.json(posted ? [sourcedTask] : []);
+      if (url.startsWith('/api/v1/reminders?')) return Response.json([]);
+      if (url !== '/api/v1/events/synthetic-event') return Response.json([]);
+      return Response.json({ ...detail, event: completeEvent() });
+    }),
+  );
+  render(<EventDetails {...nextProps()} />);
+  // The note offers "Als Aufgabe"; the prefilled form opens in the task area.
+  fireEvent.click(
+    await screen.findByRole('button', { name: /^Als Aufgabe: Notiz vom / }),
+  );
+  expect(screen.getByLabelText('Titel')).toHaveProperty(
+    'value',
+    'Rückruf zur Abholung',
+  );
+  expect(screen.getByLabelText('Fällig am')).toHaveProperty('value', '');
+  expect(screen.getByText(/^Quelle: Notiz vom /)).toBeTruthy();
+  // A deliberate date and one save create exactly the sourced task.
+  fireEvent.change(screen.getByLabelText('Fällig am'), {
+    target: { value: '2031-07-15' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Aufgabe anlegen' }));
+  await screen.findByText('Aufgabe angelegt.');
+  expect(posted).toBe(true);
+  // The note links back; the record shows it in the details area.
+  fireEvent.click(await screen.findByRole('button', { name: 'Details' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: /^Zur Aufgabe: Notiz vom / }),
+  );
+  const edit = await screen.findByRole('button', {
+    name: 'Bearbeiten: Rückruf zur Abholung',
+  });
+  await waitFor(() => expect(document.activeElement).toBe(edit));
+  // The task links back and focuses the note inside the record.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Zur Quelle: Rückruf zur Abholung' }),
+  );
+  await waitFor(() =>
+    expect(document.activeElement).toBe(document.getElementById('note-note-1')),
+  );
+});
+
+test('a gone source says so instead of pretending', async () => {
+  const gone = {
+    ...sourcedTask,
+    title: 'Verlorene Quelle',
+    source: { kind: 'note', id: 'note-ghost' },
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.startsWith('/api/v1/tasks?')) return Response.json([gone]);
+      if (url === '/api/v1/events/synthetic-event/notes')
+        return Response.json([]);
+      if (url.startsWith('/api/v1/reminders?')) return Response.json([]);
+      if (url !== '/api/v1/events/synthetic-event') return Response.json([]);
+      return Response.json({ ...detail, event: completeEvent() });
+    }),
+  );
+  render(<EventDetails {...nextProps()} />);
+  // From the task area the row returns to the record; the note is gone.
+  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  fireEvent.click(screen.getByRole('button', { name: 'Aufgaben' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Zur Quelle: Verlorene Quelle' }),
+  );
+  await screen.findByText('Die Quelle ist nicht mehr verfügbar.');
+});
+
+// DESIGN-58 (Nr. 23, zweite Einheit): a mailbox link prefills the task form
+// from the assigned message; a foreign or gone message says so, and a mail
+// source task opens the message back in the mailbox.
+const mailMessageId = '44444444-4444-4444-8444-444444444444';
+test('a mail link prefills the task form with its subject', async () => {
+  window.history.replaceState(null, '', '/?ta_taskmail=' + mailMessageId);
+  let posted = false;
+  let lastBody: Record<string, unknown> | null = null;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, options?: RequestInit) => {
+      if (url === '/api/v1/mail/messages/' + mailMessageId)
+        return Response.json({
+          id: mailMessageId,
+          subject: 'Fiktive Rückfrage zur Abholung',
+          direction: 'in',
+          sendState: 'none',
+          eventId: 'synthetic-event',
+          createdAt: '2031-07-10T11:00:00Z',
+          sentAt: null,
+        });
+      if (url === '/api/v1/tasks' && options?.method === 'POST') {
+        posted = true;
+        lastBody = JSON.parse(String(options.body));
+        return Response.json(
+          {
+            ...sourcedTask,
+            id: 'task-mail',
+            source: { kind: 'mail', id: mailMessageId },
+          },
+          { status: 201 },
+        );
+      }
+      if (url.startsWith('/api/v1/tasks?')) return Response.json([]);
+      if (url.startsWith('/api/v1/reminders?')) return Response.json([]);
+      if (url !== '/api/v1/events/synthetic-event') return Response.json([]);
+      return Response.json({ ...detail, event: completeEvent() });
+    }),
+  );
+  render(<EventDetails {...nextProps()} />);
+  // The task area opens with the prefilled form; the due date stays empty.
+  expect(await screen.findByLabelText('Titel')).toHaveProperty(
+    'value',
+    'Fiktive Rückfrage zur Abholung',
+  );
+  expect(screen.getByLabelText('Fällig am')).toHaveProperty('value', '');
+  expect(screen.getByText(/^Quelle: Nachricht vom /)).toBeTruthy();
+  // A deliberate date and one save create exactly the sourced task.
+  fireEvent.change(screen.getByLabelText('Fällig am'), {
+    target: { value: '2031-07-15' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Aufgabe anlegen' }));
+  await screen.findByText('Aufgabe angelegt.');
+  expect(posted).toBe(true);
+  expect(lastBody).toMatchObject({
+    title: 'Fiktive Rückfrage zur Abholung',
+    dueDate: '2031-07-15',
+    source: { kind: 'mail', id: mailMessageId },
+  });
+  expect(new URLSearchParams(window.location.search).has('ta_taskmail')).toBe(
+    false,
+  );
+  window.history.replaceState(null, '', '/');
+});
+
+test('a mail of another event says the source is gone', async () => {
+  window.history.replaceState(null, '', '/?ta_taskmail=' + mailMessageId);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url === '/api/v1/mail/messages/' + mailMessageId)
+        return Response.json({
+          id: mailMessageId,
+          subject: 'Fremde Nachricht',
+          direction: 'in',
+          sendState: 'none',
+          eventId: 'other-event',
+          createdAt: '2031-07-10T11:00:00Z',
+          sentAt: null,
+        });
+      if (url !== '/api/v1/events/synthetic-event') return Response.json([]);
+      return Response.json({ ...detail, event: completeEvent() });
+    }),
+  );
+  render(<EventDetails {...nextProps()} />);
+  await screen.findByText('Die Quelle ist nicht mehr verfügbar.');
+  expect(screen.queryByLabelText('Titel')).toBeNull();
+  window.history.replaceState(null, '', '/');
+});
+
+test('a mail source task opens the message in the mailbox', async () => {
+  const mailTask = {
+    ...sourcedTask,
+    id: 'task-mail',
+    source: { kind: 'mail', id: mailMessageId },
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.startsWith('/api/v1/tasks?')) return Response.json([mailTask]);
+      if (url.startsWith('/api/v1/reminders?')) return Response.json([]);
+      if (url !== '/api/v1/events/synthetic-event') return Response.json([]);
+      return Response.json({ ...detail, event: completeEvent() });
+    }),
+  );
+  render(<EventDetails {...nextProps()} />);
+  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  fireEvent.click(screen.getByRole('button', { name: 'Aufgaben' }));
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Zur Quelle: Rückruf zur Abholung',
+    }),
+  );
+  expect(window.location.hash).toBe('#postfach?tasksource=' + mailMessageId);
+  window.location.hash = '';
+});
+
+test('a gone mail says so instead of pretending', async () => {
+  window.history.replaceState(null, '', '/?ta_taskmail=' + mailMessageId);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url === '/api/v1/mail/messages/' + mailMessageId)
+        return new Response('', { status: 404 });
+      if (url !== '/api/v1/events/synthetic-event') return Response.json([]);
+      return Response.json({ ...detail, event: completeEvent() });
+    }),
+  );
+  render(<EventDetails {...nextProps()} />);
+  await screen.findByText('Die Quelle ist nicht mehr verfügbar.');
+  expect(screen.queryByLabelText('Titel')).toBeNull();
+  window.history.replaceState(null, '', '/');
+});
+
+test('a mail without a subject names the message as its task', async () => {
+  window.history.replaceState(null, '', '/?ta_taskmail=' + mailMessageId);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url === '/api/v1/mail/messages/' + mailMessageId)
+        return Response.json({
+          id: mailMessageId,
+          subject: '   ',
+          direction: 'in',
+          sendState: 'none',
+          eventId: 'synthetic-event',
+          createdAt: '2031-07-10T11:00:00Z',
+          sentAt: '2031-07-10T12:30:00Z',
+        });
+      if (url.startsWith('/api/v1/tasks?')) return Response.json([]);
+      if (url.startsWith('/api/v1/reminders?')) return Response.json([]);
+      if (url !== '/api/v1/events/synthetic-event') return Response.json([]);
+      return Response.json({ ...detail, event: completeEvent() });
+    }),
+  );
+  render(<EventDetails {...nextProps()} />);
+  // The title falls back to the source label and the sent time leads.
+  const title = await screen.findByLabelText('Titel');
+  expect((title as HTMLInputElement).value).toMatch(
+    /^Nachricht vom \d{2}\.\d{2}\.\d{4}/,
+  );
+  expect(
+    screen.getByText(/^Quelle: Nachricht vom \d{2}\.\d{2}\.\d{4}/),
+  ).toBeTruthy();
+  window.history.replaceState(null, '', '/');
 });

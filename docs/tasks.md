@@ -48,6 +48,20 @@ Kalender-Abo) stehen im
 - Ein Link auf ein Event, das die Eventliste noch nicht kennt, lädt die Liste
   einmal neu. Ein Event, das die gerade gesetzten Eventfilter ausschließen,
   öffnet sich erst ohne diese Filter.
+- **Quellen (DESIGN-58, Nr. 23):** Eine Aufgabe kann aus einer Event-Notiz
+  oder einer zugeordneten Nachricht im Postfach entstehen. „Als Aufgabe" in
+  der Notiz öffnet das vorhandene Aufgabenformular des Events; „Als Aufgabe"
+  im Mailleser führt über `?ta_taskmail=<id>#event-<id>` ins gleiche
+  Formular. Event, kurzer Titel (bei der Nachricht der Betreff) und
+  Quellenhinweis sind vorbelegt; die Fälligkeit bleibt leer und wird bewusst
+  gewählt, ein Termin wird nie aus Notiztext oder Betreff geraten. Nur
+  „Aufgabe anlegen" speichert; „Abbrechen" lässt nichts zurück und ein
+  zweiter bewusstter Auftrag bleibt möglich. Danach zeigt die Notiz „Zur
+  Aufgabe" und die Aufgabe „Zur Quelle"; die Nachricht öffnet sich dafür im
+  Postfach (`#postfach?tasksource=<id>`), ist die Quelle gelöscht, sagt das
+  die Oberfläche offen. Der Notiz- bzw. Nachrichtentext selbst wird nicht in
+  die Aufgabenliste kopiert. In der Gesamtliste ohne Event öffnet „Zur
+  Quelle" die Eventakte.
 
 ## Daten und API
 
@@ -61,11 +75,17 @@ Migration `0099_task_actions.sql` ergänzt `action` (`jsonb`, Art aus der
 festen Liste, `completes` als Wahrheitswert; Mail, Dokument, Bereich, Status
 und Anruf nur mit Event). Der Server prüft die Felder je Art
 (`task-actions.ts`) und speichert nur die Felder der gewählten Art.
+Migration `0136_task_source.sql` ergänzt `source` (`jsonb`, DESIGN-58/Nr. 23):
+`{"kind": "note" | "mail", "id": "<uuid>"}` oder `null`. Eine Quelle erfordert
+ein Event (DB-Prüfung), ist nach dem Anlegen unveränderlich und nicht im
+PUT-Schema. Ein Event-Wechsel bei gesourcer Aufgabe lehnt der Server mit
+`source_event_fixed` ab, eine unpassende Quelle mit `invalid_source` bzw.
+`source_needs_event` (alle 400).
 
 | Route                                | Zugriff        | Verhalten                                                                                                                                                             |
 | ------------------------------------ | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/v1/tasks`                  | Sitzung        | `status` (`open` Standard, `done`, `dismissed`, `all`), optional `eventId`; sortiert nach Datum, Uhrzeit, Titel                                                       |
-| `POST /api/v1/tasks`                 | Sitzung + CSRF | `title`, `description`, `eventId` (oder `null`), `dueDate`, `dueTime` (`HH:MM` oder `null`), `action` (oder `null`); 201, unbekanntes Event 404, ungültige Aktion 400 |
+| `POST /api/v1/tasks`                 | Sitzung + CSRF | `title`, `description`, `eventId` (oder `null`), `dueDate`, `dueTime` (`HH:MM` oder `null`), `action` (oder `null`), optional `source`; 201, unbekanntes Event 404, ungültige Aktion oder Quelle 400 |
 | `PUT /api/v1/tasks/:id`              | Sitzung + CSRF | dieselben Felder plus `status` und `version`; 200, 404, veraltete Version 409                                                                                         |
 | `POST /api/v1/tasks/:id/action-done` | Sitzung + CSRF | schließt eine offene Aufgabe, deren Aktion `completes` trägt; sonst unverändert; 204, 404                                                                             |
 

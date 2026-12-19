@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from '@testing-library/react';
 import { TelegramSettingsPanel } from '../../apps/admin/src/TelegramSettingsPanel.js';
 
@@ -69,8 +70,18 @@ test('sets up or replaces a bot without ever reading its token back, then disabl
   );
   expect((token as HTMLInputElement).value).toBe('');
 
+  // DESIGN-78: the trigger only opens the dialog; confirming runs it.
   fireEvent.click(
     screen.getByRole('button', { name: 'Telegram deaktivieren' }),
+  );
+  const confirm = await screen.findByRole('dialog', {
+    name: 'Telegram deaktivieren?',
+  });
+  expect(
+    within(confirm).getByText(/enden sofort|wieder einrichten/),
+  ).toBeTruthy();
+  fireEvent.click(
+    within(confirm).getByRole('button', { name: 'Deaktivieren' }),
   );
   await screen.findByText('Telegram-Benachrichtigungen deaktiviert.');
   const deletion = calls.find(({ options }) => options?.method === 'DELETE')!;
@@ -134,9 +145,14 @@ test('keeps configured state on failed disable, reload, and reconciliation reque
   expect((screen.getByLabelText('Chat-ID') as HTMLInputElement).value).toBe(
     settings.chatId,
   );
+  // DESIGN-78: the failed request runs only after the confirmation.
   fireEvent.click(
     screen.getByRole('button', { name: 'Telegram deaktivieren' }),
   );
+  const failed = await screen.findByRole('dialog', {
+    name: 'Telegram deaktivieren?',
+  });
+  fireEvent.click(within(failed).getByRole('button', { name: 'Deaktivieren' }));
   await screen.findByText(/Deaktivierung nicht bestätigt/);
   expect(screen.getByText('Status: Eingerichtet')).toBeTruthy();
 

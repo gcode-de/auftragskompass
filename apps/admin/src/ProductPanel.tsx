@@ -66,8 +66,6 @@ const archiveUnclearMessage =
   'Archivierungsstand unklar. Bitte Produkte neu laden, bevor du erneut archivierst.';
 const deletingMessage = 'Produkt wird gelöscht …';
 const deletedMessage = 'Produkt gelöscht.';
-const deleteInUseMessage =
-  'Produkt wird in Dokumenten oder Vorlagen verwendet. Statt löschen archivieren.';
 const deleteMissingMessage =
   'Produkt nicht mehr vorhanden. Bitte Produkte aktualisieren.';
 const deleteConflictMessage =
@@ -87,7 +85,6 @@ const errorMessages = new Set([
   archiveFailureMessage,
   archiveMissingMessage,
   archiveUnclearMessage,
-  deleteInUseMessage,
   deleteMissingMessage,
   deleteConflictMessage,
   deleteFailureMessage,
@@ -555,13 +552,11 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
           .catch(() => ({ error: 'unknown' }))) as { error?: string };
         reopen = response.status !== 404;
         setMessage(
-          result.error === 'product_in_use'
-            ? deleteInUseMessage
-            : result.error === 'conflict'
-              ? deleteConflictMessage
-              : response.status === 404
-                ? deleteMissingMessage
-                : deleteFailureMessage,
+          result.error === 'conflict'
+            ? deleteConflictMessage
+            : response.status === 404
+              ? deleteMissingMessage
+              : deleteFailureMessage,
         );
         if (response.status === 404) {
           // The product is already gone; one list read makes the catalogue
@@ -593,8 +588,8 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
     } finally {
       deleteInFlight.current = false;
       setBusy(false);
-      // A failed deletion reopens the row actions, so archiving (for a used
-      // product) or a retry after reloading is one step away.
+      // A failed deletion reopens the row actions, so a retry after
+      // reloading the list is one step away.
       if (reopen) setOpenActionsId(row.id);
       setTimeout(restoreFocus, 0);
     }
@@ -1035,7 +1030,7 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
           heading="Produkt löschen?"
           confirmLabel="Löschen"
           busy={busy}
-          message={`„${confirming.name}“ wird aus dem Produktkatalog entfernt. Bestehende Zuordnungen und Belege bleiben erhalten.`}
+          message={`„${confirming.name}“ wird aus dem Produktkatalog entfernt; über die Oberfläche lässt es sich nicht wiederherstellen. Bestehende Dokument- und Vorlagenpositionen behalten ihre Referenz und ihre gespeicherten Werte. Zum Weiterverwenden das Produkt neu anlegen oder es archivieren statt löschen.`}
           onConfirm={() => void removeProduct()}
           onCancel={cancelDelete}
         />

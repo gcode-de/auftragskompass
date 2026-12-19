@@ -18,6 +18,7 @@ import { formatHundredths, parseHundredths } from './decimal.js';
 import { convertMinor } from './price-basis.js';
 import { Snackbar } from './Snackbar.js';
 import { DiscountField } from './DiscountField.js';
+import { ModalDialog } from './ModalDialog.js';
 import { PositionRemoveDialog } from './PositionRemoveDialog.js';
 import { useSmallBusiness, zeroRate } from './small-business.js';
 import {
@@ -140,6 +141,22 @@ type DraftTemplate = {
   outroText: string;
   validityDays: number;
 };
+// DESIGN-65 (Nr. 30): the read-only simulation answer for the saved draft,
+// exactly as GET /api/v1/documents/:id/reservation-simulation returns it.
+type ReservationExample = {
+  reason: 'ok' | 'event_date_missing' | 'event_inactive';
+  period: { startsAt: string; endsAt: string } | null;
+  rows: {
+    resourceId: string;
+    name: string;
+    needed: number;
+    free: number;
+    missing: number;
+  }[];
+  optional: { productId: string; name: string; quantity: number }[];
+  unlinked: { productId: string; name: string }[];
+};
+
 type Props = {
   documentId: string;
   csrfToken: string;
@@ -818,6 +835,12 @@ export function OfferDraftEditor({
       'idle' | 'loading' | 'ready' | 'error'
     >('idle'),
     [catalogMessage, setCatalogMessage] = useState(''),
+    // DESIGN-65 (Nr. 30): the read-only "Beispiel prüfen" simulation of the
+    // saved draft. It never writes a reservation, a task or an audit entry.
+    [simulationOpen, setSimulationOpen] = useState(false),
+    [simulating, setSimulating] = useState(false),
+    [simulation, setSimulation] = useState<ReservationExample | null>(null),
+    [simulationFailed, setSimulationFailed] = useState(false),
     [dropTarget, setDropTarget] = useState(''),
     // EDITOR-MOBILE-01: the folded price group of a position is opened by its
     // key and stays open until the operator closes it. A visible field error
@@ -1045,6 +1068,15 @@ export function OfferDraftEditor({
       callbacks.current.onBusyChange(false);
     };
   }, [loadDraft]);
+
+  // DESIGN-65 (Nr. 30): the reservation note needs the catalog links, so a
+  // draft that already carries product positions loads the catalog right
+  // away; without such positions the picker keeps its on-demand load.
+  useEffect(() => {
+    if (catalogState !== 'idle') return;
+    if (lineValues.some((line) => line.kind !== 'info' && line.productId))
+      void loadCatalog();
+  }, [lineValues]);
 
   useEffect(() => {
     callbacks.current.onDirtyChange(
@@ -1336,6 +1368,27 @@ export function OfferDraftEditor({
     })();
     catalogRequest.current = pending;
     return pending;
+  }
+
+  // DESIGN-65 (Nr. 30): "Beispiel prüfen" asks the server what the saved
+  // draft would reserve for its event. The dialog stays open while the check
+  // runs and says so when the check fails.
+  async function runReservationExample() {
+    setSimulationOpen(true);
+    setSimulating(true);
+    setSimulation(null);
+    setSimulationFailed(false);
+    try {
+      const response = await fetch(
+        `/api/v1/documents/${documentId}/reservation-simulation`,
+      );
+      if (!response.ok) throw new Error('simulation');
+      setSimulation((await response.json()) as ReservationExample);
+    } catch {
+      setSimulationFailed(true);
+    } finally {
+      setSimulating(false);
+    }
   }
 
   function openProductPicker() {
@@ -2045,6 +2098,23 @@ export function OfferDraftEditor({
                     ))}
                   </div>
                 )}
+                {/* DESIGN-65 (Nr. 30): the example check reads the saved
+                    draft, so untyped changes hold it back with a reason. */}
+                <button
+                  type="button"
+                  className="tertiary-action"
+                  disabled={
+                    needsSave || busy || loading || isBlocked || simulating
+                  }
+                  title={
+                    needsSave
+                      ? 'Änderungen zuerst speichern'
+                      : 'Zeigt, was der gespeicherte Entwurf reservieren würde'
+                  }
+                  onClick={() => void runReservationExample()}
+                >
+                  Beispiel prüfen
+                </button>
               </div>
               {documentBasis === 'mixed' &&
                 !quantityOnly &&
@@ -2091,6 +2161,24 @@ export function OfferDraftEditor({
                           line.unitPrice,
                           line.tax,
                         );
+                  // DESIGN-65 (Nr. 30): a linked product names the resources
+                  // it would reserve; an optional position says it stays out
+                  // of the reservation until the customer decides.
+                  const linkedResources =
+                    line.kind !== 'info' && line.productId
+                      ? (catalogProducts.find(
+                          (product) => product.id === line.productId,
+                        )?.resources ?? [])
+                      : [];
+                  const reservationNote =
+                    line.kind !== 'info' && linkedResources.length
+                      ? 'Reserviert bei: ' +
+                        linkedResources.map((row) => row.name).join(', ') +
+                        (line.quantity.trim() && line.unit.trim()
+                          ? ` · je ${line.quantity.trim()} ${line.unit.trim()}`
+                          : '') +
+                        (line.optional ? ' – bleibt optional' : '')
+                      : null;
                   return (
                     <fieldset
                       className="offer-draft-position"
@@ -2214,6 +2302,11 @@ export function OfferDraftEditor({
                           }}
                         />
                       </div>
+                      {reservationNote && (
+                        <p className="offer-draft-position-reservation">
+                          {reservationNote}
+                        </p>
+                      )}
                       {line.kind === 'info' ? (
                         <label className="offer-draft-info-field">
                           Text
@@ -2770,10 +2863,93 @@ export function OfferDraftEditor({
       {removeCandidate && (
         <PositionRemoveDialog
           position={removeCandidate.title}
-          message="Die Position wird mit ihren Angaben erst beim Speichern aus dem Dokument entfernt."
+          message="Die Position wird mit ihren Angaben erst beim Speichern aus dem Dokument entfernt. Der Produktkatalog bleibt unberührt: Produkte werden dort archiviert oder gelöscht, nicht hier."
           onConfirm={confirmRemove}
           onCancel={cancelRemove}
         />
+      )}
+      {/* DESIGN-65 (Nr. 30): the example dialog names what the saved draft
+          would reserve, what stays optional and what needs a decision. */}
+      {simulationOpen && (
+        <ModalDialog
+          aria-labelledby={'offer-simulation-' + documentId}
+          busy={simulating}
+          dismissOnBackdrop
+          onDismiss={() => setSimulationOpen(false)}
+        >
+          <h5 id={'offer-simulation-' + documentId}>Beispiel prüfen</h5>
+          {simulating ? (
+            <p>Wird geprüft …</p>
+          ) : simulationFailed ? (
+            <p role="alert">
+              Die Beispielprüfung ist fehlgeschlagen. Bitte erneut versuchen.
+            </p>
+          ) : !simulation ? null : simulation.reason !== 'ok' ? (
+            <p>
+              {simulation.reason === 'event_date_missing'
+                ? 'Dem Event fehlt ein Datum. Ohne Datum reserviert nichts automatisch.'
+                : 'Das Event ist nicht aktiv. Es wird nichts reserviert.'}
+            </p>
+          ) : simulation.rows.length ||
+            simulation.optional.length ||
+            simulation.unlinked.length ? (
+            <>
+              {simulation.rows.length > 0 && (
+                <section>
+                  <h6>Reservierungen</h6>
+                  <ul>
+                    {simulation.rows.map((row) => (
+                      <li key={row.resourceId}>
+                        {row.needed === 0
+                          ? `${row.name}: bereits gedeckt`
+                          : `${row.name}: ${row.needed} nötig, ${row.free} frei` +
+                            (row.missing > 0
+                              ? ` – ${row.missing} fehlt`
+                              : ' – gedeckt')}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {simulation.optional.length > 0 && (
+                <section>
+                  <h6>Optionale Positionen</h6>
+                  <ul>
+                    {simulation.optional.map((entry) => (
+                      <li key={entry.productId}>
+                        {entry.name} ({entry.quantity} ×) bleibt optional
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {simulation.unlinked.length > 0 && (
+                <section>
+                  <h6>Offene Entscheidungen</h6>
+                  <ul>
+                    {simulation.unlinked.map((entry) => (
+                      <li key={entry.productId}>
+                        {entry.name} hat keine verknüpfte Ressource.
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
+          ) : (
+            <p>Diese Positionen reservieren nichts.</p>
+          )}
+          <div className="document-actions">
+            <button
+              type="button"
+              className="tertiary-action"
+              disabled={simulating}
+              onClick={() => setSimulationOpen(false)}
+            >
+              Schließen
+            </button>
+          </div>
+        </ModalDialog>
       )}
     </section>
   );

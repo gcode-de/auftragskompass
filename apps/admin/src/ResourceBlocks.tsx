@@ -45,7 +45,22 @@ function intrinsicField(resolution: LocalTime, name: string) {
   return '';
 }
 type BlockUnit = Overview['units'][number];
-type BlockPrefill = { startsAt: string; endsAt: string } | null;
+// DESIGN-63 (Nr. 28): the calendar hands unit and day through this pending
+// prefill; the management consumes it once and removes it again.
+export const blockPrefillKey = 'ak:block-prefill';
+type BlockPrefill = {
+  unitId?: string;
+  startsAt: string;
+  endsAt: string;
+} | null;
+// DESIGN-63 (Nr. 28): one overlap at the period, named before saving.
+type Conflict = {
+  id: string;
+  state: string;
+  startsAt: string;
+  endsAt: string;
+  title: string;
+};
 // The creation form keeps its own dirty flag inside, so remounting it with a
 // new key (after a confirmed save or an explicit adoption) clears both the
 // DOM values and that flag together.
@@ -57,6 +72,7 @@ function BlockForm({
   errorsByField,
   onDraft,
   onClear,
+  onPreview,
   onSubmit,
   disabled,
 }: {
@@ -67,6 +83,7 @@ function BlockForm({
   errorsByField: Record<string, string>;
   onDraft: (dirty: boolean) => void;
   onClear: (name: string) => void;
+  onPreview: (form: HTMLFormElement) => void;
   onSubmit: (form: HTMLFormElement) => void;
   disabled: boolean;
 }) {
@@ -77,6 +94,12 @@ function BlockForm({
         const name = (event.target as HTMLElement).getAttribute('name') ?? '';
         onClear(name);
         if (['unitId', 'reason', 'start', 'end'].includes(name)) onDraft(true);
+        // DESIGN-63: a period edit re-runs the conflict preview; the form
+        // element is read synchronously, never from a later state update.
+        if (
+          ['unitId', 'start', 'end', 'startChoice', 'endChoice'].includes(name)
+        )
+          onPreview(event.currentTarget);
       }}
       onSubmit={(event) => {
         event.preventDefault();
@@ -87,7 +110,8 @@ function BlockForm({
         <legend>Zeitraum einer Einheit sperren</legend>
         <label>
           Zu sperrende Einheit
-          <select name="unitId" required defaultValue="">
+          {/* DESIGN-63: a calendar prefill arrives with its unit selected. */}
+          <select name="unitId" required defaultValue={prefill?.unitId ?? ''}>
             <option value="">Bitte wählen</option>
             {units.map((unit) => (
               <option
@@ -145,6 +169,12 @@ export function ResourceBlocks({ csrfToken }: { csrfToken: string }) {
   // Reports whether the block form holds unsaved input, so adopting a stored
   // window can ask before it discards that draft.
   const [draft, setDraft] = useState(false);
+  // DESIGN-63 (Nr. 28): the overlap preview at the period. It only runs for
+  // a complete period and never blocks the save, which the exclusion
+  // constraint protects independently.
+  const [conflicts, setConflicts] = useState<Conflict[] | null>(null);
+  const previewSequence = useRef(0);
+  const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The rare maintenance management stays one deliberate disclosure; it only
   // exists while it is open (BKP009.2). The state lives in this component, so
   // filters, the editor dialog and hash switches keep it without any storage.
@@ -176,6 +206,56 @@ export function ResourceBlocks({ csrfToken }: { csrfToken: string }) {
       .catch(() => setMessage('Sperren konnten nicht geladen werden.'))
       .finally(() => setLoading(false));
   }, []);
+  // DESIGN-63 (Nr. 28): the calendar hands unit and day through the pending
+  // prefill. It is consumed exactly once, when the resources page becomes
+  // visible (hash switch) or on a mount that still carries the handover; the
+  // storage never survives that, so a reload cannot reopen it silently.
+  useEffect(() => {
+    const consume = () => {
+      if (window.location.hash.slice(1) !== 'resources') return;
+      const raw = sessionStorage.getItem(blockPrefillKey);
+      if (!raw) return;
+      sessionStorage.removeItem(blockPrefillKey);
+      let handed: { unitId?: string; startsAt?: string; endsAt?: string };
+      try {
+        handed = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      if (!handed.unitId || !handed.startsAt || !handed.endsAt) return;
+      setPrefill({
+        unitId: handed.unitId,
+        startsAt: handed.startsAt,
+        endsAt: handed.endsAt,
+      });
+      setDraftKey((current) => current + 1);
+      setDraft(true);
+      focusForm.current = true;
+      setOpen(true);
+    };
+    consume();
+    window.addEventListener('hashchange', consume);
+    window.addEventListener('popstate', consume);
+    return () => {
+      window.removeEventListener('hashchange', consume);
+      window.removeEventListener('popstate', consume);
+    };
+  }, []);
+  // DESIGN-63 (Nr. 28): a calendar handover arrives with a complete period
+  // and previews its overlaps right away; a fresh form starts without one.
+  useEffect(() => {
+    if (!prefill?.unitId) return;
+    void queryConflicts(prefill.unitId, prefill.startsAt, prefill.endsAt);
+  }, [prefill]);
+  useEffect(() => {
+    setConflicts(null);
+  }, [draftKey]);
+  useEffect(
+    () => () => {
+      if (previewTimer.current) clearTimeout(previewTimer.current);
+    },
+    [],
+  );
   function clearFieldError(name: string) {
     const base = name.replace(/Choice$/, '');
     setErrorsByField((current) => {
@@ -183,6 +263,70 @@ export function ResourceBlocks({ csrfToken }: { csrfToken: string }) {
       delete next[base];
       return next;
     });
+  }
+  // DESIGN-63 (Nr. 28): query the overlaps at an exact period; a stale
+  // answer never replaces the newer one, and a failed preview stays silent
+  // because the save keeps its own protection.
+  async function queryConflicts(
+    unitId: string,
+    startsAt: string,
+    endsAt: string,
+  ) {
+    const sequence = ++previewSequence.current;
+    try {
+      const response = await fetch(
+        '/api/v1/resource-blocks/conflicts?unitId=' +
+          encodeURIComponent(unitId) +
+          '&startsAt=' +
+          encodeURIComponent(startsAt) +
+          '&endsAt=' +
+          encodeURIComponent(endsAt),
+      );
+      if (!response.ok) throw Error('preview');
+      const result = (await response.json()) as { conflicts?: unknown };
+      if (sequence !== previewSequence.current) return;
+      setConflicts(
+        Array.isArray(result.conflicts)
+          ? (result.conflicts as Conflict[])
+          : null,
+      );
+    } catch {
+      if (sequence === previewSequence.current) setConflicts(null);
+    }
+  }
+  // DESIGN-63: a period edit debounces the preview; an incomplete period
+  // clears it without querying.
+  function previewFromForm(form: HTMLFormElement) {
+    if (previewTimer.current) clearTimeout(previewTimer.current);
+    previewTimer.current = setTimeout(() => {
+      if (!data) return;
+      const fields = new FormData(form),
+        value = (key: string) => String(fields.get(key) ?? ''),
+        resolved = (name: 'start' | 'end') => {
+          const choice = value(name + 'Choice');
+          return resolveEventTime(value(name), data!.timeZone, {
+            originalInstant:
+              prefill?.[name === 'start' ? 'startsAt' : 'endsAt'] ?? null,
+            choice:
+              choice === 'earlier' || choice === 'later'
+                ? (choice as AmbiguousTimeChoice)
+                : '',
+          });
+        };
+      const start = resolved('start'),
+        end = resolved('end'),
+        unitId = value('unitId');
+      if (
+        !unitId ||
+        start.kind !== 'unique' ||
+        end.kind !== 'unique' ||
+        Date.parse(start.instant) >= Date.parse(end.instant)
+      ) {
+        setConflicts(null);
+        return;
+      }
+      void queryConflicts(unitId, start.instant, end.instant);
+    }, 250);
   }
   async function save(form: HTMLFormElement) {
     const fields = new FormData(form),
@@ -425,9 +569,40 @@ export function ResourceBlocks({ csrfToken }: { csrfToken: string }) {
                 errorsByField={errorsByField}
                 onDraft={setDraft}
                 onClear={clearFieldError}
+                onPreview={previewFromForm}
                 onSubmit={(form) => void save(form)}
                 disabled={busy || loading}
               />
+              {/* DESIGN-63 (Nr. 28): the overlaps at the period, explained
+                  before saving; a hard one is rejected by the save itself. */}
+              {conflicts && data && (
+                <div>
+                  {conflicts.length ? (
+                    <>
+                      <p>
+                        {conflicts.some((row) => row.state !== 'hold')
+                          ? 'Harte Überschneidung: Speichern wird abgelehnt, bis sie aufgelöst ist.'
+                          : 'Weiche Überschneidung mit einer Vormerkung: Speichern ist möglich, der Konflikt bleibt sichtbar.'}
+                      </p>
+                      <ul>
+                        {conflicts.map((row) => (
+                          <li key={row.id}>
+                            {row.state === 'hold'
+                              ? 'Vormerkung'
+                              : row.state === 'blocked'
+                                ? 'Sperre'
+                                : 'Gebucht'}{' '}
+                            – {row.title} – {time(row.startsAt, data.timeZone)}{' '}
+                            bis {time(row.endsAt, data.timeZone)}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : (
+                    <p>Keine Überschneidungen am Zeitraum.</p>
+                  )}
+                </div>
+              )}
               {!data.blocks.length && <p>Noch keine zeitweisen Sperren.</p>}
               <ul>
                 {data.blocks.map((block) => {

@@ -13,6 +13,9 @@ import { syncWorkflowTasks } from './workflows.js';
 // TASKS-01: tasks for one operator, with or without an event. Tasks of a
 // deleted event leave every list; the record keeps them for a restore.
 export type TaskStatus = 'open' | 'done' | 'dismissed';
+// DESIGN-58 (Nr. 23): where a task came from. The pointer stays fixed once
+// the task exists; a source always belongs to the task's event.
+export type TaskSource = { kind: 'note' | 'mail'; id: string };
 export type TaskInput = {
   title: string;
   description: string;
@@ -20,6 +23,7 @@ export type TaskInput = {
   dueDate: string;
   dueTime: string | null;
   action: TaskAction | null;
+  source?: TaskSource | null;
 };
 export type TaskUpdate = TaskInput & { status: TaskStatus; version: number };
 export type Task = TaskInput & {
@@ -37,6 +41,7 @@ export type Task = TaskInput & {
   status: TaskStatus;
   resolvedAt: string | null;
   version: number;
+  source: TaskSource | null;
 };
 export class TaskError extends Error {}
 
@@ -50,6 +55,7 @@ export function taskRepository(pool: Pool, tenantId: string) {
              to_char(t.due_time, 'HH24:MI') AS "dueTime", t.status,
              to_json(t.resolved_at)#>>'{}' AS "resolvedAt", t.version,
              w.name AS "workflowName", t.due_pinned AS pinned, t.action,
+             t.source,
              t.occurrence, s.repeat_max AS "repeatMax",
              t.resolved_reason IS NOT NULL AS lapsed,
              (SELECT coalesce(nullif(c.mobile, ''), nullif(c.phone, ''))
@@ -96,13 +102,17 @@ export function taskRepository(pool: Pool, tenantId: string) {
     },
     async create(actorId: string, input: TaskInput) {
       await requireEvent(input.eventId);
-      const action = actionJson(input);
+      // DESIGN-58: a source always belongs to the task's event.
+      if (input.source && !input.eventId)
+        throw new TaskError('source_needs_event');
+      const action = actionJson(input),
+        source = sourceJson(input.source);
       const { rows } = await db.execute<{ id: string }>(sql`
         INSERT INTO tasks (tenant_id, event_id, title, description, due_date,
-                           due_time, created_by, action)
+                           due_time, created_by, action, source)
         VALUES (${tenantId}, ${input.eventId}, ${input.title.trim()},
                 ${input.description}, ${input.dueDate}, ${input.dueTime},
-                ${actorId}, ${action}::jsonb)
+                ${actorId}, ${action}::jsonb, ${source}::jsonb)
         RETURNING id`);
       return (await select(sql`t.id = ${rows[0]!.id}`))[0]!;
     },
@@ -130,11 +140,23 @@ export function taskRepository(pool: Pool, tenantId: string) {
                version = version + 1
          WHERE tenant_id = ${tenantId} AND id = ${id}
            AND version = ${input.version}
+           -- DESIGN-58: a sourced task keeps the event its source lives in.
+           AND (source IS NULL OR event_id = ${input.eventId}::uuid)
         RETURNING id`);
       if (!rows[0]) {
-        const exists = await db.execute(sql`
-          SELECT 1 FROM tasks WHERE tenant_id = ${tenantId} AND id = ${id}`);
-        throw new TaskError(exists.rows.length ? 'conflict' : 'not_found');
+        const exists = await db.execute<{
+          sourced: boolean;
+          event_id: string | null;
+        }>(sql`
+          SELECT source IS NOT NULL AS sourced, event_id
+            FROM tasks WHERE tenant_id = ${tenantId} AND id = ${id}`);
+        if (!exists.rows.length) throw new TaskError('not_found');
+        throw new TaskError(
+          exists.rows[0]!.sourced &&
+            String(exists.rows[0]!.event_id) !== String(input.eventId)
+            ? 'source_event_fixed'
+            : 'conflict',
+        );
       }
       return (await select(sql`t.id = ${id}`))[0]!;
     },
@@ -169,8 +191,31 @@ function actionJson(input: TaskInput) {
   }
 }
 
+// DESIGN-58: the source is a shape-checked pointer, never a copied text.
+const sourceIdPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function sourceJson(source: TaskSource | null | undefined) {
+  if (source == null) return null;
+  if (
+    (source.kind !== 'note' && source.kind !== 'mail') ||
+    !sourceIdPattern.test(source.id)
+  )
+    throw new TaskError('invalid_source');
+  return JSON.stringify({ kind: source.kind, id: source.id });
+}
+
 const status = { type: 'string', enum: ['open', 'done', 'dismissed'] };
 const nullableText = { type: ['string', 'null'] };
+// DESIGN-58: the source pointer of a task; optional on create, fixed after.
+const taskSourceSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['kind', 'id'],
+  properties: {
+    kind: { type: 'string', enum: ['note', 'mail'] },
+    id: { type: 'string', format: 'uuid' },
+  },
+};
 const inputProperties = {
   title: { type: 'string', minLength: 1, maxLength: 200, pattern: '\\S' },
   description: { type: 'string', maxLength: 4000 },
@@ -208,6 +253,7 @@ const taskSchema = {
     'status',
     'resolvedAt',
     'version',
+    'source',
   ],
   properties: {
     ...inputProperties,
@@ -229,6 +275,7 @@ const taskSchema = {
     status,
     resolvedAt: nullableText,
     version: { type: 'integer' },
+    source: { ...taskSourceSchema, type: ['object', 'null'] },
   },
 };
 
@@ -287,7 +334,8 @@ export function registerTaskRoutes(
           type: 'object',
           additionalProperties: false,
           required: inputRequired,
-          properties: inputProperties,
+          // DESIGN-58: the source is optional on create and fixed after.
+          properties: { ...inputProperties, source: taskSourceSchema },
         },
         response: { 201: taskSchema },
       },

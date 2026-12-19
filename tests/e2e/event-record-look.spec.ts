@@ -532,7 +532,7 @@ test.describe('mobile event record with touch input', () => {
     await openRecord(page);
     const menu = page.getByRole('navigation', { name: 'Bereiche des Events' });
     const buttons = menu.getByRole('button');
-    await expect(buttons).toHaveCount(5);
+    await expect(buttons).toHaveCount(6);
     await page.screenshot({ path: test.info().outputPath('event-menu.png') });
     await expect(menu).toHaveCSS('padding-bottom', '13px');
 
@@ -960,7 +960,7 @@ test('mobile event fields stay clear of both fixed bars when tabbing', async ({
         .getByRole('button', { name: 'Dunkelmodus aktivieren' })
         .click();
     await page.setViewportSize({ width, height: 620 });
-    await expect(menu.getByRole('button')).toHaveCount(5);
+    await expect(menu.getByRole('button')).toHaveCount(6);
     for (const button of await menu.getByRole('button').all()) {
       const box = (await button.boundingBox())!;
       expect(box.width).toBeGreaterThanOrEqual(44);

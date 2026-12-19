@@ -102,7 +102,21 @@ test('migrations serialize, restart safely and detect changed history', async ()
   // INVOICE-AMENDMENT-01 adds append-only amendments beside existing invoices.
   // RES-AUTO-01 (0117) adds the auto-reservation settings and source.
   // PORTAL-06a (0135) adds the shareable gallery link scope.
-  expect(applied.at(-1)!.name).toBe('0135_gallery_links.sql');
+  // DESIGN-58 (0136) adds one nullable source pointer and two closed checks to
+  // tasks; every existing task keeps NULL and no other contract changes.
+  // DESIGN-59 (0137) adds the additive event_logistics table beside it; no
+  // existing contract changes.
+  // DESIGN-60 (0138) adds the additive print_layout_reviews table; no
+  // existing contract changes.
+  expect(applied.at(-1)!.name).toBe('0138_print_layout_reviews.sql');
+  expect(
+    (
+      await pool.query<{ column_name: string; is_nullable: string }>(
+        `SELECT column_name, is_nullable FROM information_schema.columns
+          WHERE table_name='tasks' AND column_name='source'`,
+      )
+    ).rows,
+  ).toEqual([{ column_name: 'source', is_nullable: 'YES' }]);
   expect(
     (
       await pool.query<{ table_name: string }>(

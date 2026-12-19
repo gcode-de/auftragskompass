@@ -64,6 +64,10 @@ export function EventGuestGallery({
   if (gallery === undefined) return null;
   return (
     <div className="event-folder-gallery">
+      {/* DESIGN-61 (Nr. 26): the audience comes first and names the content. */}
+      <p className="gallery-audience">
+        <strong>Für Gäste</strong> · nur die Fotos aus dem Auftragsordner
+      </p>
       {gallery ? (
         <>
           <label className="gallery-link">
@@ -80,16 +84,20 @@ export function EventGuestGallery({
             Fotos, keine Dokumente
           </p>
           <div className="gallery-actions">
-            <button
-              type="button"
-              className="secondary-action"
-              onClick={() => void copy(gallery.url)}
-            >
-              Link kopieren
-            </button>
+            {/* DESIGN-61 (Nr. 26): the preview comes before sharing, and
+                copying only appears once the access is valid. */}
             <a href={gallery.url} target="_blank" rel="noopener noreferrer">
-              Öffnen
+              Vorschau
             </a>
+            {gallery.published && (
+              <button
+                type="button"
+                className="secondary-action"
+                onClick={() => void copy(gallery.url)}
+              >
+                Link kopieren
+              </button>
+            )}
             <button
               type="button"
               className="tertiary-action"

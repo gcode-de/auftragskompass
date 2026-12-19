@@ -2387,6 +2387,10 @@ time {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+/* DESIGN-58: the note's own actions stay centered like the rest of the card. */
+.event-note-row-actions {
+  justify-content: center;
+}
 .event-note-list {
   list-style: none;
   margin: 0.5rem 0 0;
@@ -2397,6 +2401,7 @@ time {
   gap: 0.35rem;
   margin: 0;
   padding: 0.75rem 0;
+  scroll-margin-top: 7rem;
 }
 .event-note-list li + li {
   border-top: 1px solid var(--border);
@@ -5973,6 +5978,10 @@ a.offer-draft-preview {
 .offer-draft-position-option {
   grid-column: 1 / -1;
 }
+.offer-draft-position-reservation {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+}
 .offer-draft-info-field textarea {
   resize: vertical;
 }
@@ -6173,9 +6182,15 @@ a.offer-draft-preview {
     margin: 0;
     padding: 0.5rem 0.5rem var(--record-nav-bottom-padding);
     display: grid;
-    /* Give the long German labels space even at 320px. */
-    grid-template-columns: 1fr 1.35fr 1fr 1fr 1.15fr;
+    /* One compact row for every area, however many they are: each label keeps
+       its natural width, a narrow one stays a 44px tap target, and the row
+       scrolls sideways only where even that exceeds the viewport. DESIGN-59
+       added the sixth area; the reserved 6rem page padding assumes one row. */
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(44px, max-content);
+    justify-content: space-between;
     column-gap: 0.125rem;
+    overflow-x: auto;
     background: var(--surface);
     border-top: 1px solid var(--border);
   }
@@ -10382,4 +10397,141 @@ input[type='checkbox'].switch:disabled {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
   }
+}
+
+/* DESIGN-59 (Nr. 24): the logistics area of the event record. Rows stay
+   plain cards; the status is text, conflicts wear the alert ink, and the
+   form collapses to one column on narrow screens. */
+.event-logistics {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.logistics-rows {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.logistics-row > details {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.logistics-row summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.75rem;
+  padding: 0.75rem 1rem;
+  cursor: pointer;
+}
+.logistics-kind {
+  font-weight: 650;
+}
+.logistics-done {
+  color: var(--accent);
+  font-weight: 650;
+}
+.logistics-open {
+  color: var(--muted);
+}
+.logistics-detail {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.75rem 1rem 1rem;
+  border-top: 1px solid var(--border);
+}
+.logistics-detail p {
+  margin: 0;
+}
+.logistics-conflict {
+  color: var(--alert-ink);
+}
+.logistics-checklist {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.logistics-checklist label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 32px;
+}
+.logistics-form {
+  display: grid;
+  gap: 0.75rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.logistics-form > label {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.logistics-form fieldset {
+  display: grid;
+  gap: 0.5rem;
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.logistics-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.logistics-item > input {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.logistics-form-actions,
+.logistics-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  grid-column: 1 / -1;
+}
+
+/* DESIGN-60 (Nr. 25): the release trail beside the print layout decision.
+   Status stays text; only the failure message wears the alert ink. */
+.print-layout-releases {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+.print-layout-file-message:not(:empty) {
+  color: var(--alert-ink);
+}
+.print-layout-active-entry,
+.print-layout-history-entry {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.print-layout-history-entry {
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+.print-layout-history summary {
+  cursor: pointer;
+}
+.print-layout-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
 }

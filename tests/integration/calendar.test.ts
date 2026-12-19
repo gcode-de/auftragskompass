@@ -133,6 +133,27 @@ test('calendar exposes only tenant events and uses local calendar days through D
     ).toBe(400);
 });
 
+test('calendar units name their resource for the deep link', async () => {
+  const response = await app.inject({
+    url: '/api/v1/calendar?date=2030-10-27&view=day',
+    cookies,
+  });
+  expect(response.statusCode).toBe(200);
+  const units = response.json().units as { id: string; resourceId: string }[];
+  expect(units.length).toBeGreaterThan(0);
+  // DESIGN-63 (Nr. 28): every unit names the resource it belongs to, so a
+  // calendar cell can deep-link into that resource's record.
+  for (const unit of units) {
+    const owner = (
+      await pool.query(
+        'SELECT resource_id FROM resource_units WHERE tenant_id=$1 AND id=$2',
+        [tenantId, unit.id],
+      )
+    ).rows[0].resource_id;
+    expect(unit.resourceId).toBe(owner);
+  }
+});
+
 test('a removed event no longer appears in the operational calendar', async () => {
   const repo = eventRepository(pool, tenantId),
     actor = (await accessRepository(pool, tenantId).list())[0]!.userId!,

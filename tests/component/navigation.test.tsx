@@ -290,7 +290,10 @@ test('settings finder searches task words, selects one result with Enter, and pr
   ).toBeTruthy();
   fireEvent.submit(within(dialog).getByRole('searchbox').closest('form')!);
   await waitFor(() =>
-    expect(window.location.hash).toBe('#settings-document-layout'),
+    expect(window.location.hash).toBe(
+      // DESIGN-67: the goal hit aims at the layout heading.
+      '#settings-document-layout?ziel=document-layout',
+    ),
   );
   expect(window.location.search).toBe('?q=Fictional');
   expect(document.activeElement).toBe(trigger);
@@ -312,7 +315,7 @@ test('settings finder shows an empty state and Escape resets text and restores f
   expect((search as HTMLInputElement).value).toBe('');
 });
 
-test('settings finder maps SMTP to mail settings and closes on selection', () => {
+test('settings finder maps SMTP to mail settings and closes on selection', async () => {
   shimDialog();
   render(<SettingsNavigation />);
   fireEvent.click(screen.getByRole('button', { name: 'Einstellungen suchen' }));
@@ -324,6 +327,118 @@ test('settings finder maps SMTP to mail settings and closes on selection', () =>
   expect(mailResult.getAttribute('href')).toBe('#settings-mail');
   fireEvent.click(mailResult);
   expect(dialog.hasAttribute('open')).toBe(false);
+  // Let the fragment navigation settle before the next test starts, so its
+  // hashchange cannot land in the following test (DESIGN-67).
+  await waitFor(() => expect(window.location.hash).toBe('#settings-mail'));
+});
+
+test('settings finder lists concrete goals with their area (DESIGN-67)', () => {
+  shimDialog();
+  render(<SettingsNavigation />);
+  fireEvent.click(screen.getByRole('button', { name: 'Einstellungen suchen' }));
+  const dialog = screen.getByRole('dialog', { name: 'Einstellungen suchen' });
+  const search = within(dialog).getByRole('searchbox');
+  // A goal hit names the goal and its area, even when only the goal is known.
+  fireEvent.change(search, { target: { value: 'Steuersatz' } });
+  expect(
+    within(dialog).getByRole('link', { name: /Steuersatz.*Mehrwertsteuer/ }),
+  ).toBeTruthy();
+  fireEvent.change(search, { target: { value: 'Mailkonto' } });
+  expect(
+    within(dialog).getByRole('link', { name: /Mailkonten.*E-Mail/ }),
+  ).toBeTruthy();
+  fireEvent.change(search, { target: { value: 'Signatur' } });
+  expect(
+    within(dialog).getByRole('link', { name: /Signaturen.*E-Mail/ }),
+  ).toBeTruthy();
+  fireEvent.change(search, { target: { value: 'Fristen' } });
+  expect(
+    within(dialog).getByRole('link', { name: /Fristen.*Dokument-Vorlagen/ }),
+  ).toBeTruthy();
+  fireEvent.change(search, { target: { value: 'Absenderlogo' } });
+  expect(
+    within(dialog).getByRole('link', { name: /Absenderlogo.*Dokument-Layout/ }),
+  ).toBeTruthy();
+  // A goal hit replaces the plain page hit of the same page; an empty query
+  // keeps the plain area list.
+  fireEvent.change(search, { target: { value: 'mail' } });
+  expect(within(dialog).getAllByRole('link')).toHaveLength(1);
+  fireEvent.change(search, { target: { value: '' } });
+  expect(within(dialog).getByRole('link', { name: /E-Mail/ })).toBeTruthy();
+});
+
+test('settings finder aims goal hits at their heading and re-aims within the page (DESIGN-67)', async () => {
+  shimDialog();
+  window.history.replaceState(null, '', '/#settings');
+  render(<SettingsNavigation />);
+  // DOM stand-ins for the real goal headings of the mail page.
+  const signatures = document.createElement('h2');
+  signatures.id = 'mail-signatures';
+  signatures.tabIndex = -1;
+  const accounts = document.createElement('h2');
+  accounts.id = 'mail-accounts';
+  accounts.tabIndex = -1;
+  document.body.append(signatures, accounts);
+  try {
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Einstellungen suchen' }),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Einstellungen suchen' });
+    const search = within(dialog).getByRole('searchbox');
+    // Enter on the single goal result carries the target into the URL.
+    fireEvent.change(search, { target: { value: 'Signatur' } });
+    const result = within(dialog).getByRole('link', {
+      name: /Signaturen.*E-Mail/,
+    });
+    expect(result.getAttribute('href')).toBe(
+      '#settings-mail?ziel=mail-signatures',
+    );
+    fireEvent.submit(result.closest('form')!);
+    await waitFor(() =>
+      expect(window.location.hash).toBe('#settings-mail?ziel=mail-signatures'),
+    );
+    await waitFor(() => expect(document.activeElement).toBe(signatures));
+    // A second goal of the same page re-aims without a route change.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Einstellungen suchen' }),
+    );
+    fireEvent.change(search, { target: { value: 'Mailkonto' } });
+    fireEvent.click(
+      within(dialog).getByRole('link', { name: /Mailkonten.*E-Mail/ }),
+    );
+    await waitFor(() =>
+      expect(window.location.hash).toBe('#settings-mail?ziel=mail-accounts'),
+    );
+    await waitFor(() => expect(document.activeElement).toBe(accounts));
+  } finally {
+    signatures.remove();
+    accounts.remove();
+  }
+});
+
+test('an unsaved change keeps the goal navigation pending confirmation (DESIGN-67)', async () => {
+  shimDialog();
+  window.history.replaceState(null, '', '/#settings');
+  // Navigation installs the unsaved guard; the settings area holds the finder.
+  render(
+    <>
+      <Navigation />
+      <SettingsNavigation />
+    </>,
+  );
+  const unregister = registerUnsavedChanges(() => true, true);
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Einstellungen suchen' }));
+  const dialog = screen.getByRole('dialog', { name: 'Einstellungen suchen' });
+  fireEvent.change(within(dialog).getByRole('searchbox'), {
+    target: { value: 'Signatur' },
+  });
+  expect(
+    clickLink(within(dialog).getByRole('link', { name: /Signaturen.*E-Mail/ })),
+  ).toBe(true);
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(window.location.hash).toBe('#settings');
+  unregister();
 });
 
 test('the retired locations link redirects to events without a new history entry or query loss', () => {

@@ -300,7 +300,7 @@ export function startOrderFolders(
   };
 }
 
-/** GET /api/v1/events/:id/order-folder: the relative path, or null. */
+/** GET /api/v1/events/:id/order-folder: the relative path and the state. */
 export function registerOrderFolderRoutes(
   app: FastifyInstance,
   pool: Pool,
@@ -320,20 +320,41 @@ export function registerOrderFolderRoutes(
           200: {
             type: 'object',
             additionalProperties: false,
-            required: ['path'],
+            required: ['path', 'state'],
             properties: {
               path: { anyOf: [{ type: 'null' }, { type: 'string' }] },
+              // DESIGN-62 (Nr. 27): "pending" follows the worker's own
+              // eligibility rule, so the administration never claims a
+              // folder that the pass will not create.
+              state: {
+                type: 'string',
+                enum: ['ready', 'pending', 'none'] as const,
+              },
             },
           },
         },
       },
     },
     async (request) => {
-      const { rows } = await pool.query<{ path: string }>(
-        `SELECT path FROM order_folders WHERE tenant_id = $1 AND event_id = $2`,
+      const { rows } = await pool.query<{
+        path: string | null;
+        eligible: boolean;
+      }>(
+        `SELECT f.path AS path,
+                (e.status = 'booked' AND e.deleted_at IS NULL
+                 AND e.event_date IS NOT NULL
+                 AND e.event_date >= (now() AT TIME ZONE e.time_zone)::date)
+                  AS eligible
+           FROM events e
+           LEFT JOIN order_folders f
+             ON f.tenant_id = e.tenant_id AND f.event_id = e.id
+          WHERE e.tenant_id = $1 AND e.id = $2`,
         [tenantId, request.params.id],
       );
-      return { path: rows[0]?.path ?? null };
+      const row = rows[0];
+      if (!row) return { path: null, state: 'none' as const };
+      if (row.path) return { path: row.path, state: 'ready' as const };
+      return { path: null, state: row.eligible ? 'pending' : 'none' };
     },
   );
 }

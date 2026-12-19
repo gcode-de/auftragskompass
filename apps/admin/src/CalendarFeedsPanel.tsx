@@ -1,4 +1,5 @@
 import { useStatusNames } from './status-names.js';
+import { PositionRemoveDialog } from './PositionRemoveDialog.js';
 import { useEffect, useState } from 'react';
 type Feed = {
   id: string;
@@ -61,6 +62,12 @@ export function CalendarFeedsPanel({ csrfToken }: { csrfToken: string }) {
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(true),
     [url, setUrl] = useState('');
+  // DESIGN-69 (Nr. 34): rotation and revocation invalidate links, so both
+  // name target, effect and next step in a confirmation before the request.
+  const [confirm, setConfirm] = useState<{
+    feed: Feed;
+    kind: 'rotate' | 'revoke';
+  } | null>(null);
   async function load() {
     const [a, b, c] = await Promise.all([
       fetch('/api/v1/calendar-feeds'),
@@ -126,8 +133,10 @@ export function CalendarFeedsPanel({ csrfToken }: { csrfToken: string }) {
       setUrl(result?.url ?? '');
       setMessage(
         method === 'DELETE'
-          ? 'Abo widerrufen. Bereits heruntergeladene Einträge können im Kalenderclient verbleiben.'
-          : 'Gespeichert. Den neuen Link jetzt im Kalenderclient sichern; er wird nur einmal angezeigt.',
+          ? 'Abo widerrufen. Der Link ist damit sofort ungültig. Bereits heruntergeladene Einträge können im Kalenderclient verbleiben.'
+          : method === 'PUT'
+            ? 'Gespeichert. Der vorherige Link ist damit ungültig. Den neuen Link jetzt im Kalenderclient sichern; er wird nur einmal angezeigt.'
+            : 'Gespeichert. Den neuen Link jetzt im Kalenderclient sichern; er wird nur einmal angezeigt.',
       );
     } catch {
       setMessage(
@@ -148,10 +157,41 @@ export function CalendarFeedsPanel({ csrfToken }: { csrfToken: string }) {
       </p>
       <p role="status">{message}</p>
       {url && (
-        <label>
-          Neuer Kalenderlink (nur jetzt sichtbar)
-          <input readOnly value={url} autoComplete="off" />
-        </label>
+        <>
+          <label>
+            Neuer Kalenderlink (nur jetzt sichtbar)
+            {/* DESIGN-74: focusing marks the whole link, so copying needs no
+                manual selection; the copy button stays the quick path. */}
+            <input
+              readOnly
+              value={url}
+              autoComplete="off"
+              onFocus={(event) => event.currentTarget.select()}
+            />
+          </label>
+          <button
+            type="button"
+            className="secondary-action"
+            onClick={() => {
+              const copied = navigator.clipboard?.writeText(url);
+              if (!copied) {
+                setMessage(
+                  'Kopieren nicht möglich. Den Link bitte manuell markieren.',
+                );
+                return;
+              }
+              void copied.then(
+                () => setMessage('Der Link ist in der Zwischenablage.'),
+                () =>
+                  setMessage(
+                    'Kopieren nicht möglich. Den Link bitte manuell markieren.',
+                  ),
+              );
+            }}
+          >
+            Link kopieren
+          </button>
+        </>
       )}
       <form
         onSubmit={(e) => {
@@ -263,29 +303,14 @@ export function CalendarFeedsPanel({ csrfToken }: { csrfToken: string }) {
             <button
               className="tertiary-action"
               disabled={busy}
-              onClick={() =>
-                void change(
-                  'PUT',
-                  {
-                    resourceId: feed.resourceId,
-                    description: feed.description,
-                    eventType: feed.eventType,
-                    internalLink: feed.internalLink,
-                    contact: feed.contact,
-                    notes: feed.notes,
-                    statuses: feed.statuses ?? ['inquiry', 'option', 'booked'],
-                    eventTypeIds: feed.eventTypeIds ?? [],
-                  },
-                  feed.id,
-                )
-              }
+              onClick={() => setConfirm({ feed, kind: 'rotate' })}
             >
               Link erneuern
             </button>
             <button
               className="secondary-action"
               disabled={busy}
-              onClick={() => void change('DELETE', undefined, feed.id)}
+              onClick={() => setConfirm({ feed, kind: 'revoke' })}
             >
               Abo widerrufen
             </button>
@@ -312,6 +337,44 @@ export function CalendarFeedsPanel({ csrfToken }: { csrfToken: string }) {
       >
         Abos neu laden
       </button>
+      {confirm && (
+        <PositionRemoveDialog
+          position={confirm.feed.id}
+          heading={
+            confirm.kind === 'rotate'
+              ? 'Kalenderlink erneuern?'
+              : 'Kalender-Abo widerrufen?'
+          }
+          confirmLabel={confirm.kind === 'rotate' ? 'Erneuern' : 'Widerrufen'}
+          busy={busy}
+          message={
+            confirm.kind === 'rotate'
+              ? 'Der bisherige Link wird sofort ungültig; Kalender mit dem alten Link empfangen keine Termine mehr. Den neuen Link anschließend im Kalenderclient ersetzen.'
+              : 'Der Link wird sofort ungültig. Bereits heruntergeladene Einträge können im Kalenderclient verbleiben.'
+          }
+          onConfirm={() => {
+            const feed = confirm.feed;
+            setConfirm(null);
+            if (confirm.kind === 'rotate')
+              void change(
+                'PUT',
+                {
+                  resourceId: feed.resourceId,
+                  description: feed.description,
+                  eventType: feed.eventType,
+                  internalLink: feed.internalLink,
+                  contact: feed.contact,
+                  notes: feed.notes,
+                  statuses: feed.statuses ?? ['inquiry', 'option', 'booked'],
+                  eventTypeIds: feed.eventTypeIds ?? [],
+                },
+                feed.id,
+              );
+            else void change('DELETE', undefined, feed.id);
+          }}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
     </section>
   );
 }

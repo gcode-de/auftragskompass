@@ -1,5 +1,53 @@
 # Projektübergabe AuftragsKompass
 
+## Aktueller Stand, 18.12.2026 (UX-Review-Stack DESIGN-71 bis 77)
+
+- **Nutzerwunsch „Hauptkontakt aus dem Event anlegen" (DESIGN-71):** Im
+  Event-Record öffnet „Neuen Kunden anlegen" das einzige Kontaktformular im
+  Anlegen-Modus; der gespeicherte Kontakt (auch ein Dubletten-Treffer) wird
+  sofort als Hauptkontakt zugeordnet und über den Inline-Speicherweg
+  gesichert.
+- **Review-Stack (alle mit RED-Test, vollen Gates, DESIGN.md-Beleg):**
+  DESIGN-72 (die Anlage-Meldung verschwindet bei neuer Kontaktwahl),
+  DESIGN-73 (Prüflisten-Retries werden `secondary-action`, keine
+  Primary-Wand), DESIGN-74 (Kalenderlink markiert sich beim Fokus),
+  DESIGN-75/76/77 (Retry-/Kopier-Buttons benennen ihre Stufe
+  `tertiary-action`/`secondary-action` konsequent; Ausnahme: der
+  EventDetails-Recovery-Button bleibt bewusst dominant). H036 („eine
+  dominante Primary-Aktion pro Abschnitt") ist damit über alle gebauten
+  Flächen konsistent; der System-Scan der Buttons ohne Tier-Klasse fand
+  nur noch bewusst dominante Einzel-Aktionen.
+- **Stage-Deployment:** Der Betreiber bestätigt, dass das Deployment auf
+  dem Host automatisch läuft (Updater auf grüne Main-Stände). Manuelle
+  Stage-Auslieferung aus dem Stage-Branch bleibt beim Betreiber bzw. nach
+  Merge-Entscheidung; keine Produktionsdienste.
+
+## Aktueller Stand, 18.12.2026 (UX-Prüfung 23–35 abgeschlossen, Stage-Branch)
+
+- **Fertig (Branch `codex/kompass-vereinfachen`, CI grün):** Die komplette
+  UX-Prüfung Nr. 23–35 aus `docs/AGENT-UEBERGABE.md` ist implementiert,
+  getestet und gepusht. Tickets DESIGN-66 bis DESIGN-70 im
+  `IMPLEMENTATION_PLAN.md` alle `[x]`. Zuletzt: Nr. 33 (Importbericht nach
+  Ursache gruppiert, Exportumfang am Link, Ressourcen-Prüfliste nach
+  Übernahme), Nr. 34 (Sperren/Abo widerrufen/Link erneuern mit
+  Bestätigungsdialog inkl. Ziel, Wirkung, Folgeschritt; Kopier-Aktion für den
+  neuen Kalenderlink), Nr. 35 (Browser-Zurück kehrt Filter, Position und
+  Fokus zum Ausgangstreffer zurück; belegte Lücke war der Fokus, gedeckt durch
+  `tests/e2e/work-context-return.spec.ts`).
+- **CI-FLAKE-02 kalibriert (18.12.2026):** Der `readyMs`-Budget im
+  auth-E2E (500 Datensätze) wurde messbasiert von 2000 auf 3000 ms gehoben:
+  lokal 608–775 ms, geteilter 4-Core-CI-Runner (2 Worker) 2290–2404 ms für
+  dieselben Seiten. Der 2-Load-Minimum bleibt; wirklich langsame Seiten
+  scheitern weiterhin deutlich darüber.
+- **Stage-Deployment offen (Blocker beim Betreiber):** Docker-Hub-Login
+  (`sgesang/auftragskompass-stage:admin-<SHA>` + `:latest`) und SSH-Key
+  (`~/.ssh/id_rsa.pub` auf pve1, 192.168.68.211) fehlen. Der Ablauf ist
+  verifiziert: `docker build --target admin` aus `infrastructure/Dockerfile`
+  mit `AK_BUILD_REVISION=<SHA>`, Konfig-Sicherung, `ak-test-admin`-Wechsel,
+  Vergleich SHA/Digest/aktive Revision. Keine Produktionsdienste.
+- **Auf Stage läuft weiterhin:** Admin `bbac1e6`, API `265198e` (laut
+  Übergabe); ein Deployment aus dem Stage-Branch hat nie stattgefunden.
+
 ## Aktueller Stand, 04.12.2026 (Kontaktformulare FORM-02 bis FORM-05)
 
 - **Fertig:** Kontaktformulare veröffentlichen (FORM-02), Formular-Baukasten

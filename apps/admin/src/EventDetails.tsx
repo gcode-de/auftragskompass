@@ -1,7 +1,7 @@
 import { addressFormSuffix } from './contact-links.js';
 import { BackButton } from './BackButton.js';
 import { navigateWorkspace } from './url-state.js';
-import { TaskBoard } from './Tasks.js';
+import { TaskBoard, type TaskCreateRequest } from './Tasks.js';
 import {
   clearActionSearch,
   completeTaskAction,
@@ -10,10 +10,12 @@ import {
   type DocumentKind,
 } from './TaskActions.js';
 import { Snackbar } from './Snackbar.js';
+import { ModalDialog } from './ModalDialog.js';
 import { WebsiteInquiry } from './WebsiteInquiry.js';
 import { ResourceAssignments } from './ResourceAssignments.js';
 import { EventDocuments } from './EventDocuments.js';
 import { EventMails } from './EventMails.js';
+import { EventLogistics } from './EventLogistics.js';
 import { EventLibraryFiles } from './EventLibraryFiles.js';
 import { EventNotes } from './EventNotes.js';
 import { EventLocationDialog } from './EventLocationDialog.js';
@@ -89,7 +91,8 @@ type Detail = {
 // the work areas of Bookitup's event record (observed 31.10./24.11.2026):
 // Details also holds the notes and the logbook, Ressourcen keeps the atomic
 // assignment surface, Dateien owns the documents and E-Mails the event's mail.
-type Area = 'details' | 'resources' | 'files' | 'mails' | 'tasks';
+type Area = 'details' | 'resources' | 'files' | 'mails' | 'tasks' | 'logistics';
+export type { Area };
 const areas: { value: Area; label: string; icon: string }[] = [
   {
     value: 'details',
@@ -116,6 +119,12 @@ const areas: { value: Area; label: string; icon: string }[] = [
     value: 'tasks',
     label: 'Aufgaben',
     icon: 'M9 6.5h10M9 12h10M9 17.5h10M4.5 6.5l1 1 1.75-2M4.5 12l1 1 1.75-2M4.5 17.5l1 1 1.75-2',
+  },
+  // DESIGN-59 (Nr. 24): the agreed pickup, delivery and return of the event.
+  {
+    value: 'logistics',
+    label: 'Logistik',
+    icon: 'M3 7.5h9v9H3zM12 10.5h3.75l2.25 2.25v3.75H12M7.5 18.4a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8Zm9 0a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8Z',
   },
 ];
 const correctableStatusConflicts = new Set([
@@ -198,6 +207,7 @@ export function EventDetails({
   onRecordConfirmed,
   onResourceConfirmed,
   onRecordDirtyChange,
+  initialArea,
 }: {
   id: string;
   revision?: number;
@@ -216,6 +226,8 @@ export function EventDetails({
   onRecordConfirmed?: (row: EventRow) => void;
   onResourceConfirmed?: (row: EventRow) => void;
   onRecordDirtyChange?: (dirty: boolean) => void;
+  /** DESIGN-64 (Nr. 29): a one-off open lands the record in this area. */
+  initialArea?: Area | undefined;
 }) {
   // UI-BKP-10: a link from the document overview names one document; the
   // file then opens in "Dateien" with that document.
@@ -235,7 +247,7 @@ export function EventDetails({
     readActionRequest(new URLSearchParams(window.location.search)),
   );
   const [area, setArea] = useState<Area>(() =>
-    openDocumentId ? 'files' : (linkedAction?.area ?? 'details'),
+    openDocumentId ? 'files' : (linkedAction?.area ?? initialArea ?? 'details'),
   );
   const [priority, setPriority] = useState<string | null>(null);
   const [pointRequest, setPointRequest] = useState<{
@@ -250,6 +262,17 @@ export function EventDetails({
       ? { id: linkedAction.taskId, request: 0 }
       : null,
   );
+  // DESIGN-58 (Nr. 23): a note hands a prefilled task request to the task
+  // area; a task created from a note links back from its note.
+  const [taskCreateRequest, setTaskCreateRequest] =
+    useState<TaskCreateRequest | null>(null);
+  const [noteTaskLinks, setNoteTaskLinks] = useState<Record<string, string>>(
+    {},
+  );
+  const sourceFocus = useRef<string | null>(null);
+  const sourceSequence = useRef(0);
+  const taskRequestFocus = useRef(false);
+  const taskSourceHandled = useRef(false);
   const taskRefreshSequence = useRef(0);
   const pointSequence = useRef(0);
   const handledPoint = useRef(0);
@@ -269,6 +292,10 @@ export function EventDetails({
     if (linkedAction) clearActionSearch();
   }, []);
   const [editingDocument, setEditingDocument] = useState(false);
+  // DESIGN-64 (Nr. 29): the removal confirmation is a dialog of its own that
+  // names the affected event before anything is deleted.
+  const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
+  const removeTrigger = useRef<HTMLButtonElement | null>(null);
   // MAIL-STATUS-01: raised by every send order so the mail list reloads.
   const [mailRevision, setMailRevision] = useState(0);
   const [dispatchRevision, setDispatchRevision] = useState(0);
@@ -362,6 +389,7 @@ export function EventDetails({
     activityPanel = useRef<HTMLDivElement>(null),
     mailsPanel = useRef<HTMLDivElement>(null),
     tasksPanel = useRef<HTMLDivElement>(null),
+    logisticsPanel = useRef<HTMLDivElement>(null),
     focusedArea = useRef<Area>('details'),
     loadSequence = useRef(0),
     saving = useRef(false),
@@ -682,15 +710,81 @@ export function EventDetails({
   useEffect(() => {
     if (focusedArea.current === area) return;
     focusedArea.current = area;
+    // DESIGN-58: a task request brings its own focus target into the task
+    // area; the panel must not steal it.
+    if (taskRequestFocus.current) {
+      taskRequestFocus.current = false;
+      return;
+    }
     const panel = {
       details: detailsPanel,
       resources: resourcesPanel,
       files: filesPanel,
       mails: mailsPanel,
       tasks: tasksPanel,
+      logistics: logisticsPanel,
     }[area];
     panel.current?.focus({ preventScroll: true });
   }, [area]);
+  // DESIGN-58: "Zur Quelle" returns to the note inside the record; a source
+  // that is gone says so instead of pretending.
+  useEffect(() => {
+    const noteId = sourceFocus.current;
+    if (area !== 'details' || !noteId) return;
+    sourceFocus.current = null;
+    const element = document.getElementById('note-' + noteId);
+    if (element) element.focus();
+    else setMessage('Die Quelle ist nicht mehr verfügbar.');
+  }, [area]);
+  // DESIGN-58 (Nr. 23, zweite Einheit): the mailbox hands an assigned
+  // message to the task form. Only a message of this event may become its
+  // source; a message that is gone says so instead of pretending.
+  useEffect(() => {
+    const messageId = linkedAction?.taskSource;
+    if (!messageId || !data || taskSourceHandled.current) return;
+    taskSourceHandled.current = true;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch(
+          '/api/v1/mail/messages/' + encodeURIComponent(messageId),
+        );
+        if (!response.ok) throw Error('load');
+        const mail = (await response.json()) as {
+          eventId?: string | null;
+          subject?: string;
+          sentAt?: string | null;
+          createdAt?: string;
+        };
+        if (cancelled) return;
+        if (mail.eventId !== data.event.id) {
+          setMessage('Die Quelle ist nicht mehr verfügbar.');
+          return;
+        }
+        const stamp = mail.sentAt ?? mail.createdAt;
+        const when = stamp
+          ? new Intl.DateTimeFormat('de-DE', {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            }).format(new Date(stamp))
+          : '';
+        const label = when ? 'Nachricht vom ' + when : 'Nachricht';
+        taskRequestFocus.current = true;
+        setTaskCreateRequest({
+          id: Date.now(),
+          title: (mail.subject ?? '').trim().slice(0, 200) || label,
+          source: { kind: 'mail', id: messageId },
+          sourceLabel: label,
+        });
+        setArea('tasks');
+      } catch {
+        if (!cancelled) setMessage('Die Quelle ist nicht mehr verfügbar.');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [data, linkedAction]);
   useEffect(() => {
     if (
       !pointRequest ||
@@ -885,14 +979,19 @@ export function EventDetails({
       setBusy(false);
     }
   }
-  async function removeEvent() {
+  // DESIGN-64 (Nr. 29): the trigger only opens the dialog; confirming it runs
+  // the versioned removal below.
+  function openRemoveDialog() {
     if (!data || busy || loading || editingDocument || hasRecordChanges())
       return;
-    if (
-      !window.confirm(
-        'Event löschen? Aktive Ressourcen werden freigegeben. Finale Dokumente und Historie bleiben erhalten. Das Event kann später wiederhergestellt werden; frühere Buchungen werden dabei nicht reaktiviert.',
-      )
-    )
+    setRemoveDialogOpen(true);
+  }
+  function closeRemoveDialog() {
+    setRemoveDialogOpen(false);
+    removeTrigger.current?.focus();
+  }
+  async function removeEvent() {
+    if (!data || busy || loading || editingDocument || hasRecordChanges())
       return;
     saving.current = true;
     setBusy(true);
@@ -1314,15 +1413,61 @@ export function EventDetails({
               )}
               <button
                 type="button"
+                ref={removeTrigger}
                 className="tertiary-action danger-link"
                 disabled={
                   busy || loading || editingDocument || hasRecordChanges()
                 }
-                onClick={() => void removeEvent()}
+                onClick={openRemoveDialog}
               >
                 Event löschen
               </button>
             </div>
+            {removeDialogOpen && data && (
+              <ModalDialog
+                className="form-dialog event-remove-dialog"
+                aria-labelledby="event-remove-dialog-title"
+                busy={busy}
+                onDismiss={closeRemoveDialog}
+              >
+                <header className="form-dialog-header">
+                  <h2 id="event-remove-dialog-title">Event löschen</h2>
+                </header>
+                <p>
+                  Event „{data.event.name}“ · Status:{' '}
+                  {statuses.find((status) => status.code === data.event.status)
+                    ?.label ?? data.event.status}
+                </p>
+                <ul>
+                  <li>Aktive Ressourcen werden freigegeben.</li>
+                  <li>Finale Dokumente und Historie bleiben erhalten.</li>
+                  <li>Frühere Buchungen werden nicht reaktiviert.</li>
+                </ul>
+                <p>
+                  Das Event kann später über „Entfernte Events anzeigen“
+                  wiederhergestellt werden.
+                </p>
+                <div className="form-dialog-footer">
+                  <button
+                    type="button"
+                    className="secondary-action"
+                    onClick={closeRemoveDialog}
+                  >
+                    Abbrechen
+                  </button>
+                  <button
+                    type="button"
+                    className="primary-action"
+                    onClick={() => {
+                      setRemoveDialogOpen(false);
+                      void removeEvent();
+                    }}
+                  >
+                    Event löschen
+                  </button>
+                </div>
+              </ModalDialog>
+            )}
           </div>
           <div className="event-record-body">
             <div
@@ -1591,7 +1736,25 @@ export function EventDetails({
                   <div className="event-detail-stack">
                     {/* UI-PARITY-02/04, QW3: dated notes and the logbook belong to
                 the details main column, like Bookitup's Notizen and Logbuch. */}
-                    <EventNotes eventId={data.event.id} csrfToken={csrfToken} />
+                    <EventNotes
+                      eventId={data.event.id}
+                      csrfToken={csrfToken}
+                      onCreateTask={(request) => {
+                        // DESIGN-58: the prefilled form lives in the task area.
+                        taskRequestFocus.current = true;
+                        setTaskCreateRequest({ id: Date.now(), ...request });
+                        setArea('tasks');
+                      }}
+                      taskLinks={noteTaskLinks}
+                      onOpenTask={(taskId) => {
+                        taskRequestFocus.current = true;
+                        setArea('tasks');
+                        setTaskFocus({
+                          id: taskId,
+                          request: ++sourceSequence.current,
+                        });
+                      }}
+                    />
                     <div
                       className="event-detail-section"
                       role="region"
@@ -1828,6 +1991,7 @@ export function EventDetails({
                       eventId={data.event.id}
                       csrfToken={csrfToken}
                       revision={dispatchRevision}
+                      timeZone={data.event.timeZone}
                     />
                     <EventOrderFolder
                       key={'folder:' + data.event.id}
@@ -2035,6 +2199,28 @@ export function EventDetails({
                 eventId={data.event.id}
                 active={area === 'tasks'}
                 focusTask={taskFocus}
+                createFrom={taskCreateRequest}
+                onCreated={(item) => {
+                  // DESIGN-58: only a task with a note source links back.
+                  const source = item.task?.source;
+                  if (source?.kind === 'note')
+                    setNoteTaskLinks((links) => ({
+                      ...links,
+                      [source.id]: item.task!.id,
+                    }));
+                }}
+                onOpenSource={(source) => {
+                  // DESIGN-58 (Nr. 23): notes open inside the record; an
+                  // assigned message opens back in the mailbox, where the
+                  // conversation lives.
+                  if (source.kind === 'mail') {
+                    window.location.hash =
+                      '#postfach?tasksource=' + encodeURIComponent(source.id);
+                    return;
+                  }
+                  setArea('details');
+                  sourceFocus.current = source.id;
+                }}
                 onMutation={() => {
                   const sequence = ++taskRefreshSequence.current;
                   void fetch('/api/v1/events/' + id)
@@ -2055,6 +2241,23 @@ export function EventDetails({
                     );
                 }}
                 onAction={runAction}
+              />
+            </div>
+            <div
+              className="event-record-panel"
+              role="region"
+              aria-labelledby="event-panel-logistics"
+              tabIndex={-1}
+              ref={logisticsPanel}
+              hidden={area !== 'logistics'}
+            >
+              <h3 id="event-panel-logistics">Logistik</h3>
+              <EventLogistics
+                key={'logistics:' + data.event.id}
+                eventId={data.event.id}
+                csrfToken={csrfToken}
+                timeZone={data.event.timeZone}
+                active={area === 'logistics'}
               />
             </div>
           </div>

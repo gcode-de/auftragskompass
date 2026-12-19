@@ -5,6 +5,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from 'react';
+import { ModalDialog } from './ModalDialog.js';
 
 // BKP020.1: the file library is its own named region beside the document
 // index. It lists uploaded files only and makes the missing malware scan
@@ -156,7 +157,13 @@ export function LibraryFiles({
     [pending, setPending] = useState<File | null>(null),
     [uploading, setUploading] = useState(false),
     [archiving, setArchiving] = useState<string | null>(null),
-    [confirming, setConfirming] = useState<string | null>(null),
+    // DESIGN-64 (Nr. 29): the archive confirmation is a dialog of its own
+    // that names the affected file and its consequences before anything is
+    // archived.
+    [archiveTarget, setArchiveTarget] = useState<{
+      row: Row;
+      trigger: HTMLElement;
+    } | null>(null),
     [notice, setNotice] = useState(''),
     [error, setError] = useState('');
   async function load() {
@@ -251,6 +258,17 @@ export function LibraryFiles({
       setUploading(false);
     }
   }
+  // DESIGN-64 (Nr. 29): the row button only opens the dialog; confirming it
+  // runs the archive below.
+  function openArchiveDialog(row: Row, trigger: HTMLElement) {
+    if (archiving) return;
+    setArchiveTarget({ row, trigger });
+  }
+  function closeArchiveDialog() {
+    const target = archiveTarget;
+    setArchiveTarget(null);
+    target?.trigger.focus();
+  }
   async function archive(row: Row) {
     setArchiving(row.id);
     setError('');
@@ -273,7 +291,6 @@ export function LibraryFiles({
       setRows((current) =>
         current.map((entry) => (entry.id === updated.id ? updated : entry)),
       );
-      setConfirming(null);
       setNotice(row.displayName + ' wurde archiviert.');
     } catch {
       setError('Der Archivstand ist unklar. Bitte die Liste neu laden.');
@@ -390,40 +407,19 @@ export function LibraryFiles({
                           Herunterladen
                         </a>
                       )}
-                      {row.state === 'available' &&
-                        (confirming === row.id ? (
-                          <div
-                            role="group"
-                            aria-label={
-                              'Datei ' + row.displayName + ' archivieren?'
-                            }
-                          >
-                            <button
-                              type="button"
-                              className="secondary-action"
-                              disabled={archiving === row.id}
-                              onClick={() => void archive(row)}
-                            >
-                              Archivieren bestätigen
-                            </button>
-                            <button
-                              type="button"
-                              className="tertiary-action"
-                              onClick={() => setConfirming(null)}
-                            >
-                              Abbrechen
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            className="secondary-action"
-                            aria-label={'Archivieren: ' + row.displayName}
-                            onClick={() => setConfirming(row.id)}
-                          >
-                            Archivieren
-                          </button>
-                        ))}
+                      {row.state === 'available' && (
+                        <button
+                          type="button"
+                          className="secondary-action"
+                          aria-label={'Archivieren: ' + row.displayName}
+                          disabled={archiving === row.id}
+                          onClick={(event) =>
+                            openArchiveDialog(row, event.currentTarget)
+                          }
+                        >
+                          Archivieren
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -434,6 +430,48 @@ export function LibraryFiles({
       ) : !failed ? (
         <p>Noch keine Dateien hochgeladen.</p>
       ) : null}
+      {archiveTarget && (
+        <ModalDialog
+          className="form-dialog library-archive-dialog"
+          aria-labelledby="library-archive-dialog-title"
+          busy={archiving === archiveTarget.row.id}
+          onDismiss={closeArchiveDialog}
+        >
+          <header className="form-dialog-header">
+            <h2 id="library-archive-dialog-title">Datei archivieren</h2>
+          </header>
+          <p>
+            Datei „{archiveTarget.row.displayName}" wird als archiviert
+            markiert.
+          </p>
+          <p>
+            Über die Oberfläche lässt sie sich nicht wiederherstellen und steht
+            der Bibliothek danach nicht mehr zum Herunterladen bereit.
+            Bestehende Eventzuordnungen bleiben bestehen; neue Zuordnungen sind
+            nicht möglich.
+          </p>
+          <div className="form-dialog-footer">
+            <button
+              type="button"
+              className="secondary-action"
+              onClick={closeArchiveDialog}
+            >
+              Abbrechen
+            </button>
+            <button
+              type="button"
+              className="primary-action"
+              onClick={() => {
+                const row = archiveTarget.row;
+                setArchiveTarget(null);
+                void archive(row);
+              }}
+            >
+              Archivieren
+            </button>
+          </div>
+        </ModalDialog>
+      )}
     </section>
   );
 }

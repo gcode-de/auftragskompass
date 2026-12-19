@@ -396,6 +396,32 @@ test('revoking a link removes it from the gateway', async () => {
   expect(left.rows[0].n).toBe(0);
 });
 
+test('an expired portal link leaves the view and the gateway page', async () => {
+  viaGateway();
+  const view = (await portal('POST')).json() as PortalView;
+  expect(view.link).toMatchObject({ published: false });
+  expect(await deliver()).toBe(1);
+  // The published page works until the link expires.
+  expect((await gatewayApp.inject({ url: publicPath(view) })).statusCode).toBe(
+    200,
+  );
+  // When the expiry arrives, both copies age together: the administration
+  // no longer sees a link (so nothing is a copy option), and the gateway
+  // stops serving the page.
+  await pool.query(
+    `UPDATE portal_links SET expires_at = now() - interval '1 minute'
+      WHERE tenant_id = $1 AND event_id = $2 AND scope = 'portal'`,
+    [tenantId, eventId],
+  );
+  await gatewayPool.query(
+    `UPDATE ak_gateway_portals SET expires_at = now() - interval '1 minute'`,
+  );
+  expect((await portal('GET')).json()).toMatchObject({ link: null });
+  expect((await gatewayApp.inject({ url: publicPath(view) })).statusCode).toBe(
+    404,
+  );
+});
+
 test('a link expires ninety days after the event, at least thirty days ahead', () => {
   const now = new Date('2031-01-01T00:00:00Z');
   expect(

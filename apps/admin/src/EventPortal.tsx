@@ -200,6 +200,11 @@ export function EventPortal({
       aria-labelledby="event-portal-heading"
     >
       <h4 id="event-portal-heading">Kundenportal</h4>
+      {/* DESIGN-61 (Nr. 26): the audience comes first and names the content. */}
+      <p className="portal-audience">
+        <strong>Für Auftraggeber</strong> · Eckdaten, freigegebene Dokumente und
+        Online-Buchung
+      </p>
       {link ? (
         <>
           <label className="portal-link">
@@ -211,17 +216,21 @@ export function EventPortal({
               onFocus={(event) => event.currentTarget.select()}
             />
           </label>
+          {/* DESIGN-61 (Nr. 26): the preview comes before sharing, and
+              copying only appears once the access is valid. */}
           <div className="portal-actions">
-            <button
-              type="button"
-              className="secondary-action"
-              onClick={() => void copy(link.url)}
-            >
-              Link kopieren
-            </button>
             <a href={link.url} target="_blank" rel="noopener noreferrer">
-              Öffnen
+              Vorschau
             </a>
+            {link.published && (
+              <button
+                type="button"
+                className="secondary-action"
+                onClick={() => void copy(link.url)}
+              >
+                Link kopieren
+              </button>
+            )}
           </div>
           <p className="portal-state">
             {link.published ? 'Online' : 'Wird übertragen …'} · gültig bis{' '}

@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from 'react';
 import { InquiryPreview } from './InquiryPreview.js';
+import { ModalDialog } from './ModalDialog.js';
 import {
   InquiryLayoutBuilder,
   type DefinitionField,
@@ -343,6 +344,9 @@ function InquiryFormRecord({
   const [error, setError] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState('');
+  // DESIGN-66 (Nr. 31): the publish act waits for a dialog that first lists
+  // what the saved draft changes against the published revision.
+  const [changesOpen, setChangesOpen] = useState(false);
   const [toolError, setToolError] = useState('');
   // FORM-05a: duplicate, archive and restore from the form's header.
   async function tool(action: 'duplicate' | 'archive' | 'restore') {
@@ -591,7 +595,17 @@ function InquiryFormRecord({
               dirty={dirty}
               busy={publishing}
               error={publishError}
-              onPublish={() => void publish()}
+              onPublish={() => setChangesOpen(true)}
+            />
+          )}
+          {changesOpen && (
+            <PublishChangesDialog
+              formId={id}
+              onConfirm={() => {
+                setChangesOpen(false);
+                void publish();
+              }}
+              onClose={() => setChangesOpen(false)}
             />
           )}
           {area === 'settings' && (
@@ -1030,6 +1044,138 @@ function PrefillParameters({ layout }: { layout: FormSettings['layout'] }) {
 }
 
 // Bookitup shows "Änderungen entdeckt" with a publish button above the form.
+// DESIGN-66 (Nr. 31): the readable words for the diff keys of
+// GET /api/v1/inquiry-forms/:id/changes.
+const changeLabels: Record<string, string> = {
+  required: 'Pflicht',
+  condition: 'Bedingung',
+  label: 'Bezeichnung',
+  placeholder: 'Platzhalter',
+  options: 'Optionen',
+  width: 'Breite',
+  type: 'Typ',
+  text: 'Text',
+};
+
+type PublishChangeRow = {
+  status: 'added' | 'removed' | 'changed';
+  kind: 'field' | 'custom' | 'text';
+  name?: string;
+  label: string;
+  changes: string[];
+};
+
+/**
+ * DESIGN-66 (Nr. 31): before publishing, the dialog lists what the saved
+ * draft changes against the newest published revision (or the standard form).
+ * The list is an aid, not a gate: a failing comparison says so and the
+ * explicit confirm still publishes. Abbrechen and the backdrop keep the draft.
+ */
+function PublishChangesDialog({
+  formId,
+  onConfirm,
+  onClose,
+}: {
+  formId: string;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const headingId = useId(),
+    [rows, setRows] = useState<PublishChangeRow[] | null>(null),
+    [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/v1/inquiry-forms/${formId}/changes`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error('changes');
+        const body = (await response.json()) as { rows: PublishChangeRow[] };
+        if (active) setRows(body.rows);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [formId]);
+  return (
+    <ModalDialog
+      className="form-dialog"
+      aria-labelledby={headingId}
+      dismissOnBackdrop
+      onDismiss={onClose}
+    >
+      <header className="form-dialog-header">
+        <h3 id={headingId}>Änderungen vor der Veröffentlichung</h3>
+      </header>
+      {failed ? (
+        <p role="alert">Die Änderungen konnten nicht geladen werden.</p>
+      ) : !rows ? (
+        <p>Wird geprüft …</p>
+      ) : rows.length === 0 ? (
+        <p>Keine Feldänderungen.</p>
+      ) : (
+        <ul>
+          {rows.map((row, index) => (
+            <li key={index}>
+              {(row.status === 'added'
+                ? 'Neu'
+                : row.status === 'removed'
+                  ? 'Entfernt'
+                  : 'Geändert') +
+                ': ' +
+                row.label +
+                (row.changes.length
+                  ? ' – ' +
+                    row.changes
+                      .map((change) => changeLabels[change] ?? change)
+                      .join(', ')
+                  : '')}
+            </li>
+          ))}
+        </ul>
+      )}
+      {/* DESIGN-66 (Nr. 31): the fictional example names every answer's
+          target field on the way to the event takeover; it sends, reserves
+          and stores nothing. */}
+      <details>
+        <summary>Beispiel: Weg bis zur Eventübernahme</summary>
+        <p>
+          Fiktives Beispiel: es wird keine Anfrage gesendet, nichts reserviert
+          und nichts gespeichert.
+        </p>
+        <ul>
+          <li>Fiktiver Vorname und Nachname → Kontakt: Name</li>
+          <li>Fiktive E-Mail-Adresse → Kontakt: E-Mail</li>
+          <li>Fiktive Telefonnummer → Kontakt: Telefon</li>
+          <li>Fiktives Datum → Event: Veranstaltungsdatum</li>
+          <li>Fiktiver Ort → Event: Veranstaltungsort</li>
+          <li>Fiktives Paket → Event: Beschreibung (Paketwunsch)</li>
+          <li>Fiktiver Kommentar → Event: Beschreibung</li>
+          {(rows ?? [])
+            .filter((row) => row.status === 'added' && row.kind === 'custom')
+            .map((row) => (
+              <li key={row.name ?? row.label}>
+                {row.label} → Event: Beschreibung
+              </li>
+            ))}
+          <li>
+            Fiktive sehr lange Antwort → Nur im Original (vollständige Anfrage)
+          </li>
+        </ul>
+      </details>
+      <div className="form-dialog-footer">
+        <button type="button" className="secondary-action" onClick={onClose}>
+          Abbrechen
+        </button>
+        <button type="button" className="primary-action" onClick={onConfirm}>
+          Veröffentlichen
+        </button>
+      </div>
+    </ModalDialog>
+  );
+}
+
 function PublishBar({
   form,
   dirty,

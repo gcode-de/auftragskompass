@@ -8,7 +8,8 @@ import {
   menuToggleProps,
   rowMenuState,
 } from './popover-menu.js';
-import { EventDetails } from './EventDetails.js';
+import { EventDetails, type Area } from './EventDetails.js';
+import { ModalDialog } from './ModalDialog.js';
 import { stateLabel, type EventState } from './EventStatesPanel.js';
 import {
   useUrlSearch,
@@ -283,11 +284,27 @@ export function EventPanel({
       endsAt?: string;
       eventDate?: string;
     }>({});
+  // DESIGN-64 (Nr. 29): the restore confirmation is a dialog of its own that
+  // names the affected event; after a confirmed restore, "Ressourcen prüfen"
+  // opens the record in its resources area.
+  const [restoreTarget, setRestoreTarget] = useState<{
+    row: (typeof removedRows)[number];
+    trigger: HTMLElement;
+  } | null>(null);
+  const [restoreCheck, setRestoreCheck] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [openArea, setOpenArea] = useState<Area | null>(null);
   // BKP012.2: the main contact is chosen through the same search the create
   // dialog uses; the contact form is a view inside the editor, never a second
   // dialog level.
   const contactSearch = useContactSearch();
   const detailIdRef = useRef<string | null>(null);
+  // UX-Prüfung Nr. 35 (DESIGN-70): the browser back must hand the keyboard
+  // focus back to the hit that opened the record, like the panel's own
+  // "Zurück" action already does.
+  const detailReturnFocus = useRef<HTMLElement | null>(null);
   const openGroup = useRef<{ id: string; eventDate: string | null } | null>(
     null,
   );
@@ -416,14 +433,22 @@ export function EventPanel({
       setRemovedBusy(false);
     }
   }
+  // DESIGN-64 (Nr. 29): the row button only opens the dialog; confirming it
+  // runs the versioned restore below.
+  function openRestoreDialog(
+    row: (typeof removedRows)[number],
+    trigger: HTMLElement,
+  ) {
+    if (removedMutation.current || removedBusy) return;
+    setRestoreTarget({ row, trigger });
+  }
+  function closeRestoreDialog() {
+    const target = restoreTarget;
+    setRestoreTarget(null);
+    target?.trigger.focus();
+  }
   async function restoreRemoved(row: (typeof removedRows)[number]) {
-    if (
-      removedMutation.current ||
-      !window.confirm(
-        'Event wiederherstellen? Frühere Ressourcenbuchungen bleiben freigegeben und werden nicht automatisch neu gebucht.',
-      )
-    )
-      return;
+    if (removedMutation.current) return;
     removedMutation.current = true;
     setRemovedBusy(true);
     setMessage('Event wird wiederhergestellt …');
@@ -440,6 +465,9 @@ export function EventPanel({
       if (!response.ok) throw Error('restore');
       confirmed = true;
       const restored = (await response.json()) as EventRow;
+      // DESIGN-64 (Nr. 29): the confirmed restore offers its concrete next
+      // step in the removed list.
+      setRestoreCheck({ id: row.id, name: row.name });
       const summary =
         restored.status === 'option' && row.status === 'booked'
           ? 'Event wiederhergestellt. Der frühere Buchungsstatus wurde auf Option gesetzt; Ressourcen bitte neu zuweisen.'
@@ -603,6 +631,13 @@ export function EventPanel({
       }
       if (!id.startsWith('event-')) {
         setDetailId(null);
+        // DESIGN-70: the list route returns the focus to the opened hit.
+        const target = detailReturnFocus.current;
+        detailReturnFocus.current = null;
+        if (target)
+          requestAnimationFrame(() => {
+            if (target.isConnected) target.focus({ preventScroll: true });
+          });
         return;
       }
       if (
@@ -616,6 +651,13 @@ export function EventPanel({
             eventDate: selected.eventDate,
           };
         missedRecord.current = null;
+        setOpenArea(null);
+        // DESIGN-70: remember the hit link so the browser back can return
+        // the focus to it once the row is shown again.
+        detailReturnFocus.current =
+          document
+            .getElementById('event-row-' + id.slice(6))
+            ?.querySelector('.event-summary') ?? null;
         setDetailId(id.slice(6));
       } else {
         setDetailId(null);
@@ -1934,14 +1976,87 @@ export function EventPanel({
                       type="button"
                       className="secondary-action"
                       disabled={removedBusy}
-                      onClick={() => void restoreRemoved(entry)}
+                      onClick={(event) =>
+                        openRestoreDialog(entry, event.currentTarget)
+                      }
                     >
                       Event wiederherstellen
                     </button>
                   </li>
                 ))}
               </ul>
+              {restoreCheck && (
+                <p>
+                  Event „{restoreCheck.name}“ wurde wiederhergestellt.{' '}
+                  <button
+                    type="button"
+                    className="secondary-action"
+                    onClick={() => {
+                      // DESIGN-64 (Nr. 29): the offered follow-up step opens
+                      // the record right in its resources area.
+                      setViewingRemoved(false);
+                      setOpenArea('resources');
+                      setDetailId(restoreCheck.id);
+                      setRestoreCheck(null);
+                    }}
+                  >
+                    Ressourcen prüfen
+                  </button>
+                </p>
+              )}
             </section>
+          )}
+          {restoreTarget && (
+            <ModalDialog
+              className="form-dialog event-restore-dialog"
+              aria-labelledby="event-restore-dialog-title"
+              busy={removedBusy}
+              onDismiss={closeRestoreDialog}
+            >
+              <header className="form-dialog-header">
+                <h2 id="event-restore-dialog-title">Event wiederherstellen</h2>
+              </header>
+              <p>
+                Event „{restoreTarget.row.name}“ · Status:{' '}
+                {statuses.find(
+                  (status) => status.code === restoreTarget.row.status,
+                )?.label ?? restoreTarget.row.status}{' '}
+                · entfernt am{' '}
+                {new Date(restoreTarget.row.deletedAt).toLocaleDateString(
+                  'de-DE',
+                )}
+              </p>
+              <p>
+                Frühere Ressourcenbuchungen bleiben freigegeben und werden nicht
+                automatisch neu gebucht.
+              </p>
+              {restoreTarget.row.status === 'booked' && (
+                <p>
+                  Der Eventstatus wird auf Option gesetzt; Ressourcen müssen neu
+                  zugewiesen werden.
+                </p>
+              )}
+              <div className="form-dialog-footer">
+                <button
+                  type="button"
+                  className="secondary-action"
+                  onClick={closeRestoreDialog}
+                >
+                  Abbrechen
+                </button>
+                <button
+                  type="button"
+                  className="primary-action"
+                  onClick={() => {
+                    const row = restoreTarget.row;
+                    setRestoreTarget(null);
+                    void restoreRemoved(row);
+                  }}
+                >
+                  Wiederherstellen
+                </button>
+              </div>
+            </ModalDialog>
           )}
           {!viewingRemoved && !loading && !loadFailed && !shown.length && (
             <p>Keine Events gefunden.</p>
@@ -2012,6 +2127,7 @@ export function EventPanel({
                                 'event-' + row.id,
                               );
                             }
+                            setOpenArea(null);
                             setDetailId(row.id);
                           }}
                         >
@@ -2231,6 +2347,7 @@ export function EventPanel({
                             revision={row.version}
                             id={row.id}
                             csrfToken={csrfToken}
+                            initialArea={openArea ?? undefined}
                             statuses={statuses}
                             states={states}
                             types={types}

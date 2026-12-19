@@ -252,7 +252,9 @@ test('translates server rejections and never invents a row', async () => {
   );
 });
 
-test('archiving needs a confirmation and updates the row in place', async () => {
+// DESIGN-64 (Nr. 29): archiving asks in a dialog of its own that names the
+// file and its consequences, and the irreversible archive offers no undo.
+test('archiving opens a consequence dialog and updates the row in place', async () => {
   const writes: Call[] = [];
   api((call) => {
     if (call.method === 'POST') {
@@ -270,18 +272,23 @@ test('archiving needs a confirmation and updates the row in place', async () => 
   fireEvent.click(
     screen.getByRole('button', { name: 'Archivieren: synthetic-invoice.pdf' }),
   );
-  expect(
-    screen.getByRole('group', {
-      name: 'Datei synthetic-invoice.pdf archivieren?',
-    }),
-  ).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+  const dialog = screen.getByRole('dialog', { name: 'Datei archivieren' });
+  // The dialog names the affected file and what happens to it.
+  expect(dialog.textContent).toContain('synthetic-invoice.pdf');
+  expect(dialog.textContent).toMatch(/nicht wiederherstellen/);
+  expect(dialog.textContent).toMatch(/Eventzuordnungen bleiben/);
+  // A safe cancel archives nothing.
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
   expect(writes).toHaveLength(0);
+  expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.click(
     screen.getByRole('button', { name: 'Archivieren: synthetic-invoice.pdf' }),
   );
   fireEvent.click(
-    screen.getByRole('button', { name: 'Archivieren bestätigen' }),
+    within(screen.getByRole('dialog', { name: 'Datei archivieren' })).getByRole(
+      'button',
+      { name: 'Archivieren' },
+    ),
   );
   await waitFor(() => expect(screen.getByText('Archiviert')).toBeTruthy());
   expect(writes).toHaveLength(1);
@@ -292,6 +299,8 @@ test('archiving needs a confirmation and updates the row in place', async () => 
   expect(screen.getByRole('status').textContent).toContain(
     'synthetic-invoice.pdf wurde archiviert',
   );
+  // The archive is irreversible, so no undo is offered afterwards.
+  expect(screen.queryByRole('button', { name: 'Rückgängig' })).toBeNull();
 });
 
 test('does not load while the section is hidden and rejects off-shape rows', async () => {
@@ -434,7 +443,10 @@ test('names every upload and archive rejection it can meet', async () => {
     screen.getByRole('button', { name: 'Archivieren: synthetic-invoice.pdf' }),
   );
   fireEvent.click(
-    screen.getByRole('button', { name: 'Archivieren bestätigen' }),
+    within(screen.getByRole('dialog', { name: 'Datei archivieren' })).getByRole(
+      'button',
+      { name: 'Archivieren' },
+    ),
   );
   await waitFor(() =>
     expect(screen.getByRole('alert').textContent).toContain(
@@ -442,8 +454,15 @@ test('names every upload and archive rejection it can meet', async () => {
     ),
   );
   archiveStatus = 500;
+  // The failed dialog closed with the attempt; a retry asks again.
   fireEvent.click(
-    screen.getByRole('button', { name: 'Archivieren bestätigen' }),
+    screen.getByRole('button', { name: 'Archivieren: synthetic-invoice.pdf' }),
+  );
+  fireEvent.click(
+    within(screen.getByRole('dialog', { name: 'Datei archivieren' })).getByRole(
+      'button',
+      { name: 'Archivieren' },
+    ),
   );
   await waitFor(() =>
     expect(screen.getByRole('alert').textContent).toContain(

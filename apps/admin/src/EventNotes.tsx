@@ -3,6 +3,7 @@ import { InlineSaveState } from './InlineSaveState.js';
 import { Snackbar } from './Snackbar.js';
 import { MailBodyEditor } from './MailBodyEditor.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
+import type { TaskSource } from './Tasks.js';
 
 // QW3: Bookitup's dated notes - a composer above, the notes newest first with
 // time and author below, each removable after a confirmation. The server
@@ -14,6 +15,13 @@ type Note = {
   author: string | null;
   updatedAt?: string | null;
 };
+// DESIGN-58 (Nr. 23): what a note hands to the task board. The title is a
+// short excerpt of the note, never a date or term guessed from its text.
+export type NoteTaskRequest = {
+  title: string;
+  source: TaskSource;
+  sourceLabel: string;
+};
 const errors: Record<string, string> = {
   empty_note: 'Die Notiz ist leer.',
   invalid_note: 'Die Notiz ist zu lang.',
@@ -22,6 +30,19 @@ const errors: Record<string, string> = {
 };
 function hasText(html: string) {
   return html.replace(/<[^>]*>|&nbsp;/g, '').trim() !== '';
+}
+function noteTaskTitle(html: string) {
+  const text = html
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text.length > 200 ? text.slice(0, 199) + '…' : text;
 }
 function when(value: string) {
   return new Intl.DateTimeFormat('de-DE', {
@@ -33,9 +54,17 @@ function when(value: string) {
 export function EventNotes({
   eventId,
   csrfToken,
+  onCreateTask,
+  taskLinks,
+  onOpenTask,
 }: {
   eventId: string;
   csrfToken: string;
+  // DESIGN-58: "Als Aufgabe" passes a prefilled request to the task board of
+  // the same record; a created task appears here as "Zur Aufgabe".
+  onCreateTask?: (request: NoteTaskRequest) => void;
+  taskLinks?: Record<string, string> | null;
+  onOpenTask?: (taskId: string) => void;
 }) {
   const [notes, setNotes] = useState<Note[] | null>(null),
     [loadFailed, setLoadFailed] = useState(false),
@@ -245,7 +274,7 @@ export function EventNotes({
       ) : (
         <ol className="event-note-list">
           {notes.map((note) => (
-            <li key={note.id}>
+            <li key={note.id} id={'note-' + note.id} tabIndex={-1}>
               <p className="event-note-meta">
                 <time dateTime={note.createdAt}>{when(note.createdAt)}</time>
                 <span>
@@ -327,24 +356,57 @@ export function EventNotes({
                   dangerouslySetInnerHTML={{ __html: note.bodyHtml }}
                 />
               )}
-              <button
-                type="button"
-                className="tertiary-action danger-link"
-                disabled={busy}
-                aria-label={
-                  'Event-Notiz löschen: Notiz vom ' + when(note.createdAt)
-                }
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      'Notiz löschen? Sie verschwindet aus der Akte; das Protokoll behält den Vorgang.',
+              <div className="event-note-actions event-note-row-actions">
+                {onCreateTask && (
+                  <button
+                    type="button"
+                    className="tertiary-action"
+                    disabled={busy}
+                    aria-label={
+                      'Als Aufgabe: Notiz vom ' + when(note.createdAt)
+                    }
+                    onClick={() =>
+                      onCreateTask({
+                        title: noteTaskTitle(note.bodyHtml),
+                        source: { kind: 'note', id: note.id },
+                        sourceLabel: 'Notiz vom ' + when(note.createdAt),
+                      })
+                    }
+                  >
+                    Als Aufgabe
+                  </button>
+                )}
+                {taskLinks?.[note.id] && onOpenTask && (
+                  <button
+                    type="button"
+                    className="tertiary-action"
+                    aria-label={
+                      'Zur Aufgabe: Notiz vom ' + when(note.createdAt)
+                    }
+                    onClick={() => onOpenTask(taskLinks[note.id]!)}
+                  >
+                    Zur Aufgabe
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="tertiary-action danger-link"
+                  disabled={busy}
+                  aria-label={
+                    'Event-Notiz löschen: Notiz vom ' + when(note.createdAt)
+                  }
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        'Notiz löschen? Sie verschwindet aus der Akte; das Protokoll behält den Vorgang.',
+                      )
                     )
-                  )
-                    void write('/' + note.id, 'DELETE', 'Notiz gelöscht.');
-                }}
-              >
-                Event-Notiz löschen
-              </button>
+                      void write('/' + note.id, 'DELETE', 'Notiz gelöscht.');
+                  }}
+                >
+                  Event-Notiz löschen
+                </button>
+              </div>
             </li>
           ))}
         </ol>

@@ -23,12 +23,15 @@ import {
   registerCancellationReportRoutes,
   registerReminderRoutes,
   registerTaskRoutes,
+  registerLogisticsRoutes,
+  registerPrintLayoutReleaseRoutes,
   registerTaskNotificationRoutes,
   registerSalutationRoutes,
   registerAddressFormRoutes,
   genderizeLookup,
   registerWorkflowRoutes,
   registerResourceRoutes,
+  registerReservationSimulationRoutes,
   registerProductRoutes,
   registerContactRoutes,
   registerAddressSuggestionRoute,
@@ -175,6 +178,10 @@ try {
     registerCancellationReportRoutes(app, pool, auth.tenantId);
     registerReminderRoutes(app, pool, auth.tenantId);
     registerTaskRoutes(app, pool, auth.tenantId);
+    // DESIGN-59 (Nr. 24): the agreed pickup, delivery and return of an event.
+    registerLogisticsRoutes(app, pool, auth.tenantId);
+    // DESIGN-60 (Nr. 25): the release trail of the event's print layout files.
+    registerPrintLayoutReleaseRoutes(app, pool, auth.tenantId);
     registerTaskNotificationRoutes(app, pool, auth.tenantId);
     registerAddressFormRoutes(app, pool, auth.tenantId);
     // SAL-02: the genderize.io key is optional (free tier without it).
@@ -186,6 +193,7 @@ try {
     );
     registerWorkflowRoutes(app, pool, auth.tenantId);
     registerResourceRoutes(app, pool, auth.tenantId);
+    registerReservationSimulationRoutes(app, pool, auth.tenantId);
     registerProductRoutes(app, pool, auth.tenantId);
     registerDocumentTemplateRoutes(app, pool, auth.tenantId);
     registerDocumentDeadlineRoutes(app, pool, auth.tenantId);

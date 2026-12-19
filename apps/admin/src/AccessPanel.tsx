@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PositionRemoveDialog } from './PositionRemoveDialog.js';
 export type Account = {
   id: string;
   email: string;
@@ -18,6 +19,9 @@ export function AccessPanel({
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  // DESIGN-69 (Nr. 34): blocking is destructive, so it names target, effect
+  // and next step in a confirmation before any request runs.
+  const [lockTarget, setLockTarget] = useState<Account | null>(null);
   async function refresh() {
     const response = await fetch('/api/v1/access');
     if (response.status === 401) onSessionEnded?.();
@@ -115,7 +119,10 @@ export function AccessPanel({
               className="secondary-action"
               disabled={busy}
               aria-label={`${account.active ? 'Sperren' : 'Freigeben'}: ${account.email}`}
-              onClick={() => void save(account.id, !account.active)}
+              onClick={() => {
+                if (account.active) setLockTarget(account);
+                else void save(account.id, true);
+              }}
             >
               {account.active ? 'Sperren' : 'Freigeben'}
             </button>
@@ -123,6 +130,20 @@ export function AccessPanel({
         ))}
       </ul>
       <p>Notfallzugang ist deaktiviert.</p>
+      {lockTarget && (
+        <PositionRemoveDialog
+          position={lockTarget.email}
+          heading={`Zugang von ${lockTarget.email} sperren?`}
+          confirmLabel="Sperren"
+          busy={busy}
+          message={`Alle Sitzungen von ${lockTarget.email} enden sofort. Die Freigabe lässt sich jederzeit wieder erteilen.`}
+          onConfirm={() => {
+            setLockTarget(null);
+            void save(lockTarget.id, false);
+          }}
+          onCancel={() => setLockTarget(null)}
+        />
+      )}
     </section>
   );
 }

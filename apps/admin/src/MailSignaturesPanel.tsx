@@ -226,7 +226,12 @@ export function MailSignaturesPanel({ csrfToken }: { csrfToken: string }) {
 
   const current = rows?.find((row) => row.id === editing) ?? null;
   return (
-    <section aria-label="E-Mail-Signaturen" aria-busy={busy}>
+    <section
+      id="mail-signatures"
+      aria-label="E-Mail-Signaturen"
+      aria-busy={busy}
+      tabIndex={-1}
+    >
       <h2>E-Mail-Signaturen</h2>
       <p>
         Die Standardsignatur ist in jeder neuen Mail vorausgewählt und lässt

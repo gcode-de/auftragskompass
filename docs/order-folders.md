@@ -39,8 +39,10 @@ Aufträge/
 
 Migration `0130_order_folders.sql`: `order_folders` (Pfad je Event, eindeutig
 je Mandant) und `order_folder_files` (was kopiert wurde). API:
-`GET /api/v1/events/:id/order-folder` liefert `{ path }` oder `{ path: null }`;
-die Event-Akte zeigt die Karte „Auftragsordner“.
+`GET /api/v1/events/:id/order-folder` liefert `{ path, state }`; `state` ist
+`ready` (Ordner vorhanden), `pending` (nach der Eligibility-Regel des Workers
+berechtigt, Ordner noch ausstehend) oder `none`, und folgt derselben Regel wie
+der Durchlauf. Die Event-Akte zeigt die Karte „Auftragsordner“.
 
 ## Einrichtung (Homelab)
 

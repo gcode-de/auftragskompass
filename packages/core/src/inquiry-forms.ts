@@ -14,6 +14,7 @@ import {
   lockedInquiryFields,
   type InquiryFormSettings,
 } from './inquiry-form-settings.js';
+import { inquiryFormChanges } from './inquiry-form-changes.js';
 
 export {
   defaultInquiryFormSettings,
@@ -283,6 +284,97 @@ export function registerInquiryFormRoutes(
         return await drizzle(pool).transaction((tx) =>
           readForm(tx, tenantId, request.params.id, embed),
         );
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+
+  // DESIGN-66 (Nr. 31): the publish preview compares the saved draft with the
+  // newest published revision, or with the standard form while nothing was
+  // published yet. The endpoint is read-only: it never publishes or delivers.
+  app.get<{ Params: { id: string } }>(
+    '/api/v1/inquiry-forms/:id/changes',
+    {
+      schema: {
+        params,
+        response: {
+          200: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['published', 'revision', 'publishedAt', 'rows'],
+            properties: {
+              published: { type: 'boolean' },
+              revision: { type: ['integer', 'null'], minimum: 1 },
+              publishedAt: { type: ['string', 'null'] },
+              rows: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['status', 'kind', 'label', 'changes'],
+                  properties: {
+                    status: { enum: ['added', 'removed', 'changed'] },
+                    kind: { enum: ['field', 'custom', 'text'] },
+                    name: { type: 'string' },
+                    label: { type: 'string' },
+                    changes: {
+                      type: 'array',
+                      items: {
+                        enum: [
+                          'required',
+                          'condition',
+                          'label',
+                          'placeholder',
+                          'options',
+                          'width',
+                          'type',
+                          'text',
+                        ],
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!request.authSession)
+        return reply.code(401).send({ error: 'unauthorized' });
+      try {
+        return await drizzle(pool).transaction(async (tx) => {
+          await ensureDefault(tx, tenantId);
+          const { rows } = await tx.execute<{
+            settings: InquiryFormSettings;
+            revision: number | null;
+            published_at: Date | null;
+            published_settings: InquiryFormSettings | null;
+          }>(sql`SELECT f.settings, p.revision, p.published_at,
+                        p.settings AS published_settings
+                   FROM inquiry_forms f
+                   LEFT JOIN LATERAL (
+                     SELECT revision, published_at, settings
+                       FROM inquiry_form_publications
+                      WHERE tenant_id = f.tenant_id AND form_id = f.id
+                      ORDER BY revision DESC LIMIT 1) p ON true
+                  WHERE f.tenant_id = ${tenantId} AND f.id = ${request.params.id}`);
+          const row = rows[0];
+          if (!row) throw new FormError('not_found');
+          return {
+            published: row.revision !== null,
+            revision: row.revision,
+            publishedAt: row.published_at
+              ? new Date(row.published_at).toISOString()
+              : null,
+            rows: inquiryFormChanges(
+              row.settings,
+              row.published_settings ?? undefined,
+            ),
+          };
+        });
       } catch (error) {
         return failure(error, reply);
       }
