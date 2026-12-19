@@ -4336,7 +4336,9 @@ test('the correction dialog asks for a source and a direction', async () => {
   const editor = await screen.findByRole('region', {
     name: 'Rechnungskorrektur bearbeiten',
   });
-  expect(within(editor).getByLabelText('Betreff')).toBeTruthy();
+  // CI-FLAKE-03: the editor region appears before its fetched content; wait
+  // for the field instead of racing the load.
+  expect(await within(editor).findByLabelText('Betreff')).toBeTruthy();
   fireEvent.click(
     screen.getByRole('button', { name: 'Dateien – Bearbeitung schließen' }),
   );
