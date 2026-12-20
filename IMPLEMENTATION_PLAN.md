@@ -35,7 +35,7 @@
 - [ ] DESIGN-90 (Kopf der Eventakte entschlacken) – UX-Review Nr. 42:
       Titel ohne „Event:", „ART OFFEN" normal/weglassen, Duplizieren
       und Löschen ins „Mehr"-Menü; Kopf bei 390 px in drei Zeilen.
-- [ ] DESIGN-89 (Module abschaltbar) – UX-Review Nr. 41: Einstellungen →
+- [x] DESIGN-89 (Module abschaltbar) – UX-Review Nr. 41: Einstellungen →
       „Funktionen" mit Schaltern für Logistik, Drucklayout-Freigaben,
       Galerie-Link, Website-Anfragen. Betreiber-Entscheidung 19.12.2026:
       Logistik zunächst aus, übrige drei an. Aus ist nirgends sichtbar,

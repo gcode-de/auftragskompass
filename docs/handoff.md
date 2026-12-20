@@ -28,7 +28,18 @@ Stand: 20.12.2026. Ältere Chronik: `docs/changelog.md`.
   `e479544` (Segment-Slice), `f0bb73d` (gedrückter Zustand ohne eigenen
   State über `activeState`), `36a9c4a` (trimneutraler E2E-Beweis für den
   Dirty-Leave-Prompt); CI-Run `50575089276` success.
-- **Letzter verifizierter Volllauf:** Run `50575089276` (SHA `36a9c4a`)
+- **DESIGN-87 (Nr. 39, Hilfetexte beschränken) abgeschlossen:**
+  `356552c` (focus-gated `.hint-focus`), `7623fe8` (layoutstabiles
+  Verstecken via `visibility:hidden`); CI-Run `50596452114` success.
+- **DESIGN-88 (Nr. 40, Karten nach Phase) abgeschlossen:** `89044d5` –
+  die Eventakte-Sidebar zeigt nur phasenrelevante Karten, Übriges unter
+  „Weitere Bereiche"; CI-Run `50599774815` success.
+- **DESIGN-89 (Nr. 41, Module abschaltbar) abgeschlossen:** `3688c42`
+  (Feature-Settings mit optimistischem Locking, Gating in Eventakte,
+  Galerie und Navigation) und `3335647` (E2E-Count auf 18 Settings-Areas);
+  CI-Run `50653428972` success. Der auth-E2E-Fehler („Alle Arten") war
+  ein Flake (bei Repeat grün).
+- **Letzter verifizierter Volllauf:** Run `50653428972` (SHA `3335647`)
   success auf `codex/kompass-vereinfachen`.
 
 ## Betrieb
@@ -47,14 +58,13 @@ Stand: 20.12.2026. Ältere Chronik: `docs/changelog.md`.
 
 ## Nächste Schritte (Reihenfolge des Reviews)
 
-1. DESIGN-87 (Nr. 39, Hilfetexte beschränken) – Inventur liegt vor:
-   `.field-hint` (~14 Stellen) und `.document-hint` (EventDocuments
-   15+, OfferDraftEditor 11+), Intro-Zeilen in `EventCreateDialog` und
-   `ResourceSettingsPanel`; Streich-Kandidaten sind reine Füllsätze,
-   Folge-Hinweise (Reservierungswirkung, Neuberechnung) bleiben. Regel:
-   höchstens ein Hinweis je Abschnitt im Ruhezustand, DESIGN.md-Regel.
-2. DESIGN-88 bis 93 in Review-Reihenfolge (Phasen-Karten, Modul-Schalter,
-   Kopf, Filter, Leerzustände, Aufgaben mobil).
+1. DESIGN-90 (Nr. 42, Kopf der Eventakte entschlacken) – Titel ohne
+   „Event:", „ART OFFEN" in normaler Schrift oder weglassen, Duplizieren
+   und Löschen ins „Mehr"-Menü; Kopf bei 390 px in drei Zeilen. Ein WIP
+   (Mehr-Menü + Kopfschlankung in `EventDetails.tsx`/`styles.css`) liegt
+   im lokalen Stash.
+2. DESIGN-91 bis 93 in Review-Reihenfolge (Eventfilter ohne Absende-Knopf,
+   Leerzustände, Aufgaben mobil).
 3. DESIGN-95 (Komponenten-Splits entlang echter Grenzen) zum Schluss.
 
 ## Arbeitshinweise
@@ -98,6 +108,10 @@ gepushter SHA> pnpm check:local` bei sauberem Baum → Push → CI.
 - `tests/unit/worker-main.test.ts`: „the real worker entrypoint serves
   readiness …" – Testcontainers-Postgres kann auf geteilten Runnern
   beim Start hängen (`startup_failed`). Rerun sufficed. Härtungskandidat.
+- `tests/e2e/auth.spec.ts`: „HTTPS browser signs in …" – der Dateien-
+  Kind-Filter „Alle Arten" kann nach zwei `goBack()` verwaschen sein
+  (aria-pressed „false"). Einmal beobachtet (Run `50650849619`), bei
+  Repeat grün (Run `50653428972`). Härtungskandidat.
 
 ## Referenzen
 
