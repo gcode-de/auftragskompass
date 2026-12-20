@@ -7382,10 +7382,12 @@ async function signInScenario(
     await expect(desktopBrand).toBeVisible();
     await expect(desktopBrand).toHaveAttribute('href', '#events');
     // DESIGN-86: the status saves with its click, so the dirty-leave prompt
-    // is proven with an open metadata edit instead of a status draft.
+    // is proven with an open metadata edit instead of a status draft. The
+    // click blurs and saves the field, so the kept value must survive the
+    // server's name trim - a trailing space would not, an inner change does.
     await page.getByRole('button', { name: 'Alle Angaben bearbeiten' }).click();
     const eventName = page.getByLabel('Eventname', { exact: true });
-    await eventName.fill((await eventName.inputValue()) + ' ');
+    await eventName.fill((await eventName.inputValue()) + ' II');
     let homePrompt = '';
     page.once('dialog', (dialog) => {
       homePrompt = dialog.message();
@@ -7393,7 +7395,7 @@ async function signInScenario(
     });
     await desktopBrand.click();
     await expect(page).toHaveURL(/#event-/);
-    await expect(eventName).toHaveValue(/ $/);
+    await expect(eventName).toHaveValue(/ II$/);
     expect(homePrompt).toContain('Ungespeicherte Eingaben verwerfen');
     page.once('dialog', (dialog) => void dialog.accept());
     await desktopBrand.click();
