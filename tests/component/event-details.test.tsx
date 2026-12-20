@@ -11,6 +11,7 @@ import {
 } from '@testing-library/react';
 import { EventDetails } from '../../apps/admin/src/EventDetails.js';
 import { Navigation } from '../../apps/admin/src/Navigation.js';
+import { FeatureSettingsProvider } from '../../apps/admin/src/feature-settings.js';
 import { openRowMenu } from '../helpers/row-menu.js';
 afterEach(() => {
   cleanup();
@@ -3697,4 +3698,74 @@ test('DESIGN-88: a booked event keeps every card in the resting aside', async ()
   expect(document.querySelector('details.event-aside-more')).toBeNull();
   // The folder holds no content in this stub and stays hidden by its own rule.
   expect(screen.queryByRole('heading', { name: 'Auftragsordner' })).toBeNull();
+});
+
+// DESIGN-89 (UX-Review Nr. 41): switched-off modules leave the event record.
+// The print-layout stub always carries content, so a present card heading is
+// meaningful. Logistics is the deterministic "features loaded" signal: it is
+// the only module whose off-state visibly removes its navigation button.
+async function renderRecordWithFeatures(features: Record<string, unknown>) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: unknown) => {
+      const url = String(input);
+      if (url.includes('/settings/features'))
+        return Response.json({
+          logistics: true,
+          printLayoutReleases: true,
+          galleryLink: true,
+          websiteInquiries: true,
+          version: 1,
+          ...features,
+        });
+      if (url.includes('/portal'))
+        return Response.json({ link: null, documents: [] });
+      if (url.includes('/order-folder'))
+        return Response.json({ state: 'none' });
+      if (url.includes('/print-layout-files')) return Response.json([]);
+      if (url.includes('/print-layout'))
+        return Response.json({ mode: 'auto', included: false, source: null });
+      if (url.startsWith('/api/v1/events/'))
+        return Response.json({ ...detail, event });
+      return Response.json({});
+    }),
+  );
+  render(
+    <FeatureSettingsProvider csrfToken="csrf">
+      <EventDetails
+        statuses={statuses}
+        id="synthetic-event"
+        csrfToken="csrf"
+        onChanged={vi.fn().mockResolvedValue(undefined)}
+        onEdit={vi.fn()}
+        onClose={vi.fn()}
+      />
+    </FeatureSettingsProvider>,
+  );
+  await waitFor(() =>
+    expect(document.querySelector('details.event-aside')).toBeTruthy(),
+  );
+}
+test('DESIGN-89: switched-off logistics leaves the record while print layout stays', async () => {
+  await renderRecordWithFeatures({ logistics: false });
+  // The logistics nav button disappears once the settings load lands.
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: 'Logistik' })).toBeNull(),
+  );
+  // The print module stays on, so its card still shows.
+  expect(
+    await screen.findByRole('heading', { name: 'Drucklayout' }),
+  ).toBeTruthy();
+});
+test('DESIGN-89: switched-off print layout leaves the record', async () => {
+  await renderRecordWithFeatures({
+    printLayoutReleases: false,
+    logistics: false,
+  });
+  // Logistics leaving proves the features load landed.
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: 'Logistik' })).toBeNull(),
+  );
+  // The print module is off, so its card is gone even with content present.
+  expect(screen.queryByRole('heading', { name: 'Drucklayout' })).toBeNull();
 });

@@ -13,6 +13,7 @@ import {
   emptyEventFilters,
 } from './url-state.js';
 import { appVersionLabel } from './revision.js';
+import { useFeatureSettings } from './feature-settings.js';
 import { ThemeToggle } from './ThemeToggle.js';
 import { MailBell } from './MailBell.js';
 import { resourceSettingsEvent } from './resource-settings-event.js';
@@ -87,6 +88,8 @@ const settingsGroups: readonly (
   | { label: null; links: readonly SettingsLink[] }
   | { label: string; links: readonly SettingsLink[] }
 )[] = [
+  // DESIGN-89: the module switches live here; this link is never hidden.
+  { label: null, links: [['settings-features', 'Funktionen']] },
   { label: null, links: [['settings', 'Stammdaten']] },
   { label: null, links: [['settings-workflows', 'Abläufe']] },
   {
@@ -126,6 +129,8 @@ const settingsGroups: readonly (
   { label: null, links: [['settings-security', 'Passwort & Account']] },
 ];
 const settingsSearchTerms: Record<string, string> = {
+  'settings-features':
+    'funktionen module schalter logistik drucklayout galerie website anfragen',
   settings: 'firma betrieb adresse name steuer',
   'settings-workflows': 'status automatisierung prozess workflow',
   'settings-calendar': 'ics kalender abo feed abonnieren',
@@ -208,7 +213,8 @@ export type WorkspaceRoute =
   | 'resource-settings'
   | 'products'
   | 'website'
-  | 'workflows';
+  | 'workflows'
+  | 'features';
 export const settingsRoutes: ReadonlySet<WorkspaceRoute> = new Set([
   'settings',
   'subscriptions',
@@ -228,6 +234,7 @@ export const settingsRoutes: ReadonlySet<WorkspaceRoute> = new Set([
   'website',
   'files',
   'workflows',
+  'features',
 ]);
 export function isSettingsRoute(route: WorkspaceRoute) {
   return settingsRoutes.has(route);
@@ -250,6 +257,7 @@ const settingsHashes = {
   website: 'settings-website',
   files: 'settings-files',
   workflows: 'settings-workflows',
+  features: 'settings-features',
 } satisfies Partial<Record<WorkspaceRoute, string>>;
 function readRoute(): WorkspaceRoute {
   // DESIGN-67 (Nr. 32): a settings hash may carry a `?ziel=` goal target;
@@ -283,6 +291,7 @@ function readRoute(): WorkspaceRoute {
   if (hash === 'settings-vat') return 'vat';
   if (hash === 'settings-numbers') return 'numbers';
   if (hash === 'settings-workflows') return 'workflows';
+  if (hash === 'settings-features') return 'features';
   if (hash.startsWith('event-')) return 'events';
   if (hash.startsWith('contact-')) return 'contacts';
   if (hash.startsWith('resource-')) return 'resources';
@@ -324,6 +333,15 @@ export function useWorkspaceRoute() {
 }
 export function SettingsNavigation() {
   const route = useWorkspaceRoute();
+  // DESIGN-89 (UX-Review Nr. 41): the website inquiry module can be switched
+  // off; its settings area then disappears from navigation and search.
+  const { features } = useFeatureSettings();
+  const visibleGroups = settingsGroups.map((group) => ({
+    ...group,
+    links: group.links.filter(
+      ([hash]) => hash !== 'settings-inquiry' || features.websiteInquiries,
+    ),
+  }));
   const navigation = useRef<HTMLElement | null>(null);
   const searchDialog = useRef<HTMLDialogElement | null>(null);
   const searchInput = useRef<HTMLInputElement | null>(null);
@@ -344,7 +362,7 @@ export function SettingsNavigation() {
     area?: string | undefined;
     hint?: string | undefined;
   };
-  const settingsResults: SettingsSearchResult[] = settingsGroups.flatMap(
+  const settingsResults: SettingsSearchResult[] = visibleGroups.flatMap(
     (group) =>
       group.links.flatMap(([hash, label]): SettingsSearchResult[] => {
         // Only a real query looks for goals; the empty query keeps the plain
@@ -439,7 +457,7 @@ export function SettingsNavigation() {
               window.location.hash = event.target.value;
             }}
           >
-            {settingsGroups.map((group) => {
+            {visibleGroups.map((group) => {
               const options = group.links.map(([hash, label]) => (
                 <option key={hash} value={'#' + hash}>
                   {label}
@@ -518,7 +536,7 @@ export function SettingsNavigation() {
         </form>
       </dialog>
       <div className="settings-navigation-links">
-        {settingsGroups.map((group) => {
+        {visibleGroups.map((group) => {
           const links = group.links.map(([hash, label]) => (
             <a
               key={hash}

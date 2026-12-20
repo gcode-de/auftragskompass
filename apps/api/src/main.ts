@@ -25,6 +25,7 @@ import {
   registerTaskRoutes,
   registerLogisticsRoutes,
   registerPrintLayoutReleaseRoutes,
+  registerFeatureSettingsRoutes,
   registerTaskNotificationRoutes,
   registerSalutationRoutes,
   registerAddressFormRoutes,
@@ -162,6 +163,8 @@ try {
     registerMailForwardSettingsRoutes(app, pool, auth.tenantId);
     registerAccessRoutes(app, pool, auth.tenantId, auth.mode ?? 'google');
     registerAuditRoutes(app, pool, auth.tenantId);
+    // DESIGN-89: per-tenant feature switches for the optional modules.
+    registerFeatureSettingsRoutes(app, pool, auth.tenantId);
     registerMasterDataRoutes(app, pool, auth.tenantId);
     registerEventStateRoutes(app, pool, auth.tenantId);
     registerEventFieldRoutes(app, pool, auth.tenantId);

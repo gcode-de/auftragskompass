@@ -20,6 +20,7 @@ import { EventLogistics } from './EventLogistics.js';
 import { EventLibraryFiles } from './EventLibraryFiles.js';
 import { EventNotes } from './EventNotes.js';
 import { eventPhase, todayInZone } from './event-phase.js';
+import { useFeatureSettings } from './feature-settings.js';
 import { EventLocationDialog } from './EventLocationDialog.js';
 import { ContactDialog, type Contact } from './ContactDialog.js';
 import {
@@ -264,6 +265,13 @@ export function EventDetails({
   );
   const [area, setArea] = useState<Area>(() =>
     openDocumentId ? 'files' : (linkedAction?.area ?? initialArea ?? 'details'),
+  );
+  // DESIGN-89 (UX-Review Nr. 41): the logistics module can be switched off;
+  // its area and panel then disappear from the record. Until the settings
+  // load every module stays visible, so a failed load never hides work.
+  const { features } = useFeatureSettings();
+  const visibleAreas = areas.filter(
+    (entry) => entry.value !== 'logistics' || features.logistics,
   );
   const [priority, setPriority] = useState<string | null>(null);
   const [pointRequest, setPointRequest] = useState<{
@@ -797,6 +805,11 @@ export function EventDetails({
     }[area];
     panel.current?.focus({ preventScroll: true });
   }, [area]);
+  // DESIGN-89: a switched-off logistics module must not leave the record on a
+  // hidden area; the fall back to Details keeps the record usable.
+  useEffect(() => {
+    if (!features.logistics && area === 'logistics') setArea('details');
+  }, [features.logistics, area]);
   // DESIGN-58: "Zur Quelle" returns to the note inside the record; a source
   // that is gone says so instead of pretending.
   useEffect(() => {
@@ -1473,7 +1486,7 @@ export function EventDetails({
               })()}
             </header>
             <nav className="record-navigation" aria-label="Bereiche des Events">
-              {areas.map((entry) => (
+              {visibleAreas.map((entry) => (
                 <button
                   key={entry.value}
                   type="button"
@@ -2284,14 +2297,17 @@ export function EventDetails({
                     {/* DESIGN-88: print layout and folder rest in every phase
                         and hide themselves while they hold no content, so a
                         card with content or an open problem stays visible and
-                        no function becomes unreachable. */}
-                    <EventPrintLayout
-                      key={'print:' + data.event.id}
-                      eventId={data.event.id}
-                      csrfToken={csrfToken}
-                      revision={dispatchRevision}
-                      timeZone={data.event.timeZone}
-                    />
+                        no function becomes unreachable. DESIGN-89: the print
+                        layout releases module can be switched off entirely. */}
+                    {features.printLayoutReleases && (
+                      <EventPrintLayout
+                        key={'print:' + data.event.id}
+                        eventId={data.event.id}
+                        csrfToken={csrfToken}
+                        revision={dispatchRevision}
+                        timeZone={data.event.timeZone}
+                      />
+                    )}
                     {phase !== 'past' && (
                       <EventOrderFolder
                         key={'folder:' + data.event.id}
@@ -2558,23 +2574,25 @@ export function EventDetails({
                 onAction={runAction}
               />
             </div>
-            <div
-              className="event-record-panel"
-              role="region"
-              aria-labelledby="event-panel-logistics"
-              tabIndex={-1}
-              ref={logisticsPanel}
-              hidden={area !== 'logistics'}
-            >
-              <h3 id="event-panel-logistics">Logistik</h3>
-              <EventLogistics
-                key={'logistics:' + data.event.id}
-                eventId={data.event.id}
-                csrfToken={csrfToken}
-                timeZone={data.event.timeZone}
-                active={area === 'logistics'}
-              />
-            </div>
+            {features.logistics && (
+              <div
+                className="event-record-panel"
+                role="region"
+                aria-labelledby="event-panel-logistics"
+                tabIndex={-1}
+                ref={logisticsPanel}
+                hidden={area !== 'logistics'}
+              >
+                <h3 id="event-panel-logistics">Logistik</h3>
+                <EventLogistics
+                  key={'logistics:' + data.event.id}
+                  eventId={data.event.id}
+                  csrfToken={csrfToken}
+                  timeZone={data.event.timeZone}
+                  active={area === 'logistics'}
+                />
+              </div>
+            )}
           </div>
         </div>
       )}

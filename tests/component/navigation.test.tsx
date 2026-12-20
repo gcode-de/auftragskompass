@@ -157,9 +157,10 @@ test('settings navigation groups its areas like Bookitup in links and select', a
   const select = within(settingsNavigation).getByRole('combobox', {
     name: 'Einstellungsbereich',
   }) as HTMLSelectElement;
-  expect(select.options).toHaveLength(17);
+  expect(select.options).toHaveLength(18);
   expect(select.value).toBe('#settings-resources');
   // UI-PARITY-01: every option keeps its own hash; groups are optgroups.
+  // DESIGN-89: the module switches lead the settings as their own area.
   expect(
     Array.from(select.options).map((option) => [
       option.parentElement instanceof HTMLOptGroupElement
@@ -169,6 +170,7 @@ test('settings navigation groups its areas like Bookitup in links and select', a
       option.value,
     ]),
   ).toEqual([
+    ['', 'Funktionen', '#settings-features'],
     ['', 'Stammdaten', '#settings'],
     ['', 'Abläufe', '#settings-workflows'],
     ['Integrationen', 'Kalender-Abos', '#settings-calendar'],
