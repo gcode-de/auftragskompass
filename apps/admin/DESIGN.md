@@ -1065,7 +1065,10 @@ am 19.12.2026 freigegeben.
 
 Der Status steht als Segmentreihe (`role="group"`, je Status eine
 `tertiary-action`-Stufe mit farbigem Punkt) und speichert per Klick wie
-die übrigen Felder – ein Speichermodell in der Eventakte. Nur Wechsel
+die übrigen Felder – ein Speichermodell in der Eventakte. Der gedrückte
+Zustand folgt dem eigenen State des Events, sonst dem ersten State seiner
+Basis (`activeState`) – dieselbe Ableitung wie das Kopf-Label und die
+frühere Select-Vorauswahl. Nur Wechsel
 mit Reservierungswirkung (Ziel oder Quelle „Gebucht"/„Abgesagt") öffnen
 vorher den Folgen-Dialog „Statuswechsel bestätigen"; Abbrechen lässt den
 alten Status stehen, der Dialog fragt bei „Abgesagt" den Absagegrund ab.
