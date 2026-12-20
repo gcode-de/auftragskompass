@@ -126,6 +126,69 @@ test('a consequential change confirms and cancelling keeps the old status', asyn
   expect(writes[0]).toMatchObject({ status: 'cancelled', version: 1 });
 });
 
+// STATUS-01: an event without its own state rests on the first state of its
+// base, exactly like the head label and the old select preselection showed.
+test('an event without its own state presses the first state of its base', async () => {
+  const fresh = structuredClone(detail);
+  // No stateId: the event rests on the first option state by position.
+  fresh.event.status = 'option';
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.startsWith('/api/v1/events/')) return Response.json(fresh);
+      return Response.json([]);
+    }),
+  );
+  render(
+    <EventDetails
+      statuses={statuses}
+      states={[
+        {
+          id: 'state-inquiry',
+          baseStatus: 'inquiry',
+          name: 'Anfrage',
+          emoji: '',
+          position: 0,
+          version: 1,
+        },
+        {
+          id: 'state-option',
+          baseStatus: 'option',
+          name: 'Option',
+          emoji: '',
+          position: 1,
+          version: 1,
+        },
+        {
+          id: 'state-contract',
+          baseStatus: 'option',
+          name: 'Warte auf Vertrag',
+          emoji: '',
+          position: 2,
+          version: 1,
+        },
+      ]}
+      id="synthetic-event"
+      csrfToken="csrf"
+      onChanged={async () => {}}
+      onEdit={() => {}}
+      onClose={() => {}}
+    />,
+  );
+  await screen.findByRole('heading', { name: 'Event: Synthetic status event' });
+  const group = screen.getByRole('group', { name: 'Status des Events' });
+  expect(
+    within(group)
+      .getByRole('button', { name: 'Option' })
+      .getAttribute('aria-pressed'),
+  ).toBe('true');
+  expect(
+    within(group)
+      .getByRole('button', { name: 'Warte auf Vertrag' })
+      .getAttribute('aria-pressed'),
+  ).toBe('false');
+});
+
 test('the saved state shows at the field', async () => {
   mockServer();
   render(

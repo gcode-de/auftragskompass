@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { registerUnsavedChanges } from './unsaved-changes.js';
 import {
+  activeState,
   baseStatuses,
   stateLabel,
   useSetStatusNames,
@@ -8,7 +9,7 @@ import {
 } from './status-names.js';
 import { StatusLine } from './StatusLine.js';
 
-export { baseStatuses, stateLabel, type EventState };
+export { activeState, baseStatuses, stateLabel, type EventState };
 
 // STATUS-01: the tenant's event statuses, grouped by the five base statuses.
 // The base decides what a status does (reservations, deadlines, filters); the

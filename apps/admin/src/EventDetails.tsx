@@ -41,7 +41,11 @@ import { registerUnsavedChanges } from './unsaved-changes.js';
 import { plainDateText } from './calendar-range.js';
 import { useEffect, useRef, useState } from 'react';
 import type { EventRow } from './EventPanel.js';
-import { stateLabel, type EventState } from './EventStatesPanel.js';
+import {
+  activeState,
+  stateLabel,
+  type EventState,
+} from './EventStatesPanel.js';
 import { EventCustomFields } from './EventFields.js';
 import { EventPortal } from './EventPortal.js';
 import { EventOrderFolder } from './EventOrderFolder.js';
@@ -1856,7 +1860,15 @@ export function EventDetails({
                                 data-status-choice={choice.code}
                                 aria-pressed={
                                   choice.stateId
-                                    ? choice.stateId === data.event.stateId
+                                    ? choice.stateId ===
+                                      // STATUS-01: without its own state an
+                                      // event rests on the first state of its
+                                      // base, like the label and the old select.
+                                      activeState(
+                                        states,
+                                        data.event.status,
+                                        data.event.stateId,
+                                      )?.id
                                     : choice.code === data.event.status
                                 }
                                 onClick={() => chooseStatus(choice)}

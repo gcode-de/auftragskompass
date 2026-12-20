@@ -4984,18 +4984,10 @@ async function signInScenario(
       await openRecord
         .getByRole('button', { name: 'Details', exact: true })
         .click();
-      // DESIGN-86: the status segment saves on the click; an inquiry to an
-      // option has no reservation effect and needs no confirmation.
-      await openRecord
-        .getByRole('button', { name: 'Option', exact: true })
-        .click();
       for (const area of ['Dateien', 'E-Mails', 'Details'])
         await openRecord
           .getByRole('button', { name: area, exact: true })
           .click();
-      await expect(
-        openRecord.getByRole('button', { name: 'Option', exact: true }),
-      ).toHaveAttribute('aria-pressed', 'true');
       // The chosen area keeps the keyboard focus for the next Tab press.
       await openRecord
         .getByRole('button', { name: 'Dateien', exact: true })
@@ -5007,6 +4999,16 @@ async function signInScenario(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(width + 1);
       await audit(`event-record-${width}-${theme}`);
+      // DESIGN-86: the status saves with its click and leaves no draft, so
+      // the loop proves the dirty-leave prompt with an open metadata edit.
+      await openRecord
+        .getByRole('button', { name: 'Details', exact: true })
+        .click();
+      await openRecord
+        .getByRole('button', { name: 'Alle Angaben bearbeiten' })
+        .click();
+      const eventName = openRecord.getByLabel('Eventname', { exact: true });
+      await eventName.fill((await eventName.inputValue()) + ' ');
       const discardDraft = page.waitForEvent('dialog');
       const navigation = page.goBack();
       const dialog = await discardDraft;

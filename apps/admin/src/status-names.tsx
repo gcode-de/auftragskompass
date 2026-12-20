@@ -24,15 +24,24 @@ export const baseStatuses = [
   ['unavailable', 'Nicht verfügbar'],
   ['cancelled', 'Annulliert'],
 ] as const;
+/** The state an event rests on: its own status, else the first of its base. */
+export function activeState(
+  states: EventState[],
+  status: string,
+  stateId?: string | null,
+) {
+  return (
+    states.find((entry) => entry.id === stateId) ??
+    states.find((entry) => entry.baseStatus === status)
+  );
+}
 /** The label shown for an event: its own status, else the first of its base. */
 export function stateLabel(
   states: EventState[],
   status: string,
   stateId?: string | null,
 ) {
-  const state =
-    states.find((entry) => entry.id === stateId) ??
-    states.find((entry) => entry.baseStatus === status);
+  const state = activeState(states, status, stateId);
   if (!state) return undefined;
   return state.emoji ? state.emoji + ' ' + state.name : state.name;
 }
