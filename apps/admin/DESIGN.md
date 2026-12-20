@@ -1085,8 +1085,11 @@ Unveränderlichkeit, Datenschutz – bleiben sichtbar. Hinweise, die nur die
 Sonderwerte eines einzelnen Feldes erklären (etwa „0 = ohne Gültigkeit"),
 tragen die Klasse `hint-focus` und erscheinen erst, während ihr Feld Fokus
 hat: `label:focus-within + .hint-focus` macht sie sichtbar, ohne den Text
-aus dem Markup oder für Screenreader zu verlieren. Füllsätze ohne Folge-
-und Semantikwert entfallen ganz.
+aus dem Markup oder für Screenreader zu verlieren. Versteckt wird per
+`visibility`, nicht per `display`: Der reservierte Platz hält das Layout
+stabil, damit ein Klick auf eine Schaltfläche unter dem Feld (etwa
+„Fristen speichern") den Knopf nicht mitten im Klick wegspringt. Füllsätze
+ohne Folge- und Semantikwert entfallen ganz.
 
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 
