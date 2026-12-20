@@ -1091,6 +1091,19 @@ stabil, damit ein Klick auf eine Schaltfläche unter dem Feld (etwa
 „Fristen speichern") den Knopf nicht mitten im Klick wegspringt. Füllsätze
 ohne Folge- und Semantikwert entfallen ganz.
 
+### Karten der Eventakte nach Phase (DESIGN-88, UX-Review Nr. 40)
+
+Die Seitenleiste der Eventakte zeigt nur, was in der Phase des Events zählt:
+Anfrage/Option ruhend Kontakt und Ort; gebucht zusätzlich Kundenportal,
+Drucklayout und Auftragsordner; nach dem Event führt der Auftragsordner,
+weil seine Fotos und die Gästegalerie jetzt zählen. Das Kundenportal der
+Planungsphase klappt unter „Weitere Bereiche" auf und bleibt erreichbar –
+nie verschwindet eine Funktion. Drucklayout und Auftragsordner verstecken sich
+selbst, solange sie keine Inhalte oder offenen Probleme tragen, eine Karte
+mit Inhalt bleibt also immer sichtbar. Die Phase leitet sich aus Basisstatus
+und Eventdatum ab (`event-phase.ts`); Logistik bleibt Navigationsbereich
+und ist in jeder Phase erreichbar.
+
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 
 Suche → Event und Suche → Kontakt kehren per Browser-Zurück und Tastatur an

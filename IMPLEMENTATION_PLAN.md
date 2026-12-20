@@ -40,7 +40,7 @@
       Galerie-Link, Website-Anfragen. Betreiber-Entscheidung 19.12.2026:
       Logistik zunächst aus, übrige drei an. Aus ist nirgends sichtbar,
       Daten bleiben erhalten.
-- [ ] DESIGN-88 (Karten nach Phase) – UX-Review Nr. 40: Seitenleiste der
+- [x] DESIGN-88 (Karten nach Phase) – UX-Review Nr. 40: Seitenleiste der
       Eventakte zeigt nur Phasen-relevante Karten; Übriges unter
       „Weitere Bereiche" aufklappbar; Karte mit Inhalt/Problem bleibt.
 - [x] DESIGN-87 (Hilfetexte beschränken) – UX-Review Nr. 39: statische

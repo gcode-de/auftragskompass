@@ -3567,3 +3567,134 @@ test('a mail without a subject names the message as its task', async () => {
   ).toBeTruthy();
   window.history.replaceState(null, '', '/');
 });
+
+// DESIGN-88 (UX-Review Nr. 40): the aside shows the cards that count for the
+// event's phase; the rest folds into „Weitere Bereiche" and is never deleted.
+// The stubbed APIs give the folder, the print layout and the portal a definite
+// content state, and the far dates keep the phase tests independent of the
+// machine clock.
+function stubPhaseApis(over: {
+  status?: string;
+  eventDate?: string | null;
+  folder?: boolean;
+  print?: boolean;
+  portal?: boolean;
+}) {
+  const phaseEvent = {
+    ...event,
+    status: over.status ?? 'inquiry',
+    eventDate: over.eventDate ?? event.eventDate,
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: unknown) => {
+      const url = String(input);
+      if (url.includes('/portal'))
+        return Response.json(
+          over.portal ? { link: null, documents: [] } : { documents: null },
+        );
+      if (url.includes('/order-folder'))
+        return Response.json(
+          over.folder
+            ? { path: 'synthetic-order', state: 'ready' }
+            : { state: 'none' },
+        );
+      if (url.includes('/print-layout-files')) return Response.json([]);
+      if (url.includes('/print-layout'))
+        return Response.json(
+          over.print ? { mode: 'auto', included: false, source: null } : {},
+        );
+      if (url.startsWith('/api/v1/events/'))
+        return Response.json({ ...detail, event: phaseEvent });
+      return Response.json({});
+    }),
+  );
+}
+async function renderRecord() {
+  render(
+    <EventDetails
+      statuses={statuses}
+      id="synthetic-event"
+      csrfToken="csrf"
+      onChanged={vi.fn().mockResolvedValue(undefined)}
+      onEdit={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  // The aside renders only once the record loaded; that is the deterministic
+  // anchor instead of a text that appears in both the overview and the card.
+  await waitFor(() =>
+    expect(document.querySelector('details.event-aside')).toBeTruthy(),
+  );
+}
+// The aside cards load their own content, so positive assertions wait for the
+// card heading; a card without content never renders, so negative assertions
+// are stable without waiting.
+async function waitCardHeadings(...names: string[]) {
+  await Promise.all(
+    names.map((name) => screen.findByRole('heading', { name })),
+  );
+}
+test('DESIGN-88: an inquiry shows no folder or print card and folds the portal', async () => {
+  stubPhaseApis({ portal: true });
+  await renderRecord();
+  const more = document.querySelector<HTMLDetailsElement>(
+    'details.event-aside-more',
+  );
+  expect(more).toBeTruthy();
+  expect(more!.querySelector('summary')!.textContent).toBe('Weitere Bereiche');
+  await waitCardHeadings('Kundenportal');
+  // The portal folds into the remainder and stays reachable there.
+  expect(
+    screen
+      .getByRole('heading', { name: 'Kundenportal' })
+      .closest('details.event-aside-more'),
+  ).toBeTruthy();
+  // The folder and the print layout hold no content and stay hidden by their
+  // own rule: an inquiry shows no photo, gallery or print card at all.
+  expect(screen.queryByRole('heading', { name: 'Auftragsordner' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Drucklayout' })).toBeNull();
+});
+test('DESIGN-88: folder content stays visible during the planning phase', async () => {
+  stubPhaseApis({ folder: true });
+  await renderRecord();
+  const folder = (
+    await screen.findByRole('heading', { name: 'Auftragsordner' })
+  ).closest('section');
+  expect(folder).toBeTruthy();
+  // A card with content remains visible: it does not fold into the remainder.
+  expect(folder!.closest('details.event-aside-more')).toBeNull();
+});
+test('DESIGN-88: a past booked event shows its folder with photos first', async () => {
+  stubPhaseApis({
+    status: 'booked',
+    eventDate: '2020-01-01',
+    folder: true,
+    print: true,
+    portal: true,
+  });
+  await renderRecord();
+  await waitCardHeadings('Auftragsordner', 'Kundenportal', 'Drucklayout');
+  const aside = document.querySelector('details.event-aside')!;
+  const headings = Array.from(aside.querySelectorAll('h4')).map((heading) =>
+    heading.textContent?.trim(),
+  );
+  expect(headings[0]).toBe('Auftragsordner');
+  // Nothing folds after the event: portal and print layout stay reachable.
+  expect(document.querySelector('details.event-aside-more')).toBeNull();
+  expect(headings).toContain('Kundenportal');
+  expect(headings).toContain('Drucklayout');
+});
+test('DESIGN-88: a booked event keeps every card in the resting aside', async () => {
+  stubPhaseApis({
+    status: 'booked',
+    eventDate: '2099-12-31',
+    print: true,
+    portal: true,
+  });
+  await renderRecord();
+  await waitCardHeadings('Kundenportal', 'Drucklayout');
+  expect(document.querySelector('details.event-aside-more')).toBeNull();
+  // The folder holds no content in this stub and stays hidden by its own rule.
+  expect(screen.queryByRole('heading', { name: 'Auftragsordner' })).toBeNull();
+});

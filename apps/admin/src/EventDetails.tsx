@@ -19,6 +19,7 @@ import { EventMails } from './EventMails.js';
 import { EventLogistics } from './EventLogistics.js';
 import { EventLibraryFiles } from './EventLibraryFiles.js';
 import { EventNotes } from './EventNotes.js';
+import { eventPhase, todayInZone } from './event-phase.js';
 import { EventLocationDialog } from './EventLocationDialog.js';
 import { ContactDialog, type Contact } from './ContactDialog.js';
 import {
@@ -446,6 +447,15 @@ export function EventDetails({
   // form is a deliberate step and every overview value opens exactly its
   // own field.
   const [detailsFormOpen, setDetailsFormOpen] = useState(false);
+  // DESIGN-88 (UX-Review Nr. 40): the aside shows the cards that count for
+  // the event's phase; the rest folds into „Weitere Bereiche", never deleted.
+  const phase = data
+    ? eventPhase(
+        data.event.status,
+        data.event.eventDate,
+        todayInZone(data.event.timeZone),
+      )
+    : 'plan';
   const overviewFocus = useRef<
     ((root: HTMLElement) => HTMLElement | null) | null
   >(null);
@@ -2073,6 +2083,15 @@ export function EventDetails({
                     ref={eventAside}
                   >
                     <summary>Kontakt und Ort</summary>
+                    {/* DESIGN-88: after the event the folder leads, because
+                        its photos and the guest gallery are what counts now. */}
+                    {phase === 'past' && (
+                      <EventOrderFolder
+                        key={'folder:' + data.event.id}
+                        eventId={data.event.id}
+                        csrfToken={csrfToken}
+                      />
+                    )}
                     <section className="event-aside-contact">
                       <h4>Kontakt</h4>
                       {/* A missing link is a normal open state of an option, not an
@@ -2262,6 +2281,10 @@ export function EventDetails({
                         <p>Ort offen.</p>
                       )}
                     </section>
+                    {/* DESIGN-88: print layout and folder rest in every phase
+                        and hide themselves while they hold no content, so a
+                        card with content or an open problem stays visible and
+                        no function becomes unreachable. */}
                     <EventPrintLayout
                       key={'print:' + data.event.id}
                       eventId={data.event.id}
@@ -2269,17 +2292,33 @@ export function EventDetails({
                       revision={dispatchRevision}
                       timeZone={data.event.timeZone}
                     />
-                    <EventOrderFolder
-                      key={'folder:' + data.event.id}
-                      eventId={data.event.id}
-                      csrfToken={csrfToken}
-                    />
-                    <EventPortal
-                      key={'portal:' + data.event.id}
-                      eventId={data.event.id}
-                      csrfToken={csrfToken}
-                      timeZone={data.event.timeZone}
-                    />
+                    {phase !== 'past' && (
+                      <EventOrderFolder
+                        key={'folder:' + data.event.id}
+                        eventId={data.event.id}
+                        csrfToken={csrfToken}
+                      />
+                    )}
+                    {/* The portal is a booked-phase card: during planning it
+                        folds into the remainder instead of disappearing. */}
+                    {phase === 'plan' ? (
+                      <details className="event-aside-more">
+                        <summary>Weitere Bereiche</summary>
+                        <EventPortal
+                          key={'portal:' + data.event.id}
+                          eventId={data.event.id}
+                          csrfToken={csrfToken}
+                          timeZone={data.event.timeZone}
+                        />
+                      </details>
+                    ) : (
+                      <EventPortal
+                        key={'portal:' + data.event.id}
+                        eventId={data.event.id}
+                        csrfToken={csrfToken}
+                        timeZone={data.event.timeZone}
+                      />
+                    )}
                   </details>
                   {editedContact && (
                     <ContactDialog

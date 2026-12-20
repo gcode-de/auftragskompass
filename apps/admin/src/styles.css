@@ -4735,6 +4735,18 @@ summary {
 .event-aside > summary:focus-visible {
   outline-offset: -2px;
 }
+/* DESIGN-88: the folded remainder keeps its own quiet summary. Unlike the
+   outer aside summary it stays visible on wide screens, because it is the
+   affordance that opens the remaining cards. */
+.event-aside-more > summary {
+  display: list-item;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.event-aside-more > summary:focus-visible {
+  outline-offset: -2px;
+}
 .event-record dl,
 .website-inbox dl {
   display: grid;
