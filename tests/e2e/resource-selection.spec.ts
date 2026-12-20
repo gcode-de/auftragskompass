@@ -83,7 +83,7 @@ for (const width of [320, 390, 1280]) {
     );
     await page.goto('/#event-' + id);
     await expect(
-      page.getByRole('heading', { name: 'Event: Fiktive Sommerfeier' }),
+      page.getByRole('heading', { name: 'Fiktive Sommerfeier' }),
     ).toBeVisible();
     await page
       .getByRole('navigation', { name: 'Bereiche des Events' })

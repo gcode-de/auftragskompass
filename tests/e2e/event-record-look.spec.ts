@@ -191,7 +191,7 @@ async function openRecord(page: Page, withOffer = false, withInquiry = false) {
   );
   await page.goto('/#event-' + id);
   await expect(
-    page.getByRole('heading', { name: 'Event: Fiktive Sommerhochzeit' }),
+    page.getByRole('heading', { name: 'Fiktive Sommerhochzeit' }),
   ).toBeVisible();
 }
 
@@ -220,12 +220,10 @@ test('the event record reads like Bookitup in both themes', async ({
     (await nav.getByRole('button').nth(1).boundingBox())!,
   ];
   expect(second.y).toBeGreaterThan(first.y);
-  // Duplicate and delete are quiet links below the areas, delete in red.
-  const remove = side.getByRole('button', { name: 'Event löschen' });
-  expect((await remove.boundingBox())!.y).toBeGreaterThan(second.y);
-  expect(
-    await remove.evaluate((el) => getComputedStyle(el).backgroundColor),
-  ).toBe('rgba(0, 0, 0, 0)');
+  // DESIGN-90 (UX-Review Nr. 42): the rare actions are no longer free links
+  // beside the navigation; the record's "Mehr" menu toggle sits below them.
+  const menuToggle = side.locator('.event-record-menu .row-menu-toggle');
+  expect((await menuToggle.boundingBox())!.y).toBeGreaterThan(second.y);
   // Booking actions above paired fields, with the contact pane alongside.
   const [fields, status, aside] = await Promise.all(
     [
@@ -319,9 +317,10 @@ test('the event record reads like Bookitup in both themes', async ({
   }
   for (const width of [1280, 1216, 1024, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    // On every width the rare actions come after the areas' content.
+    // DESIGN-90: at the phone width the record's "Mehr" menu takes the foot
+    // the free action links had, below the areas' content.
     if (width === 390)
-      expect((await remove.boundingBox())!.y).toBeGreaterThan(
+      expect((await menuToggle.boundingBox())!.y).toBeGreaterThan(
         (await record.locator('.event-detail-aside').boundingBox())!.y,
       );
     expect(
@@ -334,6 +333,31 @@ test('the event record reads like Bookitup in both themes', async ({
       fullPage: true,
     });
   }
+});
+
+// DESIGN-90 (UX-Review Nr. 42): at a 390 px phone width the record head is
+// three compact lines - date, the bare name and the facts - the empty event
+// type stays hidden and nothing spills sideways.
+test('the record head stays compact at a 390 px phone width', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openRecord(page);
+  const record = page.getByRole('region', {
+    name: 'Event-Details',
+    exact: true,
+  });
+  const head = record.locator('.event-record-head');
+  // The head names the event only; the old "Event:" prefix is gone, so the
+  // bare name holds a single line instead of wrapping.
+  const title = head.locator('h2');
+  await expect(title).toHaveText('Fiktive Sommerhochzeit');
+  expect((await title.boundingBox())!.height).toBeLessThan(50);
+  // An empty event type stays hidden rather than showing a caps placeholder.
+  await expect(head.locator('.event-record-type')).toHaveCount(0);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(391);
 });
 
 test('the location dialog is keyboard-accessible in both themes and widths', async ({

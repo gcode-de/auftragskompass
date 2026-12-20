@@ -32,7 +32,7 @@
       Eventart filtert sofort wie die Status-Chips; „Events filtern"
       entfällt, „Zurücksetzen" nur bei aktivem Filter; Mobil-Zähler nur
       bei aktiven Filtern.
-- [ ] DESIGN-90 (Kopf der Eventakte entschlacken) – UX-Review Nr. 42:
+- [x] DESIGN-90 (Kopf der Eventakte entschlacken) – UX-Review Nr. 42:
       Titel ohne „Event:", „ART OFFEN" normal/weglassen, Duplizieren
       und Löschen ins „Mehr"-Menü; Kopf bei 390 px in drei Zeilen.
 - [x] DESIGN-89 (Module abschaltbar) – UX-Review Nr. 41: Einstellungen →

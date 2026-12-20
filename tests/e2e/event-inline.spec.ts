@@ -131,7 +131,7 @@ test('event details save fields on blur and Escape discards the current edit', a
   await name.press('Tab');
   await expect.poll(() => writes.length).toBe(1);
   await expect(
-    page.getByRole('heading', { name: 'Event: Changed event' }),
+    page.getByRole('heading', { name: 'Changed event' }),
   ).toBeVisible();
   await expect(
     name.locator('..').locator('..').getByText('Gespeichert'),
@@ -163,14 +163,17 @@ test('event details save fields on blur and Escape discards the current edit', a
   await editor.getByLabel('Eventart').focus();
   await expect.poll(() => writes.length).toBe(3);
   expect(writes[2]).toMatchObject({ primaryContactId: null, version: 3 });
-  // QW1, UI-BKP-03: the record offers its own copy beside the removal, as
-  // quiet links at the foot of the record column.
+  // DESIGN-90 (UX-Review Nr. 42): the record's copy and removal live in its
+  // "Mehr" menu instead of as quiet links at the foot of the column.
+  const recordMenu = page.locator('.event-record-menu');
+  await recordMenu.locator('.row-menu-toggle').click();
   await expect(
-    page.getByRole('button', { name: 'Event duplizieren' }),
+    recordMenu.getByRole('button', { name: 'Event duplizieren' }),
   ).toBeEnabled();
   await page.locator('.event-record-side').screenshot({
     path: test.info().outputPath('event-record-actions.png'),
   });
+  await recordMenu.locator('.row-menu-toggle').click();
   for (const width of [320, 1280, 1600]) {
     await page.setViewportSize({ width, height: 900 });
     expect(

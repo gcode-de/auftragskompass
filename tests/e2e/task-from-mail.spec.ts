@@ -137,7 +137,7 @@ test('an assigned message becomes a task and opens back in the mailbox', async (
   // empty for a deliberate choice.
   await taskLink.click();
   await expect(
-    page.getByRole('heading', { name: 'Event: Fiktive Sommerhochzeit' }),
+    page.getByRole('heading', { name: 'Fiktive Sommerhochzeit' }),
   ).toBeVisible();
   const record = page.getByRole('region', {
     name: 'Event-Details',

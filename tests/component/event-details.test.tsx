@@ -12,7 +12,7 @@ import {
 import { EventDetails } from '../../apps/admin/src/EventDetails.js';
 import { Navigation } from '../../apps/admin/src/Navigation.js';
 import { FeatureSettingsProvider } from '../../apps/admin/src/feature-settings.js';
-import { openRowMenu } from '../helpers/row-menu.js';
+import { openRecordMenu, openRowMenu } from '../helpers/row-menu.js';
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -333,7 +333,7 @@ test('cancelling an event saves the chosen reason and shows it in the head', asy
       onClose={vi.fn()}
     />,
   );
-  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
   expect(screen.queryByLabelText('Absagegrund')).toBeNull();
   // DESIGN-86: cancelling is consequential, so the segment opens the
   // confirmation with its reason choice instead of a form draft.
@@ -454,7 +454,7 @@ test('a stored archived reason stays selectable and an unknown list reads as non
       onClose={vi.fn()}
     />,
   );
-  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
   expect(screen.queryByText(/^Grund:/)).toBeNull();
   // DESIGN-86: the picker only exists in the cancellation confirmation, so
   // an unknown list is read as none there instead of at a standing field.
@@ -494,7 +494,7 @@ test('event details collect contacts, venue, notes and activities and save statu
     />,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail event',
+    name: 'Synthetic detail event',
     level: 2,
   });
   expect(
@@ -658,7 +658,7 @@ test('a rejected booking can discard only its status draft, correct resources, a
       onRecordDirtyChange={dirty}
     />,
   );
-  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
   // DESIGN-86: the booked segment saves through its confirmation; the
   // correctable rejection offers the discard-and-correct route.
   chooseStatus('booked');
@@ -828,7 +828,7 @@ test.each([
       onClose={() => {}}
     />,
   );
-  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
   // DESIGN-86: the booked segment saves through its confirmation.
   chooseStatus('booked');
   await screen.findByText(message);
@@ -849,7 +849,7 @@ test('shows one record section and retains the selected section on a refreshed e
   };
   const view = render(<EventDetails {...props} revision={1} />);
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail event',
+    name: 'Synthetic detail event',
   });
   // UI-PARITY-02: notes and logbook stand under the details like in
   // Bookitup; another area hides all three.
@@ -896,7 +896,7 @@ test('a confirmed status save is reported even when the reload fails and can be 
     />,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail event',
+    name: 'Synthetic detail event',
   });
   failGet = true;
   // DESIGN-86: two clicks on the segment must not double the save; the busy
@@ -959,7 +959,7 @@ test('a slower older event file response never overwrites the newer state', asyn
     }),
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic newer state',
+    name: 'Synthetic newer state',
   });
   expect(screen.queryByText(/Synthetic stale state/)).toBeNull();
 });
@@ -998,7 +998,7 @@ test('a retry keeps a dirty status selection until discarding it is confirmed', 
     />,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail event',
+    name: 'Synthetic detail event',
   });
   failGet = true;
   chooseStatus('option');
@@ -1084,7 +1084,7 @@ test('a clean detail refreshes on return, while a dirty detail defers without a 
   };
   const view = render(<EventDetails {...props} />);
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail event',
+    name: 'Synthetic detail event',
   });
   expect(
     screen.queryByRole('button', { name: 'Eventakte aktualisieren' }),
@@ -1123,7 +1123,7 @@ test('a clean detail refreshes on return, while a dirty detail defers without a 
     }),
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic newer detail',
+    name: 'Synthetic newer detail',
   });
   // The failed save still needs reconciliation before a new status save.
   fireEvent.click(
@@ -1168,13 +1168,13 @@ test('a failed background detail load keeps the prior data and retries without a
     />,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail event',
+    name: 'Synthetic detail event',
   });
   fail = true;
   returnToApp();
   await screen.findByText(/Event-Details konnte nicht geladen werden/);
   expect(
-    screen.getByRole('heading', { name: 'Event: Synthetic detail event' }),
+    screen.getByRole('heading', { name: 'Synthetic detail event' }),
   ).toBeTruthy();
   fail = false;
   name = 'Synthetic retried detail';
@@ -1182,7 +1182,7 @@ test('a failed background detail load keeps the prior data and retries without a
     screen.getByRole('button', { name: 'Event-Details erneut laden' }),
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic retried detail',
+    name: 'Synthetic retried detail',
   });
   expect(puts).toBe(0);
 });
@@ -1228,7 +1228,7 @@ test('dirty resource assignment values survive the automatic background refresh'
     />,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail event',
+    name: 'Synthetic detail event',
   });
   fireEvent.click(screen.getByRole('button', { name: 'Ressourcen' }));
   await screen.findByLabelText('Fictional box · Einheit 1 zuweisen');
@@ -1265,7 +1265,7 @@ test('an older version returned by the server does not create a request loop', a
   };
   const view = render(<EventDetails {...props} revision={1} />);
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail event',
+    name: 'Synthetic detail event',
   });
   view.rerender(<EventDetails {...props} revision={2} />);
   await vi.waitFor(() => expect(detailLoadsCounter).toBe(2));
@@ -1300,11 +1300,11 @@ test('changing the event id with the same version still loads the other file', a
     <EventDetails {...props} id="synthetic-event" revision={1} />,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail event',
+    name: 'Synthetic detail event',
   });
   view.rerender(<EventDetails {...props} id="synthetic-other" revision={1} />);
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic other file',
+    name: 'Synthetic other file',
   });
 });
 
@@ -1327,7 +1327,7 @@ test('home links ask before discarding a dirty event detail and cancel keeps rou
     </>,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail event',
+    name: 'Synthetic detail event',
   });
   const brand = within(screen.getByLabelText('Arbeitsbereiche')).getByRole(
     'link',
@@ -1381,7 +1381,7 @@ test('global search asks before leaving a dirty event detail', async () => {
     </>,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail event',
+    name: 'Synthetic detail event',
   });
   // DESIGN-86: the status draft is gone; an unfinished metadata edit now
   // carries the unsaved state that guards the search navigation.
@@ -1445,7 +1445,7 @@ test('the details show only the effective place and keep it on a status save', a
       onClose={vi.fn()}
     />,
   );
-  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
   expect(screen.getByRole('heading', { name: 'Ort / Adresse' })).toBeTruthy();
   // BKP013.1: the effective place is named in the Ort block and in the record
   // head; the stored location name behind the override still never appears.
@@ -1493,7 +1493,7 @@ test('a deliberate clear shows no place at all in the details', async () => {
       onClose={vi.fn()}
     />,
   );
-  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
   expect(screen.getByText('Kein Veranstaltungsort hinterlegt.')).toBeTruthy();
   expect(screen.queryByText('Fictional venue')).toBeNull();
   expect(screen.queryByText('Fictional city')).toBeNull();
@@ -1518,7 +1518,7 @@ test('details name a date-only booking instead of inventing a start time', async
     />,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail event',
+    name: 'Synthetic detail event',
     level: 2,
   });
   expect(screen.getByText('Tagesbuchung, ohne Uhrzeit')).toBeTruthy();
@@ -1577,7 +1577,7 @@ test('a contactless website option shows an open contact and its original reques
       onClose={vi.fn()}
     />,
   );
-  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
   // A missing link is a normal open state, never an error or a blocked step.
   expect(screen.getByText('Kontakt noch offen.')).toBeTruthy();
   const request = screen.getByText('Website-Anfrage').closest('details')!;
@@ -1672,7 +1672,7 @@ test('an active schedule draft blocks status and resource mutations', async () =
     />,
   );
   // DESIGN-85: the edit form opens as a deliberate step.
-  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
   fireEvent.click(
     screen.getByRole('button', { name: 'Alle Angaben bearbeiten' }),
   );
@@ -1797,7 +1797,7 @@ test.each(['malformed', 'conflict'])(
       />,
     );
     await screen.findByRole('heading', {
-      name: 'Event: Synthetic detail event',
+      name: 'Synthetic detail event',
     });
     // DESIGN-86: the segment saves on the click; the failing save blocks
     // the fieldset until the server is reconciled.
@@ -1842,7 +1842,7 @@ test('status reconciliation keeps the lock when the returned server version is s
     />,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail event',
+    name: 'Synthetic detail event',
   });
   // DESIGN-86: trigger the versioned save through the segment.
   fireEvent.click(statusSegment('option'));
@@ -1948,7 +1948,7 @@ test.each([
     // DESIGN-86: the booked segment saves through its confirmation; the
     // uncertain rejection blocks the fieldset until reconciliation.
     await screen.findByRole('heading', {
-      name: 'Event: Synthetic detail event',
+      name: 'Synthetic detail event',
     });
     chooseStatus('booked');
     await screen.findByText(message);
@@ -1985,7 +1985,7 @@ test('status reconciliation resets a draft even when the server version is uncha
     />,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail event',
+    name: 'Synthetic detail event',
   });
   // DESIGN-86: trigger the versioned save through the segment.
   fireEvent.click(statusSegment('option'));
@@ -2094,7 +2094,7 @@ test('a failed generic reload cannot release an unresolved status conflict', asy
     />,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail event',
+    name: 'Synthetic detail event',
   });
   // DESIGN-86: trigger the versioned save through the segment.
   fireEvent.click(statusSegment('option'));
@@ -2138,7 +2138,7 @@ test('a failed generic reload cannot release an unresolved resource conflict', a
     />,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail event',
+    name: 'Synthetic detail event',
   });
   fireEvent.click(screen.getByRole('button', { name: 'Ressourcen' }));
   await screen.findByText(/Keine physischen Einheiten/);
@@ -2323,7 +2323,7 @@ test('contact reconciliation displays the actual details from the adopted server
     />,
   );
   // DESIGN-85: the edit form opens as a deliberate step.
-  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
   fireEvent.click(
     screen.getByRole('button', { name: 'Alle Angaben bearbeiten' }),
   );
@@ -2368,20 +2368,144 @@ test('event actions stay compact and available in each section', async () => {
       onClose={vi.fn()}
     />,
   );
-  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
-  // UI-BKP-03: the rare actions are quiet links at the foot of the record
-  // column, after the areas, and stay there in every area.
-  const actions = document.querySelector('.event-record-actions')!;
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
+  // DESIGN-90 (UX-Review Nr. 42): the rare actions share one "Mehr" menu
+  // after the areas instead of sitting as free links, and stay there in
+  // every area.
+  const menu = document.querySelector('.event-record-menu')!;
   expect(
-    actions.compareDocumentPosition(
+    menu.compareDocumentPosition(
       screen.getByRole('navigation', { name: 'Bereiche des Events' }),
     ) & Node.DOCUMENT_POSITION_PRECEDING,
   ).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Ressourcen' }));
-  const remove = within(actions as HTMLElement).getByRole('button', {
+  await openRecordMenu();
+  const remove = within(menu as HTMLElement).getByRole('button', {
     name: 'Event löschen',
   });
   expect(remove.className).toContain('danger-link');
+});
+
+// DESIGN-90 (UX-Review Nr. 42): the head names the event without the
+// "Event:" prefix, and the event type reads as normal text; an empty type
+// stays hidden instead of showing a caps placeholder.
+test('the head names the event only and hides an empty event type', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json(detail)),
+  );
+  render(
+    <EventDetails
+      id={event.id}
+      csrfToken="synthetic"
+      statuses={statuses}
+      onChanged={async () => {}}
+      onEdit={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
+  expect(screen.queryByRole('heading', { name: /^Event: / })).toBeNull();
+  expect(screen.getByText('Fictional type')).toBeTruthy();
+  expect(screen.queryByText('Art offen')).toBeNull();
+  // With no event type the head shows neither a type name nor a placeholder.
+  cleanup();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ ...detail, eventType: null })),
+  );
+  render(
+    <EventDetails
+      id={event.id}
+      csrfToken="synthetic"
+      statuses={statuses}
+      onChanged={async () => {}}
+      onEdit={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
+  expect(screen.queryByText('Fictional type')).toBeNull();
+  expect(screen.queryByText('Art offen')).toBeNull();
+});
+
+// DESIGN-90 (UX-Review Nr. 42): the rare record actions are not free links;
+// duplicate and delete sit only behind the record's "Mehr" menu.
+test('duplicate and delete are only reachable through the record menu', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      url === '/api/v1/events/' + event.id
+        ? Response.json(detail)
+        : Response.json([]),
+    ),
+  );
+  render(
+    <EventDetails
+      id={event.id}
+      csrfToken="synthetic"
+      statuses={statuses}
+      onChanged={async () => {}}
+      onEdit={vi.fn()}
+      onClose={vi.fn()}
+      onDuplicate={vi.fn()}
+    />,
+  );
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
+  // While the menu is closed the actions are not free links in the tree.
+  expect(
+    screen.queryByRole('button', { name: 'Event duplizieren' }),
+  ).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Event löschen' })).toBeNull();
+  await openRecordMenu();
+  expect(
+    screen.getByRole('button', { name: 'Event duplizieren' }),
+  ).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Event löschen' })).toBeTruthy();
+});
+
+// DESIGN-90 (UX-Review Nr. 42): the record menu dismisses like the list card
+// menus - Escape from one of its actions returns focus to the toggle, and
+// focus moving past the open menu closes it.
+test('the record menu closes on Escape and on focus leaving', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      url === '/api/v1/events/' + event.id
+        ? Response.json(detail)
+        : Response.json([]),
+    ),
+  );
+  render(
+    <EventDetails
+      id={event.id}
+      csrfToken="synthetic"
+      statuses={statuses}
+      onChanged={async () => {}}
+      onEdit={vi.fn()}
+      onClose={vi.fn()}
+      onDuplicate={vi.fn()}
+    />,
+  );
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
+  const toggle = screen.getByRole('button', { name: 'Weitere Aktionen' });
+  const panel = document.querySelector('.event-record-menu .popover-menu')!;
+  await openRecordMenu();
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(panel.hasAttribute('hidden')).toBe(false);
+  // A key other than Escape leaves the open menu as it is.
+  fireEvent.keyDown(panel, { key: 'Enter' });
+  expect(panel.hasAttribute('hidden')).toBe(false);
+  // Escape from one of its actions closes the menu and refocuses the toggle.
+  const duplicate = screen.getByRole('button', { name: 'Event duplizieren' });
+  duplicate.focus();
+  fireEvent.keyDown(duplicate, { key: 'Escape' });
+  expect(panel.hasAttribute('hidden')).toBe(true);
+  expect(document.activeElement).toBe(toggle);
+  // Focus moving past the open menu dismisses it too.
+  await openRecordMenu();
+  fireEvent.focusOut(panel, { relatedTarget: document.body });
+  expect(panel.hasAttribute('hidden')).toBe(true);
 });
 
 test('event area buttons use decorative icons without changing their names', async () => {
@@ -2444,7 +2568,8 @@ test('event removal is confirmed, versioned and refuses unsaved drafts', async (
       />,
     );
   details();
-  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
+  await openRecordMenu();
   const remove = screen.getByRole('button', { name: 'Event löschen' });
   // DESIGN-86: the status draft is gone; an unfinished metadata edit now
   // carries the unsaved state that blocks the removal.
@@ -2457,7 +2582,8 @@ test('event removal is confirmed, versioned and refuses unsaved drafts', async (
   expect((remove as HTMLButtonElement).disabled).toBe(true);
   cleanup();
   details();
-  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
+  await openRecordMenu();
   const cleanRemove = screen.getByRole('button', { name: 'Event löschen' });
   expect((cleanRemove as HTMLButtonElement).disabled).toBe(false);
   // DESIGN-64 (Nr. 29): the trigger opens the dialog; the dialog confirms.
@@ -2467,6 +2593,8 @@ test('event removal is confirmed, versioned and refuses unsaved drafts', async (
     within(dialog).getByRole('button', { name: 'Event löschen' }),
   );
   // The busy trigger cannot open a second removal while the request runs.
+  // Opened synchronously (no await) so the removal is still in flight.
+  fireEvent.click(screen.getByRole('button', { name: 'Weitere Aktionen' }));
   fireEvent.click(screen.getByRole('button', { name: 'Event löschen' }));
   expect(screen.queryByRole('dialog', { name: 'Event löschen' })).toBeNull();
   await waitFor(() => expect(onRemoved).toHaveBeenCalledOnce());
@@ -2504,7 +2632,8 @@ test('a missing event after a removal attempt keeps the record open for reconcil
       onRemoved={onRemoved}
     />,
   );
-  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
+  await openRecordMenu();
   fireEvent.click(screen.getByRole('button', { name: 'Event löschen' }));
   const dialog = await screen.findByRole('dialog', { name: 'Event löschen' });
   fireEvent.click(
@@ -2545,8 +2674,9 @@ test.each(['server', 'malformed', 'offline'])(
       />,
     );
     await screen.findByRole('heading', {
-      name: 'Event: Synthetic detail event',
+      name: 'Synthetic detail event',
     });
+    await openRecordMenu();
     fireEvent.click(screen.getByRole('button', { name: 'Event löschen' }));
     const dialog = await screen.findByRole('dialog', {
       name: 'Event löschen',
@@ -2588,8 +2718,9 @@ test('the removal dialog names the event and its consequences before deleting', 
     />,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail event',
+    name: 'Synthetic detail event',
   });
+  await openRecordMenu();
   fireEvent.click(screen.getByRole('button', { name: 'Event löschen' }));
   const dialog = await screen.findByRole('dialog', { name: 'Event löschen' });
   // The dialog names the affected entry with its status.
@@ -2610,6 +2741,7 @@ test('the removal dialog names the event and its consequences before deleting', 
   ).toHaveLength(0);
   expect(onRemoved).not.toHaveBeenCalled();
   // Confirming deletes exactly once, with the stored version.
+  await openRecordMenu();
   fireEvent.click(screen.getByRole('button', { name: 'Event löschen' }));
   const confirmed = await screen.findByRole('dialog', {
     name: 'Event löschen',
@@ -2749,7 +2881,7 @@ test('an own status is chosen by name, sends its base and shows with its emoji',
       onClose={vi.fn()}
     />,
   );
-  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
   expect(
     screen.getByText('Neue Anfrage', { selector: '.event-status' }),
   ).toBeTruthy();
@@ -2927,7 +3059,7 @@ test('does not suggest actions for cancelled records', async () => {
       onClose={vi.fn()}
     />,
   );
-  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
   expect(screen.queryByText(/Offene Punkte \(/)).toBeNull();
 });
 
@@ -3246,7 +3378,7 @@ for (const projected of [true, false]) {
       fireEvent.change(name, { target: { value: 'Fiktiver neuer Name' } });
       fireEvent.blur(name);
       await screen.findByRole('heading', {
-        name: 'Event: Fiktiver neuer Name',
+        name: 'Fiktiver neuer Name',
       });
       if (projected)
         expect(screen.getByText('Ressourcenkonflikt erfasst')).toBeTruthy();
@@ -3394,7 +3526,7 @@ test('a gone source says so instead of pretending', async () => {
   );
   render(<EventDetails {...nextProps()} />);
   // From the task area the row returns to the record; the note is gone.
-  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
   fireEvent.click(screen.getByRole('button', { name: 'Aufgaben' }));
   fireEvent.click(
     await screen.findByRole('button', { name: 'Zur Quelle: Verlorene Quelle' }),
@@ -3508,7 +3640,7 @@ test('a mail source task opens the message in the mailbox', async () => {
     }),
   );
   render(<EventDetails {...nextProps()} />);
-  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  await screen.findByRole('heading', { name: 'Synthetic detail event' });
   fireEvent.click(screen.getByRole('button', { name: 'Aufgaben' }));
   fireEvent.click(
     await screen.findByRole('button', {

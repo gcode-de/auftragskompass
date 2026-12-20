@@ -125,7 +125,7 @@ test('a note becomes a task with a deliberate date and stays traceable', async (
     exact: true,
   });
   await expect(
-    page.getByRole('heading', { name: 'Event: Fiktive Sommerhochzeit' }),
+    page.getByRole('heading', { name: 'Fiktive Sommerhochzeit' }),
   ).toBeVisible();
   const notes = record.getByRole('region', { name: 'Notizen' });
   await expect(notes.getByText('Rückruf zur Abholung')).toBeVisible();

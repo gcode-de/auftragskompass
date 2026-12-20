@@ -320,6 +320,10 @@ export function EventDetails({
   // names the affected event before anything is deleted.
   const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
   const removeTrigger = useRef<HTMLButtonElement | null>(null);
+  // DESIGN-90 (UX-Review Nr. 42): the rare record actions live in one "Mehr"
+  // menu instead of as free links, so delete no longer sits beside ordinary
+  // actions. The toggle keeps focus when the removal dialog closes.
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   // MAIL-STATUS-01: raised by every send order so the mail list reloads.
   const [mailRevision, setMailRevision] = useState(0);
   const [dispatchRevision, setDispatchRevision] = useState(0);
@@ -1400,7 +1404,11 @@ export function EventDetails({
                   <span className="event-record-time">{schedule}</span>
                 )}
               </p>
-              <h2 ref={heading}>Event: {data.event.name}</h2>
+              {/* DESIGN-90 (UX-Review Nr. 42): the head names the event only;
+                  the "Event:" prefix repeated what the record already is, and
+                  an empty event type stays hidden instead of showing a
+                  placeholder in caps. */}
+              <h2 ref={heading}>{data.event.name}</h2>
               <p className="event-record-facts">
                 <span className="event-status">
                   <span className="event-status-mark" aria-hidden="true" />
@@ -1409,9 +1417,11 @@ export function EventDetails({
                       ?.label ??
                     data.event.status}
                 </span>
-                <span className="event-record-type">
-                  {data.eventType?.name ?? 'Art offen'}
-                </span>
+                {data.eventType && (
+                  <span className="event-record-type">
+                    {data.eventType.name}
+                  </span>
+                )}
                 {cancellationReason && (
                   <span className="event-record-reason">
                     Grund: {cancellationReason}
@@ -1513,31 +1523,84 @@ export function EventDetails({
                 </button>
               ))}
             </nav>
-            <div className="event-record-actions">
-              {/* A copy starts from the stored record, so unsaved edits block
-                it instead of being silently left out. */}
-              {onDuplicate && (
-                <button
-                  type="button"
-                  className="tertiary-action"
-                  disabled={busy || loading || hasRecordChanges()}
-                  onClick={() => onDuplicate(data.event)}
-                >
-                  Event duplizieren
-                </button>
-              )}
+            {/* DESIGN-90 (UX-Review Nr. 42): the rare record actions share one
+                "Mehr" menu instead of sitting as free links, so delete is no
+                longer placed beside ordinary actions. A copy still starts from
+                the stored record, so unsaved edits block it inside the menu. */}
+            <span className="row-menu event-record-menu">
               <button
                 type="button"
+                className="icon-action tier-quiet-icon row-menu-toggle"
+                title="Weitere Aktionen"
+                aria-label="Weitere Aktionen"
+                aria-haspopup="true"
                 ref={removeTrigger}
-                className="tertiary-action danger-link"
-                disabled={
-                  busy || loading || editingDocument || hasRecordChanges()
-                }
-                onClick={openRemoveDialog}
+                {...menuToggleProps('event-record-menu', moreMenuOpen, (open) =>
+                  setMoreMenuOpen(open),
+                )}
               >
-                Event löschen
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="currentColor"
+                >
+                  <circle cx="5" cy="12" r="1.7" />
+                  <circle cx="12" cy="12" r="1.7" />
+                  <circle cx="19" cy="12" r="1.7" />
+                </svg>
               </button>
-            </div>
+              {menuRendered(moreMenuOpen) && (
+                <span
+                  className="popover-menu"
+                  role="group"
+                  aria-label="Event-Aktionen"
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape') return;
+                    event.preventDefault();
+                    setMoreMenuOpen(false);
+                    event.currentTarget.parentElement
+                      ?.querySelector<HTMLElement>('.row-menu-toggle')
+                      ?.focus();
+                  }}
+                  {...menuPanelProps(
+                    'event-record-menu',
+                    moreMenuOpen,
+                    (open) => setMoreMenuOpen(open),
+                  )}
+                >
+                  {moreMenuOpen && onDuplicate && (
+                    <button
+                      type="button"
+                      className="tertiary-action"
+                      disabled={busy || loading || hasRecordChanges()}
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onDuplicate(data.event);
+                      }}
+                    >
+                      Event duplizieren
+                    </button>
+                  )}
+                  {moreMenuOpen && (
+                    <button
+                      type="button"
+                      className="tertiary-action danger-link"
+                      disabled={
+                        busy || loading || editingDocument || hasRecordChanges()
+                      }
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        openRemoveDialog();
+                      }}
+                    >
+                      Event löschen
+                    </button>
+                  )}
+                </span>
+              )}
+            </span>
             {removeDialogOpen && data && (
               <ModalDialog
                 className="form-dialog event-remove-dialog"

@@ -175,7 +175,7 @@ async function open() {
   };
   const view = render(<EventDetails {...props} />);
   await screen.findByRole('heading', {
-    name: 'Event: Fictional record event',
+    name: 'Fictional record event',
     level: 2,
   });
   const panel = screen.getByRole('region', { name: 'Event-Details' });
@@ -194,7 +194,7 @@ test('the record head keeps date, title and status in every work area', async ()
     expect(within(head).getByText(/18:00–20:00 Uhr/)).toBeTruthy();
     expect(
       within(head).getByRole('heading', {
-        name: 'Event: Fictional record event',
+        name: 'Fictional record event',
       }),
     ).toBeTruthy();
     expect(within(head).getByText('Option')).toBeTruthy();

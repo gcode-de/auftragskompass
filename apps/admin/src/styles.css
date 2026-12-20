@@ -4160,27 +4160,15 @@ summary {
   color: var(--muted);
   font-size: 0.875rem;
 }
+/* DESIGN-90 (UX-Review Nr. 42): the event type reads as normal text, not as
+   caps, and stays hidden while it is empty. */
 .event-record-type {
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 0.875rem;
+  color: var(--muted);
 }
 .event-record-place,
 .event-record-reason {
   overflow-wrap: anywhere;
-}
-/* UI-BKP-03: the rare record actions are quiet text links at the foot of
-   the record column - duplicate in the accent, delete in red. */
-.event-record-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  padding-block: 0.5rem;
-}
-.event-record-actions > .tertiary-action {
-  justify-content: flex-start;
-  padding-inline: 0;
 }
 .event-record h3 {
   font-size: 1rem;
@@ -4663,7 +4651,9 @@ summary {
   .event-record-side {
     display: contents;
   }
-  .event-record-actions {
+  /* DESIGN-90 (UX-Review Nr. 42): the record's "Mehr" menu takes the place
+     the free action links had at the foot of the stacked record column. */
+  .event-record-menu {
     order: 1;
     margin-top: 1.5rem;
   }

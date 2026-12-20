@@ -13,7 +13,7 @@ import {
 import { EventPanel } from '../../apps/admin/src/EventPanel.js';
 import { Navigation } from '../../apps/admin/src/Navigation.js';
 import { hasUnsavedChanges } from '../../apps/admin/src/unsaved-changes.js';
-import { openRowMenu } from '../helpers/row-menu.js';
+import { openRecordMenu, openRowMenu } from '../helpers/row-menu.js';
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -492,13 +492,11 @@ test('direct record links hide list controls and an unknown link never keeps an 
     ),
   );
   render(<EventPanel csrfToken="csrf" />);
-  await screen.findByRole('heading', { name: 'Event: Synthetic event' });
+  await screen.findByRole('heading', { name: 'Synthetic event' });
   expect(screen.queryByRole('button', { name: 'Event anlegen' })).toBeNull();
   window.history.replaceState(null, '', '/#event-unlisted');
   fireEvent(window, new HashChangeEvent('hashchange'));
-  expect(
-    screen.queryByRole('heading', { name: 'Event: Synthetic event' }),
-  ).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Synthetic event' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Event anlegen' })).toBeTruthy();
 });
 
@@ -533,12 +531,13 @@ test('the open record duplicates its event and links its contacts', async () => 
     ),
   );
   render(<EventPanel csrfToken="csrf" />);
-  await screen.findByRole('heading', { name: 'Event: Synthetic event' });
+  await screen.findByRole('heading', { name: 'Synthetic event' });
   expect(
     screen
       .getByRole('link', { name: 'Details anzeigen: Fiktive Person' })
       .getAttribute('href'),
   ).toBe('#contact-fictional-contact');
+  await openRecordMenu();
   fireEvent.click(screen.getByRole('button', { name: 'Event duplizieren' }));
   const copy = await screen.findByRole('dialog', { name: /Neues Event/ });
   expect(
@@ -580,16 +579,15 @@ test('confirmed event removal refreshes both lists and reports refresh failures'
     }),
   );
   render(<EventPanel csrfToken="csrf" />);
-  await screen.findByRole('heading', { name: 'Event: Synthetic event' });
+  await screen.findByRole('heading', { name: 'Synthetic event' });
+  await openRecordMenu();
   fireEvent.click(screen.getByRole('button', { name: 'Event löschen' }));
   const dialog = await screen.findByRole('dialog', { name: 'Event löschen' });
   fireEvent.click(
     within(dialog).getByRole('button', { name: 'Event löschen' }),
   );
   await screen.findByText(/Listenaktualisierung fehlgeschlagen/);
-  expect(
-    screen.queryByRole('heading', { name: 'Event: Synthetic event' }),
-  ).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Synthetic event' })).toBeNull();
   expect(window.location.hash).toBe('#events');
 });
 
@@ -668,11 +666,11 @@ test('opening, closing and editing a record returns to the correct list and edit
       name: /Synthetic event/,
     }),
   );
-  await screen.findByRole('heading', { name: 'Event: Synthetic event' });
+  await screen.findByRole('heading', { name: 'Synthetic event' });
   fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
   await vi.waitFor(() =>
     expect(
-      screen.queryByRole('heading', { name: 'Event: Synthetic event' }),
+      screen.queryByRole('heading', { name: 'Synthetic event' }),
     ).toBeNull(),
   );
   const open = screen.getByRole('link', {
@@ -680,16 +678,14 @@ test('opening, closing and editing a record returns to the correct list and edit
   });
   await vi.waitFor(() => expect(document.activeElement).toBe(open));
   fireEvent.click(open);
-  await screen.findByRole('heading', { name: 'Event: Synthetic event' });
+  await screen.findByRole('heading', { name: 'Synthetic event' });
   const detailEdit = screen.getByRole('button', {
     name: 'Stammdaten bearbeiten: Synthetic event',
   });
   expect(detailEdit.getAttribute('title')).toBe('Event bearbeiten');
   expect(detailEdit.textContent).toBe('');
   fireEvent.click(detailEdit);
-  expect(
-    screen.queryByRole('heading', { name: 'Event: Synthetic event' }),
-  ).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Synthetic event' })).toBeNull();
   expect(screen.getByLabelText('Eventname').closest('details')!.open).toBe(
     true,
   );
@@ -749,9 +745,7 @@ test('event rows are direct links and their icon actions stay independent', asyn
     screen.getByRole('button', { name: 'Event bearbeiten: Synthetic event' }),
   );
   expect(window.location.hash).toBe('#events');
-  expect(
-    screen.queryByRole('heading', { name: 'Event: Synthetic event' }),
-  ).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Synthetic event' })).toBeNull();
   expect((screen.getByLabelText('Eventname') as HTMLInputElement).value).toBe(
     'Synthetic event',
   );
@@ -776,7 +770,7 @@ test('event rows are direct links and their icon actions stay independent', asyn
   expect(detailCalls).toBe(0);
   // detail 0 is the keyboard activation shape; Chromium uses a real Enter in E2E.
   expect(clickLink(link, 0)).toBe(false);
-  await screen.findByRole('heading', { name: 'Event: Synthetic event' });
+  await screen.findByRole('heading', { name: 'Synthetic event' });
   expect(detailCalls).toBe(1);
 });
 
@@ -804,7 +798,7 @@ test('global search submitted from an open event record closes the record and sh
       <EventPanel csrfToken="csrf" />
     </>,
   );
-  await screen.findByRole('heading', { name: 'Event: Synthetic event' });
+  await screen.findByRole('heading', { name: 'Synthetic event' });
   fireEvent.click(screen.getByRole('button', { name: 'Suche öffnen' }));
   fireEvent.change(screen.getByLabelText('Globale Suche'), {
     target: { value: 'Synthetic global query' },
@@ -816,7 +810,7 @@ test('global search submitted from an open event record closes the record and sh
   );
   await vi.waitFor(() =>
     expect(
-      screen.queryByRole('heading', { name: 'Event: Synthetic event' }),
+      screen.queryByRole('heading', { name: 'Synthetic event' }),
     ).toBeNull(),
   );
   expect(window.location.hash).toBe('#search');
@@ -1917,7 +1911,7 @@ test('a confirmed resource save stays visible in the list when the parent refres
       name: /Synthetic event/,
     }),
   );
-  await screen.findByRole('heading', { name: 'Event: Synthetic event' });
+  await screen.findByRole('heading', { name: 'Synthetic event' });
   fireEvent.click(screen.getByRole('button', { name: 'Ressourcen' }));
   fireEvent.click(
     await screen.findByLabelText('Synthetic box · Einheit 1 zuweisen'),
@@ -2115,7 +2109,7 @@ test('a newer list revision loads an open event file exactly once on return', as
       }),
     ),
   );
-  await screen.findByRole('heading', { name: 'Event: Synthetic event' });
+  await screen.findByRole('heading', { name: 'Synthetic event' });
   listVersion = 2;
   rowName = 'Synthetic newer event';
   returnToApp();
@@ -2133,7 +2127,7 @@ test('a newer list revision loads an open event file exactly once on return', as
     ),
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic newer event',
+    name: 'Synthetic newer event',
   });
   expect(detailCalls).toBe(2);
   expect(screen.queryByText(/Event-Details konnte nicht geladen/)).toBeNull();
@@ -2879,7 +2873,7 @@ test('the event list carries website options with a quiet origin label and no ex
   const card = await screen.findByRole('region', { name: 'Event-Details' });
   expect(
     await within(card).findByRole('heading', {
-      name: 'Event: Fictional website option',
+      name: 'Fictional website option',
     }),
   ).toBeTruthy();
   expect(within(card).getByText('Kontakt noch offen.')).toBeTruthy();
@@ -3513,7 +3507,7 @@ test('refreshes a changed event list after leaving its record via hash navigatio
   const name = await screen.findByLabelText('Eventname');
   fireEvent.change(name, { target: { value: 'Changed event' } });
   fireEvent.blur(name);
-  await screen.findByRole('heading', { name: 'Event: Changed event' });
+  await screen.findByRole('heading', { name: 'Changed event' });
   const before = listCalls;
   window.location.hash = 'events';
   fireEvent(window, new HashChangeEvent('hashchange'));
@@ -3970,7 +3964,7 @@ test('a later list refresh cannot replace the confirmed open event with an older
   const name = await screen.findByLabelText('Eventname');
   fireEvent.change(name, { target: { value: 'Synthetic changed' } });
   fireEvent.blur(name);
-  await screen.findByRole('heading', { name: 'Event: Synthetic changed' });
+  await screen.findByRole('heading', { name: 'Synthetic changed' });
   await waitFor(() =>
     expect(screen.getByText('Alle Änderungen gespeichert.')).toBeTruthy(),
   );
@@ -4201,7 +4195,7 @@ test('the restore dialog names the event and offers the resources check', async 
     name: 'Ressourcen prüfen',
   });
   fireEvent.click(check);
-  await screen.findByRole('heading', { name: 'Event: Synthetic event' });
+  await screen.findByRole('heading', { name: 'Synthetic event' });
   await waitFor(() =>
     expect(
       screen

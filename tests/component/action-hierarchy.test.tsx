@@ -772,7 +772,7 @@ test('event details keep status save primary and quiet the rest', async () => {
     />,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail',
+    name: 'Synthetic detail',
     level: 2,
   });
   const section = document.querySelector('section')!;

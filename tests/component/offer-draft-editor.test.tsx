@@ -14,6 +14,7 @@ import {
   hasUnsavedChanges,
   installUnsavedNavigationGuard,
 } from '../../apps/admin/src/unsaved-changes.js';
+import { openRecordMenu } from '../helpers/row-menu.js';
 
 afterEach(() => {
   cleanup();
@@ -2479,7 +2480,8 @@ test('the document editor guards event removal, closing and browser navigation',
       onRecordDirtyChange={onRecordDirtyChange}
     />,
   );
-  await screen.findByRole('heading', { name: 'Event: Fiktives Event' });
+  await screen.findByRole('heading', { name: 'Fiktives Event' });
+  await openRecordMenu();
   const remove = screen.getByRole('button', { name: 'Event löschen' });
   expect(remove).toHaveProperty('disabled', false);
   fireEvent.click(screen.getByRole('button', { name: 'Dateien' }));

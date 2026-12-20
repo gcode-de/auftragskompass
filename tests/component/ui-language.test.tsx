@@ -96,7 +96,7 @@ test('visible screens keep one page title and the detail uses Event language', a
   const details = await screen.findByRole('region', { name: 'Event-Details' });
   expect(
     await within(details).findByRole('heading', {
-      name: 'Event: Synthetic event',
+      name: 'Synthetic event',
     }),
   ).toBeTruthy();
   // DESIGN-86: the status select became a named segment group; the

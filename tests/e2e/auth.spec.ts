@@ -4950,7 +4950,7 @@ async function signInScenario(
         '16. Oktober 2026',
       );
       await expect(openRecord.locator('.event-record-head h2')).toHaveText(
-        'Event: Synthetic browser event',
+        'Synthetic browser event',
       );
       await expect(
         openRecord.locator('.event-record-facts .event-status'),
@@ -4979,7 +4979,7 @@ async function signInScenario(
         openRecord.getByRole('region', { name: 'Angebote' }),
       ).toBeVisible();
       await expect(openRecord.locator('.event-record-head h2')).toHaveText(
-        'Event: Synthetic browser event',
+        'Synthetic browser event',
       );
       await openRecord
         .getByRole('button', { name: 'Details', exact: true })
@@ -6151,7 +6151,7 @@ async function signInScenario(
       .click();
     await expect(
       events.getByRole('heading', {
-        name: 'Event: Synthetic browser event',
+        name: 'Synthetic browser event',
         exact: true,
       }),
     ).toBeInViewport();
@@ -6310,7 +6310,7 @@ async function signInScenario(
       events
         .getByRole('region', { name: 'Event-Details', exact: true })
         .getByRole('heading', {
-          name: 'Event: Fictional Future Event',
+          name: 'Fictional Future Event',
           exact: true,
         }),
     ).toBeVisible();
@@ -6357,7 +6357,7 @@ async function signInScenario(
       await expect(dispositionStart).toHaveValue('option');
       await currentRecord
         .getByRole('heading', {
-          name: 'Event: Fictional Future Event',
+          name: 'Fictional Future Event',
           exact: true,
         })
         .scrollIntoViewIfNeeded();
@@ -6367,7 +6367,7 @@ async function signInScenario(
       expect((await recordNav.boundingBox())!.height).toBeLessThan(100);
       await currentRecord
         .getByRole('heading', {
-          name: 'Event: Fictional Future Event',
+          name: 'Fictional Future Event',
           exact: true,
         })
         .click({ trial: true });
@@ -7100,7 +7100,7 @@ async function signInScenario(
     });
     await expect(
       websiteRecord.getByRole('heading', {
-        name: 'Event: Fictional Website Browser',
+        name: 'Fictional Website Browser',
         exact: true,
       }),
     ).toBeVisible();
@@ -7356,7 +7356,7 @@ async function signInScenario(
     );
     await expect(
       websiteRecord.getByRole('heading', {
-        name: 'Event: Fictional Website Browser',
+        name: 'Fictional Website Browser',
         exact: true,
       }),
     ).toBeVisible();

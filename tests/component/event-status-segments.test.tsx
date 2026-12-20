@@ -82,7 +82,7 @@ test('a consequence-free change saves with one click and no save button', async 
     />,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic status event',
+    name: 'Synthetic status event',
   });
   expect(screen.queryByRole('button', { name: 'Status speichern' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Option' }));
@@ -104,7 +104,7 @@ test('a consequential change confirms and cancelling keeps the old status', asyn
     />,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic status event',
+    name: 'Synthetic status event',
   });
   fireEvent.click(screen.getByRole('button', { name: 'Abgesagt' }));
   const dialog = await screen.findByRole('dialog', {
@@ -175,7 +175,7 @@ test('an event without its own state presses the first state of its base', async
       onClose={() => {}}
     />,
   );
-  await screen.findByRole('heading', { name: 'Event: Synthetic status event' });
+  await screen.findByRole('heading', { name: 'Synthetic status event' });
   const group = screen.getByRole('group', { name: 'Status des Events' });
   expect(
     within(group)
@@ -202,7 +202,7 @@ test('the saved state shows at the field', async () => {
     />,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic status event',
+    name: 'Synthetic status event',
   });
   fireEvent.click(screen.getByRole('button', { name: 'Option' }));
   expect(
