@@ -1061,6 +1061,19 @@ zeigt wie BKP013.1 den wirksamen Ort; ein gespeicherter Name hinter
 einem Override tritt nirgends im Überblick zutage. Mockup vom Betreiber
 am 19.12.2026 freigegeben.
 
+### Status ohne eigenen Speichern-Knopf (DESIGN-86, UX-Review Nr. 38)
+
+Der Status steht als Segmentreihe (`role="group"`, je Status eine
+`tertiary-action`-Stufe mit farbigem Punkt) und speichert per Klick wie
+die übrigen Felder – ein Speichermodell in der Eventakte. Nur Wechsel
+mit Reservierungswirkung (Ziel oder Quelle „Gebucht"/„Abgesagt") öffnen
+vorher den Folgen-Dialog „Statuswechsel bestätigen"; Abbrechen lässt den
+alten Status stehen, der Dialog fragt bei „Abgesagt" den Absagegrund ab.
+Der Gespeichert-Zustand erscheint am Feld (`InlineSaveState`,
+DESIGN-41-Muster). Damit löst sich die frühere Statusauswahl mit
+eigenem „Status speichern"-Knopf auf; der TASKS-03-Fokus springt weiter
+auf das gewünschte Segment und der Betreiber bestätigt es mit einem Klick.
+
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 
 Suche → Event und Suche → Kontakt kehren per Browser-Zurück und Tastatur an

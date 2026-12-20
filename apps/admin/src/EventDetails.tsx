@@ -10,6 +10,7 @@ import {
   type DocumentKind,
 } from './TaskActions.js';
 import { Snackbar } from './Snackbar.js';
+import { InlineSaveState } from './InlineSaveState.js';
 import { ModalDialog } from './ModalDialog.js';
 import { WebsiteInquiry } from './WebsiteInquiry.js';
 import { ResourceAssignments } from './ResourceAssignments.js';
@@ -424,8 +425,19 @@ export function EventDetails({
     [refreshDeferred, setRefreshDeferred] = useState(false),
     [reloadWarning, setReloadWarning] = useState(false),
     // QW2: the tenant's cancellation reasons and the status the form shows.
-    [reasons, setReasons] = useState<VenueChoice[]>([]),
-    [statusChoice, setStatusChoice] = useState<string | null>(null);
+    [reasons, setReasons] = useState<VenueChoice[]>([]);
+  // DESIGN-86 (UX-Review Nr. 38): the status segment saves on the click;
+  // only consequential changes confirm first, and cancelling keeps the old
+  // status. The saved state shows at the field (DESIGN-41 pattern).
+  const [statusSaveState, setStatusSaveState] = useState<
+    'saving' | 'saved' | 'error' | undefined
+  >();
+  const [statusConfirm, setStatusConfirm] = useState<{
+    code: string;
+    stateId?: string | undefined;
+    label: string;
+  } | null>(null);
+  const [cancelReasonDraft, setCancelReasonDraft] = useState('');
   // DESIGN-85 (UX-Review Nr. 37): the record opens as an overview; the edit
   // form is a deliberate step and every overview value opens exactly its
   // own field.
@@ -733,9 +745,6 @@ export function EventDetails({
       .catch(() => setReasons([]));
   }, []);
   useEffect(() => {
-    setStatusChoice(null);
-  }, [data?.event.version, epoch]);
-  useEffect(() => {
     if (loading || loadFailed) return;
     if (loadedId.current === id && loadedVersion.current === revision) return;
     // A successful response that still carries an older version must not turn
@@ -901,27 +910,51 @@ export function EventDetails({
     setPointRequest({ point, request });
     setArea(point.area);
   }
-  // TASKS-03: the status choice is prefilled and focused; saving stays with
-  // the operator.
+  // TASKS-03/DESIGN-86: the requested status choice is focused on the
+  // segments; the operator confirms it with one click. Consequential changes
+  // confirm in the dialog, so saving is no longer a separate step.
   useEffect(() => {
-    const select = record.current?.querySelector<HTMLSelectElement>(
-      'select[name="status"]',
-    );
-    if (!statusRequest || !select || select.disabled) return;
-    if (
-      Array.from(select.options).some(
-        (option) => option.value === statusRequest.status,
+    if (!statusRequest) return;
+    record.current
+      ?.querySelector<HTMLButtonElement>(
+        '.event-status-segments [data-status-choice="' +
+          statusRequest.status +
+          '"]',
       )
-    ) {
-      select.value = statusRequest.status;
-      setStatusChoice(statusRequest.status);
-      dirty.current = true;
-      legacyChanged();
-    }
+      ?.focus();
     setStatusRequest(null);
-    select.focus();
   });
-  async function saveStatus(form: HTMLFormElement) {
+  // DESIGN-86: a click on a segment saves at once; only changes with
+  // reservation effect (to or from "booked"/"cancelled") confirm first.
+  function chooseStatus(choice: {
+    code: string;
+    stateId?: string | undefined;
+    label: string;
+  }) {
+    if (!data || busy || loading) return;
+    const current = data.event.status;
+    if (choice.code === current) return;
+    setStatusSaveState(undefined);
+    setStatusResourceCorrection(false);
+    if (
+      choice.code === 'booked' ||
+      choice.code === 'cancelled' ||
+      current === 'booked' ||
+      current === 'cancelled'
+    ) {
+      setStatusConfirm(choice);
+      setCancelReasonDraft(data.event.cancellationReasonId ?? '');
+      return;
+    }
+    void saveStatus({ status: choice.code, stateId: choice.stateId });
+  }
+  // DESIGN-86 (UX-Review Nr. 38): the status saves like every other field –
+  // the segments hand their choice straight to this versioned save.
+  async function saveStatus(choice: {
+    status: string;
+    stateId?: string | undefined;
+    cancellationReasonId?: string;
+  }) {
     if (
       saving.current ||
       statusUncertainRef.current ||
@@ -934,15 +967,17 @@ export function EventDetails({
     saving.current = true;
     ++loadSequence.current;
     setStatusResourceCorrection(false);
+    setStatusSaveState('saving');
     legacyChanged();
     setBusy(true);
     setMessage('');
     try {
-      const values = new FormData(form),
-        // STATUS-01: a chosen tenant status names its base status too.
-        chosen = states.find((state) => state.id === values.get('stateId')),
-        status = chosen?.baseStatus ?? String(values.get('status')),
-        reason = String(values.get('cancellationReasonId') ?? '');
+      // STATUS-01: a chosen tenant status names its base status too.
+      const chosen = choice.stateId
+        ? states.find((state) => state.id === choice.stateId)
+        : undefined;
+      const status = chosen?.baseStatus ?? choice.status;
+      const reason = String(choice.cancellationReasonId ?? '');
       const response = await fetch('/api/v1/events/' + id, {
         method: 'PUT',
         headers: {
@@ -960,6 +995,7 @@ export function EventDetails({
         }),
       });
       if (!response.ok) {
+        setStatusSaveState('error');
         const error = (await response.json()) as { error: string };
         const uncertain =
           response.status >= 500 ||
@@ -1002,6 +1038,7 @@ export function EventDetails({
       adoptExternal(canonicalEventRow(row));
       // The PUT is confirmed; report it before reloading so a failing GET is
       // never mistaken for a failed save.
+      setStatusSaveState('saved');
       setMessage('Status gespeichert.');
       if (statusTask.current?.status === status) {
         void completeTaskAction(statusTask.current.taskId, csrfToken);
@@ -1019,6 +1056,7 @@ export function EventDetails({
       statusUncertainRef.current = true;
       setStatusUncertain(true);
       setStatusResourceCorrection(false);
+      setStatusSaveState('error');
       dirty.current = true;
       setMessage(
         'Verbindung fehlgeschlagen. Aktuellen Stand vor einem erneuten Versuch laden.',
@@ -1763,13 +1801,14 @@ export function EventDetails({
                         }}
                       />
                     )}
-                    <form
-                      key={data.event.version + ':' + epoch}
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void saveStatus(event.currentTarget);
-                      }}
-                    >
+                    {/* DESIGN-86 (UX-Review Nr. 38): das Statussegment
+                        speichert per Klick wie die übrigen Felder; nur
+                        Wechsel mit Reservierungswirkung bestätigen vorher.
+                        Das Form ist rein strukturelle Hülle für die
+                        Grid-Platzierung und den Fieldset-Zustand; einen
+                        Submit-Knopf gibt es nicht mehr – die Segmente
+                        speichern per Klick. */}
+                    <form>
                       <fieldset
                         disabled={
                           busy ||
@@ -1782,83 +1821,85 @@ export function EventDetails({
                       >
                         <legend>Status ändern</legend>
                         {/* UI-BKP-03: Bookitup's status choice with its
-                            coloured dot, following the current choice. */}
-                        <label
+                          coloured dot, following the current choice. */}
+                        <div
                           className="event-status-field"
-                          data-status={statusChoice ?? data.event.status}
+                          data-status={data.event.status}
                         >
-                          Status des Events
-                          <span className="event-status-choice">
-                            <span
-                              className="event-status-dot"
-                              aria-hidden="true"
-                            />
-                            {states.length ? (
-                              <select
-                                name="stateId"
-                                defaultValue={
-                                  (
-                                    states.find(
-                                      (state) =>
-                                        state.id === data.event.stateId,
-                                    ) ??
-                                    states.find(
-                                      (state) =>
-                                        state.baseStatus === data.event.status,
-                                    )
-                                  )?.id
-                                }
-                                onChange={(event) => {
-                                  const value = event.currentTarget.value;
-                                  setStatusResourceCorrection(false);
-                                  setStatusChoice(
-                                    states.find((state) => state.id === value)
-                                      ?.baseStatus ?? null,
-                                  );
-                                  dirty.current = true;
-                                  legacyChanged();
-                                }}
-                              >
-                                {states.map((state) => (
-                                  <option key={state.id} value={state.id}>
-                                    {state.emoji ? state.emoji + ' ' : ''}
-                                    {state.name}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              <select
-                                name="status"
-                                defaultValue={data.event.status}
-                                onChange={(event) => {
-                                  setStatusResourceCorrection(false);
-                                  setStatusChoice(event.currentTarget.value);
-                                  dirty.current = true;
-                                  legacyChanged();
-                                }}
-                              >
-                                {statuses.map((status) => (
-                                  <option key={status.code} value={status.code}>
-                                    {status.label}
-                                  </option>
-                                ))}
-                              </select>
-                            )}
+                          <span className="event-status-label">
+                            Status des Events
                           </span>
-                        </label>
-                        {(statusChoice ?? data.event.status) ===
-                          'cancelled' && (
+                          <span
+                            className="event-status-segments"
+                            role="group"
+                            aria-label="Status des Events"
+                          >
+                            {(states.length
+                              ? states.map((state) => ({
+                                  code: state.baseStatus,
+                                  stateId: state.id,
+                                  label:
+                                    (state.emoji ? state.emoji + ' ' : '') +
+                                    state.name,
+                                }))
+                              : statuses.map((status) => ({
+                                  code: status.code,
+                                  stateId: undefined,
+                                  label: status.label,
+                                }))
+                            ).map((choice) => (
+                              <button
+                                key={choice.stateId ?? choice.code}
+                                type="button"
+                                className="tertiary-action status-segment"
+                                data-status={choice.code}
+                                data-status-choice={choice.code}
+                                aria-pressed={
+                                  choice.stateId
+                                    ? choice.stateId === data.event.stateId
+                                    : choice.code === data.event.status
+                                }
+                                onClick={() => chooseStatus(choice)}
+                              >
+                                <span
+                                  className="event-status-dot"
+                                  aria-hidden="true"
+                                />
+                                {choice.label}
+                              </button>
+                            ))}
+                          </span>
+                          <InlineSaveState state={statusSaveState} />
+                        </div>
+                      </fieldset>
+                    </form>
+                    {statusConfirm && data && (
+                      <ModalDialog
+                        className="form-dialog event-status-dialog"
+                        aria-labelledby="event-status-dialog-title"
+                        busy={busy}
+                        onDismiss={() => setStatusConfirm(null)}
+                      >
+                        <header className="form-dialog-header">
+                          <h2 id="event-status-dialog-title">
+                            Statuswechsel bestätigen
+                          </h2>
+                        </header>
+                        <p>
+                          {statusConfirm.code === 'cancelled'
+                            ? 'Das Event wird abgesagt. Aktive Ressourcenreservierungen werden freigegeben.'
+                            : statusConfirm.code === 'booked'
+                              ? 'Das Event wird als gebucht bestätigt. Zugewiesene Ressourcen werden für den Termin reserviert.'
+                              : 'Der Wechsel verlässt den Status mit Reservierungswirkung. Bitte die Ressourcenzuweisungen prüfen.'}
+                        </p>
+                        {statusConfirm.code === 'cancelled' && (
                           <label>
                             Absagegrund
                             <select
-                              name="cancellationReasonId"
-                              defaultValue={
-                                data.event.cancellationReasonId ?? ''
+                              value={cancelReasonDraft}
+                              onChange={(event) =>
+                                setCancelReasonDraft(event.currentTarget.value)
                               }
-                              onChange={() => {
-                                dirty.current = true;
-                                legacyChanged();
-                              }}
                             >
                               <option value="">Kein Grund angegeben</option>
                               {reasons
@@ -1878,11 +1919,32 @@ export function EventDetails({
                             </select>
                           </label>
                         )}
-                        <button className="primary-action">
-                          Status speichern
-                        </button>
-                      </fieldset>
-                    </form>
+                        <div className="form-dialog-footer">
+                          <button
+                            type="button"
+                            className="secondary-action"
+                            onClick={() => setStatusConfirm(null)}
+                          >
+                            Abbrechen
+                          </button>
+                          <button
+                            type="button"
+                            className="primary-action"
+                            onClick={() => {
+                              const confirmed = statusConfirm;
+                              setStatusConfirm(null);
+                              void saveStatus({
+                                status: confirmed.code,
+                                stateId: confirmed.stateId,
+                                cancellationReasonId: cancelReasonDraft,
+                              });
+                            }}
+                          >
+                            Status bestätigen
+                          </button>
+                        </div>
+                      </ModalDialog>
+                    )}
                     {statusResourceCorrection && (
                       <button
                         type="button"

@@ -788,10 +788,10 @@ test('event details keep status save primary and quiet the rest', async () => {
   const frames = Array.from(overview.children).filter((child) =>
     child.querySelector('button.primary-action, button.tier-primary-icon'),
   );
-  // Event-Details deliberately keeps two primaries in separate frames: "Status
-  // speichern" owns the status form, "Entwurf anlegen" owns the offers section.
-  // The durable rule is the ceiling per frame, so a future section cannot break
-  // the contract merely by existing.
+  // DESIGN-86: the status form no longer carries a primary; the remaining
+  // frame with a primary is the offers section (its own surface, asserted in
+  // the next test). The durable rule is the ceiling per frame, so a future
+  // section cannot break the contract merely by existing.
   expect(frames.length).toBeGreaterThan(0);
   for (const frame of frames) expectAtMostOnePrimary(frame, 'Event-Details');
   const navigation = section.querySelector('.record-navigation')!;
@@ -801,9 +801,15 @@ test('event details keep status save primary and quiet the rest', async () => {
         control.getAttribute('class')?.includes('nav-action'),
       'record navigation marks its current section and keeps a quiet tier',
     ).toBe(true);
-  expect(tier(screen.getByRole('button', { name: 'Status speichern' }))).toBe(
-    'primary-action',
-  );
+  // DESIGN-86: the status frame saves through its segments and stays a quiet
+  // tier; the consequential change confirms in a dialog whose "Status
+  // bestätigen" owns the primary there. The frame itself carries none.
+  const statusForm = section
+    .querySelector('.event-status-field')!
+    .closest('form')!;
+  expect(primaryLabels(statusForm)).toEqual([]);
+  for (const segment of Array.from(statusForm.querySelectorAll('button')))
+    expect(tier(segment)).toBe('tertiary-action');
   expect(tier(screen.getByRole('button', { name: 'Zurück' }))).toBe(
     'tertiary-action',
   );

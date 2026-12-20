@@ -33,6 +33,34 @@ const statuses = [
   { code: 'option', label: 'Option' },
   { code: 'booked', label: 'Gebucht' },
 ];
+// DESIGN-86 (UX-Review Nr. 38): the status saves from its segment buttons,
+// whose accessible names are the status labels. Consequential choices open
+// the confirmation dialog first; fireEvent flushes React synchronously, so
+// the dialog is queryable right after the click.
+const statusLabels: Record<string, string> = {
+  inquiry: 'Anfrage',
+  option: 'Option',
+  booked: 'Gebucht',
+  cancelled: 'Abgesagt',
+};
+function statusSegment(code: string) {
+  return screen.getByRole<HTMLButtonElement>('button', {
+    name: statusLabels[code]!,
+  });
+}
+function chooseStatus(code: string) {
+  fireEvent.click(statusSegment(code));
+  const dialog = screen.queryByRole('dialog', {
+    name: 'Statuswechsel bestätigen',
+  });
+  if (dialog)
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Status bestätigen' }),
+    );
+}
+function statusFieldset(): HTMLFieldSetElement {
+  return statusSegment('inquiry').closest('fieldset')! as HTMLFieldSetElement;
+}
 const event = {
   id: 'synthetic-event',
   version: 1,
@@ -80,11 +108,19 @@ const detail = {
     {
       id: '1',
       kind: 'created',
-      eventVersion: null,
+      eventVersion: null as number | null,
       occurredAt: '2026-10-15T12:00:00Z',
       description: 'Event angelegt.',
     },
-  ],
+  ] as {
+    id: string;
+    kind: string;
+    // UI-BKP-03: a status_changed entry names the status it moves to.
+    nextStatus?: string | null;
+    eventVersion: number | null;
+    occurredAt: string;
+    description: string;
+  }[],
 };
 test('keeps a removed historical contact readable without a dead record link', async () => {
   vi.stubGlobal(
@@ -298,22 +334,27 @@ test('cancelling an event saves the chosen reason and shows it in the head', asy
   );
   await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
   expect(screen.queryByLabelText('Absagegrund')).toBeNull();
-  // A late second load re-keys the form; choose again until the choice holds.
-  const picker = await waitFor(() => {
-    fireEvent.change(screen.getByLabelText('Status des Events'), {
-      target: { value: 'cancelled' },
-    });
-    return screen.getByLabelText('Absagegrund') as HTMLSelectElement;
+  // DESIGN-86: cancelling is consequential, so the segment opens the
+  // confirmation with its reason choice instead of a form draft.
+  fireEvent.click(screen.getByRole('button', { name: 'Abgesagt' }));
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Statuswechsel bestätigen',
   });
   // An archived reason is offered only when the event already carries it.
   await waitFor(() =>
-    expect(Array.from(picker.options).map((option) => option.text)).toEqual([
-      'Kein Grund angegeben',
-      'Preis',
-    ]),
+    expect(
+      Array.from(
+        (within(dialog).getByLabelText('Absagegrund') as HTMLSelectElement)
+          .options,
+      ).map((option) => option.text),
+    ).toEqual(['Kein Grund angegeben', 'Preis']),
   );
-  fireEvent.change(picker, { target: { value: 'reason-price' } });
-  fireEvent.submit(picker.closest('form')!);
+  fireEvent.change(within(dialog).getByLabelText('Absagegrund'), {
+    target: { value: 'reason-price' },
+  });
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Status bestätigen' }),
+  );
   await screen.findByText('Status gespeichert.');
   const body = JSON.parse(
     String(fetcher.mock.calls.find(([, options]) => options)?.[1]?.body),
@@ -325,12 +366,12 @@ test('cancelling an event saves the chosen reason and shows it in the head', asy
   expect(await screen.findByText('Grund: Preis')).toBeTruthy();
 
   // Leaving the status sends no reason; the server clears it.
-  fireEvent.change(screen.getByLabelText('Status des Events'), {
-    target: { value: 'option' },
-  });
+  fireEvent.click(screen.getByRole('button', { name: 'Option' }));
   expect(screen.queryByLabelText('Absagegrund')).toBeNull();
-  fireEvent.submit(
-    screen.getByRole('button', { name: 'Status speichern' }).closest('form')!,
+  fireEvent.click(
+    within(
+      screen.getByRole('dialog', { name: 'Statuswechsel bestätigen' }),
+    ).getByRole('button', { name: 'Status bestätigen' }),
   );
   await waitFor(() =>
     expect(fetcher.mock.calls.filter(([, options]) => options)).toHaveLength(2),
@@ -350,13 +391,18 @@ test('a stored archived reason stays selectable and an unknown list reads as non
   });
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: string) =>
-      url === '/api/v1/master-data/cancellation_reason'
-        ? Response.json([
-            { id: 'reason-old', name: 'Alter Grund', state: 'archived' },
-          ])
-        : Response.json(fresh),
-    ),
+    vi.fn(async (url: string, options?: RequestInit) => {
+      if (url === '/api/v1/master-data/cancellation_reason')
+        return Response.json([
+          { id: 'reason-old', name: 'Alter Grund', state: 'archived' },
+        ]);
+      if (options) {
+        Object.assign(fresh.event, JSON.parse(String(options.body)));
+        fresh.event.version += 1;
+        return Response.json(fresh.event);
+      }
+      return Response.json(fresh);
+    }),
   );
   render(
     <EventDetails
@@ -369,7 +415,22 @@ test('a stored archived reason stays selectable and an unknown list reads as non
     />,
   );
   expect(await screen.findByText('Grund: Alter Grund')).toBeTruthy();
-  const picker = screen.getByLabelText('Absagegrund') as HTMLSelectElement;
+  // DESIGN-86: the reason choice lives in the cancellation confirmation;
+  // stepping out of cancelled and back re-opens it with the stored reason.
+  fireEvent.click(screen.getByRole('button', { name: 'Option' }));
+  fireEvent.click(
+    within(
+      screen.getByRole('dialog', { name: 'Statuswechsel bestätigen' }),
+    ).getByRole('button', { name: 'Status bestätigen' }),
+  );
+  await screen.findByText('Status gespeichert.');
+  fireEvent.click(screen.getByRole('button', { name: 'Abgesagt' }));
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Statuswechsel bestätigen',
+  });
+  const picker = within(dialog).getByLabelText(
+    'Absagegrund',
+  ) as HTMLSelectElement;
   expect(picker.value).toBe('reason-old');
   expect(picker.selectedOptions[0]!.text).toBe('Alter Grund (archiviert)');
   cleanup();
@@ -394,9 +455,15 @@ test('a stored archived reason stays selectable and an unknown list reads as non
   );
   await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
   expect(screen.queryByText(/^Grund:/)).toBeNull();
+  // DESIGN-86: the picker only exists in the cancellation confirmation, so
+  // an unknown list is read as none there instead of at a standing field.
+  fireEvent.click(screen.getByRole('button', { name: 'Abgesagt' }));
+  const none = await screen.findByRole('dialog', {
+    name: 'Statuswechsel bestätigen',
+  });
   expect(
     Array.from(
-      (screen.getByLabelText('Absagegrund') as HTMLSelectElement).options,
+      (within(none).getByLabelText('Absagegrund') as HTMLSelectElement).options,
     ).map((option) => option.text),
   ).toEqual(['Kein Grund angegeben']);
 });
@@ -444,16 +511,11 @@ test('event details collect contacts, venue, notes and activities and save statu
   ).toBeTruthy();
   // UI-PARITY-02: the logbook belongs to the details like in Bookitup.
   expect(screen.getByText(/Event angelegt\./)).toBeTruthy();
-  fireEvent.change(screen.getByLabelText('Status des Events'), {
-    target: { value: 'booked' },
-  });
-  expect(
-    (screen.getByLabelText('Status des Events') as HTMLSelectElement)
-      .selectedOptions[0]!.disabled,
-  ).toBe(false);
-  fireEvent.submit(
-    screen.getByRole('button', { name: 'Status speichern' }).closest('form')!,
-  );
+  // DESIGN-86: the segment is selectable and shows the current choice;
+  // booking is consequential, so the click confirms before the save.
+  expect(statusSegment('booked').disabled).toBe(false);
+  expect(statusSegment('inquiry').getAttribute('aria-pressed')).toBe('true');
+  chooseStatus('booked');
   await screen.findByText('Status gespeichert.');
   expect(changed).toHaveBeenCalledOnce();
   expect(fetcher).toHaveBeenCalledWith(
@@ -506,24 +568,19 @@ test('a resource rejection keeps a status draft retryable without a server reloa
       onClose={() => {}}
     />,
   );
-  const status = (await screen.findByLabelText(
-    'Status des Events',
-  )) as HTMLSelectElement;
-  fireEvent.change(status, { target: { value: 'booked' } });
-  const save = () =>
-    fireEvent.submit(
-      screen.getByRole('button', { name: 'Status speichern' }).closest('form')!,
-    );
-  save();
+  await screen.findByLabelText('Status des Events');
+  // DESIGN-86: the correctable rejection keeps the choice retryable; the
+  // segment click re-opens the confirmation instead of a form submit.
+  chooseStatus('booked');
   await screen.findByText(/Die Ressourcenzuweisung kollidiert/);
-  expect(status.disabled).toBe(false);
+  expect(statusFieldset().disabled).toBe(false);
   expect(
     fetcher.mock.calls.filter(
       ([url, options]) => url === '/api/v1/events/synthetic-event' && !options,
     ),
   ).toHaveLength(1);
 
-  save();
+  chooseStatus('booked');
   await screen.findByText('Status gespeichert.');
   const writes = fetcher.mock.calls.filter(
     ([, options]) => options?.method === 'PUT',
@@ -600,13 +657,10 @@ test('a rejected booking can discard only its status draft, correct resources, a
       onRecordDirtyChange={dirty}
     />,
   );
-  const status = (await screen.findByLabelText(
-    'Status des Events',
-  )) as HTMLSelectElement;
-  fireEvent.change(status, { target: { value: 'booked' } });
-  fireEvent.submit(
-    screen.getByRole('button', { name: 'Status speichern' }).closest('form')!,
-  );
+  await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
+  // DESIGN-86: the booked segment saves through its confirmation; the
+  // correctable rejection offers the discard-and-correct route.
+  chooseStatus('booked');
   await screen.findByText(/Die Ressourcenzuweisung kollidiert/);
   fireEvent.click(
     screen.getByRole('button', {
@@ -621,9 +675,13 @@ test('a rejected booking can discard only its status draft, correct resources, a
       .getByRole('button', { name: 'Ressourcen' })
       .getAttribute('aria-current'),
   ).toBe('location');
+  // DESIGN-86: the status draft is gone; the reloaded record shows the
+  // server status on its segments instead of a select value.
   expect(
-    (screen.getByLabelText('Status des Events') as HTMLSelectElement).value,
-  ).toBe('inquiry');
+    document
+      .querySelector('.event-status-segments [data-status-choice="inquiry"]')!
+      .getAttribute('aria-pressed'),
+  ).toBe('true');
   expect(dirty).toHaveBeenLastCalledWith(false);
 
   const checkboxA = await screen.findByLabelText(
@@ -649,12 +707,9 @@ test('a rejected booking can discard only its status draft, correct resources, a
   ]);
 
   fireEvent.click(screen.getByRole('button', { name: 'Details' }));
-  fireEvent.change(screen.getByLabelText('Status des Events'), {
-    target: { value: 'booked' },
-  });
-  fireEvent.submit(
-    screen.getByRole('button', { name: 'Status speichern' }).closest('form')!,
-  );
+  // DESIGN-86: the booking is consequential, so the segment click confirms
+  // before the versioned save.
+  chooseStatus('booked');
   await screen.findByText('Status gespeichert.');
   const allWrites = fetcher.mock.calls.filter(
     ([, options]) => options?.method === 'PUT',
@@ -693,26 +748,20 @@ test('event detail errors preserve loaded data and allow retries', async () => {
   );
   await screen.findByText('Ohne Datum');
   await screen.findByText('Noch keine Aktivitäten.');
-  const statusSelect = screen.getByLabelText(
-    'Status des Events',
-  ) as HTMLSelectElement;
-  fireEvent.change(statusSelect, { target: { value: 'option' } });
+  // DESIGN-86: the segment saves on the click; correctable rejections keep
+  // the shown server status and the retry route, so each retry is a click.
   for (const [code, text] of [
     ['invalid', /Status konnte nicht gespeichert/],
     ['import_review_required', /Ungeprüfte Bestandszusagen zuerst/],
   ] as const) {
     error = code;
-    fireEvent.submit(
-      screen.getByRole('button', { name: 'Status speichern' }).closest('form')!,
-    );
+    fireEvent.click(statusSegment('option'));
     await screen.findByText(text);
-    expect(statusSelect.value).toBe('option');
+    expect(statusSegment('inquiry').getAttribute('aria-pressed')).toBe('true');
     error = 'invalid';
   }
   fetcher.mockRejectedValue(Error('offline'));
-  fireEvent.submit(
-    screen.getByRole('button', { name: 'Status speichern' }).closest('form')!,
-  );
+  fireEvent.click(statusSegment('option'));
   await screen.findByText(/Verbindung fehlgeschlagen/);
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
   returnToApp();
@@ -779,12 +828,8 @@ test.each([
     />,
   );
   await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
-  fireEvent.change(screen.getByLabelText('Status des Events'), {
-    target: { value: 'booked' },
-  });
-  fireEvent.submit(
-    screen.getByRole('button', { name: 'Status speichern' }).closest('form')!,
-  );
+  // DESIGN-86: the booked segment saves through its confirmation.
+  chooseStatus('booked');
   await screen.findByText(message);
 });
 
@@ -853,14 +898,10 @@ test('a confirmed status save is reported even when the reload fails and can be 
     name: 'Event: Synthetic detail event',
   });
   failGet = true;
-  fireEvent.change(screen.getByLabelText('Status des Events'), {
-    target: { value: 'option' },
-  });
-  const form = screen
-    .getByRole('button', { name: 'Status speichern' })
-    .closest('form')!;
-  fireEvent.submit(form);
-  fireEvent.submit(form);
+  // DESIGN-86: two clicks on the segment must not double the save; the busy
+  // guard holds the place the disabled submit button used to hold.
+  fireEvent.click(statusSegment('option'));
+  fireEvent.click(statusSegment('option'));
   await screen.findByText('Status gespeichert.');
   await screen.findByText(/Event-Details konnten nicht neu geladen werden/);
   expect(puts).toBe(1);
@@ -924,12 +965,16 @@ test('a slower older event file response never overwrites the newer state', asyn
 
 test('a retry keeps a dirty status selection until discarding it is confirmed', async () => {
   let failGet = false,
+    failPut = false,
     gets = 0,
     server = { ...event, version: 1 };
   const changed = vi.fn().mockResolvedValue(undefined);
   const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
     if (url === '/api/v1/events/synthetic-event' && !options) gets += 1;
     if (options) {
+      // DESIGN-86: a failing save now carries the unsaved role the status
+      // draft had - it leaves the record dirty and blocked.
+      if (failPut) return Response.json({ error: 'conflict' }, { status: 409 });
       server = {
         ...server,
         ...JSON.parse(String(options.body)),
@@ -954,18 +999,16 @@ test('a retry keeps a dirty status selection until discarding it is confirmed', 
   await screen.findByRole('heading', {
     name: 'Event: Synthetic detail event',
   });
-  const select = () =>
-    screen.getByLabelText('Status des Events') as HTMLSelectElement;
   failGet = true;
-  fireEvent.change(select(), { target: { value: 'option' } });
-  fireEvent.submit(
-    screen.getByRole('button', { name: 'Status speichern' }).closest('form')!,
-  );
+  chooseStatus('option');
   await screen.findByText('Status gespeichert.');
   await screen.findByText(/Event-Details konnten nicht neu geladen werden/);
-  // A second, still unsaved choice made after the failed reload must survive a
-  // declined retry and must not be submitted against an unseen version.
-  fireEvent.change(select(), { target: { value: 'inquiry' } });
+  // DESIGN-86: the status draft is gone; a following failed save leaves the
+  // record dirty and blocked. That state must survive a declined retry and
+  // must not be saved against an unseen version.
+  failPut = true;
+  fireEvent.click(statusSegment('inquiry'));
+  await screen.findByText(/Inzwischen geändert/);
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   const requests = gets;
   fireEvent.click(
@@ -975,7 +1018,7 @@ test('a retry keeps a dirty status selection until discarding it is confirmed', 
     'Ungespeicherte Eingaben verwerfen und neu laden?',
   );
   expect(gets).toBe(requests);
-  expect(select().value).toBe('inquiry');
+  expect(statusFieldset().disabled).toBe(true);
   await screen.findByText(/Event-Details konnten nicht neu geladen werden/);
   failGet = false;
   confirm.mockReturnValue(true);
@@ -988,12 +1031,21 @@ test('a retry keeps a dirty status selection until discarding it is confirmed', 
     ).toBeNull(),
   );
   expect(gets).toBe(requests + 1);
-  expect(select().value).toBe('option');
-  expect(changed).toHaveBeenCalledOnce();
-  fireEvent.change(select(), { target: { value: 'inquiry' } });
-  fireEvent.submit(
-    screen.getByRole('button', { name: 'Status speichern' }).closest('form')!,
+  // The confirmed server version is adopted: the field follows it.
+  await waitFor(() =>
+    expect(statusSegment('option').getAttribute('aria-pressed')).toBe('true'),
   );
+  expect(changed).toHaveBeenCalledOnce();
+  // Reconciliation clears the failed save, then a further status save runs
+  // against the adopted version.
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Serverstand prüfen und Eingaben verwerfen',
+    }),
+  );
+  await waitFor(() => expect(statusFieldset().disabled).toBe(false));
+  failPut = false;
+  fireEvent.click(statusSegment('inquiry'));
   await screen.findByText('Status gespeichert.');
   const puts = fetcher.mock.calls.filter(([, options]) => options);
   expect(JSON.parse(String(puts.at(-1)![1]!.body))).toMatchObject({
@@ -1003,9 +1055,13 @@ test('a retry keeps a dirty status selection until discarding it is confirmed', 
 });
 
 test('a clean detail refreshes on return, while a dirty detail defers without a background confirmation', async () => {
+  let failPut = false;
   let server = { ...event, version: 1 };
   const fetcher = vi.fn(async (_url: string, options?: RequestInit) => {
     if (options) {
+      // DESIGN-86: a failing save now carries the unsaved role the status
+      // draft had in the deferred-refresh check.
+      if (failPut) return Response.json({ error: 'conflict' }, { status: 409 });
       server = {
         ...server,
         ...JSON.parse(String(options.body)),
@@ -1039,18 +1095,26 @@ test('a clean detail refreshes on return, while a dirty detail defers without a 
   await vi.waitFor(() =>
     expect(detailLoads(fetcher)).toBeGreaterThanOrEqual(loads + 1),
   );
-  fireEvent.change(screen.getByLabelText('Status des Events'), {
-    target: { value: 'option' },
-  });
+  // DESIGN-86: the segment saves on the click and is guarded while the
+  // background reload still runs; wait for the record to settle first.
+  await waitFor(() =>
+    expect(
+      document.querySelector('.event-record')!.getAttribute('aria-busy'),
+    ).toBe('false'),
+  );
+  // DESIGN-86: the status draft is gone; a failing status save now leaves
+  // the record dirty for the deferred-refresh check.
+  failPut = true;
+  fireEvent.click(statusSegment('option'));
+  await screen.findByText(/Inzwischen geändert/);
   server = { ...server, name: 'Synthetic newer detail', version: 2 };
   const dirtyLoads = detailLoads(fetcher);
   view.rerender(<EventDetails {...props} revision={2} />);
   await screen.findByText(/Aktualisierung steht aus/);
   expect(detailLoads(fetcher)).toBe(dirtyLoads);
   expect(confirm).not.toHaveBeenCalled();
-  expect(
-    (screen.getByLabelText('Status des Events') as HTMLSelectElement).value,
-  ).toBe('option');
+  // The blocked field stays blocked: the deferred refresh left it alone.
+  expect(statusFieldset().disabled).toBe(true);
   confirm.mockReturnValue(true);
   fireEvent.click(
     screen.getByRole('button', {
@@ -1060,12 +1124,15 @@ test('a clean detail refreshes on return, while a dirty detail defers without a 
   await screen.findByRole('heading', {
     name: 'Event: Synthetic newer detail',
   });
-  fireEvent.change(screen.getByLabelText('Status des Events'), {
-    target: { value: 'inquiry' },
-  });
-  fireEvent.submit(
-    screen.getByRole('button', { name: 'Status speichern' }).closest('form')!,
+  // The failed save still needs reconciliation before a new status save.
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Serverstand prüfen und Eingaben verwerfen',
+    }),
   );
+  await waitFor(() => expect(statusFieldset().disabled).toBe(false));
+  failPut = false;
+  chooseStatus('option');
   await screen.findByText('Status gespeichert.');
   const puts = fetcher.mock.calls.filter(([, options]) => options);
   expect(JSON.parse(String(puts.at(-1)![1]!.body))).toMatchObject({
@@ -1272,9 +1339,13 @@ test('home links ask before discarding a dirty event detail and cancel keeps rou
   expect(confirm).not.toHaveBeenCalled();
   window.history.replaceState(null, '', '/#event-synthetic');
   fireEvent(window, new HashChangeEvent('hashchange'));
-  const status = () =>
-    screen.getByLabelText('Status des Events') as HTMLSelectElement;
-  fireEvent.change(status(), { target: { value: 'option' } });
+  // DESIGN-86: the status draft is gone; an unfinished metadata edit now
+  // carries the unsaved state that guards the navigation.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Alle Angaben bearbeiten' }),
+  );
+  const name = (await screen.findByLabelText('Eventname')) as HTMLInputElement;
+  fireEvent.change(name, { target: { value: 'Unfinished' } });
   for (const link of [brand, title]) {
     confirm.mockClear();
     expect(clickLink(link)).toBe(true);
@@ -1282,7 +1353,7 @@ test('home links ask before discarding a dirty event detail and cancel keeps rou
       'Ungespeicherte Eingaben verwerfen und zur Eventübersicht wechseln?',
     );
     expect(window.location.hash).toBe('#event-synthetic');
-    expect(status().value).toBe('option');
+    expect(name.value).toBe('Unfinished');
   }
   confirm.mockReturnValue(true);
   expect(clickLink(title)).toBe(false);
@@ -1311,9 +1382,13 @@ test('global search asks before leaving a dirty event detail', async () => {
   await screen.findByRole('heading', {
     name: 'Event: Synthetic detail event',
   });
-  fireEvent.change(screen.getByLabelText('Status des Events'), {
-    target: { value: 'option' },
-  });
+  // DESIGN-86: the status draft is gone; an unfinished metadata edit now
+  // carries the unsaved state that guards the search navigation.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Alle Angaben bearbeiten' }),
+  );
+  const name = (await screen.findByLabelText('Eventname')) as HTMLInputElement;
+  fireEvent.change(name, { target: { value: 'Unfinished' } });
   fireEvent.click(screen.getByRole('button', { name: 'Suche öffnen' }));
   const query = screen.getByLabelText('Globale Suche') as HTMLInputElement;
   fireEvent.change(query, { target: { value: 'Synthetic search draft' } });
@@ -1325,9 +1400,7 @@ test('global search asks before leaving a dirty event detail', async () => {
     'Ungespeicherte Eingaben verwerfen und zur Suche wechseln?',
   );
   expect(window.location.hash).toBe('#event-synthetic');
-  expect(
-    (screen.getByLabelText('Status des Events') as HTMLSelectElement).value,
-  ).toBe('option');
+  expect(name.value).toBe('Unfinished');
   expect(query.value).toBe('Synthetic search draft');
   confirm.mockReturnValue(true);
   fireEvent.submit(form);
@@ -1382,12 +1455,9 @@ test('the details show only the effective place and keep it on a status save', a
     screen.getByText(/Fictional Terrace/, { selector: '.event-record-place' }),
   ).toBeTruthy();
   expect(screen.queryByText('Fictional venue')).toBeNull();
-  fireEvent.change(screen.getByLabelText('Status des Events'), {
-    target: { value: 'option' },
-  });
-  fireEvent.submit(
-    screen.getByRole('button', { name: 'Status speichern' }).closest('form')!,
-  );
+  // DESIGN-86: the segment saves on the click; the status choice carries
+  // the stored venue override unchanged.
+  chooseStatus('option');
   await screen.findByText('Status gespeichert.');
   expect(bodies[0]).toMatchObject({
     status: 'option',
@@ -1558,14 +1628,11 @@ test('metadata and status edits lock each other and adopt the confirmed version 
     />,
   );
   const name = (await screen.findByLabelText('Eventname')) as HTMLInputElement;
-  const status = screen.getByLabelText(
-    'Status des Events',
-  ) as HTMLSelectElement;
   await waitFor(() => expect(name.closest('fieldset')?.disabled).toBe(false));
   name.focus();
   expect(document.activeElement).toBe(name);
   fireEvent.change(name, { target: { value: 'Unfinished' } });
-  expect(status.closest('fieldset')?.disabled).toBe(true);
+  expect(statusFieldset().disabled).toBe(true);
   expect(
     fetcher.mock.calls.some(([, options]) => options?.method === 'PUT'),
   ).toBe(false);
@@ -1573,21 +1640,19 @@ test('metadata and status edits lock each other and adopt the confirmed version 
   expect(
     fetcher.mock.calls.some(([, options]) => options?.method === 'PUT'),
   ).toBe(false);
-  await waitFor(() => expect(status.closest('fieldset')?.disabled).toBe(false));
+  await waitFor(() => expect(statusFieldset().disabled).toBe(false));
   expect(
     fetcher.mock.calls.some(([, options]) => options?.method === 'PUT'),
   ).toBe(false);
-  fireEvent.change(status, { target: { value: 'option' } });
-  expect(name.closest('fieldset')?.disabled).toBe(true);
-  fireEvent.submit(
-    screen.getByRole('button', { name: 'Status speichern' }).closest('form')!,
-  );
+  // DESIGN-86: the segment saves on the click; the pending save locks the
+  // metadata fieldset until the confirmed version arrives.
+  fireEvent.click(screen.getByRole('button', { name: 'Option' }));
   expect(name.closest('fieldset')?.disabled).toBe(true);
   complete(Response.json({ ...event, status: 'option', version: 2 }));
   await screen.findByText('Status gespeichert.');
   await waitFor(() => expect(name.closest('fieldset')?.disabled).toBe(false));
   fireEvent.change(name, { target: { value: 'Next name' } });
-  expect(status.closest('fieldset')?.disabled).toBe(true);
+  expect(statusFieldset().disabled).toBe(true);
 });
 
 test('an active schedule draft blocks status and resource mutations', async () => {
@@ -1730,19 +1795,20 @@ test.each(['malformed', 'conflict'])(
         onClose={() => {}}
       />,
     );
-    await screen.findByLabelText('Status des Events');
-    const button = screen.getByRole('button', {
-      name: 'Status speichern',
-    }) as HTMLButtonElement;
-    fireEvent.submit(button.closest('form')!);
+    await screen.findByRole('heading', {
+      name: 'Event: Synthetic detail event',
+    });
+    // DESIGN-86: the segment saves on the click; the failing save blocks
+    // the fieldset until the server is reconciled.
+    fireEvent.click(statusSegment('option'));
     await screen.findByText(
       failure === 'conflict'
         ? /Inzwischen geändert/
         : /Verbindung fehlgeschlagen/,
     );
-    expect(button.matches(':disabled')).toBe(true);
+    expect(statusFieldset().disabled).toBe(true);
     expect(screen.getByLabelText('Eventname').matches(':disabled')).toBe(true);
-    fireEvent.submit(button.closest('form')!);
+    fireEvent.click(statusSegment('option'));
     expect(
       fetcher.mock.calls.filter(([, options]) => options?.method === 'PUT'),
     ).toHaveLength(1);
@@ -1751,13 +1817,7 @@ test.each(['malformed', 'conflict'])(
         name: 'Serverstand prüfen und Eingaben verwerfen',
       }),
     );
-    await waitFor(() =>
-      expect(
-        screen
-          .getByRole('button', { name: 'Status speichern' })
-          .matches(':disabled'),
-      ).toBe(false),
-    );
+    await waitFor(() => expect(statusFieldset().disabled).toBe(false));
   },
 );
 
@@ -1780,9 +1840,11 @@ test('status reconciliation keeps the lock when the returned server version is s
       onClose={() => {}}
     />,
   );
-  await screen.findByLabelText('Status des Events');
-  const button = screen.getByRole('button', { name: 'Status speichern' });
-  fireEvent.submit(button.closest('form')!);
+  await screen.findByRole('heading', {
+    name: 'Event: Synthetic detail event',
+  });
+  // DESIGN-86: trigger the versioned save through the segment.
+  fireEvent.click(statusSegment('option'));
   await screen.findByText(/Inzwischen geändert/);
   version = 1;
   fireEvent.click(
@@ -1791,20 +1853,14 @@ test('status reconciliation keeps the lock when the returned server version is s
     }),
   );
   await screen.findByText(/Aktualisierung steht aus/);
-  expect(button.matches(':disabled')).toBe(true);
+  expect(statusFieldset().disabled).toBe(true);
   version = 3;
   fireEvent.click(
     screen.getByRole('button', {
       name: 'Serverstand prüfen und Eingaben verwerfen',
     }),
   );
-  await waitFor(() =>
-    expect(
-      screen
-        .getByRole('button', { name: 'Status speichern' })
-        .matches(':disabled'),
-    ).toBe(false),
-  );
+  await waitFor(() => expect(statusFieldset().disabled).toBe(false));
 });
 
 test('resource conflict reconciliation adopts the new version before another booking', async () => {
@@ -1888,15 +1944,14 @@ test.each([
         onClose={() => {}}
       />,
     );
-    const status = (await screen.findByLabelText(
-      'Status des Events',
-    )) as HTMLSelectElement;
-    fireEvent.change(status, { target: { value: 'booked' } });
-    fireEvent.submit(
-      screen.getByRole('button', { name: 'Status speichern' }).closest('form')!,
-    );
+    // DESIGN-86: the booked segment saves through its confirmation; the
+    // uncertain rejection blocks the fieldset until reconciliation.
+    await screen.findByRole('heading', {
+      name: 'Event: Synthetic detail event',
+    });
+    chooseStatus('booked');
     await screen.findByText(message);
-    expect(status.closest('fieldset')?.disabled).toBe(true);
+    expect(statusFieldset().disabled).toBe(true);
     expect(
       screen.getByRole('button', {
         name: 'Serverstand prüfen und Eingaben verwerfen',
@@ -1928,22 +1983,23 @@ test('status reconciliation resets a draft even when the server version is uncha
       onClose={() => {}}
     />,
   );
-  const select = await screen.findByLabelText('Status des Events');
-  fireEvent.change(select, { target: { value: 'option' } });
-  fireEvent.submit(
-    screen.getByRole('button', { name: 'Status speichern' }).closest('form')!,
-  );
+  await screen.findByRole('heading', {
+    name: 'Event: Synthetic detail event',
+  });
+  // DESIGN-86: trigger the versioned save through the segment.
+  fireEvent.click(statusSegment('option'));
   await screen.findByText(/Inzwischen geändert/);
   fireEvent.click(
     screen.getByRole('button', {
       name: 'Serverstand prüfen und Eingaben verwerfen',
     }),
   );
+  // DESIGN-86: the draft is gone; reconciliation returns the field to the
+  // server state and unblocks the writes even at an unchanged version.
   await waitFor(() =>
-    expect(
-      (screen.getByLabelText('Status des Events') as HTMLSelectElement).value,
-    ).toBe('inquiry'),
+    expect(statusSegment('inquiry').getAttribute('aria-pressed')).toBe('true'),
   );
+  expect(statusFieldset().disabled).toBe(false);
 });
 
 test('resource reconciliation resets the selection when the server version is unchanged', async () => {
@@ -2036,10 +2092,11 @@ test('a failed generic reload cannot release an unresolved status conflict', asy
       onClose={() => {}}
     />,
   );
-  await screen.findByLabelText('Status des Events');
-  fireEvent.submit(
-    screen.getByRole('button', { name: 'Status speichern' }).closest('form')!,
-  );
+  await screen.findByRole('heading', {
+    name: 'Event: Synthetic detail event',
+  });
+  // DESIGN-86: trigger the versioned save through the segment.
+  fireEvent.click(statusSegment('option'));
   await screen.findByText(/Inzwischen geändert/);
   fail = true;
   returnToApp();
@@ -2079,7 +2136,9 @@ test('a failed generic reload cannot release an unresolved resource conflict', a
       onClose={() => {}}
     />,
   );
-  await screen.findByLabelText('Status des Events');
+  await screen.findByRole('heading', {
+    name: 'Event: Synthetic detail event',
+  });
   fireEvent.click(screen.getByRole('button', { name: 'Ressourcen' }));
   await screen.findByText(/Keine physischen Einheiten/);
   fireEvent.submit(
@@ -2097,11 +2156,9 @@ test('a failed generic reload cannot release an unresolved resource conflict', a
   await screen.findByText(/Event-Details konnte nicht geladen/);
   fireEvent.click(screen.getByRole('button', { name: 'Details' }));
   expect(screen.getByLabelText('Eventname').matches(':disabled')).toBe(true);
-  expect(
-    screen
-      .getByRole('button', { name: 'Status speichern' })
-      .matches(':disabled'),
-  ).toBe(true);
+  // DESIGN-86: the status fieldset carries the blocked state instead of a
+  // disabled submit button.
+  expect(statusFieldset().disabled).toBe(true);
 });
 
 test('generic reload with a newer version preserves access to resource reconciliation', async () => {
@@ -2388,8 +2445,13 @@ test('event removal is confirmed, versioned and refuses unsaved drafts', async (
   details();
   await screen.findByRole('heading', { name: 'Event: Synthetic detail event' });
   const remove = screen.getByRole('button', { name: 'Event löschen' });
-  fireEvent.change(screen.getByLabelText('Status des Events'), {
-    target: { value: 'booked' },
+  // DESIGN-86: the status draft is gone; an unfinished metadata edit now
+  // carries the unsaved state that blocks the removal.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Alle Angaben bearbeiten' }),
+  );
+  fireEvent.change(await screen.findByLabelText('Eventname'), {
+    target: { value: 'Unfinished' },
   });
   expect((remove as HTMLButtonElement).disabled).toBe(true);
   cleanup();
@@ -2569,31 +2631,35 @@ test('the removal dialog names the event and its consequences before deleting', 
 });
 
 test('the logbook shows the newest entry first with its date below', async () => {
+  const fresh = structuredClone(detail);
+  fresh.activities = [
+    {
+      ...detail.activities[0]!,
+      id: 'activity-old',
+      eventVersion: 1,
+      description: 'Älterer Eintrag.',
+      occurredAt: '2030-10-01T10:00:00.000Z',
+    },
+    {
+      ...detail.activities[0],
+      id: 'activity-new',
+      kind: 'status_changed',
+      nextStatus: 'booked',
+      eventVersion: 2,
+      description: 'Neuerer Eintrag.',
+      occurredAt: '2030-10-02T10:00:00.000Z',
+    },
+  ];
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () =>
-      Response.json({
-        ...detail,
-        activities: [
-          {
-            ...detail.activities[0],
-            id: 'activity-old',
-            eventVersion: 1,
-            description: 'Älterer Eintrag.',
-            occurredAt: '2030-10-01T10:00:00.000Z',
-          },
-          {
-            ...detail.activities[0],
-            id: 'activity-new',
-            kind: 'status_changed',
-            nextStatus: 'booked',
-            eventVersion: 2,
-            description: 'Neuerer Eintrag.',
-            occurredAt: '2030-10-02T10:00:00.000Z',
-          },
-        ],
-      }),
-    ),
+    vi.fn(async (_url: string, options?: RequestInit) => {
+      if (options) {
+        Object.assign(fresh.event, JSON.parse(String(options.body)));
+        fresh.event.version += 1;
+        return Response.json(fresh.event);
+      }
+      return Response.json(fresh);
+    }),
   );
   render(
     <EventDetails
@@ -2619,21 +2685,22 @@ test('the logbook shows the newest entry first with its date below', async () =>
   });
   expect(entries[1]!.dataset.kind).toBe('created');
   expect(entries[1]!.hasAttribute('data-status')).toBe(false);
-  // The status choice names its current code for the coloured dot.
-  const select = screen.getByLabelText(
-      'Status des Events',
-    ) as HTMLSelectElement,
-    field = select.closest('label')!;
-  expect(field.dataset.status).toBe(detail.event.status);
+  // UI-BKP-03/DESIGN-86: the field names its current code for the coloured
+  // dot; a consequential change moves it only after the confirmed save.
+  const field = document.querySelector('.event-status-field') as HTMLElement;
+  expect(field.getAttribute('data-status')).toBe(detail.event.status);
   // The status form is locked while the record still loads in the background.
-  await waitFor(() => expect(select.closest('fieldset')!.disabled).toBe(false));
-  fireEvent.change(select, { target: { value: 'booked' } });
-  await waitFor(() => expect(field.dataset.status).toBe('booked'));
+  await waitFor(() => expect(statusFieldset().disabled).toBe(false));
+  chooseStatus('booked');
+  await waitFor(() => expect(field.getAttribute('data-status')).toBe('booked'));
 });
 
 // STATUS-01: a tenant status names its base and shows in the head.
 test('an own status is chosen by name, sends its base and shows with its emoji', async () => {
   const fresh = structuredClone(detail);
+  // DESIGN-86: the event carries its current tenant state, so the segment
+  // group shows the pressed choice like the old select preselection did.
+  Object.assign(fresh.event, { stateId: 'state-inquiry' });
   const states = [
     {
       id: 'state-inquiry',
@@ -2685,26 +2752,19 @@ test('an own status is chosen by name, sends its base and shows with its emoji',
   expect(
     screen.getByText('Neue Anfrage', { selector: '.event-status' }),
   ).toBeTruthy();
-  const picker = screen.getByLabelText(
-    'Status des Events',
-  ) as HTMLSelectElement;
-  expect(picker.value).toBe('state-inquiry');
-  expect(Array.from(picker.options).map((option) => option.text)).toEqual([
-    'Neue Anfrage',
-    'Option',
-    '📝 Warte auf Vertrag',
-  ]);
-  await waitFor(() => {
-    fireEvent.change(screen.getByLabelText('Status des Events'), {
-      target: { value: 'state-contract' },
-    });
-    expect(
-      (screen.getByLabelText('Status des Events') as HTMLSelectElement).value,
-    ).toBe('state-contract');
-  });
-  fireEvent.submit(
-    screen.getByRole('button', { name: 'Status speichern' }).closest('form')!,
-  );
+  // DESIGN-86: the tenant states render as named segments; the pressed
+  // state marks the current choice, the choice is made by its name.
+  expect(
+    within(screen.getByRole('group', { name: 'Status des Events' }))
+      .getAllByRole('button')
+      .map((button) => button.textContent),
+  ).toEqual(['Neue Anfrage', 'Option', '📝 Warte auf Vertrag']);
+  expect(
+    screen
+      .getByRole('button', { name: 'Neue Anfrage' })
+      .getAttribute('aria-pressed'),
+  ).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: '📝 Warte auf Vertrag' }));
   await screen.findByText('Status gespeichert.');
   expect(
     JSON.parse(
@@ -2716,6 +2776,11 @@ test('an own status is chosen by name, sends its base and shows with its emoji',
       '📝 Warte auf Vertrag',
     ),
   );
+  expect(
+    screen
+      .getByRole('button', { name: '📝 Warte auf Vertrag' })
+      .getAttribute('aria-pressed'),
+  ).toBe('true');
 });
 
 for (const outcome of ['saved', 'conflict', 'dirty'] as const) {
@@ -2993,8 +3058,13 @@ test('open points respect unsaved status changes', async () => {
   );
   render(<EventDetails {...nextProps()} />);
   await screen.findAllByText('Für die Verfügbarkeitsprüfung');
-  fireEvent.change(screen.getByLabelText('Status des Events'), {
-    target: { value: 'option' },
+  // DESIGN-86: the status draft is gone; an unfinished metadata edit now
+  // carries the unsaved state that blocks the open point.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Alle Angaben bearbeiten' }),
+  );
+  fireEvent.change(await screen.findByLabelText('Eventname'), {
+    target: { value: 'Unfinished' },
   });
   const primary = document.querySelector('.event-next-primary') as HTMLElement;
   fireEvent.click(

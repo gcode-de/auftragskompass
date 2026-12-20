@@ -99,8 +99,10 @@ test('visible screens keep one page title and the detail uses Event language', a
       name: 'Event: Synthetic event',
     }),
   ).toBeTruthy();
+  // DESIGN-86: the status select became a named segment group; the
+  // accessible name stays "Status des Events".
   expect(
-    within(details).getByRole('combobox', { name: 'Status des Events' }),
+    within(details).getByRole('group', { name: 'Status des Events' }),
   ).toBeTruthy();
   expect(
     within(details).getByRole('navigation', { name: 'Bereiche des Events' }),

@@ -252,12 +252,13 @@ test('the event record reads like Bookitup in both themes', async ({
     .boundingBox())!;
   expect(begin.y).toBeCloseTo(end.y, 0);
   expect(begin.x + begin.width).toBeLessThan(end.x);
-  const save = (await record
-    .getByRole('button', { name: 'Status speichern' })
-    .boundingBox())!;
-  const change = (await record.getByLabel('Status des Events').boundingBox())!;
-  expect(save.x).toBeGreaterThan(change.x + change.width);
-  expect(Math.abs(save.y - change.y)).toBeLessThan(5);
+  // DESIGN-86: the status is a segment row that saves on the click; there
+  // is no save button beside the choice anymore.
+  await expect(
+    record.getByRole('button', { name: 'Status speichern' }),
+  ).toHaveCount(0);
+  const segments = record.getByRole('group', { name: 'Status des Events' });
+  await expect(segments).toBeVisible();
   const notes = (await record.locator('.event-detail-stack').boundingBox())!;
   expect(notes.x).toBeCloseTo(aside!.x, 0);
   expect(notes.y).toBeGreaterThanOrEqual(aside!.y + aside!.height);
@@ -275,12 +276,18 @@ test('the event record reads like Bookitup in both themes', async ({
       .evaluate((el) => getComputedStyle(el, '::before').backgroundColor);
   expect(await marker(0)).toBe('rgb(78, 191, 70)');
   expect(await marker(1)).toBe('rgb(29, 81, 145)');
-  // The status marker gets its own column and cannot overlap native text.
-  const [dot, statusSelect] = await Promise.all([
-    record.locator('.event-status-dot').boundingBox(),
-    record.getByLabel('Status des Events').boundingBox(),
+  // DESIGN-86: every segment carries its coloured dot before its label.
+  const [dot, firstSegment] = await Promise.all([
+    record.locator('.event-status-dot').first().boundingBox(),
+    record
+      .getByRole('group', { name: 'Status des Events' })
+      .getByRole('button')
+      .first()
+      .boundingBox(),
   ]);
-  expect(dot!.x + dot!.width).toBeLessThan(statusSelect!.x);
+  expect(dot!.x + dot!.width).toBeLessThan(
+    firstSegment!.x + firstSegment!.width,
+  );
   expect(
     await nav
       .getByRole('button', { name: 'Details', exact: true })
@@ -748,11 +755,12 @@ test('the list clears old deep links and opens the top of a simpler mobile event
     '2031-07-12T18:00',
   );
 
-  const status = record.getByLabel('Status des Events');
-  const marker = record.locator('.event-status-dot');
-  expect(
-    (await marker.boundingBox())!.x + (await marker.boundingBox())!.width,
-  ).toBeLessThan((await status.boundingBox())!.x);
+  // DESIGN-86: the segments carry their coloured dot inside each button.
+  await expect(
+    record
+      .getByRole('group', { name: 'Status des Events' })
+      .locator('.status-segment .event-status-dot'),
+  ).toHaveCount(await record.locator('.status-segment').count());
 
   const aside = record.locator('details.event-aside');
   await aside.locator(':scope > summary').click();

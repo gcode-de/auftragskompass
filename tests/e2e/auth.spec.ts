@@ -4984,18 +4984,18 @@ async function signInScenario(
       await openRecord
         .getByRole('button', { name: 'Details', exact: true })
         .click();
+      // DESIGN-86: the status segment saves on the click; an inquiry to an
+      // option has no reservation effect and needs no confirmation.
       await openRecord
-        .getByRole('combobox', { name: 'Status des Events', exact: true })
-        .selectOption({ label: 'Option' });
+        .getByRole('button', { name: 'Option', exact: true })
+        .click();
       for (const area of ['Dateien', 'E-Mails', 'Details'])
         await openRecord
           .getByRole('button', { name: area, exact: true })
           .click();
       await expect(
-        openRecord
-          .getByRole('combobox', { name: 'Status des Events' })
-          .locator('option:checked'),
-      ).toHaveText('Option');
+        openRecord.getByRole('button', { name: 'Option', exact: true }),
+      ).toHaveAttribute('aria-pressed', 'true');
       // The chosen area keeps the keyboard focus for the next Tab press.
       await openRecord
         .getByRole('button', { name: 'Dateien', exact: true })
@@ -5109,10 +5109,8 @@ async function signInScenario(
       exact: true,
     });
     await record.getByRole('button', { name: 'Details', exact: true }).click();
-    await record
-      .getByRole('combobox', { name: 'Status des Events', exact: true })
-      .selectOption({ label: 'Option' });
-    await record.getByRole('button', { name: 'Status speichern' }).click();
+    // DESIGN-86: one click saves the consequence-free change.
+    await record.getByRole('button', { name: 'Option', exact: true }).click();
     await expect(
       record.getByText('Status gespeichert.', { exact: true }),
     ).toBeVisible();
@@ -7110,8 +7108,8 @@ async function signInScenario(
     ).toBeVisible();
     // The recovered website entry is an Option, never a booking.
     await expect(
-      websiteRecord.getByLabel('Status des Events').locator('option:checked'),
-    ).toHaveText('Option');
+      websiteRecord.getByRole('button', { name: 'Option', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
     expect(
       (
         await pool.query(
@@ -7381,8 +7379,11 @@ async function signInScenario(
     });
     await expect(desktopBrand).toBeVisible();
     await expect(desktopBrand).toHaveAttribute('href', '#events');
-    const detailStatus = page.getByLabel('Status des Events');
-    await detailStatus.selectOption({ label: 'Option' });
+    // DESIGN-86: the status saves with its click, so the dirty-leave prompt
+    // is proven with an open metadata edit instead of a status draft.
+    await page.getByRole('button', { name: 'Alle Angaben bearbeiten' }).click();
+    const eventName = page.getByLabel('Eventname', { exact: true });
+    await eventName.fill((await eventName.inputValue()) + ' ');
     let homePrompt = '';
     page.once('dialog', (dialog) => {
       homePrompt = dialog.message();
@@ -7390,7 +7391,7 @@ async function signInScenario(
     });
     await desktopBrand.click();
     await expect(page).toHaveURL(/#event-/);
-    await expect(detailStatus.locator('option:checked')).toHaveText('Option');
+    await expect(eventName).toHaveValue(/ $/);
     expect(homePrompt).toContain('Ungespeicherte Eingaben verwerfen');
     page.once('dialog', (dialog) => void dialog.accept());
     await desktopBrand.click();

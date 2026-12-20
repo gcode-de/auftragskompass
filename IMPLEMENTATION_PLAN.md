@@ -46,9 +46,10 @@
 - [ ] DESIGN-87 (Hilfetexte beschränken) – UX-Review Nr. 39: statische
       Hinweissätze inventarisieren; streichen/kürzen/bei Fokus zeigen;
       Regel in DESIGN.md: höchstens ein Hinweis je Abschnitt.
-- [ ] DESIGN-86 (Status ohne Speichern-Knopf) – UX-Review Nr. 38: Status
-      als Segment, das sofort speichert; nur folgenrelevante Wechsel
-      öffnen den Folgen-Dialog; DESIGN-41-Muster am Feld.
+- [x] DESIGN-86 (Status ohne Speichern-Knopf) – `feat: save the event status
+      with a click on its segment`. UX-Review Nr. 38: Status als Segment,
+      das sofort speichert; nur folgenrelevante Wechsel öffnen den
+      Folgen-Dialog; DESIGN-41-Muster am Feld.
 - [x] DESIGN-85 (Eventakte öffnet als Überblick) – `feat: open the event record as an overview`.
       UX-Review Nr. 37 (19.12.2026): Überblicksblock (Termin, Status,
       Kunde mit Anruf-/Mail-Verbindung, wirksamer Ort mit Navigation,
