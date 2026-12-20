@@ -328,9 +328,7 @@ test('creating asks only name, type and category and opens the new record', asyn
   expect(
     (within(dialog).getByLabelText('Kategorie') as HTMLInputElement).maxLength,
   ).toBe(120);
-  expect(
-    within(dialog).getByText(/Alles Weitere folgt in der Akte/),
-  ).toBeTruthy();
+  expect(within(dialog).getByText(/Wird automatisch angelegt/)).toBeTruthy();
   fireEvent.change(name, { target: { value: ' Synthetic new box ' } });
   fireEvent.change(within(dialog).getByLabelText('Kategorie'), {
     target: { value: 'Fotobox' },

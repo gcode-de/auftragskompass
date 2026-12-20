@@ -1077,6 +1077,17 @@ DESIGN-41-Muster). Damit löst sich die frühere Statusauswahl mit
 eigenem „Status speichern"-Knopf auf; der TASKS-03-Fokus springt weiter
 auf das gewünschte Segment und der Betreiber bestätigt es mit einem Klick.
 
+### Ein Hinweis je Abschnitt (DESIGN-87, UX-Review Nr. 39)
+
+Ein Abschnitt zeigt im Ruhezustand höchstens einen dauerhaft sichtbaren
+Hinweis. Hinweise zu Folgen – Reservierung, Versand, Löschen,
+Unveränderlichkeit, Datenschutz – bleiben sichtbar. Hinweise, die nur die
+Sonderwerte eines einzelnen Feldes erklären (etwa „0 = ohne Gültigkeit"),
+tragen die Klasse `hint-focus` und erscheinen erst, während ihr Feld Fokus
+hat: `label:focus-within + .hint-focus` macht sie sichtbar, ohne den Text
+aus dem Markup oder für Screenreader zu verlieren. Füllsätze ohne Folge-
+und Semantikwert entfallen ganz.
+
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 
 Suche → Event und Suche → Kontakt kehren per Browser-Zurück und Tastatur an

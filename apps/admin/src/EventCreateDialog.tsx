@@ -330,7 +330,6 @@ export function EventCreateDialog({
       <header className="event-create-header" hidden={view === 'contact'}>
         <div>
           <h2 id="event-create-title">Neues Event</h2>
-          <p>Für den Start reicht ein Datum, ein Kunde oder die Eventart.</p>
         </div>
         <button
           type="button"

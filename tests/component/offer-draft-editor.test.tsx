@@ -2681,6 +2681,14 @@ test('field limits and validity range are explicit and invalid days block saving
     document.getElementById(validity.getAttribute('aria-describedby')!)!
       .textContent,
   ).toContain('0 = ohne Gültigkeit');
+  // DESIGN-87: the head fieldset gates the two special-value hints behind their
+  // fields; the due-date consequence stays as the section's resting hint.
+  const head = document.querySelector('.offer-draft-group')!;
+  expect(head.querySelectorAll('.document-hint.hint-focus').length).toBe(2);
+  const resting = Array.from(head.querySelectorAll('.document-hint')).filter(
+    (hint) => !hint.classList.contains('hint-focus'),
+  );
+  expect(resting.length).toBeLessThanOrEqual(1);
   const save = () =>
     screen.getByRole('button', { name: 'Änderungen speichern' });
   fireEvent.change(validity, { target: { value: '0' } });

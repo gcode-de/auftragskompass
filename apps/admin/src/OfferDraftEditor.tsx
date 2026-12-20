@@ -1263,7 +1263,7 @@ export function OfferDraftEditor({
                 </label>
                 <small
                   id={'document-date-hint-' + documentId}
-                  className="document-hint"
+                  className="document-hint hint-focus"
                 >
                   Leer = Tag des Finalisierens. Gültigkeit und Fälligkeit
                   rechnen ab diesem Datum.
@@ -1285,7 +1285,7 @@ export function OfferDraftEditor({
                 </label>
                 <small
                   id={'offer-validity-hint-' + documentId}
-                  className="document-hint"
+                  className="document-hint hint-focus"
                 >
                   0 = ohne Gültigkeit; das Angebot nennt dann kein „Gültig bis“.
                 </small>

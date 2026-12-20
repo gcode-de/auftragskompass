@@ -2860,7 +2860,6 @@ test('invoice picker excludes invoiced, withdrawn, draft and foreign-event confi
   expect(
     screen.getByRole('button', { name: 'Rechnungsentwurf anlegen' }),
   ).toBeTruthy();
-  expect(screen.getByText(/startet ohne Positionen/)).toBeTruthy();
   fireEvent.change(screen.getByLabelText('Quellbeleg'), {
     target: { value: 'available' },
   });

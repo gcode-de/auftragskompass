@@ -685,8 +685,7 @@ export function ResourcePanel({ csrfToken }: { csrfToken: string }) {
                 />
               </label>
               <p id="resource-category-hint" className="field-hint">
-                Eine neue Kategorie wird automatisch angelegt. Alles Weitere
-                folgt in der Akte.
+                Wird automatisch angelegt.
               </p>
               <datalist id="resource-category-options">
                 {categories.map((entry) => (

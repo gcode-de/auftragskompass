@@ -5413,6 +5413,16 @@ carries the alert colour and its cause, never colour alone. */
 .document-hint {
   color: var(--muted);
 }
+/* DESIGN-87: a section keeps at most one resting hint. A hint that only
+   explains its own field's special values carries this class: it stays in the
+   markup but appears while its label has focus, so the calm view regains its
+   room without the text being lost for sighted or screen-reader users. */
+.hint-focus {
+  display: none;
+}
+label:focus-within + .hint-focus {
+  display: block;
+}
 /* The placeholder picker belongs to the text field above it and uses the whole
    form row instead of an own field column. */
 .template-placeholder-picker {

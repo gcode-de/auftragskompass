@@ -190,11 +190,12 @@ test('a date-only create stores the business date and never invents midnight', a
   const { posts } = setup();
   await ready();
   await openCreate();
+  // DESIGN-87: the filler intro is gone; the dialog opens straight to the fields.
   expect(
-    screen.getByText(
+    screen.queryByText(
       'Für den Start reicht ein Datum, ein Kunde oder die Eventart.',
     ),
-  ).toBeTruthy();
+  ).toBeNull();
   expect(
     screen.getByLabelText('Eventdatum').getAttribute('aria-describedby'),
   ).toBe('event-create-date-help');

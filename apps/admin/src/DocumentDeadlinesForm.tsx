@@ -180,7 +180,7 @@ export function DocumentDeadlinesForm({ csrfToken }: { csrfToken: string }) {
             </label>
             <small
               id="document-deadlines-validity-hint"
-              className="document-hint"
+              className="document-hint hint-focus"
             >
               0 = ohne Gültigkeit; neue Angebote nennen dann kein „Gültig bis“.
             </small>
@@ -198,7 +198,10 @@ export function DocumentDeadlinesForm({ csrfToken }: { csrfToken: string }) {
                 }}
               />
             </label>
-            <small id="document-deadlines-term-hint" className="document-hint">
+            <small
+              id="document-deadlines-term-hint"
+              className="document-hint hint-focus"
+            >
               Leer = ohne Zahlungsziel. Gilt für neue Rechnungen und
               Anzahlungsrechnungen; bestehende Belege bleiben unverändert.
             </small>

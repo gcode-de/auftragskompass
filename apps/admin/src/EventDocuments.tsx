@@ -5364,10 +5364,6 @@ export function EventDocuments({
                     ) : createKind === 'blank_invoice' ? (
                       <>
                         {invoiceSourceField}
-                        <p className="document-hint">
-                          Der Entwurf startet ohne Positionen; Produkte und
-                          Leistungen fügst du dort hinzu.
-                        </p>
                         {!contactId && (
                           <p className="document-hint">
                             Für eine Rechnung zuerst einen Hauptkontakt
