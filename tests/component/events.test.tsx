@@ -1924,7 +1924,6 @@ test('a confirmed resource save stays visible in the list when the parent refres
   expect(
     await screen.findAllByText('Ressourcen gespeichert.'),
   ).not.toHaveLength(0);
-  await screen.findByText(/Trefferliste wird danach aktualisiert/);
   fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
   await screen.findByText(/Liste konnte nicht neu geladen werden/);
   expect(puts).toBe(1);

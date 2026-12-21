@@ -316,7 +316,6 @@ export function EventPanel({
   >({});
   const recordDirty = useRef(false);
   const deferredList = useRef(false);
-  const [recordListDeferred, setRecordListDeferred] = useState(false);
   const [view, setView] = useState<'event' | 'contact'>('event'),
     [pickedContact, setPickedContact] = useState<ContactHit | null>(null),
     [pickerFocus, setPickerFocus] = useState(0),
@@ -536,12 +535,10 @@ export function EventPanel({
   }
   function deferRecordList() {
     deferredList.current = true;
-    setRecordListDeferred(true);
   }
   function flushRecordList() {
     if (!deferredList.current) return;
     deferredList.current = false;
-    setRecordListDeferred(false);
     setTimeout(() => {
       void refresh().catch(() => setReloadWarning(true));
     }, 0);
@@ -2365,12 +2362,6 @@ export function EventPanel({
                       </div>
                       {detailId === row.id && (
                         <>
-                          {recordListDeferred && (
-                            <p role="status">
-                              Das Event bleibt bis zum Schließen geöffnet. Die
-                              Trefferliste wird danach aktualisiert.
-                            </p>
-                          )}
                           <EventDetails
                             key={row.id}
                             revision={row.version}
