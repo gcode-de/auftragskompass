@@ -322,7 +322,7 @@ export function MailBodyEditor({
       // inactive fallbacks are real code paths instead of dead branches.
       immediatelyRender: false,
       // The admin CSP allows only its own stylesheet; the editor base rules
-      // live in styles.css instead of an injected <style> element.
+      // live in the admin stylesheet files instead of an injected <style>.
       injectCSS: false,
       extensions: mailExtensions,
       content: value,

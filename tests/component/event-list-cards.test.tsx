@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readStylesheet } from '../helpers/stylesheet.js';
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { EventPanel } from '../../apps/admin/src/EventPanel.js';
@@ -129,10 +128,7 @@ function expectOrder(container: Element, selectors: string[]) {
 }
 // jsdom does not evaluate the cascade, so the shipped rules are read and
 // asserted instead of faking a layout.
-const css = readFileSync(
-  resolve(process.cwd(), 'apps/admin/src/styles.css'),
-  'utf8',
-);
+const css = readStylesheet();
 function rule(selector: string) {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const match = new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`, 'm').exec(

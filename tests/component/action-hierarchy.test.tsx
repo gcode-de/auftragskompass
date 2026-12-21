@@ -7,8 +7,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readStylesheet } from '../helpers/stylesheet.js';
 import { AuthPanel } from '../../apps/admin/src/AuthPanel.js';
 import { CalendarFeedsPanel } from '../../apps/admin/src/CalendarFeedsPanel.js';
 import { CalendarPanel } from '../../apps/admin/src/CalendarPanel.js';
@@ -1602,7 +1601,7 @@ test('resources resolves its create and save primaries through the hidden-page r
     'two visible frames, one primary each',
   ).toEqual(['Ressource anlegen', 'Ressource speichern']);
   const hiddenRule = /\[hidden\]\s*\{[^}]*display:\s*none\s*!important/.test(
-    readFileSync(resolve(process.cwd(), 'apps/admin/src/styles.css'), 'utf8'),
+    readStylesheet(),
   );
   expect(hiddenRule, '[hidden] removes the page from the paint').toBe(true);
 });
@@ -1633,10 +1632,7 @@ test('sign-in keeps a single primary action', async () => {
 
 // Structural checks on the shipped stylesheet: jsdom does not evaluate the
 // cascade, so the tokens are read and asserted instead of faking a render.
-const css = readFileSync(
-  resolve(process.cwd(), 'apps/admin/src/styles.css'),
-  'utf8',
-);
+const css = readStylesheet();
 
 function rule(selector: string) {
   const escaped = selector

@@ -8,8 +8,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readStylesheet } from '../helpers/stylesheet.js';
 import { hasUnsavedChanges } from '../../apps/admin/src/unsaved-changes.js';
 import { ContactPanel } from '../../apps/admin/src/ContactPanel.js';
 
@@ -514,10 +513,7 @@ test('long fictional values stay complete and wrap instead of clipping', async (
   expect(
     within(details).getByRole('link', { name: longEmail }).textContent,
   ).toBe(longEmail);
-  const css = readFileSync(
-    resolve(process.cwd(), 'apps/admin/src/styles.css'),
-    'utf8',
-  );
+  const css = readStylesheet();
   expect(css).toMatch(/\.contact-record dd \{[^}]*overflow-wrap: anywhere/);
   expect(css).toMatch(
     /\.contact-record-head h2 \{[^}]*overflow-wrap: anywhere/,

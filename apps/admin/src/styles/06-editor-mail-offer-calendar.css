@@ -1,0 +1,1188 @@
+/* Tiptap's base rules, shipped here because the admin CSP refuses the
+   <style> element the editor would inject (injectCSS: false). */
+.ProseMirror {
+  position: relative;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0;
+}
+.ProseMirror [contenteditable='false'] {
+  white-space: normal;
+}
+.ProseMirror [contenteditable='false'] [contenteditable='true'],
+.ProseMirror pre {
+  white-space: pre-wrap;
+}
+img.ProseMirror-separator {
+  display: inline !important;
+  border: none !important;
+  margin: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+.ProseMirror-gapcursor {
+  display: none;
+  pointer-events: none;
+  position: absolute;
+  margin: 0;
+}
+.ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+.ProseMirror-gapcursor::after {
+  content: '';
+  display: block;
+  position: absolute;
+  top: -2px;
+  width: 20px;
+  border-top: 1px solid currentColor;
+}
+.ProseMirror-hideselection *::selection {
+  background: transparent;
+}
+.ProseMirror-hideselection * {
+  caret-color: transparent;
+}
+.mail-body-editor {
+  min-height: 7rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--field-border);
+  border-radius: 0.4rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.mail-body-editor:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+.mail-compose-dialog .mail-body-editor,
+.mail-send-dialog .mail-body-editor {
+  min-height: 18rem;
+  padding: 1rem;
+  line-height: 1.65;
+}
+@media (max-width: 540px) {
+  .mail-compose-dialog .mail-body-editor,
+  .mail-send-dialog .mail-body-editor {
+    min-height: 14rem;
+  }
+}
+.mail-body-editor p {
+  margin: 0.35rem 0;
+}
+.mail-body-editor ul,
+.mail-body-editor ol {
+  margin: 0.35rem 0;
+  padding-left: 1.25rem;
+}
+.mail-body-editor h2,
+.mail-body-editor h3 {
+  margin: 0.5rem 0 0.25rem;
+  line-height: 1.25;
+}
+.mail-body-editor h2 {
+  font-size: 1.25rem;
+}
+.mail-body-editor h3 {
+  font-size: 1.1rem;
+}
+.mail-body-editor blockquote {
+  margin: 0.35rem 0;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--border);
+  color: var(--muted);
+}
+.mail-editor-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: end;
+}
+.mail-editor-link-row label {
+  flex: 1 1 16rem;
+}
+/* ATTACH-01b: the text area is the drop zone; the drag state is shown by a
+   stronger border and never by colour alone. */
+.mail-editor-field[data-dragging='true'] > .mail-body-editor {
+  border-color: var(--action);
+  border-style: dashed;
+}
+/* MAIL-TPL-01e: the attachment chooser is a quiet checkbox group whose rows
+   keep the 44px target height. */
+.mail-attachment-chooser {
+  display: grid;
+  gap: 0.4rem;
+}
+/* MAIL-SIG-01a: the standard switch keeps the 44px target of the other
+checkbox rows; the logo preview stays small and keeps its proportions. */
+.signature-default {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 44px;
+}
+.signature-logo-preview {
+  display: block;
+  max-height: 4rem;
+  max-width: 12rem;
+  width: auto;
+  height: auto;
+  margin-bottom: 0.5rem;
+}
+.mail-attachment-chooser label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 44px;
+}
+/* MAIL-ATTACH-02: one compact attachment field. The files are small chips
+   that wrap in one block; a long name is cut with an ellipsis and stays
+   readable in its title. The remove target is 32px - above the 24px minimum -
+   so the chips stay a third of the former row height. */
+.mail-attachments-field {
+  display: grid;
+  gap: 0.4rem;
+}
+.mail-attachments-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.mail-attach-toggle {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+.mail-attach-toggle svg {
+  width: 18px;
+  height: 18px;
+}
+[popover].popover-menu.mail-attach-panel {
+  max-height: min(24rem, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.mail-attach-heading,
+.mail-attach-empty {
+  margin: 0.35rem 0.75rem 0.15rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.mail-attach-empty {
+  margin-top: 0;
+}
+.mail-attach-none {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.mail-file-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mail-file-attachments li {
+  display: inline-flex;
+  gap: 0.3rem;
+  align-items: center;
+  max-width: 100%;
+  min-height: 2.25rem;
+  padding: 0 0.1rem 0 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+  background: var(--surface);
+}
+.mail-file-attachments li > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.mail-file-attachments li > span {
+  min-width: 0;
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mail-file-attachments .mail-editor-tool {
+  flex: none;
+  width: 2rem;
+  min-height: 2rem;
+}
+.mail-file-attachments .mail-editor-tool svg {
+  width: 16px;
+  height: 16px;
+}
+/* MAIL-TPL-01c: the template picker stays a quiet row next to its apply
+   action. */
+.mail-template-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: end;
+}
+.mail-template-row label {
+  flex: 1 1 16rem;
+}
+.mail-preview {
+  margin-top: 0.75rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+}
+.mail-preview-body {
+  margin: 0.5rem 0;
+  max-width: 70ch;
+}
+.offer-draft-editor {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.offer-draft-editor-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+.offer-draft-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+  color: var(--muted);
+}
+.offer-draft-breadcrumb > .tertiary-action {
+  padding-inline: 0.25rem;
+}
+/* The preview link wears the primary button's look; it stays a link because
+   it opens a new tab. */
+a.offer-draft-preview {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: 1rem;
+  border-radius: var(--radius-field);
+  background: var(--action);
+  color: var(--action-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+/* Keep the title in place when the action switches between preview and save. */
+.offer-draft-editor-heading > .primary-action {
+  min-width: 5.75rem;
+  margin: 0;
+  padding-inline: 0.625rem;
+}
+.offer-draft-editor-heading h5 {
+  margin: 0.25rem 0;
+  font-size: 1rem;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+.event-document-editor > .offer-draft-editor {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.event-document-editor .offer-draft-editor-heading h5 {
+  font-size: 1.25rem;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+.event-document-editor > .document-actions {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.offer-draft-editor > p {
+  max-width: 70ch;
+}
+.offer-draft-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+  margin-block: 0.75rem 1.25rem;
+}
+.offer-draft-fields label {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+}
+.offer-draft-subject {
+  scroll-margin-top: 6rem;
+}
+.offer-draft-fields textarea {
+  resize: vertical;
+}
+/* EDITOR-LAYOUT-01: a hint inside the field grid reads across the whole row
+   instead of being squeezed into a single field column. */
+.offer-draft-fields > p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+/* A named group carries its heading in the legend and stays a quiet rule
+   between groups, not a card: no new surface and no new colour. */
+.offer-draft-group {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.35rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+}
+.offer-draft-group:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.offer-draft-group > legend {
+  padding-inline: 0 0.4rem;
+}
+.offer-draft-group > .offer-draft-fields {
+  margin-block: 0.35rem 0.5rem;
+}
+/* EDITOR-LAYOUT-01: the amount and its unit switch read as one compact block.
+   They wrap onto two lines instead of narrowing each other below their value. */
+.discount-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 0.65rem;
+  min-width: 0;
+}
+.discount-field > label {
+  flex: 0 1 8rem;
+  min-width: 0;
+}
+.discount-field > label + label {
+  flex: 1 1 9rem;
+}
+.offer-draft-positions {
+  margin-block: 1.25rem;
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+/* UI-BKP-06: Bookitup's dark "Positionen" bar above the position cards. */
+/* UI-BKP-11: the dark bar carries the document's Brutto/Netto switch on its
+   right, like Bookitup's segmented control beside the document title. */
+.offer-draft-positions-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.5rem;
+}
+.offer-draft-positions-head > h6 {
+  flex: 1 1 12rem;
+}
+.offer-draft-basis {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius-field);
+  background: var(--filled-field);
+}
+.offer-draft-basis > label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 1rem;
+  border-radius: var(--radius-field);
+  color: var(--ink);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.offer-draft-basis > label > input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.offer-draft-basis > label:has(input:checked) {
+  background: var(--action);
+  color: var(--action-ink);
+  font-weight: 600;
+}
+.offer-draft-basis > label:has(input:focus-visible) {
+  outline: 3px solid currentColor;
+  outline-offset: -3px;
+}
+.offer-draft-basis > label:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.offer-draft-positions h6 {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--radius-field);
+  background: light-dark(var(--ink), var(--filled-field));
+  color: light-dark(var(--surface), var(--ink));
+  font-size: 0.95rem;
+}
+.offer-draft-positions > p:first-of-type {
+  max-width: 70ch;
+  color: var(--muted);
+}
+.offer-draft-position-list {
+  container: draft-positions / inline-size;
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 0.75rem;
+}
+/* UI-BKP-06: every position is one grey card, like Bookitup's editor; the
+   white fields stand out on it. */
+.offer-draft-position {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  min-width: 0;
+  padding: 0.6rem 0.75rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--status-surface);
+}
+/* EDITOR-ACTIONS-01: the legend only names the field group; the visible header
+   carries the row title and its compact icon group on one line. */
+.offer-draft-position-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.4rem;
+  min-width: 0;
+  margin-block: 0 0.35rem;
+  padding-inline: 0.25rem;
+  padding-block-end: 0.35rem;
+  border-bottom: 1px solid var(--border);
+}
+.offer-draft-position-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.offer-draft-position[data-drop-target] {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.offer-draft-position-grip {
+  display: none;
+}
+@media (any-pointer: fine) {
+  .offer-draft-position-grip {
+    display: inline-grid;
+    width: 1.5rem;
+    min-height: 1.5rem;
+    place-items: center;
+    vertical-align: middle;
+    color: var(--quiet-ink);
+  }
+  .offer-draft-position-grip[draggable='true'] {
+    cursor: grab;
+  }
+}
+.offer-draft-position-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  margin-inline-start: auto;
+}
+/* EDITOR-VISUAL-02: one quiet menu per position replaces the four unnamed row
+   icons. The toggle keeps its 44px icon target; the group opens in the header
+   flow below it, so no overlay can cover a field at 320px. */
+.offer-draft-actions-toggle {
+  flex: 0 0 auto;
+}
+.offer-draft-actions-menu {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.offer-draft-actions-menu[hidden] {
+  display: none;
+}
+.offer-draft-actions-menu .tertiary-action {
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.offer-draft-actions-menu [aria-disabled='true'] {
+  color: var(--disabled-ink);
+  cursor: not-allowed;
+}
+/* DOC-PRODUCT-01.6 / EDITOR-ACTIONS-01: the product action is one icon of the
+   header group; its status line keeps its own row inside the group. */
+.offer-draft-position-product {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.5rem;
+  min-width: 0;
+}
+.offer-draft-position-product p {
+  flex-basis: 100%;
+  margin: 0;
+  max-width: 60ch;
+  overflow-wrap: anywhere;
+}
+.offer-draft-position-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem 0.65rem;
+  min-width: 0;
+  margin-block: 0.55rem 0.45rem;
+}
+.offer-draft-position-fields label,
+.offer-draft-info-field {
+  display: grid;
+  align-content: end;
+  gap: 0.3rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.offer-draft-info-field {
+  margin-block: 0.35rem 0.65rem;
+}
+.offer-draft-item-info,
+.offer-draft-position-option {
+  grid-column: 1 / -1;
+}
+.offer-draft-position-reservation {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+}
+.offer-draft-info-field textarea {
+  resize: vertical;
+}
+.offer-draft-position-fields > .offer-draft-position-wide-field {
+  grid-column: 1 / -1;
+}
+.offer-draft-position-wide-field textarea {
+  min-height: 3.5rem;
+  field-sizing: content;
+  max-block-size: 12rem;
+  overflow-y: auto;
+  resize: vertical;
+}
+.offer-draft-info-field textarea {
+  min-height: 3rem;
+  field-sizing: content;
+  max-block-size: 12rem;
+  overflow-y: auto;
+  line-height: 1.4;
+}
+.offer-draft-info-field textarea,
+.offer-draft-position-fields input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+/* EDITOR-MOBILE-01: the six value fields of one position are one group. Above
+   the widest field breakpoint the summary is not displayed and the group is
+   always open, so the wide form looks exactly as before. Below 44rem the same
+   DOM folds into a native disclosure whose summary keeps the typed values. */
+.offer-draft-position-price-group {
+  min-width: 0;
+  grid-column: 1 / -1;
+}
+.offer-draft-position-price-summary {
+  display: none;
+}
+.offer-draft-position-price-preview {
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.offer-draft-position-price-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.65rem;
+  min-width: 0;
+  margin-block: 0.35rem 0.65rem;
+}
+.offer-draft-position-price-fields label {
+  display: grid;
+  align-content: end;
+  gap: 0.3rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.offer-draft-position-price-fields input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 43.99rem) {
+  .offer-draft-position-price-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.15rem 0.5rem;
+    padding-inline: 0.35rem;
+  }
+  .offer-draft-position-price-group:not([open]) {
+    padding-block-end: 0.15rem;
+  }
+}
+/* Keep labels readable as the position list gains room. */
+@container draft-positions (min-width: 14rem) {
+  .offer-draft-position-fields,
+  .offer-draft-position-price-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .offer-draft-position-fields > .offer-draft-position-wide-field,
+  .offer-draft-position-fields > .discount-field,
+  .offer-draft-position-price-fields > .offer-draft-position-wide-field,
+  .offer-draft-position-price-fields > .discount-field {
+    grid-column: 1 / -1;
+  }
+}
+@container draft-positions (min-width: 32rem) {
+  .offer-draft-position-fields,
+  .offer-draft-position-price-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  /* The description stays full width; compact values can share tracks. */
+  .offer-draft-position-price-fields > .offer-draft-position-wide-field,
+  .offer-draft-position-fields > .discount-field,
+  .offer-draft-position-price-fields > .discount-field {
+    grid-column: span 2;
+  }
+}
+/* A wide price row has six readable tracks: the discount uses two for its
+   amount and mode controls. */
+@container draft-positions (min-width: 44rem) {
+  .offer-draft-position-fields,
+  .offer-draft-position-price-fields {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  }
+  .offer-draft-position-fields > .discount-field,
+  .offer-draft-position-price-fields > .discount-field {
+    grid-column: span 2;
+  }
+  .offer-draft-position-price-fields > .offer-draft-position-wide-field {
+    grid-column: auto;
+  }
+}
+/* UI-BKP-06: the totals as Bookitup's right-aligned box - net and tax
+   first, the gross amount last and largest above a rule. */
+.offer-draft-totals {
+  width: min(100%, 28rem);
+  text-wrap: balance;
+  margin: 0.5rem 0 0.75rem auto;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-card);
+  background: var(--status-surface);
+  text-align: right;
+}
+.offer-draft-subtotal {
+  margin: 0.25rem 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.offer-draft-total {
+  margin: 0.5rem 0 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  font-size: 1.125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.offer-draft-actions {
+  margin-top: 0.75rem;
+}
+.record-navigation {
+  position: static;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  padding: 0 0 1rem;
+  margin: 1.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+/* H036: the record's section navigation is a quiet tier of its own. The
+   current section pairs its tint with a heavier weight and a visible border,
+   so the state never rests on colour alone. */
+.record-navigation button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.record-navigation svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.record-navigation button,
+.nav-action {
+  min-height: 44px;
+  background: transparent;
+  color: var(--quiet-ink);
+  border-color: transparent;
+  font-weight: 500;
+}
+.record-navigation button[aria-current],
+.record-navigation button:hover:not(:disabled) {
+  background: var(--selected-surface);
+  color: var(--selected-ink);
+}
+.record-navigation button[aria-current] {
+  font-weight: 650;
+  border-color: var(--selected-ink);
+}
+@media (max-width: 600px) {
+  .event-record {
+    --record-nav-bottom-padding: calc(
+      max(0.5rem, env(safe-area-inset-bottom, 0px)) + 5px
+    );
+  }
+  .record-navigation {
+    position: fixed;
+    z-index: var(--layer-sticky);
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    border-radius: 0;
+    margin: 0;
+    padding: 0.5rem 0.5rem var(--record-nav-bottom-padding);
+    display: grid;
+    /* One compact row for every area, however many they are: each label keeps
+       its natural width, a narrow one stays a 44px tap target, and the row
+       scrolls sideways only where even that exceeds the viewport. DESIGN-59
+       added the sixth area; the reserved 6rem page padding assumes one row. */
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(44px, max-content);
+    justify-content: space-between;
+    column-gap: 0.125rem;
+    overflow-x: auto;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+  }
+  .record-navigation button {
+    flex-direction: column;
+    gap: 0.1875rem;
+    padding: 0.375rem 0;
+    font-size: 0.72rem;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    color: var(--muted);
+  }
+  .record-navigation button[aria-current] {
+    border-color: transparent;
+    color: var(--selected-ink);
+    font-weight: 750;
+  }
+  .record-navigation button[aria-current] svg {
+    stroke-width: 2;
+  }
+  html:has(.event-record) {
+    scroll-padding-block: 5rem calc(6rem + env(safe-area-inset-bottom));
+  }
+  .app-shell:has(.event-record) {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
+  .event-record dl,
+  .website-inbox dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+  .event-record dd,
+  .website-inbox dd {
+    margin-bottom: 0.75rem;
+  }
+}
+
+.desktop-sidebar {
+  overflow-y: auto;
+}
+.menu-account {
+  margin-top: auto;
+  padding: 1.5rem 0.75rem 0;
+}
+.menu-account .account-bar {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  color: var(--sidebar-ink);
+  font-size: 0.8rem;
+}
+.menu-account .account-bar button {
+  background: transparent;
+  color: var(--sidebar-ink);
+  border-color: var(--menu-close-border);
+}
+.menu-account .account-bar button:hover:not(:disabled) {
+  background: var(--sidebar-hover);
+}
+.menu-trigger {
+  width: 44px;
+  height: 44px;
+  padding: 0.5rem;
+  background: transparent;
+  color: var(--accent);
+  border-color: var(--border);
+}
+.menu-trigger:hover:not(:disabled) {
+  background: var(--hover-surface);
+}
+.calendar-state a {
+  color: inherit;
+}
+.calendar-state a:focus-visible {
+  outline-color: var(--calendar-ink);
+}
+
+/* H037: the month overview fits its container so all seven days stay
+   visible on a normal desktop. Only week/day keep an inner scroll for the
+   fixed-width occupancy columns. */
+.calendar-events {
+  max-width: 100%;
+  overflow-x: auto;
+}
+/* BKP008: the month grid must not clip its own focus rings, and it fits its
+   container at every width, so it needs no scroll box at all. */
+.calendar-events[data-view='month'] {
+  overflow: visible;
+}
+.calendar-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+.calendar-events[data-view='day'] .calendar-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.calendar-events[data-view='week'] .calendar-grid {
+  grid-template-columns: repeat(7, minmax(9rem, 1fr));
+}
+.calendar-weekday-head {
+  grid-column: 1 / -1;
+}
+.calendar-weekday-head ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+.calendar-weekday-head li {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+/* BKP008: a real Mo–So month grid at every width. Each cell is one native day
+   button with a one-line number and a compact count/status summary; the full
+   titles live in the agenda below the grid, so nothing is hover- or
+   ellipsis-only. */
+.calendar-day {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  padding: 0.15rem;
+  overflow-wrap: anywhere;
+}
+.calendar-day > h4 {
+  margin: 0.15rem 0 0.3rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.calendar-day-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  /* A cell is not a list action: the global `li > button` margin would push
+     the button out of its own track. */
+  margin: 0;
+  padding: 0.25rem 0.1rem;
+  border: 1px solid transparent;
+  border-radius: 0.3rem;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.calendar-day .calendar-day-button:hover {
+  background: var(--hover-surface);
+}
+.calendar-day-button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+.calendar-day-button > time {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+/* Today is a named, dashed cell; the selected day is a solid, filled one.
+   Neither relies on colour alone and neither paints a large surface. */
+.calendar-day[data-today='true'] .calendar-day-button {
+  border-style: dashed;
+  border-color: var(--muted);
+}
+.calendar-day[data-selected='true'] .calendar-day-button {
+  /* Border colour plus an inset ring: a 2-px border would shift the number by
+     one pixel when the selection moves. */
+  border-color: var(--selected-ink);
+  box-shadow: inset 0 0 0 1px var(--selected-ink);
+  background: var(--selected-surface);
+}
+.calendar-day[data-selected='true'] .calendar-day-button > time {
+  font-weight: 700;
+}
+.calendar-day-markers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  min-height: 0.6rem;
+}
+.calendar-day-today {
+  color: var(--muted);
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.calendar-day-count {
+  padding: 0 0.24rem;
+  border-radius: 999px;
+  background: var(--border);
+  color: var(--ink);
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.calendar-day-mark {
+  width: 0.42rem;
+  height: 0.42rem;
+  flex: none;
+  color: var(--muted);
+}
+.calendar-day-events {
+  list-style: none;
+  margin: 0.2rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+.calendar-day-events li,
+.calendar-agenda-list li {
+  margin: 0;
+}
+/* Below 60rem the cells are too narrow for readable titles; the agenda holds
+   them instead of clipping them into ellipses. */
+@media (max-width: 60rem) {
+  .calendar-day-events {
+    display: none;
+  }
+}
+.calendar-chip {
+  padding: 0.3rem;
+  margin-bottom: 0.25rem;
+  border-radius: 0.25rem;
+  color: var(--calendar-ink);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+.calendar-chip-link {
+  display: block;
+  min-height: 44px;
+  padding: 0.15rem 0.1rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.calendar-events[data-view='month'] .calendar-chip-link,
+.calendar-events[data-view='month'] .calendar-chip p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.calendar-chip p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.calendar-chip-time,
+.calendar-chip-meta,
+.calendar-chip-resources {
+  color: var(--calendar-ink);
+}
+@media (max-width: 48rem) {
+  .calendar-chip-meta,
+  .calendar-chip-resources {
+    display: none;
+  }
+}
+/* BKP008: complete agenda for the chosen day. Full titles wrap; time, venue,
+   status and the event link stay on every entry. */
+.calendar-agenda {
+  margin-top: 1rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+}
+.calendar-agenda-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.75rem;
+}
+.calendar-agenda-head h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+.calendar-agenda-count {
+  margin: 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.calendar-agenda-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.calendar-agenda-item {
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+.calendar-agenda-time {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.calendar-agenda-title {
+  margin: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.calendar-agenda-title a {
+  display: inline-block;
+  min-height: 44px;
+  padding-block: 0.4rem;
+  color: var(--accent);
+}
+.calendar-agenda-title a:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+.calendar-agenda-meta {
+  margin: 0;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.calendar-agenda-resources {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.calendar-agenda-empty {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}
+/* BKP008: the legend stays, but as one compact, quiet row instead of a wall of
+   coloured blocks before the calendar. */
+.calendar-legend {
+  margin: 0.35rem 0 0.5rem;
+  font-size: 0.8rem;
+}
+.calendar-legend ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.85rem;
+}
+.calendar-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  /* The global `li` margin would turn the compact legend into a list of rows. */
+  margin: 0;
+  color: var(--ink);
+}
+.calendar-legend-swatch {
+  width: 0.65rem;
+  height: 0.65rem;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 0.15rem;
+}
+.calendar-events-heading {
+  margin: 0.75rem 0 0.35rem;
+  font-size: 1rem;
+}
+.menu-account [role='status']:not(.session-ready) {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-ink);
+}
+
+.export-list a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+.export-list p {
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+}
+
+.export-panel p {
+  max-width: 70ch;
+}
+
+.inquiry-preview {
+  max-width: 52rem;
+}
+.inquiry-preview > p,
+.inquiry-preview fieldset > p {
+  max-width: 70ch;
+}
+.inquiry-preview form {
+  margin-top: 1.75rem;
+}
+.inquiry-preview .inquiry-wide {
+  grid-column: 1 / -1;
+}
+.inquiry-preview select {
+  width: 100%;
+  min-width: 0;
+}

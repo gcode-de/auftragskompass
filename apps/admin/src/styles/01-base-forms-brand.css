@@ -1,0 +1,1241 @@
+:root {
+  /* UI-BKP-01: Bookitup's type - Nunito Sans (self-hosted, variable) for the
+     whole admin, 14px/21px body text like the reference. */
+  font-family:
+    'Nunito Sans Variable',
+    'Nunito Sans',
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  font-synthesis: none;
+  line-height: 1.5;
+  color-scheme: light dark;
+  color: var(--ink);
+  background: var(--canvas);
+  /* DESIGN-01: separate the paper, workspace and inset controls.
+     Booking colours remain independent of interaction states. */
+  --surface: light-dark(#ffffff, #1d2027);
+  --canvas: light-dark(#f5f6f8, #101216);
+  --ink: light-dark(#191e28, #f1f3f8);
+  --muted: light-dark(#565f6f, #adb6c6);
+  --accent: light-dark(#1d5191, #6ea8ec);
+  --border: light-dark(#dce1e8, #393f4b);
+  --action-ink: light-dark(#ffffff, #ffffff);
+  --action-hover: light-dark(#143e76, #235791);
+  --hover-surface: light-dark(#edf1f6, #292e38);
+  --field-surface: light-dark(#ffffff, #22242a);
+  --field-border: light-dark(#808997, #808ba0);
+  --view-active: light-dark(#ffffff, #343d4c);
+  --filled-field: light-dark(#eef1f5, #2a303b);
+  --focus: light-dark(#065cb9, #92c5ff);
+  --status-surface: light-dark(#f1f1f1, #24252c);
+  --alert-surface: light-dark(#fff0f0, #3a1d1f);
+  --alert-ink: light-dark(#c62f2d, #ff9c9a);
+  --danger-ink: light-dark(#b32931, #ff7a78);
+  --table-surface: light-dark(#f3f5f8, #181b22);
+  --selection: light-dark(#dfe7f1, #23324a);
+  --selection-ink: light-dark(#1a1a1a, #f0f2f8);
+  --selected-surface: light-dark(#e5effd, #213451);
+  --selected-ink: light-dark(#1a4983, #9cc4f4);
+  --disabled-surface: light-dark(#ececec, #1e1f24);
+  --disabled-ink: light-dark(#5e5e5e, #9a9db0);
+  --section-band: light-dark(#e9edf3, #191d25);
+  --shadow-card:
+    0 1px 2px rgb(15 31 56 / 0.08), 0 4px 14px rgb(15 31 56 / 0.04);
+  --shadow-aside: 2px 6px 24px rgb(12 22 38 / 0.12);
+  --shadow-dialog:
+    0 1px 3px rgb(0 0 0 / 0.05), 0 28px 23px -7px rgb(0 0 0 / 0.05),
+    0 12px 12px -7px rgb(0 0 0 / 0.04);
+  --radius-card: 10px;
+  --radius-field: 9px;
+  --brand-stripe: linear-gradient(88deg, #ff6b69 0%, #ffba5e 100%);
+  /* The navigation rail follows the theme like Bookitup's: white with a grey
+     hover in light, near-black in dark; the active row is the blue tint. */
+  --sidebar: light-dark(#ffffff, #141517);
+  --sidebar-ink: light-dark(#282828, #e8eaf2);
+  --sidebar-link: light-dark(#424e60, #c8d0dd);
+  --sidebar-muted: light-dark(#6e6e6e, #9a9db0);
+  --sidebar-active: light-dark(#deebfc, #213958);
+  --sidebar-hover: light-dark(#eef1f5, #272c35);
+  --sidebar-focus: light-dark(#1d5191, #6ea8ec);
+  --sidebar-selected-ink: light-dark(#1a4983, #9cc4f4);
+  --menu-close-border: light-dark(#8c8c8c, #6b6e82);
+  --backdrop: rgb(40 40 40 / 0.55);
+  --scrim: light-dark(rgb(40 40 40 / 0.4), rgb(0 0 0 / 0.7));
+  --calendar-ink: #111827;
+  /* UI-BKP-01: Bookitup's booking colours. The bar/marker carries the tone;
+     text on a tinted row uses the darker ink variant for AA contrast. */
+  --status-inquiry: light-dark(#1d5191, #6ea8ec);
+  --status-option: #fda632;
+  --status-booked: light-dark(#4ebf46, #66e06f);
+  --status-hold: #fda632;
+  --status-cancelled: #b7b7b7;
+  --status-blocked: #b7b7b7;
+  --status-unavailable: #b7b7b7;
+  --status-conflict: light-dark(#d23b39, #ff7a78);
+  --status-inquiry-surface: light-dark(#e8eef4, #1d2a3d);
+  --status-option-surface: light-dark(#fff6eb, #33270f);
+  --status-booked-surface: light-dark(#edf9ed, #16301a);
+  --status-inquiry-ink: light-dark(#1d5191, #9cc4f4);
+  --status-option-ink: light-dark(#9a5a00, #ffc677);
+  --status-booked-ink: light-dark(#2e7d28, #8fe796);
+  /* H036: one action hierarchy for every surface. The blue is reserved for
+     the single primary action; secondary and tertiary actions share a
+     text-ink readable on every surface. */
+  --action: light-dark(#1d5191, #2a64ab);
+  --action-border: light-dark(#1d5191, #6ea8ec);
+  --quiet-ink: light-dark(#1d5191, #9cc4f4);
+  --quiet-action-border: light-dark(#808997, #808ba0);
+  --layer-sticky: 5;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  /* Bookitup's 14px body text; rem stays 16px so every spacing token holds. */
+  font-size: 0.875rem;
+}
+a {
+  color: var(--accent);
+  text-underline-offset: 0.2em;
+}
+h1,
+h2,
+h3,
+h4 {
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+h1 {
+  margin: 0;
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+}
+h2 {
+  margin-top: 0;
+  font-size: 1.5rem;
+}
+p {
+  margin: 0.75rem 0;
+}
+
+.app-shell {
+  max-width: 88rem;
+  margin: auto;
+  padding: 2rem;
+}
+section {
+  min-width: 0;
+  scroll-margin-top: 7rem;
+}
+.workspace > section,
+.login-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 1rem;
+  margin: 1rem 0;
+}
+.workspace > section {
+  overflow-x: auto;
+}
+.login-card {
+  max-width: 30rem;
+  margin: 3rem auto;
+}
+.login-card h1 {
+  font-size: 1.5rem;
+}
+.login-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+.login-heading h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.login-card form {
+  gap: 0.65rem;
+}
+.login-card button {
+  margin-top: 0.75rem;
+}
+
+.account-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0.75rem 0;
+}
+.account-bar p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.workspace > [role='status'] {
+  background: transparent;
+  padding: 0;
+  color: var(--muted);
+}
+
+nav {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  box-shadow: 0 0.25rem 1rem #2030440d;
+  margin: 1rem 0;
+}
+nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.65rem 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 0.4rem;
+}
+nav a:hover {
+  background: var(--hover-surface);
+}
+
+form {
+  display: grid;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.global-search {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+/* UI-BKP-01: a form group is spacing, not another frame - Bookitup's cards
+   hold their fields directly. The legend reads like a small section title. */
+fieldset {
+  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  align-items: start;
+  gap: 0.75rem 1rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  background: transparent;
+}
+legend {
+  font-weight: 700;
+  padding: 0 0 0.5rem;
+}
+/* Keep labels readable above both filled and outlined controls. */
+label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--muted);
+  min-width: 0;
+}
+label > :is(input, select, textarea, div, span) {
+  font-size: 0.875rem;
+  color: var(--ink);
+}
+fieldset > p,
+fieldset > fieldset,
+fieldset > ul,
+fieldset > details {
+  grid-column: 1 / -1;
+}
+/* The collapsible advanced section and its fields use the full form width. */
+.event-advanced-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  align-items: start;
+  gap: 1rem;
+  padding-top: 1rem;
+}
+.event-advanced-fields > p {
+  grid-column: 1 / -1;
+}
+.reload-warning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+.reload-warning > p {
+  margin: 0;
+}
+/* Older settings forms use explicit label/input siblings rather than wrapped labels. */
+fieldset:has(> label[for]) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.4rem;
+}
+fieldset:has(> label[for]) > input + label {
+  margin-top: 0.5rem;
+}
+/* POLISH-03: a single-column settings form keeps its save action at its own
+   width on wide screens instead of a 1200px bar; phones keep the full width. */
+@media (min-width: 48rem) {
+  fieldset:has(> label[for]) > button {
+    justify-self: start;
+    min-width: 10rem;
+  }
+}
+label:has(input[type='checkbox']),
+label:has(input[type='radio']) {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--ink);
+  min-height: 44px;
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  min-width: 0;
+  max-width: 100%;
+}
+input,
+select,
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-field);
+  color: var(--ink);
+  background: var(--field-surface);
+}
+@media (max-width: 600px) {
+  :where(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+    font-size: 1rem;
+  }
+  label
+    > :is(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+    font-size: 1rem;
+  }
+  :where(.login-card, .master-data-editor) button {
+    min-height: 44px;
+  }
+}
+input[type='checkbox'],
+input[type='radio'] {
+  display: inline-block;
+  width: 1.25rem;
+  min-height: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+textarea {
+  min-height: 7rem;
+  resize: vertical;
+}
+select[multiple] {
+  min-height: 7rem;
+}
+button {
+  min-height: 44px;
+  padding: 0.5rem 1.125rem;
+  border: 1px solid var(--action);
+  border-radius: var(--radius-field);
+  background: var(--action);
+  color: var(--action-ink);
+  font-weight: 600;
+  cursor: pointer;
+  align-self: end;
+  overflow-wrap: anywhere;
+}
+button:hover:not(:disabled) {
+  background: var(--action-hover);
+}
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The outline stays visible inside a control even in compact groups. */
+:where(
+  button,
+  [role='button'],
+  .primary-action,
+  .secondary-action,
+  .tertiary-action,
+  .nav-action
+):focus-visible {
+  outline-offset: -2px;
+}
+/* Native date and select controls can focus an internal part in WebKit. */
+:where(input, select, textarea, [contenteditable='true']):focus {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+[role='status']:empty {
+  display: none;
+}
+[role='status']:not(:empty),
+[role='alert'] {
+  padding: 0.75rem 1rem;
+  border-radius: 0.4rem;
+  background: var(--status-surface);
+}
+[role='alert'] {
+  background: var(--alert-surface);
+  border: 1px solid var(--alert-ink);
+}
+ul {
+  padding-left: 1.25rem;
+}
+li {
+  margin: 0.6rem 0;
+  overflow-wrap: anywhere;
+}
+li > button {
+  margin: 0.25rem;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9rem;
+}
+th,
+td {
+  padding: 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+th {
+  background: var(--table-surface);
+}
+caption {
+  text-align: left;
+  font-weight: 650;
+  margin: 0.75rem 0;
+}
+pre {
+  max-width: 100%;
+  overflow: auto;
+  padding: 1rem;
+  background: var(--table-surface);
+  border-radius: 0.4rem;
+}
+
+@media (max-width: 600px) {
+  .app-shell {
+    padding: 1rem;
+  }
+  .workspace > section,
+  .login-card {
+    padding: 1rem;
+    border-radius: 0.65rem;
+  }
+  .global-search {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  fieldset {
+    padding: 0.85rem;
+  }
+  nav {
+    top: 0.25rem;
+  }
+  nav a {
+    padding: 0.55rem 0.65rem;
+  }
+  section {
+    scroll-margin-top: 10rem;
+  }
+}
+
+/* Workspace chrome uses the same restrained action accent as the forms. */
+::selection {
+  background: var(--selection);
+  color: var(--selection-ink);
+}
+input,
+textarea {
+  caret-color: var(--accent);
+}
+[hidden] {
+  display: none !important;
+}
+.app-shell {
+  max-width: 100rem;
+  padding: 0 2.5rem 3rem 18rem;
+}
+.account-bar {
+  margin: 0.5rem 0 1.5rem;
+  font-size: 0.875rem;
+}
+.account-bar button {
+  /* H036: the account actions share the quiet ink of the other utilities. */
+  background: transparent;
+  color: var(--sidebar-ink);
+  border-color: transparent;
+}
+.workspace > [role='status'] {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.session-ready {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.app-shell:has(.login-card) {
+  padding: 1.5rem;
+  max-width: 65rem;
+}
+.desktop-sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 15rem;
+  padding: 2rem 1rem;
+  background: var(--sidebar);
+  color: var(--sidebar-ink);
+  display: flex;
+  flex-direction: column;
+  z-index: var(--layer-sticky);
+}
+.menu-brand {
+  font-weight: 700;
+  font-size: 1.15rem;
+  margin: 0 0.75rem;
+  letter-spacing: -0.025em;
+}
+.desktop-sidebar a.menu-brand,
+.mobile-menu a.menu-brand {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: 32px;
+  padding: 0.2rem 0;
+  border-radius: 0.25rem;
+  color: var(--sidebar-ink);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  text-decoration: none;
+}
+.desktop-sidebar a.menu-brand:hover,
+.mobile-menu a.menu-brand:hover {
+  background: transparent;
+  color: var(--sidebar-selected-ink);
+}
+/* BRAND-02: the drawn mark leads the wordmark; collapsed it stands alone. */
+.menu-brand,
+.login-heading h1 {
+  gap: 0.5rem;
+}
+.brand-mark {
+  flex: 0 0 auto;
+  border-radius: 6px;
+}
+.login-heading h1 {
+  display: flex;
+  align-items: center;
+}
+.brand-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* BKP006: the brand and the collapse control share one compact row, so the
+   control no longer owns a leading line above the mark. The row reaches into
+   the rail's right padding instead of narrowing the brand down to an ellipsis. */
+.sidebar-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  /* BKP006-Nachtrag: the row bleeds into both rail paddings so the wordmark
+     keeps its full width even where system fonts run wide (CI Linux fonts
+     clipped it at 156px). */
+  margin: 0 -1rem 0 0;
+  min-width: 0;
+}
+.sidebar-brand-row a.menu-brand {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  /* The rail wordmark keeps one documented size that fits the shared row,
+     with the mark, on wide system fonts; the drawer keeps the larger size. */
+  gap: 0.4rem;
+  font-size: 0.9375rem;
+}
+.sidebar-brand-row .brand-mark {
+  width: 22px;
+  height: 22px;
+}
+.sidebar-toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0.5rem;
+  color: var(--sidebar-ink);
+  background: transparent;
+  border: 1px solid var(--menu-close-border);
+  border-radius: 0.4rem;
+}
+.sidebar-toggle:hover:not(:disabled) {
+  background: var(--sidebar-hover);
+}
+.sidebar-toggle svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.desktop-sidebar.collapsed {
+  width: 4.75rem;
+  padding: 1.5rem 0.5rem;
+}
+/* Collapsed, the same row stacks: the mark above, expand directly beneath it,
+   so the control keeps its logical place and its focus target. */
+.desktop-sidebar.collapsed .sidebar-brand-row {
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0 0 1.25rem;
+}
+.desktop-sidebar.collapsed .sidebar-brand-row a.menu-brand {
+  align-self: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+}
+.desktop-sidebar.collapsed .sidebar-toggle {
+  align-self: center;
+}
+.desktop-sidebar.collapsed .brand-name,
+.desktop-sidebar.collapsed .menu-caption,
+.desktop-sidebar.collapsed .nav-label,
+.desktop-sidebar.collapsed .account-email {
+  display: none;
+}
+.desktop-sidebar.collapsed .menu-account [role='status']:not(.session-ready) {
+  padding: 0.35rem;
+  font-size: 0.65rem;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.desktop-sidebar.collapsed .brand-mark {
+  width: 28px;
+  height: 28px;
+}
+.desktop-sidebar.collapsed nav a {
+  justify-content: center;
+  gap: 0;
+  padding: 0.8rem;
+}
+.desktop-sidebar.collapsed .menu-account {
+  padding: 1.5rem 0 0;
+}
+.desktop-sidebar.collapsed .menu-account .account-bar {
+  justify-content: center;
+}
+.menu-caption {
+  margin: 0.35rem 0.75rem 2rem;
+  font-size: 0.8rem;
+  color: var(--sidebar-muted);
+}
+.desktop-sidebar nav,
+.mobile-menu nav {
+  position: static;
+  display: grid;
+  gap: 0.4rem;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.desktop-sidebar a,
+.mobile-menu nav a {
+  color: var(--sidebar-link);
+  display: flex;
+  gap: 0.85rem;
+  font-weight: 500;
+  padding: 0.8rem 0.9rem;
+  border-radius: 0.5rem;
+}
+nav svg {
+  height: 1.3rem;
+  width: 1.3rem;
+  flex-shrink: 0;
+}
+.desktop-sidebar a[aria-current],
+.mobile-menu a[aria-current] {
+  color: var(--sidebar-selected-ink);
+  background: var(--sidebar-active);
+  font-weight: 650;
+}
+.desktop-sidebar a:hover,
+.mobile-menu nav a:hover {
+  color: var(--sidebar-ink);
+  background: var(--sidebar-hover);
+}
+.desktop-sidebar a:focus-visible,
+.mobile-menu a:focus-visible {
+  outline-color: var(--sidebar-focus);
+}
+
+.workspace-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 0;
+  margin-bottom: 1.25rem;
+}
+/* IMAP-04: the bell sits before the theme switch; a small accent count
+   names the open incoming mails, its menu lists the newest of them. */
+.mail-bell {
+  position: relative;
+  display: inline-flex;
+}
+.mail-bell-toggle {
+  position: relative;
+}
+.mail-bell-count {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.3rem;
+  border-radius: var(--radius-card);
+  background: var(--action);
+  color: var(--action-ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.15rem;
+  text-align: center;
+}
+[popover].popover-menu.mail-bell-menu {
+  width: min(22rem, calc(100vw - 1rem));
+  max-width: none;
+  max-height: min(28rem, 70vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.mail-bell-heading {
+  margin: 0.25rem 0.75rem 0.35rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+[popover].mail-bell-menu > a {
+  display: grid;
+  gap: 0.1rem;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-field);
+  color: var(--ink);
+  text-decoration: none;
+}
+[popover].mail-bell-menu > a:hover {
+  background: var(--hover-surface);
+}
+[popover].mail-bell-menu > a strong {
+  overflow-wrap: anywhere;
+}
+[popover].mail-bell-menu > a span {
+  color: var(--muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+[popover].mail-bell-menu > a.mail-bell-all {
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  color: var(--selected-ink);
+  font-weight: 600;
+}
+.workspace-toolbar > .theme-toggle {
+  align-self: center;
+}
+.sidebar-version {
+  color: var(--sidebar-muted);
+  font-size: 0.75rem;
+  margin: auto 0.75rem 0;
+  padding-top: 1rem;
+}
+.menu-account + .sidebar-version {
+  margin-top: 0;
+}
+.desktop-sidebar.collapsed .sidebar-version {
+  margin-inline: 0;
+  font-size: 0.625rem;
+  text-align: center;
+  /* German hyphenation (html lang="de") breaks "Entwick-lung" at a syllable
+     instead of mid-letter; a short revision still fits on one line. */
+  hyphens: auto;
+  -webkit-hyphens: auto;
+  overflow-wrap: break-word;
+}
+.workspace-heading {
+  margin: 0;
+  min-width: 0;
+}
+.workspace-title {
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+a.workspace-title {
+  display: inline-block;
+  padding: 0.2rem 0;
+  border-radius: 0.25rem;
+  color: inherit;
+  text-decoration: none;
+}
+a.workspace-title:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.global-search-shell {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  margin-left: auto;
+}
+.search-shortcut :is(span, kbd) {
+  display: none;
+}
+@media (min-width: 901px) {
+  .global-search-shell .search-shortcut.tier-quiet-icon {
+    width: auto;
+    gap: 0.625rem;
+    padding-inline: 0.875rem 0.5rem;
+    border-color: var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    opacity: 1;
+  }
+  .search-shortcut :is(span, kbd) {
+    display: inline;
+  }
+  .search-shortcut kbd::after {
+    content: attr(data-key);
+  }
+  .search-shortcut kbd {
+    margin-inline-start: 1.25rem;
+    padding: 0.125rem 0.375rem;
+    border-radius: 0.375rem;
+    background: var(--filled-field);
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+}
+.global-search {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: min(30rem, 55vw);
+  margin: 0;
+}
+.global-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.menu-trigger {
+  display: none;
+}
+.workspace-page > section,
+.workspace > section {
+  margin: 0;
+  padding: 1.75rem;
+  background: var(--surface);
+  border-radius: 0.75rem;
+  border: 1px solid var(--border);
+  box-shadow: none;
+  overflow-x: auto;
+}
+.workspace-page + .workspace-page:not([hidden]) {
+  margin-top: 1rem;
+}
+.workspace-page h2 {
+  font-size: 1.25rem;
+}
+.settings-navigation {
+  position: static;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border);
+  box-shadow: none;
+  padding: 0 0 0.75rem;
+  margin: 0 0 1.75rem;
+  gap: 0.5rem;
+}
+.settings-navigation-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  align-items: end;
+  gap: 0.5rem;
+}
+.settings-navigation-tools .settings-search-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.45rem 0.65rem;
+  color: var(--quiet-ink);
+  font: inherit;
+  font-weight: 600;
+  background: var(--field-surface);
+  border: 1px solid var(--field-border);
+  border-radius: 0.4rem;
+  cursor: pointer;
+}
+.settings-search-trigger svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: 0 0 auto;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.settings-search-trigger:hover,
+.settings-search-results a:hover {
+  background: var(--hover-surface);
+}
+.settings-search-dialog {
+  width: min(34rem, calc(100vw - 2rem));
+  max-width: none;
+  max-height: min(80dvh, 38rem);
+  padding: 0;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+.settings-search-dialog::backdrop {
+  background: var(--scrim);
+}
+.settings-search-form {
+  display: grid;
+  gap: 0.75rem;
+  max-height: min(80dvh, 38rem);
+  overflow: auto;
+  padding: 1.25rem;
+}
+.settings-search-form h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.settings-search-form label {
+  margin-bottom: -0.5rem;
+  font-weight: 600;
+}
+.settings-search-form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.55rem 0.7rem;
+  color: var(--ink);
+  font: inherit;
+  background: var(--field-surface);
+  border: 1px solid var(--field-border);
+  border-radius: 0.4rem;
+}
+.settings-search-results {
+  display: grid;
+  gap: 0.15rem;
+  max-height: min(45dvh, 20rem);
+  overflow-y: auto;
+}
+.settings-search-results a,
+.settings-search-results p {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0.5rem 0.65rem;
+  color: var(--ink);
+  border-radius: 0.4rem;
+}
+.settings-search-results a {
+  display: grid;
+  align-content: center;
+  gap: 0.05rem;
+  text-decoration: none;
+}
+.settings-search-results small {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.settings-search-results a:focus-visible,
+.settings-search-trigger:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.settings-search-form > button {
+  justify-self: end;
+  min-height: 44px;
+  padding: 0.45rem 0.8rem;
+}
+.settings-navigation-links {
+  /* UI-PARITY-01: grouped links need the column; narrower widths use the
+  labeled select with the same groups. */
+  display: none;
+  gap: 0.25rem;
+}
+.settings-navigation-links a {
+  color: var(--muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.settings-navigation-links a[aria-current] {
+  background: var(--selected-surface);
+  color: var(--selected-ink);
+}
+.settings-navigation-select {
+  display: grid;
+  gap: 0.35rem;
+}
+.settings-navigation-select select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.55rem 0.65rem;
+  color: var(--ink);
+  font: inherit;
+  background: var(--field-surface);
+  border: 1px solid var(--field-border);
+  border-radius: 0.4rem;
+}
+@media (min-width: 1100px) {
+  #settings:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+    overflow-x: clip;
+  }
+  #settings > :not(.settings-navigation) {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .settings-navigation {
+    position: sticky;
+    top: 1rem;
+    /* Leave room for the workspace heading before scrolling. */
+    max-height: max(10rem, calc(100dvh - 9.5rem));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    align-self: start;
+    grid-column: 1;
+    grid-row: 1;
+    padding: 0 1rem 0 0;
+    margin: 0;
+    border-bottom: 0;
+    border-right: 1px solid var(--border);
+  }
+  .settings-navigation-links {
+    display: grid;
+  }
+  .settings-navigation-tools {
+    display: block;
+    margin-bottom: 0.5rem;
+  }
+  .settings-search-trigger {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .settings-navigation-links a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .settings-navigation-group-label {
+    display: block;
+    margin-top: 0.75rem;
+    /* Same left edge as the single areas between the groups. */
+    padding: 0 0.85rem 0.15rem;
+    color: var(--ink);
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+  .settings-navigation-group > a {
+    padding-left: 1.6rem;
+  }
+  .settings-navigation-select {
+    display: none;
+  }
+}
+@media (max-width: 1099px) {
+  .settings-navigation-tools {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .settings-navigation-tools .settings-search-trigger {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .settings-search-trigger span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+#settings > div > section + section {
+  border-top: 1px solid var(--border);
+  padding-top: 2rem;
+  margin-top: 2rem;
+}
+.document-layout-summary {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+.document-layout-summary div {
+  display: grid;
+  grid-template-columns: minmax(7rem, 0.35fr) minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.document-layout-summary dt {
+  color: var(--muted);
+}
+.document-layout-summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.document-layout-form {
+  display: grid;
+  gap: 1rem;
+  max-width: 58rem;
+}
+.document-layout-logo-form {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 58rem;
+}
+.document-layout-logo-form label {
+  display: grid;
+  gap: 0.35rem;
+}
+.document-layout-logo-form p {
+  margin: 0;
+}
+#document-layout-logo-help {
+  color: var(--muted);
+}
+.document-layout-form fieldset {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.document-layout-form legend {
+  margin-bottom: 0.75rem;
+  font-weight: 650;
+}
+.document-layout-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.75rem 1rem;
+}
+.document-layout-sender,
+.document-layout-footer {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.document-layout-sender {
+  margin-bottom: 0.75rem;
+}
+#document-tax-number-help {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+}
+.document-layout-fields label {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.document-layout-fields input:not([type='checkbox']),
+.document-layout-fields select,
+.document-layout-fields textarea {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--field-border);
+  border-radius: 0.4rem;
+  background: var(--field-surface);
+  color: var(--ink);
+}
+.document-layout-fields input[type='color'] {
+  padding: 0.25rem;
+}
+.document-layout-display {
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+}
+.document-layout-display summary {
+  width: fit-content;
+  min-height: 2.75rem;
+  padding: 0.5rem 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.document-layout-display[open] .document-layout-fields {
+  margin-top: 0.75rem;
+}
+.document-layout-fields .document-layout-wide {
+  grid-column: 1 / -1;
+  max-width: 48rem;
+}
+.document-layout-fields .document-layout-check {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  min-height: 2.75rem;
+}

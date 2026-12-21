@@ -6,8 +6,7 @@ import {
   render,
   screen,
 } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readStylesheet } from '../helpers/stylesheet.js';
 import { ThemeToggle } from '../../apps/admin/src/ThemeToggle.js';
 afterEach(() => {
   cleanup();
@@ -112,10 +111,7 @@ test.each(['light', 'dark'])(
 // BKP005: the palette is one shared token block. jsdom has no cascade, so the
 // shipped stylesheet is read directly; the browser measurement of the same
 // contract lives in tests/e2e/shell.spec.ts.
-const css = readFileSync(
-  resolve(process.cwd(), 'apps/admin/src/styles.css'),
-  'utf8',
-);
+const css = readStylesheet();
 const rootBlock = /(?:^|\n):root\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
 
 function themed(name: string) {

@@ -190,7 +190,8 @@ Bestandsabgleich; eine PDF-Vorschau wird nach einem Upload neu erzeugt.
 
 ## Colors
 
-Maßgeblich ist der eine `:root`-Block in `src/styles.css`. Die Frontmatter bewahrt die exakten Farbpaare als `light-dark(Hellwert, Dunkelwert)`; die erste Farbe gehört zum Hellmodus, die zweite zum Dunkelmodus. `color-scheme: light dark` übernimmt zunächst die Systempräferenz; `data-theme="light"` beziehungsweise `"dark"` setzt das explizite Farbschema. Native Formelemente folgen diesem Schema.
+Maßgeblich ist der eine `:root`-Block in `src/styles/01-base-forms-brand.css`
+(die Blätter liegen geordnet unter `src/styles/`). Die Frontmatter bewahrt die exakten Farbpaare als `light-dark(Hellwert, Dunkelwert)`; die erste Farbe gehört zum Hellmodus, die zweite zum Dunkelmodus. `color-scheme: light dark` übernimmt zunächst die Systempräferenz; `data-theme="light"` beziehungsweise `"dark"` setzt das explizite Farbschema. Native Formelemente folgen diesem Schema.
 
 DESIGN-01 behält die Buchungsfarben bei. Die Kontrasttests in tests/component/action-hierarchy.test.tsx und tests/e2e/shell.spec.ts prüfen beide Farbschemata.
 

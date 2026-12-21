@@ -1,0 +1,1059 @@
+/* DESIGN-32: when composing, the writing surface takes the whole workspace. */
+.mail-workspace-folders[hidden],
+.mail-workspace-list[hidden] {
+  display: none;
+}
+.mail-workspace:has(.mail-composer) .mail-workspace-reader {
+  grid-column: 1 / -1;
+  width: min(100%, 58rem);
+  justify-self: center;
+  padding: clamp(1rem, 3vw, 2rem);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.mail-composer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.25rem;
+}
+.mail-composer > .back-action {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+}
+.mail-composer-title {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  margin: 0;
+  font-size: 1.25rem;
+}
+.mail-composer > fieldset,
+.mail-composer > .event-mail-error {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.mail-composer > .event-mail-error {
+  margin: 0;
+}
+.mail-workspace-reader .mail-composer fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+}
+.mail-workspace-reader .mail-composer-line {
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.mail-workspace-reader .mail-composer-line input {
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+.mail-workspace-reader .mail-composer-line input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.mail-composer .mail-body-editor {
+  min-height: 18rem;
+  padding: 1rem;
+  line-height: 1.65;
+}
+.mail-schedule-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+.mail-schedule-row label {
+  flex: 1 1 14rem;
+}
+.mail-composer .form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+}
+@media (max-width: 540px) {
+  .mail-workspace-reader .mail-composer-line {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .mail-composer .mail-body-editor {
+    min-height: 14rem;
+  }
+}
+
+@media (max-width: 900px) {
+  .mail-workspace {
+    grid-template-columns: minmax(8rem, 10rem) minmax(0, 1fr);
+  }
+
+  .mail-workspace-list[data-reading='true'] {
+    display: none;
+  }
+
+  .mail-workspace-reader {
+    grid-column: 2;
+  }
+
+  .mail-reader-empty {
+    display: none;
+  }
+}
+
+@media (max-width: 540px) {
+  .mail-workspace {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .mail-workspace > * {
+    width: 100%;
+  }
+
+  .workspace-page > .mail-workspace {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    overflow: visible;
+  }
+  .mail-workspace-folders {
+    position: static;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.75rem;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .mail-workspace-folders .nav-action {
+    display: none;
+  }
+  .mail-workspace-folders .mailbox-accounts {
+    grid-column: 1 / -1;
+  }
+  .mail-folder-select {
+    display: block;
+    min-width: 0;
+    min-height: 44px;
+  }
+}
+
+/* PORTAL-01: the customer link card in the event aside. The link is a
+   read-only field to select and copy; the document releases are plain
+   checkboxes with their amount in muted figures. */
+.event-aside-portal :is(p, fieldset) {
+  margin-block: 0 0.75rem;
+}
+.event-aside-portal .portal-link {
+  display: grid;
+  gap: 0.25rem;
+  margin-block-end: 0.5rem;
+}
+.event-aside-portal .portal-link span,
+.event-aside-portal .portal-state,
+.event-aside-portal .portal-hint,
+.event-aside-portal small {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.event-aside-portal .portal-link input {
+  width: 100%;
+  min-height: 36px;
+  font-variant-numeric: tabular-nums;
+}
+.event-aside-portal .portal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-block-end: 0.5rem;
+}
+.event-aside-portal .portal-actions a {
+  color: var(--accent);
+}
+.event-aside-portal .portal-documents {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0;
+  border: 0;
+}
+.event-aside-portal .portal-documents legend {
+  padding: 0;
+  margin-block-end: 0.25rem;
+  font-weight: 600;
+}
+.event-aside-portal .portal-documents label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-height: 32px;
+}
+.event-aside-portal .portal-documents label span {
+  display: grid;
+}
+.event-aside-portal .portal-documents small {
+  font-variant-numeric: tabular-nums;
+}
+/* PORTAL-03: the online booking block - one sentence of state, a plain
+   select with its action, the proof hash in tabular code. */
+.event-aside-portal .portal-booking {
+  margin-block-end: 0.75rem;
+}
+.event-aside-portal .portal-booking h5 {
+  margin: 0 0 0.25rem;
+  font-size: inherit;
+  font-weight: 600;
+}
+.event-aside-portal .portal-booking p {
+  margin-block: 0 0.5rem;
+}
+.event-aside-portal .portal-offer {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+.event-aside-portal .portal-offer label {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+}
+.event-aside-portal .portal-review {
+  color: var(--danger-ink);
+  font-weight: 600;
+}
+.event-aside-portal .portal-booking code {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+/* PORTAL-02: customer files as a quiet download list; notes keep their
+   line breaks. */
+.event-aside-portal .portal-uploads {
+  margin-block-end: 0.75rem;
+}
+.event-aside-portal .portal-uploads h5 {
+  margin: 0 0 0.25rem;
+  font-size: inherit;
+  font-weight: 600;
+}
+.event-aside-portal .portal-uploads ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.event-aside-portal .portal-uploads li {
+  display: grid;
+  min-width: 0;
+}
+.event-aside-portal .portal-uploads a {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.event-aside-portal .portal-uploads small {
+  font-variant-numeric: tabular-nums;
+}
+.event-aside-portal .portal-note {
+  margin: 0.25rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.event-aside-portal .portal-manage summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.875rem;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+.event-aside-portal .portal-manage summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.event-aside-portal .portal-message:empty {
+  display: none;
+}
+
+/* PRINT-01: the print layout card - the answer with its reason, then the
+   hand override as a plain select. */
+.event-aside-print .print-layout-reason {
+  margin-block: 0 0.75rem;
+}
+.event-aside-print .print-layout-message {
+  margin-block: 0.5rem 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.event-aside-print .print-layout-message:empty {
+  display: none;
+}
+
+/* PORTAL-03: the legal texts are drafts until checked - a plain warning
+   line, not a banner. */
+.portal-settings-draft {
+  color: var(--danger-ink);
+  font-weight: 600;
+}
+
+/* NAS-01: the NAS path as quiet code, wrapping anywhere. */
+.event-aside-folder p {
+  margin-block: 0 0.5rem;
+}
+.event-aside-folder code {
+  overflow-wrap: anywhere;
+}
+.event-aside-folder .event-folder-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+/* PORTAL-04a: photo release below the folder path. */
+.event-folder-photos {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  margin-block-start: 1rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--border);
+}
+.event-folder-photos h5 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.event-folder-retention {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.event-folder-retention label {
+  flex-basis: 100%;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.event-folder-retention input {
+  width: 5.5rem;
+}
+/* PORTAL-06b: the guest gallery link below the photo release. */
+.event-folder-gallery {
+  display: grid;
+  gap: 0.4rem;
+  justify-self: stretch;
+}
+.event-folder-gallery .gallery-link {
+  display: grid;
+  gap: 0.25rem;
+}
+.event-folder-gallery .gallery-link span,
+.event-folder-gallery .gallery-state {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.event-folder-gallery .gallery-link input {
+  width: 100%;
+  min-height: 36px;
+}
+.event-folder-gallery .gallery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.event-folder-gallery .gallery-actions a {
+  color: var(--accent);
+}
+.event-aside-folder .event-folder-photos p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.event-file-drop {
+  position: relative;
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px dashed var(--field-border);
+  border-radius: 0.5rem;
+}
+.event-file-drop.is-dragging {
+  border-color: var(--focus);
+  background: var(--selection);
+}
+.event-file-drop:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+.event-file-picker {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.event-file-picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.event-file-picker strong {
+  color: var(--quiet-ink);
+  text-decoration: underline;
+}
+.event-file-status {
+  overflow-wrap: anywhere;
+}
+
+/* Keep the selection and its confirmation reachable inside the attachment panel. */
+.mail-picker {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.5rem;
+  min-width: 0;
+}
+.mail-picker > label,
+.mail-picker-row label {
+  display: flex;
+  gap: 0.4rem;
+}
+.mail-picker > label {
+  flex-direction: column;
+}
+.mail-picker-results {
+  min-height: 0;
+}
+.mail-picker fieldset {
+  margin: 0 0 0.5rem;
+  padding: 0.35rem;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+}
+.mail-picker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.mail-picker-row label {
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  min-height: 2.75rem;
+  overflow-wrap: anywhere;
+}
+.mail-picker-row small {
+  display: block;
+  color: var(--muted);
+}
+.mail-picker-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  background: var(--surface);
+  padding: 0.35rem 0;
+}
+[popover].popover-menu.mail-attach-panel {
+  width: min(26rem, calc(100vw - 1rem));
+  max-width: calc(100vw - 1rem);
+}
+@media (max-width: 600px) {
+  [popover].popover-menu.mail-attach-panel {
+    position-area: none;
+    inset: auto 0.5rem 0.5rem;
+    margin: 0;
+    width: auto;
+    max-height: min(75dvh, 36rem);
+  }
+}
+
+.mail-upload-results {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mail-upload-results li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  overflow-wrap: anywhere;
+}
+.mail-upload-results li > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.inline-save-state,
+[role='status'].inline-save-state {
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  line-height: 1.3;
+  min-height: 1.3em;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.inline-save-state[data-state='error'] {
+  color: var(--danger-ink);
+}
+
+.inline-field {
+  min-width: 0;
+}
+@media (max-width: 63.99rem) {
+  .event-inline-fields > .inline-field:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.inline-save-state[data-state='empty'] {
+  visibility: hidden;
+}
+.event-inline-fields
+  > fieldset[aria-label='Termin']
+  > legend
+  .inline-save-state {
+  display: inline;
+  margin-inline-start: 0.5rem;
+}
+.event-inline-fields
+  > fieldset[aria-label='Termin']
+  > legend
+  .inline-save-state[data-state='empty'] {
+  display: none;
+}
+
+.offer-draft-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+@media (max-width: 640px) {
+  .offer-draft-editor-heading {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .offer-draft-editor-heading > .offer-draft-heading-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+
+.workflow-step-toggle {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.65rem 0.75rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.workflow-step-toggle[aria-expanded='true'] {
+  border-color: var(--accent);
+}
+.workflow-impact {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+.workflow-step-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+.workflow-step-heading > svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.workflow-step-toggle[aria-expanded='true'] .workflow-step-heading > svg {
+  transform: rotate(180deg);
+}
+.workflow-step-list > li,
+.workflow-step-list > li > .workflow-step-toggle {
+  margin: 0;
+}
+.workflow-step-toggle:hover:not(:disabled),
+.workflow-step-toggle:focus-visible {
+  color: var(--ink);
+  background: var(--hover-surface);
+}
+
+.inquiry-review {
+  margin-block: 1rem;
+}
+.inquiry-review ul {
+  list-style: none;
+  padding: 0;
+}
+.inquiry-review li {
+  border-block-start: 1px solid var(--border);
+  padding-block: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.inquiry-review li p {
+  margin-block: 0.25rem;
+}
+.inquiry-review textarea {
+  width: 100%;
+  min-height: 5rem;
+}
+
+.event-next-action {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+.event-next-primary,
+.event-next-action li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+.event-next-action small,
+.event-next-action summary {
+  color: var(--muted);
+}
+.event-next-action summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.event-next-action ul {
+  margin: 0.25rem 0;
+  padding-inline-start: 1.25rem;
+}
+
+.contact-picker-selected {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.contact-picker-selected > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+}
+
+.schedule-preview {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 1rem;
+}
+.schedule-preview h5 {
+  margin: 0;
+  font-size: 1rem;
+}
+.schedule-preview ul {
+  list-style: none;
+  padding: 0;
+}
+.schedule-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.schedule-preview li + li {
+  margin-top: 1rem;
+}
+.schedule-preview li p {
+  margin: 0.25rem 0;
+}
+.schedule-preview button {
+  min-height: 44px;
+}
+
+.document-follow-ups {
+  margin-block: 0.5rem;
+}
+.document-follow-ups > p {
+  margin-block: 0.25rem;
+  color: var(--muted);
+}
+.document-follow-up-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 0.75rem;
+  text-decoration: none;
+}
+.document-follow-up-link:hover {
+  background: var(--hover-surface);
+}
+.document-follow-up-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.document-follow-up-link {
+  border: 1px solid var(--quiet-action-border);
+  border-radius: var(--radius-field);
+}
+.document-follow-ups summary {
+  min-height: 44px;
+  padding-block: 0.65rem;
+  cursor: pointer;
+}
+
+.document-payment-review {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.document-payment-preview > p {
+  margin: 0;
+}
+.document-payment-preview > [role='status'] {
+  margin-top: 0.5rem;
+}
+
+.receivables-work {
+  max-width: 46rem;
+  padding: 1rem 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.receivables-work h2,
+.receivables-work p,
+.receivables-work dl,
+.receivables-work dd {
+  margin: 0;
+}
+.receivables-work-head,
+.receivables-work-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.receivables-work dl {
+  display: grid;
+  gap: 0.6rem;
+  border-block: 1px solid var(--border);
+  padding-block: 0.75rem;
+}
+.receivables-work dt {
+  color: var(--muted);
+}
+.receivables-work dd {
+  overflow-wrap: anywhere;
+}
+.receivables-work > a {
+  justify-self: start;
+}
+.receivables-work-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+@media (max-width: 600px) {
+  .receivables-work-nav > button {
+    flex: 1 1 10rem;
+    min-height: 44px;
+  }
+}
+.receivables-work-actions > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.5rem 0.85rem;
+  text-decoration: none;
+}
+.receivables-work dl {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.receivables-work dl > div:nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+.receivables-work dl > div:nth-child(-n + 2) dd {
+  font-size: 1.2rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  .receivables-work-actions {
+    flex-direction: column;
+  }
+}
+
+.task-date-trigger {
+  color: var(--quiet-ink);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+.task-date-trigger.task-overdue {
+  color: var(--alert-ink);
+}
+.task-date-editor {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 0.6rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+  background: var(--surface);
+}
+.task-date-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+}
+.task-date-options label {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.task-date-options input {
+  max-width: 100%;
+}
+
+.mail-send-summary {
+  border: 1px solid var(--quiet-action-border);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  margin-block: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.mail-send-summary dl {
+  margin: 0.4rem 0 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.mail-send-summary dl > div {
+  display: grid;
+  grid-template-columns: minmax(5rem, 0.3fr) minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.mail-send-summary dd {
+  margin: 0;
+}
+
+.mail-composer .mail-send-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.875rem;
+}
+.mail-composer .mail-send-summary dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  min-width: 0;
+}
+.mail-composer .mail-send-summary dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.mail-composer .mail-send-summary dt::after {
+  content: ':';
+}
+
+.mail-composer-delivery {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding-block: 0.25rem;
+  background: var(--surface);
+}
+@media (max-width: 540px) {
+  .mail-composer .mail-send-summary {
+    gap: 0.15rem 0.4rem;
+    padding: 0.25rem 0.4rem;
+  }
+}
+
+@media (min-width: 541px) {
+  .mail-composer-delivery {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+
+/* DESIGN-59 (Nr. 24): the logistics area of the event record. Rows stay
+   plain cards; the status is text, conflicts wear the alert ink, and the
+   form collapses to one column on narrow screens. */
+.event-logistics {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.logistics-rows {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.logistics-row > details {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.logistics-row summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.75rem;
+  padding: 0.75rem 1rem;
+  cursor: pointer;
+}
+.logistics-kind {
+  font-weight: 650;
+}
+.logistics-done {
+  color: var(--accent);
+  font-weight: 650;
+}
+.logistics-open {
+  color: var(--muted);
+}
+.logistics-detail {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.75rem 1rem 1rem;
+  border-top: 1px solid var(--border);
+}
+.logistics-detail p {
+  margin: 0;
+}
+.logistics-conflict {
+  color: var(--alert-ink);
+}
+.logistics-checklist {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.logistics-checklist label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 32px;
+}
+.logistics-form {
+  display: grid;
+  gap: 0.75rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.logistics-form > label {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.logistics-form fieldset {
+  display: grid;
+  gap: 0.5rem;
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.logistics-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.logistics-item > input {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.logistics-form-actions,
+.logistics-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  grid-column: 1 / -1;
+}
+
+/* DESIGN-60 (Nr. 25): the release trail beside the print layout decision.
+   Status stays text; only the failure message wears the alert ink. */
+.print-layout-releases {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+.print-layout-file-message:not(:empty) {
+  color: var(--alert-ink);
+}
+.print-layout-active-entry,
+.print-layout-history-entry {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.print-layout-history-entry {
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+.print-layout-history summary {
+  cursor: pointer;
+}
+.print-layout-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+}
