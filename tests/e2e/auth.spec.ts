@@ -4032,7 +4032,8 @@ async function signInScenario(
     const productCreate = products.getByRole('button', {
       name: 'Produkt anlegen',
     });
-    await expect(productCreate).toHaveAttribute('title', 'Produkt anlegen');
+    // DESIGN-92: the create action carries its visible label.
+    await expect(productCreate).toHaveText('Produkt anlegen');
     await productCreate.click();
     const productDialog = products.getByRole('dialog', {
       name: 'Produkt anlegen',

@@ -340,8 +340,9 @@ test('settings lists render one primary action and name every other tier', async
   const resources = screen.getByRole('region', { name: 'Ressourcen' });
   await within(resources).findByText(/Synthetic box/);
   // BKP009: the page leads with its list. The dialog is mounted on demand, so
-  // the frame's one primary action is the create glyph in the toolbar; the
-  // editor's save primary only exists once the dialog is open.
+  // the frame's one primary action is the labeled create action in the
+  // toolbar (DESIGN-92: the empty state names it); the editor's save primary
+  // only exists once the dialog is open.
   expectHierarchy(resources, 'Ressourcen');
   expect(
     primaryLabels(resources),
@@ -350,24 +351,24 @@ test('settings lists render one primary action and name every other tier', async
   const create = within(resources).getByRole('button', {
     name: 'Ressource anlegen',
   });
-  expect(tier(create), 'Ressource anlegen is an icon-only action').toBe(
-    'icon-action',
+  expect(tier(create), 'Ressource anlegen is the labeled primary').toBe(
+    'primary-action',
   );
   expect(
     create.getAttribute('class'),
-    'Ressource anlegen carries the dominant icon modifier',
-  ).toContain('tier-primary-icon');
+    'Ressource anlegen carries the filled primary tier',
+  ).toContain('primary-action');
   expect(
     within(resources).queryByRole('button', { name: 'Ressource speichern' }),
     'the editor is not mounted until it is opened',
   ).toBeNull();
+  // DESIGN-92: the healthy list offers no manual refresh; a failed load or
+  // reload carries its own retry.
   expect(
-    tier(
-      within(resources).getByRole('button', {
-        name: 'Ressourcen aktualisieren',
-      }),
-    ),
-  ).toBe('tertiary-action');
+    within(resources).queryByRole('button', {
+      name: 'Ressourcen aktualisieren',
+    }),
+  ).toBeNull();
   // RES-REC-01: a row opens its record by its name; no pen beside it.
   expect(
     within(resources).queryByRole('button', {
@@ -404,8 +405,9 @@ test('settings lists render one primary action and name every other tier', async
   const products = screen.getByRole('region', { name: 'Produkte' });
   await within(products).findByText(/Synthetic product/);
   // BKP010.1: the product page leads with its list too. The dialog is mounted
-  // on demand, so the frame's one primary action is the create glyph in the
-  // toolbar; the editor's save primary only exists once the dialog is open.
+  // on demand, so the frame's one primary action is the labeled create action
+  // in the toolbar (DESIGN-92: the empty state names it); the editor's save
+  // primary only exists once the dialog is open.
   expectHierarchy(products, 'Produkte');
   expect(
     primaryLabels(products),
@@ -414,22 +416,22 @@ test('settings lists render one primary action and name every other tier', async
   const productCreate = within(products).getByRole('button', {
     name: 'Produkt anlegen',
   });
-  expect(tier(productCreate), 'Produkt anlegen is an icon-only action').toBe(
-    'icon-action',
+  expect(tier(productCreate), 'Produkt anlegen is the labeled primary').toBe(
+    'primary-action',
   );
   expect(
     productCreate.getAttribute('class'),
-    'Produkt anlegen carries the dominant icon modifier',
-  ).toContain('tier-primary-icon');
+    'Produkt anlegen carries the filled primary tier',
+  ).toContain('primary-action');
   expect(
     within(products).queryByRole('button', { name: 'Produkt speichern' }),
     'the editor is not mounted until it is opened',
   ).toBeNull();
+  // DESIGN-92: the healthy list offers no manual refresh; a failed load or
+  // reload carries its own retry.
   expect(
-    tier(
-      within(products).getByRole('button', { name: 'Produkte aktualisieren' }),
-    ),
-  ).toBe('tertiary-action');
+    within(products).queryByRole('button', { name: 'Produkte aktualisieren' }),
+  ).toBeNull();
   const productEdit = within(products).getByRole('button', {
     name: 'Produkt bearbeiten: Synthetic product',
   });

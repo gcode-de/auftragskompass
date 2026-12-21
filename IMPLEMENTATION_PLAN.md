@@ -25,7 +25,7 @@
 - [ ] DESIGN-93 (Aufgabenliste mobil ruhiger) – UX-Review Nr. 45:
       Zeilen-Tip öffnet Bearbeiten, „Verwerfen" ins Zeilenmenü,
       „Ohne Event" entfällt; sichtbare Erledigt-Aktion plus Menü bleibt.
-- [ ] DESIGN-92 (Leere Zustände und Aktionen) – UX-Review Nr. 44:
+- [x] DESIGN-92 (Leere Zustände und Aktionen) – UX-Review Nr. 44:
       Leerzustands-Verweis trägt die Knopf-Beschriftung; manuelle
       „… aktualisieren"-Links nur im Fehlerzustand.
 - [x] DESIGN-91 (Eventfilter ohne Absende-Knopf) – UX-Review Nr. 43:

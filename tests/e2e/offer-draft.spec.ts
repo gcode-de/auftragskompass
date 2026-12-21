@@ -2588,9 +2588,11 @@ async function offerDraftScenario(browser: Browser) {
       .getByRole('navigation', { name: 'Einstellungen', exact: true })
       .getByRole('link', { name: 'Produkte', exact: true })
       .click();
-    // The products panel loads its list once when the workspace mounts; its own
-    // refresh action reads the stock the two new rows were written to.
-    await page.getByRole('button', { name: 'Produkte aktualisieren' }).click();
+    // The products panel loads its list once when the workspace mounts and
+    // reloads it after its own saves, so rows written through the offer
+    // editor appear after a fresh load of the products page (DESIGN-92
+    // removed the manual refresh from the healthy list).
+    await page.reload();
     const reconciledRow = page
       .locator('.product-row')
       .filter({ hasText: 'Fictional reconciled booth product' });

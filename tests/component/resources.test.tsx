@@ -130,10 +130,13 @@ test('the resource page starts with the compact toolbar and the list, without an
   expect(screen.getByRole('group', { name: 'Typ' })).toBeTruthy();
   expect(screen.getByRole('group', { name: /^Kategorie/ })).toBeTruthy();
   expect(screen.getByLabelText('Archivierte anzeigen')).toBeTruthy();
+  // DESIGN-92 (UX-Review Nr. 44): the create action carries its visible
+  // label because the empty state names it.
   const create = screen.getByRole('button', { name: 'Ressource anlegen' });
-  expect(create.getAttribute('title')).toBe('Ressource anlegen');
-  expect(create.textContent).toBe('');
-  expect(create.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+  expect(create.textContent).toBe('Ressource anlegen');
+  expect(
+    screen.queryByRole('button', { name: 'Ressourcen aktualisieren' }),
+  ).toBeNull();
   // RES-REC-01: the whole row opens the record; the name is its one link
   // and there is no second edit path beside it.
   expect(screen.getByText('Synthetic box').tagName).toBe('STRONG');
@@ -679,9 +682,14 @@ test('separates an empty inventory from a filter without matches and offers a re
   render(<ResourcePanel csrfToken="csrf" />);
   await screen.findByText(/Noch keine Ressourcen/);
   expect(screen.queryByText(/Keine Treffer/)).toBeNull();
+  // DESIGN-92: the empty state names „Ressource anlegen“ and the action it
+  // names is visibly labeled; no manual refresh sits in the healthy list.
   expect(
-    screen.getByRole('button', { name: 'Ressource anlegen' }),
-  ).toBeTruthy();
+    screen.getByRole('button', { name: 'Ressource anlegen' }).textContent,
+  ).toBe('Ressource anlegen');
+  expect(
+    screen.queryByRole('button', { name: 'Ressourcen aktualisieren' }),
+  ).toBeNull();
   expect(
     screen.queryByRole('button', { name: 'Filter zurücksetzen' }),
   ).toBeNull();

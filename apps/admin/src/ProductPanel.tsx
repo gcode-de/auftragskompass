@@ -636,26 +636,16 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
           </select>
         </label>
         <div className="section-actions">
+          {/* DESIGN-92 (UX-Review Nr. 44): the empty state names this action,
+              so the button carries its visible label instead of a bare plus. */}
           <button
             ref={createTrigger}
             type="button"
-            className="icon-action tier-primary-icon"
-            aria-label="Produkt anlegen"
-            title="Produkt anlegen"
+            className="primary-action"
             disabled={busy}
             onClick={openNew}
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
+            Produkt anlegen
           </button>
         </div>
       </div>
@@ -819,7 +809,7 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
             Produkte erneut laden
           </button>
         </div>
-      ) : (
+      ) : loadFailed ? (
         <button
           type="button"
           className="tertiary-action"
@@ -828,7 +818,7 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
         >
           Produkte aktualisieren
         </button>
-      )}
+      ) : null}
       {open && (
         <ModalDialog
           className="form-dialog product-dialog"
