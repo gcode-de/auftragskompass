@@ -5112,7 +5112,9 @@ async function signInScenario(
       exact: true,
     });
     await record.getByRole('button', { name: 'Details', exact: true }).click();
-    // DESIGN-86: one click saves the consequence-free change.
+    // DESIGN-97: the status is a compact menu - open it and choose Option.
+    // DESIGN-86: the consequence-free change saves without confirmation.
+    await record.getByRole('button', { name: /Status des Events/ }).click();
     await record.getByRole('button', { name: 'Option', exact: true }).click();
     await expect(
       record.getByText('Status gespeichert.', { exact: true }),
@@ -7120,8 +7122,8 @@ async function signInScenario(
     ).toBeVisible();
     // The recovered website entry is an Option, never a booking.
     await expect(
-      websiteRecord.getByRole('button', { name: 'Option', exact: true }),
-    ).toHaveAttribute('aria-pressed', 'true');
+      websiteRecord.getByRole('button', { name: /Status des Events/ }),
+    ).toHaveAttribute('data-status', 'option');
     expect(
       (
         await pool.query(
