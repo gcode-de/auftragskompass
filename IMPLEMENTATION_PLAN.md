@@ -8,6 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
+- [x] DESIGN-97 (Status kompakt im Überblick) – Nutzerwunsch 21.12.2026:
+      Das Feld „Status ändern" mit der Buttonreihe aller Status entfällt;
+      der Überblick trägt den Status als ruhigen Wert mit farbigem Punkt,
+      der ein Popover-Menü (bewährtes Mehr-Menü-Muster) mit allen Choices
+      öffnet. Klick-Speichern und die Bestätigung bei Reservierungswirkung
+      bleiben; `aria-current` markiert den aktiven Choice.
 - [x] DESIGN-96 (Übergabe als Stand) – UX-Review Nr. 48: `docs/handoff.md`
       auf den aktuellen Stand kürzen (~150 Zeilen: Betrieb, offene
       Entscheidungen, nächste Schritte); ältere Abschnitte nach

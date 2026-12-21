@@ -49,9 +49,18 @@ Stand: 21.12.2026. Ältere Chronik: `docs/changelog.md`.
   (`3327f26`). Der EventDocuments-Parent bleibt 2698 Zeilen – geteilter
   State/Effects waren ohne Verhaltensänderung nicht extrahierbar
   (dokumentierte Abweichung vom ~1500-Zeilen-Ziel).
-- **Letzter verifizierter Volllauf:** Run `50819931337` (SHA `3327f26`)
+- **DESIGN-97 (Status kompakt im Überblick, Nutzerwunsch 21.12.2026)
+  abgeschlossen:** `8f08310` – das Statusfeld mit der Buttonreihe aller
+  Status entfällt; der Überblick trägt den Status als ruhigen Wert mit
+  farbigem Punkt, der ein Popover-Menü mit allen Choices öffnet. Klick-
+  Speichern und die Reservierungs-Bestätigung bleiben, `aria-current`
+  markiert den aktiven Choice. Zwei E2E-Specs verankerten noch die
+  entfernte Status-UI - der Look-Spec das Formular (`73865d9`), das
+  Sign-in-Szenario die Segmente (`749f448`) - und folgen jetzt dem
+  Menü.
+- **Letzter verifizierter Volllauf:** Run `50853215183` (SHA `749f448`)
   – quality + browser success, 21.12.2026. UX-Review Nr. 36–48 damit
-  vollständig; DESIGN-85–96 liegen auf dem Branch vor `main`
+  vollständig; DESIGN-85–97 liegen auf dem Branch vor `main`
   (`e5b6781`), noch nicht gemergt.
 
 ## Betrieb
@@ -70,11 +79,10 @@ Stand: 21.12.2026. Ältere Chronik: `docs/changelog.md`.
 
 ## Nächste Schritte
 
-1. **Branch nach main mergen:** DESIGN-85–96 (21 Commits, `f71290f` bis
-   `3327f26`) sind CI-grün auf `codex/kompass-vereinfachen`, aber noch
-   nicht in `main` (`e5b6781`). Kein offenes PR – der Merge ist ein
-   bewusster Betreiber-Schritt (Etappen-PR wie bei DESIGN-84 oder direkt),
-   keine automatische Aktion.
+1. **Branch nach main mergen:** DESIGN-85–97 sind CI-grün auf
+   `codex/kompass-vereinfachen`, aber noch nicht in `main` (`e5b6781`).
+   Kein offenes PR – der Merge ist ein bewusster Betreiber-Schritt
+   (Etappen-PR wie bei DESIGN-84 oder direkt), keine automatische Aktion.
 2. **Formales Release** bei Gelegenheit (siehe Plan; nicht Teil des
    UX-Reviews).
 
@@ -127,7 +135,7 @@ gepushter SHA> pnpm check:local` bei sauberem Baum → Push → CI.
 ## Referenzen
 
 - `docs/ux-review-2026-12-19.md` – Review Nr. 36–48 (Arbeitsvorlage).
-- `IMPLEMENTATION_PLAN.md` – Tickets DESIGN-37 bis 96.
+- `IMPLEMENTATION_PLAN.md` – Tickets DESIGN-37 bis 97.
 - `apps/admin/DESIGN.md` – Designentscheidungen und Ausnahmen.
 - `docs/AGENT-UEBERGABE.md` – UX-Prüfung Nr. 1–35 (historisch).
 - `docs/changelog.md` – archivierte Chronik bis 19.12.2026.
