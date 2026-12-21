@@ -66,9 +66,19 @@ function mockServer() {
   return writes;
 }
 
-// DESIGN-86 (UX-Review Nr. 38): one save model in the record. The status is
-// a segment choice that saves like every other field; only consequential
-// changes confirm, and cancelling keeps the old status.
+// DESIGN-97 (Nutzerwunsch 21.12.2026): the status is a compact menu in the
+// overview - the toggle opens every choice and a choice click saves like the
+// old segment did; only consequential changes confirm, and cancelling keeps
+// the old status.
+function statusToggle() {
+  return screen.getByRole('button', { name: /Status des Events/ });
+}
+function pickStatus(name: string) {
+  fireEvent.click(statusToggle());
+  fireEvent.click(screen.getByRole('button', { name }));
+}
+
+// DESIGN-86 (UX-Review Nr. 38): one save model in the record.
 test('a consequence-free change saves with one click and no save button', async () => {
   const writes = mockServer();
   render(
@@ -85,7 +95,7 @@ test('a consequence-free change saves with one click and no save button', async 
     name: 'Synthetic status event',
   });
   expect(screen.queryByRole('button', { name: 'Status speichern' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Option' }));
+  pickStatus('Option');
   await screen.findByText('Status gespeichert.');
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ status: 'option', version: 1 });
@@ -106,7 +116,7 @@ test('a consequential change confirms and cancelling keeps the old status', asyn
   await screen.findByRole('heading', {
     name: 'Synthetic status event',
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Abgesagt' }));
+  pickStatus('Abgesagt');
   const dialog = await screen.findByRole('dialog', {
     name: 'Statuswechsel bestätigen',
   });
@@ -114,7 +124,7 @@ test('a consequential change confirms and cancelling keeps the old status', asyn
   fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(writes).toHaveLength(0);
-  fireEvent.click(screen.getByRole('button', { name: 'Abgesagt' }));
+  pickStatus('Abgesagt');
   const again = await screen.findByRole('dialog', {
     name: 'Statuswechsel bestätigen',
   });
@@ -128,7 +138,7 @@ test('a consequential change confirms and cancelling keeps the old status', asyn
 
 // STATUS-01: an event without its own state rests on the first state of its
 // base, exactly like the head label and the old select preselection showed.
-test('an event without its own state presses the first state of its base', async () => {
+test('an event without its own state marks the first state of its base', async () => {
   const fresh = structuredClone(detail);
   // No stateId: the event rests on the first option state by position.
   fresh.event.status = 'option';
@@ -176,17 +186,18 @@ test('an event without its own state presses the first state of its base', async
     />,
   );
   await screen.findByRole('heading', { name: 'Synthetic status event' });
+  fireEvent.click(statusToggle());
   const group = screen.getByRole('group', { name: 'Status des Events' });
   expect(
     within(group)
       .getByRole('button', { name: 'Option' })
-      .getAttribute('aria-pressed'),
+      .getAttribute('aria-current'),
   ).toBe('true');
   expect(
     within(group)
       .getByRole('button', { name: 'Warte auf Vertrag' })
-      .getAttribute('aria-pressed'),
-  ).toBe('false');
+      .hasAttribute('aria-current'),
+  ).toBe(false);
 });
 
 test('the saved state shows at the field', async () => {
@@ -204,8 +215,33 @@ test('the saved state shows at the field', async () => {
   await screen.findByRole('heading', {
     name: 'Synthetic status event',
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Option' }));
+  pickStatus('Option');
   expect(
     await screen.findByText('Gespeichert', { selector: '.inline-save-state' }),
   ).toBeTruthy();
+});
+
+// DESIGN-97: Escape closes the open menu and returns focus to its toggle,
+// like the other overview menus.
+test('Escape closes the status menu and refocuses the toggle', async () => {
+  mockServer();
+  render(
+    <EventDetails
+      statuses={statuses}
+      id="synthetic-event"
+      csrfToken="csrf"
+      onChanged={async () => {}}
+      onEdit={() => {}}
+      onClose={() => {}}
+    />,
+  );
+  await screen.findByRole('heading', { name: 'Synthetic status event' });
+  const toggle = statusToggle();
+  fireEvent.click(toggle);
+  const panel = screen.getByRole('group', { name: 'Status des Events' });
+  fireEvent.keyDown(panel, { key: 'Escape' });
+  await waitFor(() =>
+    expect(toggle.getAttribute('aria-expanded')).toBe('false'),
+  );
+  expect(document.activeElement).toBe(toggle);
 });

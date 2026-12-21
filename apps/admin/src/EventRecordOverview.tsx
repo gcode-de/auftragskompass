@@ -7,6 +7,11 @@ import {
 } from 'react';
 import { InlineSaveState } from './InlineSaveState.js';
 import { ModalDialog } from './ModalDialog.js';
+import {
+  menuPanelProps,
+  menuRendered,
+  menuToggleProps,
+} from './popover-menu.js';
 import { WebsiteInquiry } from './WebsiteInquiry.js';
 import {
   EventInlineEditor,
@@ -62,6 +67,8 @@ type EventRecordOverviewProps = {
   statusUncertainRef: RefObject<boolean>;
   resourceUncertainRef: RefObject<boolean>;
   chooseStatus: (choice: StatusChoice) => void;
+  statusMenuOpen: boolean;
+  setStatusMenuOpen: Dispatch<SetStateAction<boolean>>;
   statusSaveState: 'saving' | 'saved' | 'error' | undefined;
   statusConfirm: StatusChoice | null;
   setStatusConfirm: Dispatch<SetStateAction<StatusChoice | null>>;
@@ -115,7 +122,7 @@ function focusFieldByLabel(root: HTMLElement, label: string) {
 }
 
 // DESIGN-95 (UX-Review Nr. 47): the record's Überblick (overview column) -
-// the "Allgemein" card, the overview values, the status segments and the
+// the "Allgemein" card, the overview values, the status menu and the
 // logbook. The inquiry-save state and the note-task sequence counter are used
 // here only and moved with the region; the status save handlers and the
 // editor refs stay with EventDetails and arrive as props.
@@ -150,6 +157,8 @@ export function EventRecordOverview({
   statusUncertainRef,
   resourceUncertainRef,
   chooseStatus,
+  statusMenuOpen,
+  setStatusMenuOpen,
   statusSaveState,
   statusConfirm,
   setStatusConfirm,
@@ -172,6 +181,38 @@ export function EventRecordOverview({
   >();
   const sourceSequence = useRef(0);
   const activityPanel = useRef<HTMLDivElement>(null);
+  // DESIGN-97: the overview's status menu - one quiet value opens every
+  // choice; the toggle keeps focus when the menu closes on Escape.
+  const statusToggleRef = useRef<HTMLButtonElement>(null);
+  const statusBlocked =
+    busy ||
+    loading ||
+    statusUncertain ||
+    resourceUncertainRef.current ||
+    legacyBlocked ||
+    resourcesDirty.current;
+  const statusChoices: StatusChoice[] = states.length
+    ? states.map((state) => ({
+        code: state.baseStatus,
+        stateId: state.id,
+        label: (state.emoji ? state.emoji + ' ' : '') + state.name,
+      }))
+    : statuses.map((status) => ({
+        code: status.code,
+        stateId: undefined,
+        label: status.label,
+      }));
+  const activeStateId = activeState(
+    states,
+    data.event.status,
+    data.event.stateId,
+  )?.id;
+  const isCurrentChoice = (choice: StatusChoice) =>
+    choice.stateId
+      ? choice.stateId === activeStateId
+      : choice.code === data.event.status;
+  const currentStatusLabel =
+    statusChoices.find(isCurrentChoice)?.label ?? data.event.status;
   function time(value: string | null) {
     return value
       ? new Intl.DateTimeFormat('de-DE', {
@@ -241,8 +282,89 @@ export function EventRecordOverview({
             <div>
               <dt>Status</dt>
               <dd>
-                {statuses.find((status) => status.code === data.event.status)
-                  ?.label ?? data.event.status}
+                {/* DESIGN-97 (Nutzerwunsch 21.12.2026): der Status ist ein
+                    kompakes Menü - ein ruhiger Wert mit farbigem Punkt öffnet
+                    alle Choices; die Segmentreihe entfällt. Ein Choice-Klick
+                    speichert wie die alten Segmente. */}
+                <span className="row-menu event-status-menu">
+                  <button
+                    type="button"
+                    className="event-status-toggle"
+                    data-status={data.event.status}
+                    disabled={statusBlocked}
+                    aria-label={`Status des Events: ${currentStatusLabel}`}
+                    aria-haspopup="true"
+                    ref={statusToggleRef}
+                    {...menuToggleProps(
+                      'event-status-menu',
+                      statusMenuOpen,
+                      setStatusMenuOpen,
+                    )}
+                  >
+                    <span
+                      className="event-status-dot"
+                      data-status={data.event.status}
+                      aria-hidden="true"
+                    />
+                    {currentStatusLabel}
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+                  {menuRendered(statusMenuOpen) && (
+                    <span
+                      className="popover-menu event-status-menu-panel"
+                      role="group"
+                      aria-label="Status des Events"
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Escape') return;
+                        event.preventDefault();
+                        setStatusMenuOpen(false);
+                        statusToggleRef.current?.focus();
+                      }}
+                      {...menuPanelProps(
+                        'event-status-menu',
+                        statusMenuOpen,
+                        setStatusMenuOpen,
+                      )}
+                    >
+                      {statusChoices.map((choice) => (
+                        <button
+                          key={choice.stateId ?? choice.code}
+                          type="button"
+                          className="tertiary-action"
+                          data-status={choice.code}
+                          data-status-choice={choice.code}
+                          disabled={statusBlocked}
+                          aria-current={
+                            isCurrentChoice(choice) ? 'true' : undefined
+                          }
+                          onClick={() => {
+                            setStatusMenuOpen(false);
+                            chooseStatus(choice);
+                          }}
+                        >
+                          <span
+                            className="event-status-dot"
+                            data-status={choice.code}
+                            aria-hidden="true"
+                          />
+                          {choice.label}
+                        </button>
+                      ))}
+                    </span>
+                  )}
+                </span>
+                <InlineSaveState state={statusSaveState} />
               </dd>
             </div>
             <div>
@@ -397,77 +519,6 @@ export function EventRecordOverview({
             }}
           />
         )}
-        {/* DESIGN-86 (UX-Review Nr. 38): das Statussegment
-            speichert per Klick wie die übrigen Felder; nur
-            Wechsel mit Reservierungswirkung bestätigen vorher.
-            Das Form ist rein strukturelle Hülle für die
-            Grid-Platzierung und den Fieldset-Zustand; einen
-            Submit-Knopf gibt es nicht mehr – die Segmente
-            speichern per Klick. */}
-        <form>
-          <fieldset
-            disabled={
-              busy ||
-              loading ||
-              statusUncertain ||
-              resourceUncertainRef.current ||
-              legacyBlocked ||
-              resourcesDirty.current
-            }
-          >
-            <legend>Status ändern</legend>
-            {/* UI-BKP-03: Bookitup's status choice with its
-              coloured dot, following the current choice. */}
-            <div className="event-status-field" data-status={data.event.status}>
-              <span className="event-status-label">Status des Events</span>
-              <span
-                className="event-status-segments"
-                role="group"
-                aria-label="Status des Events"
-              >
-                {(states.length
-                  ? states.map((state) => ({
-                      code: state.baseStatus,
-                      stateId: state.id,
-                      label:
-                        (state.emoji ? state.emoji + ' ' : '') + state.name,
-                    }))
-                  : statuses.map((status) => ({
-                      code: status.code,
-                      stateId: undefined,
-                      label: status.label,
-                    }))
-                ).map((choice) => (
-                  <button
-                    key={choice.stateId ?? choice.code}
-                    type="button"
-                    className="tertiary-action status-segment"
-                    data-status={choice.code}
-                    data-status-choice={choice.code}
-                    aria-pressed={
-                      choice.stateId
-                        ? choice.stateId ===
-                          // STATUS-01: without its own state an
-                          // event rests on the first state of its
-                          // base, like the label and the old select.
-                          activeState(
-                            states,
-                            data.event.status,
-                            data.event.stateId,
-                          )?.id
-                        : choice.code === data.event.status
-                    }
-                    onClick={() => chooseStatus(choice)}
-                  >
-                    <span className="event-status-dot" aria-hidden="true" />
-                    {choice.label}
-                  </button>
-                ))}
-              </span>
-              <InlineSaveState state={statusSaveState} />
-            </div>
-          </fieldset>
-        </form>
         {statusConfirm && data && (
           <ModalDialog
             className="form-dialog event-status-dialog"

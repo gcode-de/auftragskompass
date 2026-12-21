@@ -76,6 +76,10 @@ function classify(scope: Element) {
     // QW3: the shared text editor's format toggles (aria-pressed) are a
     // formatting toolbar inside a field, not page actions with a tier.
     if (control.closest('.mail-editor-toolbar')) continue;
+    // DESIGN-97: the overview's status toggle is a quiet value control - a
+    // coloured dot and the current status that opens the status menu - not a
+    // page action with a tier.
+    if (control.closest('.event-status-toggle')) continue;
     // Chrome of the shell itself: the sidebar drawer's own open/close and
     // collapse controls belong to the navigation, not to a page frame. Their
     // geometry is covered by the navigation and Chromium tests.
@@ -796,15 +800,16 @@ test('event details keep status save primary and quiet the rest', async () => {
         control.getAttribute('class')?.includes('nav-action'),
       'record navigation marks its current section and keeps a quiet tier',
     ).toBe(true);
-  // DESIGN-86: the status frame saves through its segments and stays a quiet
-  // tier; the consequential change confirms in a dialog whose "Status
-  // bestätigen" owns the primary there. The frame itself carries none.
-  const statusForm = section
-    .querySelector('.event-status-field')!
-    .closest('form')!;
-  expect(primaryLabels(statusForm)).toEqual([]);
-  for (const segment of Array.from(statusForm.querySelectorAll('button')))
-    expect(tier(segment)).toBe('tertiary-action');
+  // DESIGN-97: the status menu stays a quiet tier - the toggle is a plain
+  // overview value and the choices keep the tertiary tier; the consequential
+  // change confirms in a dialog whose "Status bestätigen" owns the primary
+  // there. The menu itself carries none.
+  const statusMenu = section.querySelector('.event-status-menu')!;
+  expect(primaryLabels(statusMenu)).toEqual([]);
+  for (const choice of Array.from(
+    statusMenu.querySelectorAll('.event-status-menu-panel button'),
+  ))
+    expect(tier(choice)).toBe('tertiary-action');
   expect(tier(screen.getByRole('button', { name: 'Zurück' }))).toBe(
     'tertiary-action',
   );

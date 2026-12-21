@@ -44,12 +44,26 @@ const statusLabels: Record<string, string> = {
   booked: 'Gebucht',
   cancelled: 'Abgesagt',
 };
-function statusSegment(code: string) {
+function statusToggle() {
   return screen.getByRole<HTMLButtonElement>('button', {
-    name: statusLabels[code]!,
+    name: /Status des Events/,
   });
 }
+function statusSegment(code: string) {
+  // DESIGN-97: the choices live in the overview's status menu and are
+  // reachable whether the menu is open or closed.
+  return screen.getByRole<HTMLButtonElement>('button', {
+    name: statusLabels[code]!,
+    hidden: true,
+  });
+}
+function openStatusMenu() {
+  const toggle = statusToggle();
+  if (toggle.getAttribute('aria-expanded') !== 'true' && !toggle.disabled)
+    fireEvent.click(toggle);
+}
 function chooseStatus(code: string) {
+  openStatusMenu();
   fireEvent.click(statusSegment(code));
   const dialog = screen.queryByRole('dialog', {
     name: 'Statuswechsel bestätigen',
@@ -58,9 +72,6 @@ function chooseStatus(code: string) {
     fireEvent.click(
       within(dialog).getByRole('button', { name: 'Status bestätigen' }),
     );
-}
-function statusFieldset(): HTMLFieldSetElement {
-  return statusSegment('inquiry').closest('fieldset')! as HTMLFieldSetElement;
 }
 const event = {
   id: 'synthetic-event',
@@ -335,8 +346,9 @@ test('cancelling an event saves the chosen reason and shows it in the head', asy
   );
   await screen.findByRole('heading', { name: 'Synthetic detail event' });
   expect(screen.queryByLabelText('Absagegrund')).toBeNull();
-  // DESIGN-86: cancelling is consequential, so the segment opens the
+  // DESIGN-97: cancelling is consequential, so the menu choice opens the
   // confirmation with its reason choice instead of a form draft.
+  openStatusMenu();
   fireEvent.click(screen.getByRole('button', { name: 'Abgesagt' }));
   const dialog = await screen.findByRole('dialog', {
     name: 'Statuswechsel bestätigen',
@@ -367,6 +379,7 @@ test('cancelling an event saves the chosen reason and shows it in the head', asy
   expect(await screen.findByText('Grund: Preis')).toBeTruthy();
 
   // Leaving the status sends no reason; the server clears it.
+  openStatusMenu();
   fireEvent.click(screen.getByRole('button', { name: 'Option' }));
   expect(screen.queryByLabelText('Absagegrund')).toBeNull();
   fireEvent.click(
@@ -416,8 +429,9 @@ test('a stored archived reason stays selectable and an unknown list reads as non
     />,
   );
   expect(await screen.findByText('Grund: Alter Grund')).toBeTruthy();
-  // DESIGN-86: the reason choice lives in the cancellation confirmation;
+  // DESIGN-97: the reason choice lives in the cancellation confirmation;
   // stepping out of cancelled and back re-opens it with the stored reason.
+  openStatusMenu();
   fireEvent.click(screen.getByRole('button', { name: 'Option' }));
   fireEvent.click(
     within(
@@ -425,6 +439,7 @@ test('a stored archived reason stays selectable and an unknown list reads as non
     ).getByRole('button', { name: 'Status bestätigen' }),
   );
   await screen.findByText('Status gespeichert.');
+  openStatusMenu();
   fireEvent.click(screen.getByRole('button', { name: 'Abgesagt' }));
   const dialog = await screen.findByRole('dialog', {
     name: 'Statuswechsel bestätigen',
@@ -456,8 +471,9 @@ test('a stored archived reason stays selectable and an unknown list reads as non
   );
   await screen.findByRole('heading', { name: 'Synthetic detail event' });
   expect(screen.queryByText(/^Grund:/)).toBeNull();
-  // DESIGN-86: the picker only exists in the cancellation confirmation, so
+  // DESIGN-97: the picker only exists in the cancellation confirmation, so
   // an unknown list is read as none there instead of at a standing field.
+  openStatusMenu();
   fireEvent.click(screen.getByRole('button', { name: 'Abgesagt' }));
   const none = await screen.findByRole('dialog', {
     name: 'Statuswechsel bestätigen',
@@ -515,7 +531,7 @@ test('event details collect contacts, venue, notes and activities and save statu
   // DESIGN-86: the segment is selectable and shows the current choice;
   // booking is consequential, so the click confirms before the save.
   expect(statusSegment('booked').disabled).toBe(false);
-  expect(statusSegment('inquiry').getAttribute('aria-pressed')).toBe('true');
+  expect(statusSegment('inquiry').getAttribute('aria-current')).toBe('true');
   chooseStatus('booked');
   await screen.findByText('Status gespeichert.');
   expect(changed).toHaveBeenCalledOnce();
@@ -574,7 +590,7 @@ test('a resource rejection keeps a status draft retryable without a server reloa
   // segment click re-opens the confirmation instead of a form submit.
   chooseStatus('booked');
   await screen.findByText(/Die Ressourcenzuweisung kollidiert/);
-  expect(statusFieldset().disabled).toBe(false);
+  expect(statusToggle().disabled).toBe(false);
   expect(
     fetcher.mock.calls.filter(
       ([url, options]) => url === '/api/v1/events/synthetic-event' && !options,
@@ -680,8 +696,8 @@ test('a rejected booking can discard only its status draft, correct resources, a
   // server status on its segments instead of a select value.
   expect(
     document
-      .querySelector('.event-status-segments [data-status-choice="inquiry"]')!
-      .getAttribute('aria-pressed'),
+      .querySelector('.event-status-menu [data-status-choice="inquiry"]')!
+      .getAttribute('aria-current'),
   ).toBe('true');
   expect(dirty).toHaveBeenLastCalledWith(false);
 
@@ -758,7 +774,7 @@ test('event detail errors preserve loaded data and allow retries', async () => {
     error = code;
     fireEvent.click(statusSegment('option'));
     await screen.findByText(text);
-    expect(statusSegment('inquiry').getAttribute('aria-pressed')).toBe('true');
+    expect(statusSegment('inquiry').getAttribute('aria-current')).toBe('true');
     error = 'invalid';
   }
   fetcher.mockRejectedValue(Error('offline'));
@@ -1019,7 +1035,7 @@ test('a retry keeps a dirty status selection until discarding it is confirmed', 
     'Ungespeicherte Eingaben verwerfen und neu laden?',
   );
   expect(gets).toBe(requests);
-  expect(statusFieldset().disabled).toBe(true);
+  expect(statusToggle().disabled).toBe(true);
   await screen.findByText(/Event-Details konnten nicht neu geladen werden/);
   failGet = false;
   confirm.mockReturnValue(true);
@@ -1034,7 +1050,7 @@ test('a retry keeps a dirty status selection until discarding it is confirmed', 
   expect(gets).toBe(requests + 1);
   // The confirmed server version is adopted: the field follows it.
   await waitFor(() =>
-    expect(statusSegment('option').getAttribute('aria-pressed')).toBe('true'),
+    expect(statusSegment('option').getAttribute('aria-current')).toBe('true'),
   );
   expect(changed).toHaveBeenCalledOnce();
   // Reconciliation clears the failed save, then a further status save runs
@@ -1044,7 +1060,7 @@ test('a retry keeps a dirty status selection until discarding it is confirmed', 
       name: 'Serverstand prüfen und Eingaben verwerfen',
     }),
   );
-  await waitFor(() => expect(statusFieldset().disabled).toBe(false));
+  await waitFor(() => expect(statusToggle().disabled).toBe(false));
   failPut = false;
   fireEvent.click(statusSegment('inquiry'));
   await screen.findByText('Status gespeichert.');
@@ -1115,7 +1131,7 @@ test('a clean detail refreshes on return, while a dirty detail defers without a 
   expect(detailLoads(fetcher)).toBe(dirtyLoads);
   expect(confirm).not.toHaveBeenCalled();
   // The blocked field stays blocked: the deferred refresh left it alone.
-  expect(statusFieldset().disabled).toBe(true);
+  expect(statusToggle().disabled).toBe(true);
   confirm.mockReturnValue(true);
   fireEvent.click(
     screen.getByRole('button', {
@@ -1131,7 +1147,7 @@ test('a clean detail refreshes on return, while a dirty detail defers without a 
       name: 'Serverstand prüfen und Eingaben verwerfen',
     }),
   );
-  await waitFor(() => expect(statusFieldset().disabled).toBe(false));
+  await waitFor(() => expect(statusToggle().disabled).toBe(false));
   failPut = false;
   chooseStatus('option');
   await screen.findByText('Status gespeichert.');
@@ -1633,7 +1649,7 @@ test('metadata and status edits lock each other and adopt the confirmed version 
   name.focus();
   expect(document.activeElement).toBe(name);
   fireEvent.change(name, { target: { value: 'Unfinished' } });
-  expect(statusFieldset().disabled).toBe(true);
+  expect(statusToggle().disabled).toBe(true);
   expect(
     fetcher.mock.calls.some(([, options]) => options?.method === 'PUT'),
   ).toBe(false);
@@ -1641,19 +1657,20 @@ test('metadata and status edits lock each other and adopt the confirmed version 
   expect(
     fetcher.mock.calls.some(([, options]) => options?.method === 'PUT'),
   ).toBe(false);
-  await waitFor(() => expect(statusFieldset().disabled).toBe(false));
+  await waitFor(() => expect(statusToggle().disabled).toBe(false));
   expect(
     fetcher.mock.calls.some(([, options]) => options?.method === 'PUT'),
   ).toBe(false);
-  // DESIGN-86: the segment saves on the click; the pending save locks the
+  // DESIGN-97: the choice saves on the click; the pending save locks the
   // metadata fieldset until the confirmed version arrives.
+  openStatusMenu();
   fireEvent.click(screen.getByRole('button', { name: 'Option' }));
   expect(name.closest('fieldset')?.disabled).toBe(true);
   complete(Response.json({ ...event, status: 'option', version: 2 }));
   await screen.findByText('Status gespeichert.');
   await waitFor(() => expect(name.closest('fieldset')?.disabled).toBe(false));
   fireEvent.change(name, { target: { value: 'Next name' } });
-  expect(statusFieldset().disabled).toBe(true);
+  expect(statusToggle().disabled).toBe(true);
 });
 
 test('an active schedule draft blocks status and resource mutations', async () => {
@@ -1678,13 +1695,14 @@ test('an active schedule draft blocks status and resource mutations', async () =
   );
   const schedule = await screen.findByRole('group', { name: 'Termin' });
   const date = within(schedule).getByLabelText('Eventdatum');
-  const status = screen.getByLabelText(
-    'Status des Events',
-  ) as HTMLSelectElement;
+  // DESIGN-97: the status toggle locks while the schedule is edited.
+  const status = screen.getByRole('button', {
+    name: /Status des Events/,
+  }) as HTMLButtonElement;
   fireEvent.change(date, { target: { value: '2026-11-23' } });
-  expect(status.closest('fieldset')?.disabled).toBe(true);
+  expect(status.disabled).toBe(true);
   fireEvent.keyDown(date, { key: 'Escape' });
-  await waitFor(() => expect(status.closest('fieldset')?.disabled).toBe(false));
+  await waitFor(() => expect(status.disabled).toBe(false));
 });
 
 test('resource draft locks metadata, and a confirmed resource version survives failed reload', async () => {
@@ -1807,7 +1825,7 @@ test.each(['malformed', 'conflict'])(
         ? /Inzwischen geändert/
         : /Verbindung fehlgeschlagen/,
     );
-    expect(statusFieldset().disabled).toBe(true);
+    expect(statusToggle().disabled).toBe(true);
     expect(screen.getByLabelText('Eventname').matches(':disabled')).toBe(true);
     fireEvent.click(statusSegment('option'));
     expect(
@@ -1818,7 +1836,7 @@ test.each(['malformed', 'conflict'])(
         name: 'Serverstand prüfen und Eingaben verwerfen',
       }),
     );
-    await waitFor(() => expect(statusFieldset().disabled).toBe(false));
+    await waitFor(() => expect(statusToggle().disabled).toBe(false));
   },
 );
 
@@ -1854,14 +1872,14 @@ test('status reconciliation keeps the lock when the returned server version is s
     }),
   );
   await screen.findByText(/Aktualisierung steht aus/);
-  expect(statusFieldset().disabled).toBe(true);
+  expect(statusToggle().disabled).toBe(true);
   version = 3;
   fireEvent.click(
     screen.getByRole('button', {
       name: 'Serverstand prüfen und Eingaben verwerfen',
     }),
   );
-  await waitFor(() => expect(statusFieldset().disabled).toBe(false));
+  await waitFor(() => expect(statusToggle().disabled).toBe(false));
 });
 
 test('resource conflict reconciliation adopts the new version before another booking', async () => {
@@ -1952,7 +1970,7 @@ test.each([
     });
     chooseStatus('booked');
     await screen.findByText(message);
-    expect(statusFieldset().disabled).toBe(true);
+    expect(statusToggle().disabled).toBe(true);
     expect(
       screen.getByRole('button', {
         name: 'Serverstand prüfen und Eingaben verwerfen',
@@ -1998,9 +2016,9 @@ test('status reconciliation resets a draft even when the server version is uncha
   // DESIGN-86: the draft is gone; reconciliation returns the field to the
   // server state and unblocks the writes even at an unchanged version.
   await waitFor(() =>
-    expect(statusSegment('inquiry').getAttribute('aria-pressed')).toBe('true'),
+    expect(statusSegment('inquiry').getAttribute('aria-current')).toBe('true'),
   );
-  expect(statusFieldset().disabled).toBe(false);
+  expect(statusToggle().disabled).toBe(false);
 });
 
 test('resource reconciliation resets the selection when the server version is unchanged', async () => {
@@ -2159,7 +2177,7 @@ test('a failed generic reload cannot release an unresolved resource conflict', a
   expect(screen.getByLabelText('Eventname').matches(':disabled')).toBe(true);
   // DESIGN-86: the status fieldset carries the blocked state instead of a
   // disabled submit button.
-  expect(statusFieldset().disabled).toBe(true);
+  expect(statusToggle().disabled).toBe(true);
 });
 
 test('generic reload with a newer version preserves access to resource reconciliation', async () => {
@@ -2818,12 +2836,12 @@ test('the logbook shows the newest entry first with its date below', async () =>
   });
   expect(entries[1]!.dataset.kind).toBe('created');
   expect(entries[1]!.hasAttribute('data-status')).toBe(false);
-  // UI-BKP-03/DESIGN-86: the field names its current code for the coloured
+  // UI-BKP-03/DESIGN-97: the toggle names its current code for the coloured
   // dot; a consequential change moves it only after the confirmed save.
-  const field = document.querySelector('.event-status-field') as HTMLElement;
+  const field = document.querySelector('.event-status-toggle') as HTMLElement;
   expect(field.getAttribute('data-status')).toBe(detail.event.status);
-  // The status form is locked while the record still loads in the background.
-  await waitFor(() => expect(statusFieldset().disabled).toBe(false));
+  // The status control is locked while the record still loads in the background.
+  await waitFor(() => expect(statusToggle().disabled).toBe(false));
   chooseStatus('booked');
   await waitFor(() => expect(field.getAttribute('data-status')).toBe('booked'));
 });
@@ -2885,8 +2903,9 @@ test('an own status is chosen by name, sends its base and shows with its emoji',
   expect(
     screen.getByText('Neue Anfrage', { selector: '.event-status' }),
   ).toBeTruthy();
-  // DESIGN-86: the tenant states render as named segments; the pressed
-  // state marks the current choice, the choice is made by its name.
+  // DESIGN-97: the tenant states render as named menu choices; the current
+  // state is marked with aria-current, the choice is made by its name.
+  fireEvent.click(statusToggle());
   expect(
     within(screen.getByRole('group', { name: 'Status des Events' }))
       .getAllByRole('button')
@@ -2895,7 +2914,7 @@ test('an own status is chosen by name, sends its base and shows with its emoji',
   expect(
     screen
       .getByRole('button', { name: 'Neue Anfrage' })
-      .getAttribute('aria-pressed'),
+      .getAttribute('aria-current'),
   ).toBe('true');
   fireEvent.click(screen.getByRole('button', { name: '📝 Warte auf Vertrag' }));
   await screen.findByText('Status gespeichert.');
@@ -2909,10 +2928,11 @@ test('an own status is chosen by name, sends its base and shows with its emoji',
       '📝 Warte auf Vertrag',
     ),
   );
+  fireEvent.click(statusToggle());
   expect(
     screen
       .getByRole('button', { name: '📝 Warte auf Vertrag' })
-      .getAttribute('aria-pressed'),
+      .getAttribute('aria-current'),
   ).toBe('true');
 });
 

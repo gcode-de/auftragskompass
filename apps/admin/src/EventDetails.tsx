@@ -236,6 +236,10 @@ export function EventDetails({
       id: number;
       status: string;
     } | null>(null);
+  // DESIGN-97: das Statusmenü des Überblicks öffnet sich für eine von einer
+  // Aufgabe angeforderte Statuswahl, damit sie Fokus bekommen kann wie das
+  // alte Segment.
+  const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   useEffect(() => {
     if (linkedAction) clearActionSearch();
   }, []);
@@ -819,21 +823,26 @@ export function EventDetails({
     setPointRequest({ point, request });
     setArea(point.area);
   }
-  // TASKS-03/DESIGN-86: the requested status choice is focused on the
-  // segments; the operator confirms it with one click. Consequential changes
+  // TASKS-03/DESIGN-86/DESIGN-97: the requested status choice is focused in
+  // the overview's status menu; the menu opens so the choice is reachable,
+  // and the operator confirms it with one click. Consequential changes
   // confirm in the dialog, so saving is no longer a separate step.
   useEffect(() => {
     if (!statusRequest) return;
+    if (!statusMenuOpen) {
+      setStatusMenuOpen(true);
+      return;
+    }
     record.current
       ?.querySelector<HTMLButtonElement>(
-        '.event-status-segments [data-status-choice="' +
+        '.event-status-menu [data-status-choice="' +
           statusRequest.status +
           '"]',
       )
       ?.focus();
     setStatusRequest(null);
   });
-  // DESIGN-86: a click on a segment saves at once; only changes with
+  // DESIGN-86/DESIGN-97: a click on a choice saves at once; only changes with
   // reservation effect (to or from "booked"/"cancelled") confirm first.
   function chooseStatus(choice: {
     code: string;
@@ -858,7 +867,7 @@ export function EventDetails({
     void saveStatus({ status: choice.code, stateId: choice.stateId });
   }
   // DESIGN-86 (UX-Review Nr. 38): the status saves like every other field –
-  // the segments hand their choice straight to this versioned save.
+  // the menu choices hand their choice straight to this versioned save.
   async function saveStatus(choice: {
     status: string;
     stateId?: string | undefined;
@@ -1307,6 +1316,8 @@ export function EventDetails({
                   statusUncertainRef={statusUncertainRef}
                   resourceUncertainRef={resourceUncertainRef}
                   chooseStatus={chooseStatus}
+                  statusMenuOpen={statusMenuOpen}
+                  setStatusMenuOpen={setStatusMenuOpen}
                   statusSaveState={statusSaveState}
                   statusConfirm={statusConfirm}
                   setStatusConfirm={setStatusConfirm}

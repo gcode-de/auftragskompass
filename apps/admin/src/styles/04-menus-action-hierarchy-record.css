@@ -45,7 +45,8 @@
 .document-template-action-toggle,
 .offer-draft-actions-toggle,
 .placeholder-menu-toggle,
-.mail-attach-toggle {
+.mail-attach-toggle,
+.event-status-toggle {
   anchor-name: --menu;
 }
 [popover]:is(.popover-menu, .files-row-menu) {
@@ -396,57 +397,66 @@
   border-color: var(--status-booked);
   background: var(--status-booked);
 }
-/* The status dot has its own column, including on native selects. */
-.event-status-field {
-  --status-dot: var(--status-cancelled);
+/* DESIGN-97 (Nutzerwunsch 21.12.2026): the status lives in the overview's
+   compact menu - one quiet value with its coloured dot opens every choice;
+   the segment row that showed all statuses at once is gone. */
+.event-status-menu {
+  display: inline-flex;
+  align-items: center;
 }
-.event-status-field[data-status='inquiry'] {
-  --status-dot: var(--status-inquiry);
+.event-status-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
-.event-status-field[data-status='option'] {
-  --status-dot: var(--status-option);
+.event-status-toggle:hover:not(:disabled) {
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 0.2em;
 }
-.event-status-field[data-status='booked'] {
-  --status-dot: var(--status-booked);
+.event-status-toggle:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.event-status-toggle > svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  color: var(--muted);
+  flex: none;
 }
 .event-status-dot {
+  --status-dot: var(--status-cancelled);
   width: 0.6rem;
   height: 0.6rem;
   border-radius: 50%;
   background: var(--status-dot);
+  flex: none;
 }
-/* DESIGN-86 (UX-Review Nr. 38): die Statussegmente speichern per Klick;
-   jeder Punkt behält seine statusfärbige Punkt, der aktive Punkt hebt
-   sich ruhig über die ruhige Stufe ab. */
-.event-status-label {
-  display: block;
-  margin-block-end: 0.25rem;
+.event-status-dot[data-status='inquiry'] {
+  --status-dot: var(--status-inquiry);
 }
-.event-status-segments {
+.event-status-dot[data-status='option'] {
+  --status-dot: var(--status-option);
+}
+.event-status-dot[data-status='booked'] {
+  --status-dot: var(--status-booked);
+}
+.event-status-menu-panel > button {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-}
-.status-segment {
-  display: inline-flex;
   align-items: center;
   gap: 0.5rem;
 }
-.status-segment[data-status='inquiry'] {
-  --status-dot: var(--status-inquiry);
-}
-.status-segment[data-status='option'] {
-  --status-dot: var(--status-option);
-}
-.status-segment[data-status='booked'] {
-  --status-dot: var(--status-booked);
-}
-.status-segment[data-status='cancelled'] {
-  --status-dot: var(--status-cancelled);
-}
-.status-segment[aria-pressed='true'] {
+/* The current choice rests a step bolder, like the old active segment. */
+[popover].popover-menu > button[aria-current='true'] {
   font-weight: 600;
-  border-color: currentColor;
 }
 .event-logbook time {
   color: var(--muted);
@@ -652,8 +662,7 @@
     gap: 1rem;
     align-items: end;
   }
-  .event-detail-overview > :not(.card-head, form),
-  .event-detail-overview > .website-inquiry + form {
+  .event-detail-overview > :not(.card-head) {
     grid-column: 1 / -1;
   }
   .event-detail-overview > .card-head {
@@ -662,29 +671,6 @@
   }
   .event-detail-overview > .card-head h4 {
     margin: 0;
-  }
-  .event-detail-overview > form {
-    margin: 0;
-    min-width: 0;
-  }
-  .event-detail-overview > form legend {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-  }
-  .event-detail-overview > form > fieldset {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-    gap: 0.75rem;
-    padding: 0;
-    margin: 0;
-    border: 0;
-  }
-  .event-detail-overview > form > fieldset:has(label + label) {
-    grid-template-columns: minmax(0, 1fr);
   }
   .event-inline-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -721,7 +707,6 @@
     display: contents;
   }
   #event-panel-details,
-  .event-detail-overview > form legend,
   .event-detail-overview > .card-head > h4 {
     position: absolute;
     width: 1px;
@@ -744,32 +729,6 @@
     grid-column: 1 / -1;
     grid-row: 2;
     min-width: 0;
-    margin: 0;
-  }
-  .event-detail-overview > form {
-    grid-column: 1;
-    grid-row: 1;
-    min-width: 0;
-    margin: 0;
-    align-self: end;
-  }
-  .event-detail-overview > form > fieldset {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-items: end;
-    gap: 0.35rem;
-    padding: 0;
-    margin: 0;
-    border: 0;
-  }
-  .event-detail-overview > form > fieldset > label {
-    min-width: 0;
-  }
-  .event-detail-overview > form > fieldset > label select {
-    min-height: 44px;
-  }
-  .event-detail-overview > form > fieldset > button {
-    min-height: 44px;
     margin: 0;
   }
   .event-detail-overview > .secondary-action {

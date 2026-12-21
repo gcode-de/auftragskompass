@@ -99,8 +99,11 @@ test('visible screens keep one page title and the detail uses Event language', a
       name: 'Synthetic event',
     }),
   ).toBeTruthy();
-  // DESIGN-86: the status select became a named segment group; the
-  // accessible name stays "Status des Events".
+  // DESIGN-97: the status is a named menu; opening the toggle reveals the
+  // group, which keeps the accessible name "Status des Events".
+  fireEvent.click(
+    within(details).getByRole('button', { name: /Status des Events/ }),
+  );
   expect(
     within(details).getByRole('group', { name: 'Status des Events' }),
   ).toBeTruthy();

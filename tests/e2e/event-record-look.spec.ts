@@ -250,13 +250,14 @@ test('the event record reads like Bookitup in both themes', async ({
     .boundingBox())!;
   expect(begin.y).toBeCloseTo(end.y, 0);
   expect(begin.x + begin.width).toBeLessThan(end.x);
-  // DESIGN-86: the status is a segment row that saves on the click; there
-  // is no save button beside the choice anymore.
+  // DESIGN-97: the status is a compact menu toggle in the overview; the
+  // segment row and any save button are gone, the toggle opens the choices.
   await expect(
     record.getByRole('button', { name: 'Status speichern' }),
   ).toHaveCount(0);
-  const segments = record.getByRole('group', { name: 'Status des Events' });
-  await expect(segments).toBeVisible();
+  await expect(
+    record.getByRole('button', { name: /Status des Events/ }),
+  ).toBeVisible();
   const notes = (await record.locator('.event-detail-stack').boundingBox())!;
   expect(notes.x).toBeCloseTo(aside!.x, 0);
   expect(notes.y).toBeGreaterThanOrEqual(aside!.y + aside!.height);
@@ -274,18 +275,12 @@ test('the event record reads like Bookitup in both themes', async ({
       .evaluate((el) => getComputedStyle(el, '::before').backgroundColor);
   expect(await marker(0)).toBe('rgb(78, 191, 70)');
   expect(await marker(1)).toBe('rgb(29, 81, 145)');
-  // DESIGN-86: every segment carries its coloured dot before its label.
-  const [dot, firstSegment] = await Promise.all([
-    record.locator('.event-status-dot').first().boundingBox(),
-    record
-      .getByRole('group', { name: 'Status des Events' })
-      .getByRole('button')
-      .first()
-      .boundingBox(),
+  // DESIGN-97: the toggle carries its coloured dot before the status label.
+  const [dot, toggle] = await Promise.all([
+    record.locator('.event-status-toggle .event-status-dot').boundingBox(),
+    record.getByRole('button', { name: /Status des Events/ }).boundingBox(),
   ]);
-  expect(dot!.x + dot!.width).toBeLessThan(
-    firstSegment!.x + firstSegment!.width,
-  );
+  expect(dot!.x + dot!.width).toBeLessThan(toggle!.x + toggle!.width);
   expect(
     await nav
       .getByRole('button', { name: 'Details', exact: true })
@@ -720,13 +715,14 @@ test('the list clears old deep links and opens the top of a simpler mobile event
     // DESIGN-85: the record opens as an overview; the overview region is
     // the first answer and its value buttons are inline data actions that
     // open their field, so the 44px rule keeps guarding the section's
-    // real actions only.
+    // real actions only. DESIGN-97: the status toggle is such an inline
+    // value control and stays out of the 44px rule.
     await expect(
       record.getByRole('region', { name: 'Überblick' }),
     ).toBeVisible();
     const overview = record.locator('.event-detail-overview');
     for (const action of await overview
-      .locator('button:not(.overview-value)')
+      .locator('button:not(.overview-value):not(.event-status-toggle)')
       .all()) {
       const box = (await action.boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(44);
@@ -779,12 +775,17 @@ test('the list clears old deep links and opens the top of a simpler mobile event
     '2031-07-12T18:00',
   );
 
-  // DESIGN-86: the segments carry their coloured dot inside each button.
+  // DESIGN-97: the toggle carries the current status with its coloured dot;
+  // opening the menu shows every choice with its own dot.
   await expect(
-    record
-      .getByRole('group', { name: 'Status des Events' })
-      .locator('.status-segment .event-status-dot'),
-  ).toHaveCount(await record.locator('.status-segment').count());
+    record.locator('.event-status-toggle .event-status-dot'),
+  ).toHaveCount(1);
+  await record.getByRole('button', { name: /Status des Events/ }).click();
+  const choices = record.getByRole('group', { name: 'Status des Events' });
+  await expect(choices.locator('button .event-status-dot')).toHaveCount(
+    await choices.locator('button').count(),
+  );
+  await page.keyboard.press('Escape');
 
   const aside = record.locator('details.event-aside');
   await aside.locator(':scope > summary').click();

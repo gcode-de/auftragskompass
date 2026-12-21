@@ -875,9 +875,9 @@ test('a status action prefills the status and closes the task once saved', async
       url.endsWith('/action-done') ? new Response(null, { status: 204 }) : null,
   });
   const view = await open();
-  // DESIGN-86: the requested status is focused on its segment; there is no
-  // draft anymore, so focusing leaves the record clean until the operator
-  // confirms the consequential change with the segment click.
+  // DESIGN-97: the requested status is focused in the open status menu; there
+  // is no draft anymore, so focusing leaves the record clean until the
+  // operator confirms the consequential change with the choice click.
   const segment = view
     .area('Details')
     .querySelector('[data-status-choice="booked"]') as HTMLElement;
