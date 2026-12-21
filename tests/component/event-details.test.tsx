@@ -3498,7 +3498,8 @@ test('a note becomes a task and both ways back stay wired', async () => {
     name: 'Bearbeiten: Rückruf zur Abholung',
   });
   await waitFor(() => expect(document.activeElement).toBe(edit));
-  // The task links back and focuses the note inside the record.
+  // The task links back through its row menu (Nr. 45) and focuses the note.
+  await openRowMenu('Rückruf zur Abholung');
   fireEvent.click(
     screen.getByRole('button', { name: 'Zur Quelle: Rückruf zur Abholung' }),
   );
@@ -3528,8 +3529,9 @@ test('a gone source says so instead of pretending', async () => {
   // From the task area the row returns to the record; the note is gone.
   await screen.findByRole('heading', { name: 'Synthetic detail event' });
   fireEvent.click(screen.getByRole('button', { name: 'Aufgaben' }));
+  await openRowMenu('Verlorene Quelle');
   fireEvent.click(
-    await screen.findByRole('button', { name: 'Zur Quelle: Verlorene Quelle' }),
+    screen.getByRole('button', { name: 'Zur Quelle: Verlorene Quelle' }),
   );
   await screen.findByText('Die Quelle ist nicht mehr verfügbar.');
 });
@@ -3642,8 +3644,9 @@ test('a mail source task opens the message in the mailbox', async () => {
   render(<EventDetails {...nextProps()} />);
   await screen.findByRole('heading', { name: 'Synthetic detail event' });
   fireEvent.click(screen.getByRole('button', { name: 'Aufgaben' }));
+  await openRowMenu('Rückruf zur Abholung');
   fireEvent.click(
-    await screen.findByRole('button', {
+    screen.getByRole('button', {
       name: 'Zur Quelle: Rückruf zur Abholung',
     }),
   );

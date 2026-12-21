@@ -182,7 +182,10 @@ test('a note becomes a task with a deliberate date and stays traceable', async (
     path: test.info().outputPath('task-from-note-row-390.png'),
   });
 
-  // "Zur Quelle" returns to the note and focuses it.
+  // "Zur Quelle" sits in the row's ⋯ menu (Nr. 45) and returns to the note.
+  await row
+    .getByRole('button', { name: 'Weitere Aktionen: Rückruf zur Abholung' })
+    .click();
   await row
     .getByRole('button', { name: 'Zur Quelle: Rückruf zur Abholung' })
     .click();
@@ -205,6 +208,10 @@ test('a note becomes a task with a deliberate date and stays traceable', async (
     .click();
   await expect(notes.getByText('Rückruf zur Abholung')).toBeVisible();
   await notes.getByRole('button', { name: /^Zur Aufgabe: Notiz vom / }).click();
+  // Nr. 45: the source link lives in the row's ⋯ menu.
+  await record
+    .getByRole('button', { name: 'Weitere Aktionen: Rückruf zur Abholung' })
+    .click();
   await expect(
     record.getByRole('button', { name: 'Zur Quelle: Rückruf zur Abholung' }),
   ).toBeVisible();

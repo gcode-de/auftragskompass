@@ -3871,6 +3871,7 @@ summary {
 :is(
   .row-menu,
   .contact-cell-menu,
+  .task-cell-menu,
   .product-row,
   .document-template-actions,
   .offer-draft-position-actions,
@@ -5069,6 +5070,20 @@ carries the alert colour and its cause, never colour alone. */
 }
 .task-title {
   font-weight: 600;
+}
+/* Nr. 45: the title of an open task is the edit trigger; it looks like the
+   title text and only reveals itself on hover. */
+.task-title-trigger {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.task-title-trigger:hover:not(:disabled) {
+  text-decoration: underline;
 }
 :is(.task-done, .task-dismissed) .task-title {
   color: var(--muted);

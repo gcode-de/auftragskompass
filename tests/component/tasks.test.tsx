@@ -20,6 +20,7 @@ import {
   actionSearch,
   readActionRequest,
 } from '../../apps/admin/src/TaskActions.js';
+import { openRowMenu } from '../helpers/row-menu.js';
 
 afterEach(() => {
   cleanup();
@@ -224,11 +225,12 @@ test('the main list merges tasks and due reminders into due groups', async () =>
   expect(
     within(overdue).getByRole('link', { name: 'Fictional wedding' }),
   ).toHaveProperty('hash', '#event-event-wedding');
+  // Nr. 45: without an event is the normal case and stays unsaid.
   expect(
-    within(screen.getByRole('region', { name: 'Heute 1' })).getByText(
+    within(screen.getByRole('region', { name: 'Heute 1' })).queryByText(
       'Ohne Event',
     ),
-  ).toBeTruthy();
+  ).toBeNull();
   const week = screen.getByRole('region', { name: 'Nächste 7 Tage 1' });
   expect(week.textContent).toContain('Sa., 12.07.2031, 09:30 Uhr');
   expect(week.textContent).toContain('Drucklayout klären');
@@ -460,8 +462,13 @@ test('done, dismissed and undo work for tasks and automatic tasks', async () => 
     body: { status: 'open', version: 2 },
   });
   expect(screen.queryByRole('button', { name: 'Rückgängig' })).toBeNull();
+  // Nr. 45: the row itself carries no dismiss action; the menu does.
+  expect(
+    screen.queryByRole('button', { name: 'Verwerfen: Auf Anfrage antworten' }),
+  ).toBeNull();
+  await openRowMenu('Auf Anfrage antworten');
   fireEvent.click(
-    await screen.findByRole('button', {
+    screen.getByRole('button', {
       name: 'Verwerfen: Auf Anfrage antworten',
     }),
   );
@@ -476,8 +483,9 @@ test('done, dismissed and undo work for tasks and automatic tasks', async () => 
   fireEvent.change(screen.getByLabelText('Status'), {
     target: { value: 'dismissed' },
   });
+  await openRowMenu('Auf Anfrage antworten');
   fireEvent.click(
-    await screen.findByRole('button', {
+    screen.getByRole('button', {
       name: 'Wieder öffnen: Auf Anfrage antworten',
     }),
   );
@@ -988,22 +996,94 @@ test('rounds and lapsed tasks name themselves', async () => {
   ).toContain('Verworfen');
 });
 
-test('agenda links open the exact event task and preserve modifier clicks', async () => {
+test('the row title opens editing and the event link stays in the meta', async () => {
   const id = '11111111-1111-4111-8111-111111111111';
-  api([task(id, { eventId: 'event-fair', title: 'Fiktive Rückfrage' })], []);
+  api(
+    [
+      task(id, {
+        eventId: 'event-fair',
+        eventName: 'Fictional fair',
+        title: 'Fiktive Rückfrage',
+      }),
+    ],
+    [],
+  );
   window.history.replaceState(null, '', '/');
   render(<TaskBoard csrfToken="csrf" today={today} />);
-  const link = await screen.findByRole('link', { name: 'Fiktive Rückfrage' });
-  expect(link.getAttribute('href')).toBe(
-    `?ta_area=tasks&ta_task=${id}#event-event-fair`,
+  // Nr. 45: the title itself is the edit trigger; the event stays reachable
+  // once, through the meta link.
+  const title = await screen.findByRole('button', {
+    name: 'Bearbeiten: Fiktive Rückfrage',
+  });
+  expect(title.textContent).toBe('Fiktive Rückfrage');
+  fireEvent.click(title);
+  expect(screen.getByLabelText('Titel')).toHaveProperty(
+    'value',
+    'Fiktive Rückfrage',
   );
-  fireEvent.click(link);
-  expect(window.location.hash).toBe('#event-event-fair');
-  expect(new URLSearchParams(window.location.search).get('ta_task')).toBe(id);
-  expect(new URLSearchParams(window.location.search).get('ta_area')).toBe(
-    'tasks',
-  );
+  const link = screen.getByRole('link', { name: 'Fictional fair' });
+  expect(link).toHaveProperty('hash', '#event-event-fair');
   window.history.replaceState(null, '', '/');
+});
+
+test('each row keeps the Erledigt check and a further-actions menu', async () => {
+  api([task('a', { title: 'Drucker testen' })], []);
+  render(<TaskBoard csrfToken="csrf" today={today} />);
+  await screen.findByText('Drucker testen');
+  // Nr. 45: no repeated row buttons; the menu carries the row actions.
+  expect(
+    screen.getAllByRole('button', {
+      name: 'Weitere Aktionen: Drucker testen',
+    }),
+  ).toHaveLength(1);
+  expect(
+    screen.queryByRole('button', { name: /^Verwerfen: |^Zur Quelle: / }),
+  ).toBeNull();
+});
+
+test('the row menu closes on Escape and on focus leaving', async () => {
+  api(
+    [
+      task('a', {
+        title: 'Drucker testen',
+        source: { kind: 'note', id: 'note-9' },
+      }),
+    ],
+    [],
+  );
+  render(<TaskBoard csrfToken="csrf" today={today} />);
+  await screen.findByText('Drucker testen');
+  // Nr. 45: a source without an event and without the record's callback has
+  // nothing to open; the menu names no source action.
+  await openRowMenu('Drucker testen');
+  expect(
+    screen.queryByRole('button', { name: 'Zur Quelle: Drucker testen' }),
+  ).toBeNull();
+  const panel = screen.getByRole('group', {
+    name: 'Aktionen für Drucker testen',
+  });
+  // Another key leaves the menu open.
+  fireEvent.keyDown(panel, { key: 'a' });
+  expect(
+    screen.getByRole('button', { name: 'Verwerfen: Drucker testen' }),
+  ).toBeTruthy();
+  // Escape closes it and gives the toggle the focus back.
+  fireEvent.keyDown(panel, { key: 'Escape' });
+  expect(
+    screen.queryByRole('button', { name: 'Verwerfen: Drucker testen' }),
+  ).toBeNull();
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: 'Weitere Aktionen: Drucker testen' }),
+  );
+  // Focus moving out closes it as well.
+  await openRowMenu('Drucker testen');
+  fireEvent.blur(
+    screen.getByRole('group', { name: 'Aktionen für Drucker testen' }),
+    { relatedTarget: document.body },
+  );
+  expect(
+    screen.queryByRole('button', { name: 'Verwerfen: Drucker testen' }),
+  ).toBeNull();
 });
 
 test('linked task focuses after loading without resetting later filters', async () => {
@@ -1257,7 +1337,8 @@ test('a task created from a note is prefilled, needs a date and links back', asy
     kind: 'note',
     id: 'note-1',
   });
-  // The saved row links back to its note.
+  // The saved row links back to its note through the row menu (Nr. 45).
+  await openRowMenu('Rückruf zur Abholung');
   fireEvent.click(
     screen.getByRole('button', { name: 'Zur Quelle: Rückruf zur Abholung' }),
   );
@@ -1304,7 +1385,7 @@ test('a refused save keeps the input and says so', async () => {
   );
 });
 
-test('the main list links a sourced task to its event', async () => {
+test('the row menu links a sourced task to its event', async () => {
   api([
     task('src', {
       title: 'Rückruf zur Abholung',
@@ -1315,7 +1396,10 @@ test('the main list links a sourced task to its event', async () => {
     }),
   ]);
   render(<TaskBoard csrfToken="csrf" today={today} />);
-  const link = await screen.findByRole('link', {
+  await screen.findByText('Rückruf zur Abholung');
+  // Nr. 45: the source link sits in the row's menu, not beside it.
+  await openRowMenu('Rückruf zur Abholung');
+  const link = screen.getByRole('link', {
     name: 'Zur Quelle: Rückruf zur Abholung',
   });
   expect(link).toHaveProperty('hash', '#event-event-fair');

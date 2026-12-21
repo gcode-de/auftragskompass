@@ -165,10 +165,15 @@ test('an assigned message becomes a task and opens back in the mailbox', async (
     source: { kind: 'mail', id: messageId },
   });
 
-  // "Zur Quelle" opens the message back in the mailbox.
+  // "Zur Quelle" sits in the row's ⋯ menu (Nr. 45) and opens the message.
   const row = record.getByRole('listitem').filter({
     hasText: 'Fiktive Rückfrage zur Abholung',
   });
+  await row
+    .getByRole('button', {
+      name: 'Weitere Aktionen: Fiktive Rückfrage zur Abholung',
+    })
+    .click();
   await row
     .getByRole('button', { name: 'Zur Quelle: Fiktive Rückfrage zur Abholung' })
     .click();

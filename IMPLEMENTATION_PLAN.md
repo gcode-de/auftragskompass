@@ -22,7 +22,7 @@
       `tests/playwright.config.ts` mit `locale: 'de-DE'` und
       `timezoneId: 'Europe/Berlin'`; Look-Screenshots zeigen
       `12.07.2031, 18:00` statt US-Format; keine E2E-Regression.
-- [ ] DESIGN-93 (Aufgabenliste mobil ruhiger) – UX-Review Nr. 45:
+- [x] DESIGN-93 (Aufgabenliste mobil ruhiger) – UX-Review Nr. 45:
       Zeilen-Tip öffnet Bearbeiten, „Verwerfen" ins Zeilenmenü,
       „Ohne Event" entfällt; sichtbare Erledigt-Aktion plus Menü bleibt.
 - [x] DESIGN-92 (Leere Zustände und Aktionen) – UX-Review Nr. 44:
