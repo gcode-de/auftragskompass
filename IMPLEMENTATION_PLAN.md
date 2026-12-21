@@ -8,12 +8,12 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
-- [ ] DESIGN-96 (Übergabe als Stand) – UX-Review Nr. 48: `docs/handoff.md`
+- [x] DESIGN-96 (Übergabe als Stand) – UX-Review Nr. 48: `docs/handoff.md`
       auf den aktuellen Stand kürzen (~150 Zeilen: Betrieb, offene
       Entscheidungen, nächste Schritte); ältere Abschnitte nach
       `docs/changelog.md`. Reine Klassen-/Textkorrekturen künftig als
       ein Ticket je Fläche bündeln.
-- [ ] DESIGN-95 (Große Komponenten teilen) – UX-Review Nr. 47: Folge von
+- [x] DESIGN-95 (Große Komponenten teilen) – UX-Review Nr. 47: Folge von
       DESIGN-81–83; `EventDocuments.tsx` in Liste, Entwurfseditor-Rahmen,
       Versand und Zahlungen; `EventDetails.tsx` in Kopf, Überblick und
       Seitenleiste; `styles.css` nach Bereichen. Je Teilung ein reiner

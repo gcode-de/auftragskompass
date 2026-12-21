@@ -1,6 +1,6 @@
 # Projektübergabe AuftragsKompass
 
-Stand: 20.12.2026. Ältere Chronik: `docs/changelog.md`.
+Stand: 21.12.2026. Ältere Chronik: `docs/changelog.md`.
 
 ## Arbeitsgrundlage
 
@@ -39,8 +39,20 @@ Stand: 20.12.2026. Ältere Chronik: `docs/changelog.md`.
   Galerie und Navigation) und `3335647` (E2E-Count auf 18 Settings-Areas);
   CI-Run `50653428972` success. Der auth-E2E-Fehler („Alle Arten") war
   ein Flake (bei Repeat grün).
-- **Letzter verifizierter Volllauf:** Run `50653428972` (SHA `3335647`)
-  success auf `codex/kompass-vereinfachen`.
+- **DESIGN-90 bis 93 abgeschlossen:** Kopf-Schlankung `0ee1247` (Nr. 42),
+  Eventfilter `11b72ba` (Nr. 43), Leerzustände/Aktionen `f04cead` (Nr. 44),
+  Aufgabenmobil `d4d2956` (Nr. 45).
+- **DESIGN-95 (Komponenten-Splits) abgeschlossen:** `styles.css` → 9
+  Bereichsdateien (`2e54559`); `EventDetails.tsx` 2664→1588 → Head/
+  Overview/Aside (`cfef812`, Tests `4085905`); `EventDocuments.tsx`
+  5728→2698 → Liste/Versand/Zahlungen/Editor-Rahmen in 8 Dateien
+  (`3327f26`). Der EventDocuments-Parent bleibt 2698 Zeilen – geteilter
+  State/Effects waren ohne Verhaltensänderung nicht extrahierbar
+  (dokumentierte Abweichung vom ~1500-Zeilen-Ziel).
+- **Letzter verifizierter Volllauf:** Run `50819931337` (SHA `3327f26`)
+  – quality + browser success, 21.12.2026. UX-Review Nr. 36–48 damit
+  vollständig; DESIGN-85–96 liegen auf dem Branch vor `main`
+  (`e5b6781`), noch nicht gemergt.
 
 ## Betrieb
 
@@ -56,16 +68,15 @@ Stand: 20.12.2026. Ältere Chronik: `docs/changelog.md`.
   Umsetzung fällt mit dem zuständigen Ticket.
 - Keine weiteren offenen Entscheidungen.
 
-## Nächste Schritte (Reihenfolge des Reviews)
+## Nächste Schritte
 
-1. DESIGN-90 (Nr. 42, Kopf der Eventakte entschlacken) – Titel ohne
-   „Event:", „ART OFFEN" in normaler Schrift oder weglassen, Duplizieren
-   und Löschen ins „Mehr"-Menü; Kopf bei 390 px in drei Zeilen. Ein WIP
-   (Mehr-Menü + Kopfschlankung in `EventDetails.tsx`/`styles.css`) liegt
-   im lokalen Stash.
-2. DESIGN-91 bis 93 in Review-Reihenfolge (Eventfilter ohne Absende-Knopf,
-   Leerzustände, Aufgaben mobil).
-3. DESIGN-95 (Komponenten-Splits entlang echter Grenzen) zum Schluss.
+1. **Branch nach main mergen:** DESIGN-85–96 (21 Commits, `f71290f` bis
+   `3327f26`) sind CI-grün auf `codex/kompass-vereinfachen`, aber noch
+   nicht in `main` (`e5b6781`). Kein offenes PR – der Merge ist ein
+   bewusster Betreiber-Schritt (Etappen-PR wie bei DESIGN-84 oder direkt),
+   keine automatische Aktion.
+2. **Formales Release** bei Gelegenheit (siehe Plan; nicht Teil des
+   UX-Reviews).
 
 ## Arbeitshinweise
 
