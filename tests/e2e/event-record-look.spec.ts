@@ -1106,7 +1106,9 @@ test('website inquiry and booking controls share the full working width', async 
   await openRecord(page, false, true);
   const original = page.locator('.website-inquiry');
   await expect(original).toBeVisible();
-  const booking = page.locator('.event-detail-overview form');
+  // DESIGN-97: the status form became part of the overview list, which
+  // keeps the full width as the inquiry's full-width sibling block.
+  const booking = page.locator('.event-detail-overview > .event-overview');
   expect((await booking.boundingBox())!.width).toBeCloseTo(
     (await original.boundingBox())!.width,
     0,
