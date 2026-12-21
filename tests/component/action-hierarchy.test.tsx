@@ -688,14 +688,8 @@ test('event list, editor and filter block share one primary action', async () =>
     ),
     'event filter reset',
   ).toBe('tertiary-action');
-  expect(
-    tier(
-      within(filters as HTMLElement).getByRole('button', {
-        name: 'Events filtern',
-      }),
-    ),
-    'event filter submit',
-  ).toBe('secondary-action');
+  // DESIGN-91 (UX-Review Nr. 43): the column filter has no submit button; its
+  // choices act immediately, so the reset is the only filter action here.
 });
 
 test('event create dialog keeps save primary and close tertiary', async () => {

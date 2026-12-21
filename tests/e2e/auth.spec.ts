@@ -5812,7 +5812,16 @@ async function signInScenario(
     await events.getByLabel('Filter von').fill('2026-10-16');
     await events.getByLabel('Filter bis').fill('2026-10-16');
     await ensureStatus('Annulliert');
-    await events.getByRole('button', { name: 'Events filtern' }).click();
+    // DESIGN-91 (UX-Review Nr. 43): the column has no submit button - Enter
+    // in a field applies the filter. The status chip just above remounts the
+    // keyed search input (the existing history-restore design), and the
+    // remounted node can slip past name- and label-based locators, so focus
+    // it through the DOM and send Enter from the keyboard - the keys a user
+    // presses - instead of anchoring the press on such a locator.
+    await events
+      .locator('input[name="q"]')
+      .evaluate((el) => (el as HTMLInputElement).focus());
+    await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/statuses=[^&]*cancelled/);
     await expectEventCard('16', 'Fr / Okt');
     // The column is the desktop frame, the compact access with its sheet the

@@ -28,7 +28,7 @@
 - [ ] DESIGN-92 (Leere Zustände und Aktionen) – UX-Review Nr. 44:
       Leerzustands-Verweis trägt die Knopf-Beschriftung; manuelle
       „… aktualisieren"-Links nur im Fehlerzustand.
-- [ ] DESIGN-91 (Eventfilter ohne Absende-Knopf) – UX-Review Nr. 43:
+- [x] DESIGN-91 (Eventfilter ohne Absende-Knopf) – UX-Review Nr. 43:
       Eventart filtert sofort wie die Status-Chips; „Events filtern"
       entfällt, „Zurücksetzen" nur bei aktivem Filter; Mobil-Zähler nur
       bei aktiven Filtern.

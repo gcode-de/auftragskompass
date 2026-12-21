@@ -323,17 +323,14 @@ test('desktop filters keep keyboard focus and restore applied fields from histor
   await open(page);
   const filters = page.getByRole('complementary', { name: 'Eventfilter' });
   const search = filters.getByLabel('Events suchen', { exact: true });
-  const apply = filters.getByRole('button', {
-    name: 'Events filtern',
-    exact: true,
-  });
   const reset = filters.getByRole('button', {
     name: 'Eventfilter zurücksetzen',
   });
   await search.fill('Fiktive Hochzeit');
-  await apply.press('Enter');
+  // DESIGN-91 (UX-Review Nr. 43): the column has no submit button - Enter in
+  // a field applies the typed search.
+  await search.press('Enter');
   await expect(page).toHaveURL(/q=Fiktive\+Hochzeit/);
-  await expect(apply).toBeFocused();
   await reset.press('Enter');
   await expect(search).toHaveValue('');
   await expect(reset).toBeFocused();

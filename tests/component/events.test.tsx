@@ -296,9 +296,7 @@ test('event filters restore URL values, combine and clear filters, and show empt
   fireEvent.change(screen.getByLabelText('Filter bis'), {
     target: { value: '2026-07-31' },
   });
-  fireEvent.submit(
-    screen.getByRole('button', { name: 'Events filtern' }).closest('form')!,
-  );
+  fireEvent.submit(document.querySelector('.event-filter-form')!);
   expect(window.location.search).toContain('from=2026-07-01');
   expect(fetcher).toHaveBeenCalledWith(
     '/api/v1/events?q=Synthetic&from=2026-07-01&to=2026-07-31&status=inquiry',
@@ -2447,9 +2445,7 @@ test('the custom range is a closed detail that reveals the date inputs', async (
   fireEvent.change(screen.getByLabelText('Filter bis'), {
     target: { value: '2030-05-31' },
   });
-  fireEvent.submit(
-    screen.getByRole('button', { name: 'Events filtern' }).closest('form')!,
-  );
+  fireEvent.submit(document.querySelector('.event-filter-form')!);
   expect(window.location.search).toContain('from=2030-05-01');
   expect(window.location.search).toContain('to=2030-05-31');
 });
@@ -2553,9 +2549,7 @@ test('the counters show the server aggregate and follow the applied filters', as
   fireEvent.change(screen.getByLabelText('Events suchen'), {
     target: { value: 'nothing matches' },
   });
-  fireEvent.submit(
-    screen.getByRole('button', { name: 'Events filtern' }).closest('form')!,
-  );
+  fireEvent.submit(document.querySelector('.event-filter-form')!);
   await vi.waitFor(() => expect(undatedCount()).toBe('0'));
   window.history.replaceState(null, '', '/?q=nothing+matches');
   fireEvent.click(

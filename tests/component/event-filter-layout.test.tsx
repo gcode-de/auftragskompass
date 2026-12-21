@@ -181,8 +181,62 @@ test('the filter groups form one context column left of the results', async () =
   expect(within(context).getByTestId('inquiry-count').textContent).toBe('1');
 });
 
-test('desktop filter controls retain keyboard focus while synchronizing the URL', async () => {
+// DESIGN-91 (UX-Review Nr. 43): the filter bar has one model - a choice acts
+// immediately. The event type filters like the status chips and the bar has
+// no submit button.
+test('the event type filters immediately and the bar has no submit button', async () => {
+  const base = mocker();
+  vi.stubGlobal('fetch', (url: string) =>
+    url === '/api/v1/master-data/event_type'
+      ? Response.json([{ id: 'fictional-type', name: 'Fiktive Feier' }])
+      : base(url),
+  );
+  render(<EventPanel csrfToken="csrf" />);
+  await screen.findByRole('link', { name: /Synthetic event/ });
+  expect(screen.queryByRole('button', { name: 'Events filtern' })).toBeNull();
+  const select = screen.getByLabelText(
+    'Nach Eventart filtern',
+  ) as HTMLSelectElement;
+  select.focus();
+  fireEvent.change(select, { target: { value: 'fictional-type' } });
+  expect(document.activeElement).toBe(select);
+  await waitFor(() =>
+    expect(window.location.search).toMatch(/eventTypeId=fictional-type/),
+  );
+});
+
+// DESIGN-91 (UX-Review Nr. 43): the typed search still applies without a
+// submit button - Enter in a field submits the form itself.
+test('Enter applies the typed search without a submit button', async () => {
   vi.stubGlobal('fetch', mocker());
+  render(<EventPanel csrfToken="csrf" />);
+  await screen.findByRole('link', { name: /Synthetic event/ });
+  expect(screen.queryByRole('button', { name: 'Events filtern' })).toBeNull();
+  const search = screen.getByLabelText('Events suchen');
+  fireEvent.change(search, { target: { value: 'browser' } });
+  fireEvent.keyDown(search, { key: 'Enter' });
+  await waitFor(() => expect(window.location.search).toMatch(/q=browser/));
+});
+
+// DESIGN-91 (UX-Review Nr. 43): the mobile access names "Filter" without a
+// "0"; its counter only appears while a filter is active.
+test('the mobile filter access hides its counter while no filter is active', async () => {
+  mobileLayout();
+  shimDialog();
+  vi.stubGlobal('fetch', mocker());
+  render(<EventPanel csrfToken="csrf" />);
+  const trigger = await screen.findByRole('button', { name: /^Filter/ });
+  expect(screen.queryByTestId('active-filter-count')).toBeNull();
+  expect(trigger.getAttribute('aria-label')).toBe('Filter');
+});
+
+test('desktop filter controls retain keyboard focus while synchronizing the URL', async () => {
+  const base = mocker();
+  vi.stubGlobal('fetch', (url: string) =>
+    url === '/api/v1/master-data/event_type'
+      ? Response.json([{ id: 'fictional-type', name: 'Fiktive Feier' }])
+      : base(url),
+  );
   render(<EventPanel csrfToken="csrf" />);
   await screen.findByRole('link', { name: /Synthetic event/ });
 
@@ -210,12 +264,16 @@ test('desktop filter controls retain keyboard focus while synchronizing the URL'
     /undated=true/,
   );
 
-  const search = screen.getByLabelText('Events suchen');
-  fireEvent.change(search, { target: { value: 'synthetic query' } });
-  await activateAndKeepFocus(
-    screen.getByRole('button', { name: 'Events filtern' }),
-    /q=synthetic\+query/,
+  // DESIGN-91 (UX-Review Nr. 43): the event type filters immediately like the
+  // status chips; the stable key keeps the focus on the select.
+  const typeSelect = screen.getByLabelText('Nach Eventart filtern');
+  typeSelect.focus();
+  fireEvent.change(typeSelect, { target: { value: 'fictional-type' } });
+  expect(document.activeElement).toBe(typeSelect);
+  await waitFor(() =>
+    expect(window.location.search).toMatch(/eventTypeId=fictional-type/),
   );
+
   await activateAndKeepFocus(
     screen.getByRole('button', { name: 'Eventfilter zurücksetzen' }),
     /^$/,
@@ -238,7 +296,8 @@ test('the mobile access names the active criteria and resets the applied filter'
   fireEvent.click(screen.getByRole('button', { name: 'Zurücksetzen' }));
   expect(pushes).toHaveBeenCalledTimes(1);
   expect(window.location.search).toBe('');
-  expect(screen.getByTestId('active-filter-count').textContent).toBe('0');
+  // DESIGN-91 (UX-Review Nr. 43): with no active filter the counter is gone.
+  expect(screen.queryByTestId('active-filter-count')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Zurücksetzen' })).toBeNull();
 });
 
@@ -706,7 +765,9 @@ test('the in-sheet reset clears the draft without a history entry', async () => 
   fireEvent.click(screen.getByRole('button', { name: 'Ergebnisse anzeigen' }));
   expect(pushes).toHaveBeenCalledTimes(1);
   expect(window.location.search).toBe('');
-  expect(screen.getByTestId('active-filter-count').textContent).toBe('0');
+  // DESIGN-91 (UX-Review Nr. 43): the applied filter is empty, so the counter
+  // is gone.
+  expect(screen.queryByTestId('active-filter-count')).toBeNull();
 });
 
 test('the desktop column keeps writing each choice immediately', async () => {
