@@ -113,7 +113,10 @@ test('migrations serialize, restart safely and detect changed history', async ()
   // C029.1 (0140) adds the additive availability_settings table and widens the
   // audit vocabulary by availability.settings_updated; no existing contract
   // changes.
-  expect(applied.at(-1)!.name).toBe('0140_availability_settings.sql');
+  // C032.1 (0141) adds the additive availability_widget_settings table and
+  // widens the audit vocabulary by the widget settings and key actions; no
+  // existing contract changes.
+  expect(applied.at(-1)!.name).toBe('0141_availability_widget_settings.sql');
   expect(
     (
       await pool.query<{ column_name: string; is_nullable: string }>(

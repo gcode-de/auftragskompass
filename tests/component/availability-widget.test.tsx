@@ -229,3 +229,144 @@ test('the widget without an endpoint explains that no data is available', () => 
     'Keine Verfügbarkeitsdaten',
   );
 });
+
+// C032.1: the configurable branding and labels via the data-settings
+// attribute. Everything stays synthetic.
+const SETTINGS = {
+  mode: 'month',
+  size: 'medium',
+  navigation: 'both',
+  levels: {
+    available: { label: 'Frei', color: '#166534' },
+    one_left: { label: 'Kaum noch frei', color: '#b45309' },
+    on_request: { label: 'Auf Anfragen', color: '#1d5191' },
+    booked: { label: 'Voll', color: '#b3261e' },
+  },
+  legend: { visible: true, placement: 'below' },
+  style: {
+    background: '#ffffff',
+    ink: '#191e28',
+    surface: '#eef1f5',
+    border: '#dce1e8',
+    fontFamily: '',
+    fontSize: 15,
+    radius: 10,
+    padding: 14,
+  },
+};
+
+test('the data-settings attribute applies the level labels and colours', async () => {
+  stubFetch();
+  const element = await mount({
+    'data-endpoint': ENDPOINT,
+    'data-settings': JSON.stringify(SETTINGS),
+  });
+  const root = element.shadowRoot!;
+  // The custom labels replace the built-in ones in the legend (WK-05).
+  const legend = root.querySelector('.ak-legend')!;
+  expect(legend.textContent).toContain('Frei');
+  expect(legend.textContent).toContain('Voll');
+  expect(legend.textContent).not.toContain('Verfügbar');
+  // The day's accessible name uses the configured label too.
+  expect(root.querySelector('.ak-day')!.getAttribute('aria-label')).toContain(
+    'Frei',
+  );
+  // The configured colours become custom properties on the widget.
+  const widget = root.querySelector<HTMLElement>('.ak-widget')!;
+  expect(widget.style.getPropertyValue('--ak-available')).toBe('#166534');
+  expect(widget.style.getPropertyValue('--ak-booked')).toBe('#b3261e');
+});
+
+test('the data-settings attribute chooses the presentation variant', async () => {
+  stubFetch();
+  const compact = await mount({
+    'data-endpoint': ENDPOINT,
+    'data-settings': JSON.stringify({ ...SETTINGS, mode: 'compact' }),
+  });
+  expect(compact.shadowRoot!.querySelector('input[type="date"]')).toBeTruthy();
+  // An explicit mode attribute still wins over the settings.
+  const both = await mount({
+    'data-endpoint': ENDPOINT,
+    mode: 'month',
+    'data-settings': JSON.stringify({ ...SETTINGS, mode: 'compact' }),
+  });
+  expect(both.shadowRoot!.querySelector('.ak-month')).toBeTruthy();
+});
+
+test('the data-settings attribute configures navigation and the legend', async () => {
+  stubFetch();
+  const none = await mount({
+    'data-endpoint': ENDPOINT,
+    'data-settings': JSON.stringify({ ...SETTINGS, navigation: 'none' }),
+  });
+  expect(none.shadowRoot!.querySelector('.ak-prev')).toBeNull();
+  expect(none.shadowRoot!.querySelector('.ak-next')).toBeNull();
+  expect(none.shadowRoot!.querySelector('.ak-month-title')).toBeTruthy();
+  const prev = await mount({
+    'data-endpoint': ENDPOINT,
+    'data-settings': JSON.stringify({ ...SETTINGS, navigation: 'prev' }),
+  });
+  expect(prev.shadowRoot!.querySelector('.ak-prev')).toBeTruthy();
+  expect(prev.shadowRoot!.querySelector('.ak-next')).toBeNull();
+  // The legend can be hidden or moved above the grid.
+  const hidden = await mount({
+    'data-endpoint': ENDPOINT,
+    'data-settings': JSON.stringify({
+      ...SETTINGS,
+      legend: { visible: false, placement: 'below' },
+    }),
+  });
+  expect(hidden.shadowRoot!.querySelector('.ak-legend')).toBeNull();
+  const above = await mount({
+    'data-endpoint': ENDPOINT,
+    'data-settings': JSON.stringify({
+      ...SETTINGS,
+      legend: { visible: true, placement: 'above' },
+    }),
+  });
+  const month = above.shadowRoot!.querySelector('.ak-month')!;
+  const order = Array.from(month.children).map((child) => child.className);
+  expect(order.indexOf('ak-legend')).toBeLessThan(order.indexOf('ak-grid'));
+});
+
+test('the data-settings attribute applies size and base style', async () => {
+  stubFetch();
+  const element = await mount({
+    'data-endpoint': ENDPOINT,
+    'data-settings': JSON.stringify({
+      ...SETTINGS,
+      size: 'large',
+      style: {
+        ...SETTINGS.style,
+        radius: 20,
+        padding: 24,
+        fontSize: 17,
+        background: '#f0f0f0',
+      },
+    }),
+  });
+  const widget = element.shadowRoot!.querySelector<HTMLElement>('.ak-widget')!;
+  expect(widget.style.getPropertyValue('--ak-radius')).toBe('20px');
+  expect(widget.style.getPropertyValue('--ak-padding')).toBe('24px');
+  expect(widget.style.getPropertyValue('--ak-font-size')).toBe('17px');
+  expect(widget.style.getPropertyValue('--ak-bg')).toBe('#f0f0f0');
+  expect(widget.style.getPropertyValue('--ak-day-size')).toBe('56px');
+});
+
+test('invalid data-settings fall back to the built-in defaults', async () => {
+  stubFetch();
+  const element = await mount({
+    'data-endpoint': ENDPOINT,
+    'data-settings': '{"levels":{"available":{"label":123}}}',
+  });
+  const root = element.shadowRoot!;
+  // The built-in labels and the month view survive a malformed settings blob.
+  expect(root.querySelector('.ak-legend')!.textContent).toContain('Verfügbar');
+  expect(root.querySelector('.ak-month')).toBeTruthy();
+  // An empty colour keeps the theme, so no colour property is set.
+  expect(
+    root
+      .querySelector<HTMLElement>('.ak-widget')!
+      .style.getPropertyValue('--ak-available'),
+  ).toBe('');
+});

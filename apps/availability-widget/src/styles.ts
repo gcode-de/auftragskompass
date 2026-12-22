@@ -17,22 +17,29 @@ export const WIDGET_STYLES = `
   --ak-one-left: light-dark(#b45309, #fbbf24);
   --ak-on-request: light-dark(#1d5191, #6ea8ec);
   --ak-booked: light-dark(#b3261e, #f87171);
-  --ak-available-bg: light-dark(#e7f4ec, #14321f);
-  --ak-one-left-bg: light-dark(#fdf3e7, #33270f);
-  --ak-on-request-bg: light-dark(#e8eef4, #1d2a3d);
-  --ak-booked-bg: light-dark(#fbeae9, #33191a);
 }
 :host([theme='dark']) { color-scheme: dark; }
 :host([theme='light']) { color-scheme: light; }
 .ak-widget {
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-  font-size: 0.9375rem;
+  /* C032.1: the configured style lands as inline custom properties on the
+     widget; the level backgrounds derive from the level colours so one
+     configured colour per level stays harmonious in both themes. */
+  --ak-available-bg: color-mix(in srgb, var(--ak-available) 13%, var(--ak-bg));
+  --ak-one-left-bg: color-mix(in srgb, var(--ak-one-left) 13%, var(--ak-bg));
+  --ak-on-request-bg: color-mix(
+    in srgb,
+    var(--ak-on-request) 13%,
+    var(--ak-bg)
+  );
+  --ak-booked-bg: color-mix(in srgb, var(--ak-booked) 13%, var(--ak-bg));
+  font-family: var(--ak-font-family, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-size: var(--ak-font-size, 0.9375rem);
   line-height: 1.5;
   color: var(--ak-ink);
   background: var(--ak-bg);
   border: 1px solid var(--ak-border);
-  border-radius: 10px;
-  padding: 0.875rem;
+  border-radius: var(--ak-radius, 10px);
+  padding: var(--ak-padding, 0.875rem);
 }
 .ak-status { margin: 0; color: var(--ak-muted); font-size: 0.875rem; }
 .ak-error { color: var(--ak-booked); font-weight: 600; }
@@ -41,7 +48,7 @@ export const WIDGET_STYLES = `
   min-height: 40px;
   padding: 0.4rem 0.9rem;
   border: 1px solid var(--ak-border);
-  border-radius: 8px;
+  border-radius: var(--ak-radius, 8px);
   background: var(--ak-surface);
   color: var(--ak-ink);
   font: inherit;
@@ -67,7 +74,7 @@ export const WIDGET_STYLES = `
   min-height: 40px;
   padding: 0;
   border: 1px solid var(--ak-border);
-  border-radius: 8px;
+  border-radius: var(--ak-radius, 8px);
   background: var(--ak-surface);
   color: var(--ak-ink);
   font: inherit;
@@ -94,19 +101,18 @@ export const WIDGET_STYLES = `
   grid-template-columns: repeat(7, 1fr);
   gap: 2px;
 }
-.ak-blank { min-height: 44px; }
+.ak-blank { min-height: var(--ak-day-size, 44px); }
 .ak-day {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
+  min-height: var(--ak-day-size, 44px);
   padding: 0.25rem;
   border: 1px solid var(--ak-border);
-  border-radius: 8px;
+  border-radius: var(--ak-radius, 8px);
   background: var(--ak-surface);
   color: var(--ak-ink);
   font: inherit;
-  font-size: 0.875rem;
   cursor: default;
 }
 .ak-day[data-level='available'] { background: var(--ak-available-bg); border-color: var(--ak-available); }
@@ -145,7 +151,7 @@ export const WIDGET_STYLES = `
   min-height: 44px;
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--ak-border);
-  border-radius: 8px;
+  border-radius: var(--ak-radius, 8px);
   background: var(--ak-surface);
   color: var(--ak-ink);
   font: inherit;
@@ -171,8 +177,8 @@ export const WIDGET_STYLES = `
   font-weight: 600;
 }
 @media (max-width: 360px) {
-  .ak-widget { padding: 0.6rem; }
-  .ak-day { min-height: 40px; font-size: 0.8125rem; }
+  .ak-widget { padding: var(--ak-padding, 0.6rem); }
+  .ak-day { min-height: var(--ak-day-size, 40px); }
   .ak-legend-item { font-size: 0.75rem; }
 }
 `;

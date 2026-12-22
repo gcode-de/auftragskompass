@@ -73,7 +73,7 @@ Commit, sofortigem Push und CI-Verifikation.
       **Abnahme:** Komponenten- und Browser-Tests mit axe bei 320/390/1280 in
       beiden Themes, visuelle Snapshots, kein personenbezogener Inhalt im
       Markup.
-- [ ] **C032.1 — `feat: configure widget branding and labels`** (C032; WK-02, WK-05, WK-12, WK-13):
+- [x] **C032.1 — `feat: configure widget branding and labels`** (C032; WK-02, WK-05, WK-12, WK-13):
       Farben, Schrift, Abstände, Rundungen, Legende und Texte ohne
       Programmänderung konfigurierbar, mit Live-Vorschau (Muster FORM-01);
       zusätzlich konfigurierbar: Darstellungsart (Monatsansicht und kompakte

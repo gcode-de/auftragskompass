@@ -468,3 +468,13 @@ export {
   type AvailabilitySettings,
   type AvailabilitySnapshot,
 } from './availability.js';
+export {
+  availabilityWidgetLevels,
+  availabilityWidgetSettings,
+  availabilityWidgetSettingsDrafts,
+  registerAvailabilityWidgetRoutes,
+  AvailabilityWidgetSettingsError,
+  type AvailabilityWidgetLevel,
+  type AvailabilityWidgetSettings,
+  type AvailabilityWidgetSettingsRow,
+} from './availability-widget.js';

@@ -1282,3 +1282,269 @@ time {
   color: var(--action-ink);
   font-weight: 700;
 }
+
+/* C032.1: the availability widget settings - form beside the live preview,
+   and the preview's calendar look. The preview mirrors the widget's own
+   tokens (light-dark + colour-mix level backgrounds), not the admin theme,
+   so it shows what the website calendar will look like. */
+.availability-widget-layout {
+  display: grid;
+  gap: 1.5rem;
+  align-items: start;
+}
+@media (min-width: 60rem) {
+  .availability-widget-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+  }
+}
+.availability-widget-panel .widget-section {
+  margin: 1.1rem 0 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+.availability-widget-panel .widget-section:first-of-type {
+  margin-top: 0.25rem;
+}
+.availability-widget-panel .field {
+  margin-bottom: 0.6rem;
+}
+.widget-level-row {
+  display: grid;
+  gap: 0.6rem;
+}
+@media (min-width: 30rem) {
+  .widget-level-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.widget-color-input {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.widget-color-input > input[type='color'] {
+  /* The shared input rule carries border, field surface and the 9px radius;
+     only the swatch size and its tight padding are specific here. */
+  inline-size: 2.5rem;
+  block-size: 2.25rem;
+  padding: 0.25rem;
+}
+.widget-color-field[data-empty] .widget-color-input > input[type='color'] {
+  opacity: 0.45;
+}
+.widget-pixels {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.widget-pixels > input {
+  inline-size: 5rem;
+}
+.widget-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.widget-key {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.widget-key-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+.widget-key-value > code {
+  font-size: 0.875rem;
+  word-break: break-all;
+}
+.widget-key-revoked {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--filled-field);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.widget-key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.widget-error {
+  color: var(--danger-ink);
+}
+
+/* The preview calendar. Its tokens are the widget's own, so the look does
+   not depend on the admin theme. */
+.availability-widget-preview > p {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.akw-widget {
+  color-scheme: light dark;
+  --akw-bg: light-dark(#ffffff, #1d2027);
+  --akw-ink: light-dark(#191e28, #f1f3f8);
+  --akw-muted: light-dark(#565f6f, #adb6c6);
+  --akw-border: light-dark(#dce1e8, #393f4b);
+  --akw-surface: light-dark(#eef1f5, #2a303b);
+  --akw-available: light-dark(#166534, #4ade80);
+  --akw-one-left: light-dark(#b45309, #fbbf24);
+  --akw-on-request: light-dark(#1d5191, #6ea8ec);
+  --akw-booked: light-dark(#b3261e, #f87171);
+  --akw-available-bg: color-mix(
+    in srgb,
+    var(--akw-available) 13%,
+    var(--akw-bg)
+  );
+  --akw-one-left-bg: color-mix(in srgb, var(--akw-one-left) 13%, var(--akw-bg));
+  --akw-on-request-bg: color-mix(
+    in srgb,
+    var(--akw-on-request) 13%,
+    var(--akw-bg)
+  );
+  --akw-booked-bg: color-mix(in srgb, var(--akw-booked) 13%, var(--akw-bg));
+  padding: var(--akw-padding, 0.875rem);
+  border: 1px solid var(--akw-border);
+  border-radius: var(--akw-radius, 10px);
+  background: var(--akw-bg);
+  color: var(--akw-ink);
+  font-family: var(--akw-font-family, system-ui, sans-serif);
+  font-size: var(--akw-font-size, 0.9375rem);
+  line-height: 1.5;
+}
+.akw-month-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+.akw-month-title {
+  flex: 1;
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.akw-nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  border: 1px solid var(--akw-border);
+  border-radius: var(--akw-radius, 8px);
+  background: var(--akw-surface);
+  color: var(--akw-ink);
+  font-size: 1.1rem;
+  line-height: 1;
+}
+.akw-weekdays,
+.akw-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.akw-weekday {
+  padding: 0.2rem 0;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--akw-muted);
+}
+.akw-blank {
+  min-height: var(--akw-day-size, 44px);
+}
+.akw-day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--akw-day-size, 44px);
+  padding: 0.25rem;
+  border: 1px solid var(--akw-border);
+  border-radius: var(--akw-radius, 8px);
+  background: var(--akw-surface);
+  color: var(--akw-ink);
+  font: inherit;
+}
+.akw-day[data-level='available'] {
+  background: var(--akw-available-bg);
+  border-color: var(--akw-available);
+}
+.akw-day[data-level='one_left'] {
+  background: var(--akw-one-left-bg);
+  border-color: var(--akw-one-left);
+}
+.akw-day[data-level='on_request'] {
+  background: var(--akw-on-request-bg);
+  border-color: var(--akw-on-request);
+}
+.akw-day[data-level='booked'] {
+  background: var(--akw-booked-bg);
+  border-color: var(--akw-booked);
+}
+.akw-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.akw-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8125rem;
+  color: var(--akw-muted);
+}
+.akw-swatch {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: 0 0 auto;
+  border-radius: 4px;
+}
+.akw-swatch[data-level='available'] {
+  background: var(--akw-available);
+}
+.akw-swatch[data-level='one_left'] {
+  background: var(--akw-one-left);
+}
+.akw-swatch[data-level='on_request'] {
+  background: var(--akw-on-request);
+}
+.akw-swatch[data-level='booked'] {
+  background: var(--akw-booked);
+}
+.akw-compact {
+  display: grid;
+  gap: 0.5rem;
+}
+.akw-compact-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--akw-muted);
+}
+.akw-date {
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--akw-border);
+  border-radius: var(--akw-radius, 8px);
+  background: var(--akw-surface);
+  color: var(--akw-ink);
+  font: inherit;
+  font-size: 0.9375rem;
+}
+.akw-result {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--akw-radius, 8px);
+  background: var(--akw-surface);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}

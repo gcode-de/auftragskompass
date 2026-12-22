@@ -27,6 +27,7 @@ import {
   registerPrintLayoutReleaseRoutes,
   registerFeatureSettingsRoutes,
   registerAvailabilityRoutes,
+  registerAvailabilityWidgetRoutes,
   registerTaskNotificationRoutes,
   registerSalutationRoutes,
   registerAddressFormRoutes,
@@ -168,6 +169,8 @@ try {
     registerFeatureSettingsRoutes(app, pool, auth.tenantId);
     // C029.1: settings for the public availability calendar.
     registerAvailabilityRoutes(app, pool, auth.tenantId);
+    // C032.1: the widget's branding, labels, embed domains and key.
+    registerAvailabilityWidgetRoutes(app, pool, auth.tenantId);
     registerMasterDataRoutes(app, pool, auth.tenantId);
     registerEventStateRoutes(app, pool, auth.tenantId);
     registerEventFieldRoutes(app, pool, auth.tenantId);

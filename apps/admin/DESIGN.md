@@ -1338,3 +1338,15 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   Empfänger, Betreff, Inhalt und Anhänge. Bei unklarer Zustellung führt
   „In Gesendet prüfen“ zum Gesendet-Ordner. Empfänger, Betreff und Zeitpunkt
   sind im Mailprogramm abzugleichen. Die Prüfung löst keinen Versand aus.
+
+- **DESIGN-58 · Widget-Einstellungen (C032.1):** Unter `#settings-availability`
+  folgen die Widget-Einstellungen den Verfügbarkeitsregeln als eigener
+  Abschnitt mit Live-Vorschau. Das Formular bleibt einspaltig; ab 60 rem steht
+  die Vorschau daneben. Die Vorschau spiegelt bewusst die Token des
+  Widget-Bundles - eigene Hell-/Dunkel-Paare, die 13%-Farbmischung je
+  Anzeigestufe, 4px-Swatch-Radius und 0.9375rem-Grundschrift -, weil sie den
+  Kalender auf der Website zeigt und nicht in der Verwaltung; diese Werte sind
+  eine dokumentierte Ausnahme und keine drift. Die Widget-Kennung ist
+  öffentlich und widerrufbar; die „Keine“-Schalter heben eine Konfigurationsfarbe
+  wieder auf die Theme-Farben zurück. Jede Anzeigestufe braucht einen Text,
+  erst dann steht Speichern zur Verfügung.

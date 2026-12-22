@@ -101,7 +101,10 @@ export type AuditAction =
   | 'photo.retention_updated'
   | 'photo.extended'
   | 'feature.settings_updated'
-  | 'availability.settings_updated';
+  | 'availability.settings_updated'
+  | 'availability.widget_settings_updated'
+  | 'availability.widget_key_rotated'
+  | 'availability.widget_key_revoked';
 export async function appendAudit(
   db: Pick<NodePgDatabase, 'insert'>,
   tenantId: string,

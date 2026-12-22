@@ -1,0 +1,544 @@
+import { useEffect, useId, useState, type FormEvent } from 'react';
+import { StatusLine } from './StatusLine.js';
+import { AvailabilityWidgetPreview } from './AvailabilityWidgetPreview.js';
+import {
+  WIDGET_LEVELS,
+  type WidgetLevel,
+  type WidgetSettings,
+} from './availability-widget-style.js';
+
+// C032.1: the availability widget's branding and labels (Lastenheft 6.21,
+// WK-02, WK-05, WK-12, WK-13). Everything is configured here - presentation
+// variant, size, navigation, the four level labels and colours, the legend,
+// the base style and the allowed embed domains - with a live preview. The
+// widget identifier is a revocable, public marker, never a secret.
+type WidgetMeta = {
+  embedKey: string;
+  embedKeyRevokedAt: string | null;
+  version: number;
+};
+
+const MODES: Array<[WidgetSettings['mode'], string]> = [
+  ['month', 'Monatsansicht'],
+  ['compact', 'Kompakte Datumsprüfung'],
+];
+const SIZES: Array<[WidgetSettings['size'], string]> = [
+  ['small', 'Klein'],
+  ['medium', 'Mittel'],
+  ['large', 'Groß'],
+];
+const NAVIGATIONS: Array<[WidgetSettings['navigation'], string]> = [
+  ['none', 'Keine'],
+  ['prev', 'Nur zurück'],
+  ['next', 'Nur vor'],
+  ['both', 'Zurück und vor'],
+];
+const PLACEMENTS: Array<[WidgetSettings['legend']['placement'], string]> = [
+  ['below', 'Unter dem Kalender'],
+  ['above', 'Über dem Kalender'],
+];
+const LEVEL_NAMES: Record<WidgetLevel, string> = {
+  available: 'verfügbar',
+  one_left: 'nur noch eine',
+  on_request: 'auf Anfrage',
+  booked: 'ausgebucht',
+};
+
+export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
+  const [draft, setDraft] = useState<WidgetSettings | null>(null);
+  const [domainsText, setDomainsText] = useState('');
+  const [meta, setMeta] = useState<WidgetMeta>({
+    embedKey: '',
+    embedKeyRevokedAt: null,
+    version: 0,
+  });
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const response = await fetch('/api/v1/settings/availability-widget');
+        if (!response.ok) throw new Error('load');
+        const value = (await response.json()) as WidgetSettings & WidgetMeta;
+        if (!active) return;
+        setMeta({
+          embedKey: value.embedKey,
+          embedKeyRevokedAt: value.embedKeyRevokedAt,
+          version: value.version,
+        });
+        setDomainsText(value.allowedDomains.join(', '));
+        setDraft({
+          mode: value.mode,
+          size: value.size,
+          navigation: value.navigation,
+          levels: value.levels,
+          legend: value.legend,
+          style: value.style,
+          allowedDomains: value.allowedDomains,
+        });
+        setLoading(false);
+      } catch {
+        if (!active) return;
+        setLoading(false);
+        setError(true);
+        setMessage('Die Widget-Einstellungen konnten nicht geladen werden.');
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
+
+  function update(patch: Partial<WidgetSettings>) {
+    setDraft((current) => (current ? { ...current, ...patch } : current));
+  }
+  function updateLevel(
+    level: WidgetLevel,
+    patch: Partial<{ label: string; color: string }>,
+  ) {
+    setDraft((current) =>
+      current
+        ? {
+            ...current,
+            levels: {
+              ...current.levels,
+              [level]: { ...current.levels[level], ...patch },
+            },
+          }
+        : current,
+    );
+  }
+  function updateStyle(patch: Partial<WidgetSettings['style']>) {
+    setDraft((current) =>
+      current ? { ...current, style: { ...current.style, ...patch } } : current,
+    );
+  }
+
+  // WK-05: every level needs a label; the server refuses an empty one.
+  const emptyLabels = draft
+    ? WIDGET_LEVELS.filter((level) => !draft.levels[level].label.trim())
+    : [];
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draft || emptyLabels.length > 0) return;
+    setBusy(true);
+    setMessage('');
+    setError(false);
+    try {
+      const reply = await fetch('/api/v1/settings/availability-widget', {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          'x-csrf-token': csrfToken,
+        },
+        body: JSON.stringify({
+          ...draft,
+          allowedDomains: domainsText
+            .split(',')
+            .map((domain) => domain.trim())
+            .filter(Boolean),
+          version: meta.version,
+        }),
+      });
+      if (!reply.ok) throw new Error('save');
+      setMeta((await reply.json()) as WidgetMeta);
+      setMessage('Widget-Einstellungen gespeichert.');
+    } catch {
+      setError(true);
+      setMessage(
+        'Speichern nicht bestätigt. Einstellungen neu laden, bevor du erneut speicherst.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function keyAction(action: 'rotate' | 'revoke') {
+    setBusy(true);
+    setMessage('');
+    setError(false);
+    try {
+      const reply = await fetch(
+        '/api/v1/settings/availability-widget/embed-key',
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-csrf-token': csrfToken,
+          },
+          body: JSON.stringify({ action, version: meta.version }),
+        },
+      );
+      if (!reply.ok) throw new Error('key');
+      setMeta((await reply.json()) as WidgetMeta);
+      setMessage(
+        action === 'rotate'
+          ? 'Neue Widget-Kennung erzeugt.'
+          : 'Widget-Kennung widerrufen.',
+      );
+    } catch {
+      setError(true);
+      setMessage(
+        'Die Kennung konnte nicht geändert werden. Lade die Einstellungen neu, bevor du es erneut versuchst.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function retry() {
+    setMessage('');
+    setError(false);
+    setReloadKey((key) => key + 1);
+  }
+
+  return (
+    <section
+      className="availability-widget-panel"
+      aria-label="Verfügbarkeits-Widget"
+      aria-busy={busy}
+    >
+      <h2>Verfügbarkeits-Widget</h2>
+      <p>
+        Passe Aussehen und Texte des öffentlichen Kalenders an, ohne dass das
+        Widget neu gebaut werden muss. Beschriftung und Farbe gelten je
+        Anzeigestufe; die erlaubten Domains begrenzen, wo der Kalender läuft.
+      </p>
+      <StatusLine message={message} error={error} />
+      {loading && <p>Widget-Einstellungen werden geladen …</p>}
+      {error && draft === null ? (
+        <button
+          className="secondary-action"
+          type="button"
+          disabled={busy}
+          onClick={retry}
+        >
+          Widget-Einstellungen neu laden
+        </button>
+      ) : draft ? (
+        <div className="availability-widget-layout">
+          <form onSubmit={(event) => void submit(event)}>
+            <fieldset disabled={busy}>
+              <legend className="sr-only">Widget-Einstellungen</legend>
+
+              <h3 className="widget-section">Darstellung</h3>
+              <Select
+                label="Darstellungsart"
+                value={draft.mode}
+                options={MODES}
+                onChange={(mode) => update({ mode })}
+              />
+              <Select
+                label="Kalendergröße"
+                value={draft.size}
+                options={SIZES}
+                onChange={(size) => update({ size })}
+              />
+              <Select
+                label="Monat-Navigation"
+                value={draft.navigation}
+                options={NAVIGATIONS}
+                onChange={(navigation) => update({ navigation })}
+              />
+
+              <h3 className="widget-section">Anzeigestufen</h3>
+              {WIDGET_LEVELS.map((level) => (
+                <div className="widget-level-row" key={level}>
+                  <TextField
+                    label={'Text: ' + LEVEL_NAMES[level]}
+                    value={draft.levels[level].label}
+                    maxLength={60}
+                    onChange={(label) => updateLevel(level, { label })}
+                  />
+                  <ColorField
+                    label={'Farbe: ' + LEVEL_NAMES[level]}
+                    value={draft.levels[level].color}
+                    onChange={(color) => updateLevel(level, { color })}
+                  />
+                </div>
+              ))}
+              {emptyLabels.length > 0 && (
+                <p className="field-hint widget-error" role="alert">
+                  Jede Anzeigestufe braucht einen Text.
+                </p>
+              )}
+
+              <h3 className="widget-section">Legende</h3>
+              <label className="field widget-check">
+                <input
+                  type="checkbox"
+                  checked={draft.legend.visible}
+                  onChange={(event) =>
+                    update({
+                      legend: {
+                        ...draft.legend,
+                        visible: event.currentTarget.checked,
+                      },
+                    })
+                  }
+                />
+                <span>Legende anzeigen</span>
+              </label>
+              <Select
+                label="Legenden-Position"
+                value={draft.legend.placement}
+                options={PLACEMENTS}
+                onChange={(placement) =>
+                  update({ legend: { ...draft.legend, placement } })
+                }
+              />
+
+              <h3 className="widget-section">Stil</h3>
+              <ColorField
+                label="Hintergrund"
+                value={draft.style.background}
+                onChange={(background) => updateStyle({ background })}
+              />
+              <ColorField
+                label="Text"
+                value={draft.style.ink}
+                onChange={(ink) => updateStyle({ ink })}
+              />
+              <ColorField
+                label="Flächen"
+                value={draft.style.surface}
+                onChange={(surface) => updateStyle({ surface })}
+              />
+              <ColorField
+                label="Rahmen"
+                value={draft.style.border}
+                onChange={(border) => updateStyle({ border })}
+              />
+              <TextField
+                label="Schriftart"
+                value={draft.style.fontFamily}
+                maxLength={200}
+                hint="Leer nutzt die Systemschrift."
+                onChange={(fontFamily) => updateStyle({ fontFamily })}
+              />
+              <Pixels
+                label="Schriftgröße"
+                value={draft.style.fontSize}
+                min={12}
+                max={24}
+                onChange={(fontSize) => updateStyle({ fontSize })}
+              />
+              <Pixels
+                label="Rundung"
+                value={draft.style.radius}
+                min={0}
+                max={40}
+                onChange={(radius) => updateStyle({ radius })}
+              />
+              <Pixels
+                label="Abstand"
+                value={draft.style.padding}
+                min={0}
+                max={64}
+                onChange={(padding) => updateStyle({ padding })}
+              />
+
+              <h3 className="widget-section">Einbettung</h3>
+              <TextField
+                label="Erlaubte Domains"
+                value={domainsText}
+                maxLength={2000}
+                hint="Kommagetrennt, zum Beispiel: fotobox-beispiel.de, www.beispiel.de"
+                onChange={setDomainsText}
+              />
+              <div className="widget-key">
+                <span className="field-label">Widget-Kennung</span>
+                {meta.embedKey ? (
+                  <p className="widget-key-value">
+                    <code>{meta.embedKey}</code>
+                    {meta.embedKeyRevokedAt && (
+                      <span className="widget-key-revoked">widerrufen</span>
+                    )}
+                  </p>
+                ) : (
+                  <p className="muted">Noch keine Kennung erzeugt.</p>
+                )}
+                <p className="field-hint">
+                  Die Kennung ist öffentlich, kein Geheimnis. Ihr Widerruf
+                  stoppt den Bezug der Verfügbarkeit für diese Einbindung.
+                </p>
+                <span className="widget-key-actions">
+                  <button
+                    className="secondary-action"
+                    type="button"
+                    onClick={() => void keyAction('rotate')}
+                  >
+                    {meta.embedKey
+                      ? 'Neue Kennung erzeugen'
+                      : 'Kennung erzeugen'}
+                  </button>
+                  <button
+                    className="secondary-action"
+                    type="button"
+                    disabled={!meta.embedKey || Boolean(meta.embedKeyRevokedAt)}
+                    onClick={() => void keyAction('revoke')}
+                  >
+                    Kennung widerrufen
+                  </button>
+                </span>
+              </div>
+
+              <button
+                className="primary-action"
+                type="submit"
+                disabled={emptyLabels.length > 0}
+              >
+                Speichern
+              </button>
+            </fieldset>
+          </form>
+          <AvailabilityWidgetPreview settings={draft} />
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function Select<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: Array<[T, string]>;
+  onChange: (value: T) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value as T)}
+      >
+        {options.map(([option, text]) => (
+          <option key={option} value={option}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function TextField({
+  label,
+  value,
+  maxLength,
+  hint,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  maxLength: number;
+  hint?: string;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        type="text"
+        value={value}
+        maxLength={maxLength}
+        aria-describedby={hint ? id + '-hint' : undefined}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {hint && (
+        <small id={id + '-hint'} className="field-hint">
+          {hint}
+        </small>
+      )}
+    </div>
+  );
+}
+
+function ColorField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <div
+      className="field widget-color-field"
+      data-empty={value ? undefined : ''}
+    >
+      <label htmlFor={id}>{label}</label>
+      <span className="widget-color-input">
+        <input
+          id={id}
+          type="color"
+          value={value || '#ffffff'}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        <button
+          type="button"
+          className="tertiary-action"
+          aria-pressed={!value}
+          onClick={() => onChange('')}
+        >
+          Keine
+        </button>
+      </span>
+    </div>
+  );
+}
+
+function Pixels({
+  label,
+  value,
+  min,
+  max,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (value: number) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <span className="widget-pixels">
+        <input
+          id={id}
+          type="number"
+          inputMode="numeric"
+          min={min}
+          max={max}
+          step={1}
+          value={value}
+          onChange={(event) => {
+            const next = Math.round(Number(event.target.value));
+            if (Number.isFinite(next))
+              onChange(Math.min(max, Math.max(min, next)));
+          }}
+        />
+        <span aria-hidden="true">px</span>
+      </span>
+    </div>
+  );
+}

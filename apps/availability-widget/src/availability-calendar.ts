@@ -8,12 +8,18 @@ import {
   dayOfWeekMondayFirst,
   formatDayDate,
   formatMonth,
-  LEVEL_LABELS,
   LEVELS,
   parseSnapshot,
   type AvailabilityDay,
+  type AvailabilityLevel,
   type AvailabilitySnapshot,
 } from './snapshot.js';
+import {
+  DEFAULT_WIDGET_SETTINGS,
+  parseWidgetSettings,
+  styleProperties,
+  type WidgetSettings,
+} from './settings.js';
 import { WIDGET_STYLES } from './styles.js';
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] as const;
@@ -29,7 +35,13 @@ type Status = 'idle' | 'loading' | 'ready' | 'error';
 let instances = 0;
 
 export class AvailabilityCalendar extends HTMLElement {
-  static observedAttributes = ['data-endpoint', 'mode', 'inquiry-url', 'theme'];
+  static observedAttributes = [
+    'data-endpoint',
+    'data-settings',
+    'mode',
+    'inquiry-url',
+    'theme',
+  ];
 
   #snapshot: AvailabilitySnapshot | null = null;
   #status: Status = 'idle';
@@ -37,9 +49,11 @@ export class AvailabilityCalendar extends HTMLElement {
   #compactDate = '';
   #widget: HTMLDivElement | null = null;
   #dateId = `ak-date-${(instances += 1)}`;
+  #settings: WidgetSettings = DEFAULT_WIDGET_SETTINGS;
 
   connectedCallback(): void {
     if (!this.shadowRoot) this.attachShadow({ mode: 'open' });
+    this.#settings = this.#readSettings();
     this.#renderShell();
     void this.#load();
   }
@@ -47,8 +61,36 @@ export class AvailabilityCalendar extends HTMLElement {
   attributeChangedCallback(name: string): void {
     if (!this.isConnected || !this.shadowRoot) return;
     if (name === 'data-endpoint') void this.#load();
+    else if (name === 'data-settings') {
+      this.#settings = this.#readSettings();
+      this.#render();
+    }
     // The theme is pure CSS (:host([theme=...])); the others need a re-render.
     else if (name !== 'theme') this.#render();
+  }
+
+  /** C032.1: the settings blob from the data-settings attribute, or defaults. */
+  #readSettings(): WidgetSettings {
+    const raw = this.getAttribute('data-settings');
+    if (!raw) return DEFAULT_WIDGET_SETTINGS;
+    try {
+      return parseWidgetSettings(JSON.parse(raw));
+    } catch {
+      return DEFAULT_WIDGET_SETTINGS;
+    }
+  }
+
+  /** The presentation variant: the mode attribute wins over the settings. */
+  #mode(): 'month' | 'compact' {
+    const attribute = this.getAttribute('mode');
+    if (attribute !== null)
+      return attribute === 'compact' ? 'compact' : 'month';
+    return this.#settings.mode;
+  }
+
+  /** The configured label of a display level (WK-05). */
+  #levelLabel(level: AvailabilityLevel): string {
+    return this.#settings.levels[level].label;
   }
 
   async #load(): Promise<void> {
@@ -92,6 +134,8 @@ export class AvailabilityCalendar extends HTMLElement {
   #render(): void {
     const widget = this.#widget;
     if (!widget) return;
+    // C032.1: the configured branding becomes custom properties on the widget.
+    this.#applyStyle();
     widget.setAttribute('data-state', this.#status);
     widget.setAttribute(
       'aria-busy',
@@ -117,12 +161,18 @@ export class AvailabilityCalendar extends HTMLElement {
       return;
     }
     widget.append(
-      this.getAttribute('mode') === 'compact'
-        ? this.#renderCompact()
-        : this.#renderMonth(),
+      this.#mode() === 'compact' ? this.#renderCompact() : this.#renderMonth(),
     );
     const inquiry = this.#inquiryLink();
     if (inquiry) widget.append(inquiry);
+  }
+
+  /** C032.1: write the configured custom properties onto the widget. */
+  #applyStyle(): void {
+    const widget = this.#widget;
+    if (!widget) return;
+    for (const [name, value] of Object.entries(styleProperties(this.#settings)))
+      widget.style.setProperty(name, value);
   }
 
   #statusLine(text: string, error = false): HTMLParagraphElement {
@@ -191,7 +241,11 @@ export class AvailabilityCalendar extends HTMLElement {
       this.#monthIndex = Math.min(monthKeys.length - 1, this.#monthIndex + 1);
       this.#render();
     });
-    head.append(previous, title, next);
+    // C032.1: the configured navigation decides which arrows show.
+    const navigation = this.#settings.navigation;
+    if (navigation === 'prev' || navigation === 'both') head.append(previous);
+    head.append(title);
+    if (navigation === 'next' || navigation === 'both') head.append(next);
     container.append(head);
 
     const weekdays = document.createElement('div');
@@ -218,8 +272,13 @@ export class AvailabilityCalendar extends HTMLElement {
     grid.addEventListener('keydown', (event) =>
       this.#onGridKeydown(event, grid),
     );
+    // C032.1: the legend can be hidden or sit above the grid.
+    const legend = this.#settings.legend.visible ? this.#legend() : null;
+    if (legend && this.#settings.legend.placement === 'above')
+      container.append(legend);
     container.append(grid);
-    container.append(this.#legend());
+    if (legend && this.#settings.legend.placement === 'below')
+      container.append(legend);
     return container;
   }
 
@@ -249,7 +308,7 @@ export class AvailabilityCalendar extends HTMLElement {
     const free = day.freeUnits > 0 ? `, ${day.freeUnits} Fotoboxen frei` : '';
     button.setAttribute(
       'aria-label',
-      `${formatDayDate(day.date)}: ${LEVEL_LABELS[day.level]}${free}`,
+      `${formatDayDate(day.date)}: ${this.#levelLabel(day.level)}${free}`,
     );
     return button;
   }
@@ -283,7 +342,7 @@ export class AvailabilityCalendar extends HTMLElement {
       swatch.className = 'ak-swatch';
       swatch.dataset.level = level;
       const label = document.createElement('span');
-      label.textContent = LEVEL_LABELS[level];
+      label.textContent = this.#levelLabel(level);
       item.append(swatch, label);
       list.append(item);
     }
@@ -331,6 +390,6 @@ export class AvailabilityCalendar extends HTMLElement {
     }
     result.dataset.level = day.level;
     const free = day.freeUnits > 0 ? ` – ${day.freeUnits} Fotoboxen frei` : '';
-    result.textContent = `${LEVEL_LABELS[day.level]}${free}`;
+    result.textContent = `${this.#levelLabel(day.level)}${free}`;
   }
 }

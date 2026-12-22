@@ -45,7 +45,11 @@ function snapshot() {
 test.use({ locale: 'de-DE' });
 test.setTimeout(120000);
 
-async function openPage(page: import('@playwright/test').Page, mode: string) {
+async function openPage(
+  page: import('@playwright/test').Page,
+  mode: string | null,
+  settings?: object | string,
+) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   // Hostile page CSS proves the shadow root isolates the widget: the page's
@@ -57,8 +61,16 @@ async function openPage(page: import('@playwright/test').Page, mode: string) {
     'main{max-width:56rem;margin:auto;padding:1rem}' +
     'button,a,input{font-size:2px!important;background:red!important;color:red!important}</style>' +
     '</head><body><main aria-label="Fotobox-Verfügbarkeit">' +
-    `<ak-availability-calendar data-endpoint="${endpoint}" mode="${mode}" ` +
-    'inquiry-url="https://fictional-site.example.invalid/anfrage">' +
+    `<ak-availability-calendar data-endpoint="${endpoint}" ` +
+    (mode !== null ? `mode="${mode}" ` : '') +
+    'inquiry-url="https://fictional-site.example.invalid/anfrage"' +
+    (settings
+      ? ` data-settings="${(typeof settings === 'string'
+          ? settings
+          : JSON.stringify(settings)
+        ).replace(/"/g, '&quot;')}"`
+      : '') +
+    '>' +
     '</ak-availability-calendar></main>' +
     '<script type="module" src="/availability-widget.js"></script></body></html>';
   await page.route(origin + '/**', async (route) => {
@@ -175,4 +187,102 @@ test('the compact mode answers a chosen date and flags unknown days', async ({
     animations: 'disabled',
   });
   expect(errors).toEqual([]);
+});
+
+// C032.1: the data-settings attribute configures labels and colours in the
+// real browser. The level backgrounds derive from the single configured level
+// colour via color-mix, so this test proves the derivation actually renders.
+const STYLED_SETTINGS = {
+  mode: 'month',
+  size: 'medium',
+  navigation: 'none',
+  levels: {
+    available: { label: 'Frei', color: '#166534' },
+    one_left: { label: 'Kaum noch frei', color: '#b45309' },
+    on_request: { label: 'Auf Anfragen', color: '#1d5191' },
+    booked: { label: 'Voll', color: '#b3261e' },
+  },
+  legend: { visible: true, placement: 'above' },
+  style: {
+    background: '#ffffff',
+    ink: '#191e28',
+    surface: '#eef1f5',
+    border: '#dce1e8',
+    fontFamily: '',
+    fontSize: 15,
+    radius: 12,
+    padding: 16,
+  },
+};
+
+test('the data-settings attribute configures labels, colours and presentation', async ({
+  page,
+}) => {
+  const errors = await openPage(page, null, STYLED_SETTINGS);
+  // The custom labels replace the built-in ones in the legend (WK-05).
+  await expect(page.getByText('Frei', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Voll', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Verfügbar', { exact: true })).toHaveCount(0);
+  // The day's accessible name uses the configured label too.
+  await expect(page.locator('.ak-day').first()).toHaveAttribute(
+    'aria-label',
+    /Frei/,
+  );
+  // The configured navigation hides both arrows, the title stays.
+  await expect(page.locator('.ak-prev')).toHaveCount(0);
+  await expect(page.locator('.ak-next')).toHaveCount(0);
+  await expect(page.getByText('Dezember 2026')).toBeVisible();
+  // The legend sits above the grid.
+  const order = await page
+    .locator('.ak-month')
+    .evaluate((element) =>
+      Array.from(element.children).map((child) => child.className),
+    );
+  expect(order.indexOf('ak-legend')).toBeLessThan(order.indexOf('ak-grid'));
+  // The configured colours land as custom properties and as real paint.
+  const swatch = page.locator('.ak-legend-item').nth(3).locator('.ak-swatch');
+  await expect(swatch).toHaveCSS('background-color', 'rgb(179, 38, 30)');
+  // December 4, 2026 cycles to "booked"; its background is the configured
+  // colour mixed into the configured background, not the theme surface. The
+  // probe uses the same color-mix derivation, so Chrome serialises both
+  // identically - an exact match pins colour, base and the 13% mix.
+  const day = page.locator('.ak-day').nth(3);
+  const rendered = await day.evaluate((element) => {
+    const probe = document.createElement('span');
+    probe.style.backgroundColor = 'color-mix(in srgb, #b3261e 13%, #ffffff)';
+    document.body.append(probe);
+    const value = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return { day: getComputedStyle(element).backgroundColor, probe: value };
+  });
+  expect(rendered.day).toBe(rendered.probe);
+  // The mix is visibly different from the plain theme surface.
+  expect(rendered.day).not.toBe('rgb(238, 241, 245)');
+  // The configured palette must stay accessible too.
+  const axe = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(axe.violations).toEqual([]);
+  await page.screenshot({
+    path: 'tests/test-results/availability-widget-styled.png',
+    fullPage: true,
+    animations: 'disabled',
+  });
+  expect(errors).toEqual([]);
+});
+
+test('the data-settings attribute chooses the compact mode and survives junk', async ({
+  page,
+}) => {
+  // Without a mode attribute the settings decide: compact shows a date field.
+  await openPage(page, null, { ...STYLED_SETTINGS, mode: 'compact' });
+  await expect(page.locator('input[type="date"]')).toBeVisible();
+  await expect(page.locator('.ak-month')).toHaveCount(0);
+
+  // A malformed settings blob cannot distort the calendar (WK-14 resilience).
+  await openPage(page, null, '{not json');
+  await expect(page.locator('.ak-month')).toBeVisible();
+  await expect(
+    page.getByText('Verfügbar', { exact: true }).first(),
+  ).toBeVisible();
 });
