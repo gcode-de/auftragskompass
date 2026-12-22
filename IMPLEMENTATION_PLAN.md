@@ -5123,3 +5123,5 @@ Dieser Stand ersetzt noch nicht bookitup vollständig, ist aber bereits als verl
 - [x] **BACKLOG-01 — `docs: prioritize observed parity gaps`**: Belegte und noch zu verifizierende UI-, Funktions- und Betriebsbefunde mit Quellen und Evidenzgrenzen sammeln; UI-Angleichung vor späteren Fehlerbehebungen priorisieren.
 
 - [x] **BACKLOG-02 — `docs: record local verification limitations`**: Beobachtete Last- und Zeitgrenzen im Backlog festhalten, ohne eine Ursache als bewiesen auszugeben oder Testregeln abzuschwächen.
+
+- [x] **H020-F01 — `fix: allow larger GitHub compare responses`**: Nur Compare-Antworten bis 5 MiB erlauben, Größenfehler sicher kategorisieren. Abnahme durch Grenzwert- und Fehlertests.
