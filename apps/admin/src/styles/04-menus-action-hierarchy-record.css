@@ -1,0 +1,844 @@
+/* UI-BKP-02: the row menu - one quiet "more" button; its actions open in a
+   small floating panel like Bookitup's ⋯ menus. */
+.row-menu {
+  position: relative;
+}
+.row-menu-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  align-self: center;
+}
+.row-menu-toggle:hover:not(:disabled) {
+  background: var(--hover-surface);
+}
+/* UI-NATIVE-02: every ⋯ menu is a native popover in the top layer, anchored
+   below its toggle and flipped above it near the bottom edge. Light dismiss,
+   Escape and one-open-at-a-time come from the browser. */
+/* Each menu's own wrapper scopes the one anchor name, so the many rows of a
+   list need no per-row names or inline styles. */
+:is(
+  .row-menu,
+  .contact-cell-menu,
+  .task-cell-menu,
+  .product-row,
+  .document-template-actions,
+  .offer-draft-position-actions,
+  .files-menu-cell,
+  .placeholder-menu-anchor,
+  .mail-bell,
+  .mail-attach-menu
+) {
+  anchor-scope: --menu;
+}
+[popovertarget],
+.row-menu-toggle,
+.product-row > [aria-expanded],
+.document-template-action-toggle,
+.offer-draft-actions-toggle,
+.placeholder-menu-toggle,
+.mail-attach-toggle,
+.event-status-toggle {
+  anchor-name: --menu;
+}
+[popover]:is(.popover-menu, .files-row-menu) {
+  position-anchor: --menu;
+  position-area: bottom span-left;
+  position-try-fallbacks: flip-block;
+  inset: auto;
+  margin: 0.25rem 0;
+  min-width: 13rem;
+  max-width: min(20rem, calc(100vw - 1rem));
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-dialog);
+}
+[popover].popover-menu:popover-open {
+  display: grid;
+  gap: 0.25rem;
+}
+/* Author display rules on the shared classes must not reopen a closed one. */
+[popover].popover-menu:not(:popover-open) {
+  display: none;
+}
+[popover].popover-menu > button {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: var(--radius-field);
+  background: transparent;
+  color: var(--ink);
+  font-weight: 400;
+  text-align: left;
+}
+[popover].popover-menu > button:hover:not(:disabled) {
+  background: var(--hover-surface);
+}
+[popover].popover-menu > :is(button:disabled, [aria-disabled='true']) {
+  color: var(--disabled-ink);
+  cursor: not-allowed;
+}
+[popover].popover-menu > button.danger {
+  color: var(--danger-ink);
+}
+/* PLACEHOLDER-MENU-01: the placeholder list scrolls inside its own panel;
+   each entry names the value and, quieter, what it stands for. */
+.placeholder-menu-anchor {
+  display: inline-flex;
+}
+[popover].popover-menu.placeholder-menu {
+  width: min(20rem, calc(100vw - 1rem));
+  max-height: min(22rem, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: 0.125rem;
+}
+.placeholder-menu > [role='menuitem'] {
+  display: grid;
+  gap: 0.1rem;
+}
+.placeholder-menu > [role='menuitem'] > small {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.placeholder-menu > [role='menuitem']:focus-visible {
+  background: var(--hover-surface);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [popover].popover-menu.placeholder-menu:popover-open {
+    transform-origin: top left;
+    animation: placeholder-menu-in 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+}
+@keyframes placeholder-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+.section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.section-heading h2 {
+  margin: 0;
+}
+/* H036 action hierarchy: exactly one primary action per section or dialog.
+   Secondary actions stay outlined and clickable; tertiary actions drop the
+   border and the accent so filters, pagination and reloads read as tools.
+   Every tier keeps a 44px target, a visible focus outline and a dashed disabled
+   border, so none of the three relies on colour alone. */
+.primary-action {
+  min-height: 44px;
+  background: var(--action);
+  color: var(--action-ink);
+  border-color: var(--action-border);
+  font-weight: 650;
+}
+.primary-action:focus-visible {
+  outline-color: var(--action-ink);
+}
+.primary-action:hover:not(:disabled) {
+  background: var(--action-hover);
+}
+.secondary-action {
+  min-height: 44px;
+  background: transparent;
+  color: var(--quiet-ink);
+  border-color: var(--quiet-action-border);
+  font-weight: 600;
+}
+.tertiary-action {
+  min-height: 44px;
+  background: transparent;
+  color: var(--quiet-ink);
+  border-color: transparent;
+  font-weight: 500;
+}
+.secondary-action:hover:not(:disabled) {
+  background: var(--hover-surface);
+}
+.tertiary-action:hover:not(:disabled) {
+  background: var(--hover-surface);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.primary-action:disabled,
+.secondary-action:disabled,
+.tertiary-action:disabled,
+.icon-action:disabled {
+  opacity: 0.6;
+  border-style: dashed;
+  cursor: not-allowed;
+}
+/* Outline-row edits stay secondary: the row keeps its tier instead of
+   shouting the accelerator colour. */
+.event-list > li > button:not(:first-of-type) {
+  background: transparent;
+  color: var(--quiet-ink);
+  border-color: var(--quiet-action-border);
+  min-height: 44px;
+  font-weight: 600;
+}
+.icon-action {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  flex: 0 0 auto;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-card);
+  color: var(--accent);
+}
+.icon-action svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+.icon-action:hover:not(:disabled) {
+  background: var(--hover-surface);
+}
+/* H036: the single creating action of a section keeps the accent fill while
+   staying an icon-only 44px target; filter and search icons drop the border. */
+.icon-action.tier-primary-icon {
+  background: var(--action);
+  border-color: var(--action-border);
+  color: var(--action-ink);
+}
+.icon-action.tier-primary-icon:hover:not(:disabled) {
+  background: var(--action-hover);
+}
+.icon-action.tier-quiet-icon {
+  border-color: transparent;
+  font-weight: 500;
+  opacity: 0.85;
+}
+.icon-action.tier-quiet-icon:hover:not(:disabled),
+.icon-action.tier-quiet-icon:focus-visible {
+  opacity: 1;
+}
+/* BKP005: the palette states the disabled tier instead of veiling it. The
+   former 0.6 opacity halved the label contrast (2.6:1 in the light theme); the
+   neutral fill and label keep 4.5:1 while the dashed border, the 44px target
+   and `not-allowed` above stay unchanged. `opacity: 1` clears that veil on the
+   tiers only; plain inputs and buttons keep it. */
+.primary-action:disabled {
+  opacity: 1;
+  background: var(--disabled-surface);
+  color: var(--disabled-ink);
+  border-color: var(--quiet-action-border);
+}
+.tertiary-action:disabled,
+.icon-action:disabled,
+.secondary-action:disabled {
+  opacity: 1;
+  background: transparent;
+  color: var(--disabled-ink);
+  border-color: var(--quiet-action-border);
+}
+#event-editor {
+  scroll-margin-top: 5rem;
+}
+#event-editor:focus {
+  outline: none;
+}
+
+/* BKP013.1: the record head is the first block of the event file and names the
+   stored date, title and status in every work area. It never moves into a
+   single area, so the file always says which event is open. */
+.event-record-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-block: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.event-record-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.event-record-date {
+  color: var(--ink);
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+.event-record-time {
+  font-size: 0.9rem;
+}
+.event-record-head h2 {
+  scroll-margin-top: 5rem;
+  font-size: 1.35rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.event-record-top-actions {
+  display: contents;
+}
+.event-contact-reveal {
+  display: none;
+}
+.event-contact-reveal > svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+.event-record-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.9rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+/* DESIGN-90 (UX-Review Nr. 42): the event type reads as normal text, not as
+   caps, and stays hidden while it is empty. */
+.event-record-type {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.event-record-place,
+.event-record-reason {
+  overflow-wrap: anywhere;
+}
+.event-record h3 {
+  font-size: 1rem;
+  margin-block: 1.33em;
+}
+.event-record h4 {
+  font-size: 0.9rem;
+  font-weight: 650;
+  margin-block: 1.25em 0.35em;
+}
+/* The work areas stay mounted behind `hidden`, so an area switch never throws
+   an unsaved draft away; the chosen area receives the focus programmatically. */
+/* UI-PARITY-05: the logbook as a quiet timeline - a neutral marker per
+   entry on one connecting line, the date below the text in muted figures. */
+.event-logbook {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+.event-logbook li {
+  position: relative;
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  padding: 0 0 1rem 1.75rem;
+}
+.event-logbook li::before {
+  content: '';
+  position: absolute;
+  left: 0.3rem;
+  top: 0.35rem;
+  width: 0.65rem;
+  height: 0.65rem;
+  border: 2px solid var(--quiet-ink);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.event-logbook li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: calc(0.3rem + 0.325rem - 1px);
+  top: 1.2rem;
+  bottom: 0;
+  width: 2px;
+  background: var(--border);
+}
+/* UI-BKP-03: like Bookitup the logbook colours its markers - creation and
+   website requests in the accent, a status change in the new status. */
+.event-logbook
+  li:is([data-kind='created'], [data-kind='website_received'])::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.event-logbook li[data-kind='status_changed']::before {
+  border-color: var(--status-cancelled);
+  background: var(--status-cancelled);
+}
+.event-logbook li[data-status='inquiry']::before {
+  border-color: var(--status-inquiry);
+  background: var(--status-inquiry);
+}
+.event-logbook li[data-status='option']::before {
+  border-color: var(--status-option);
+  background: var(--status-option);
+}
+.event-logbook li[data-status='booked']::before {
+  border-color: var(--status-booked);
+  background: var(--status-booked);
+}
+/* DESIGN-97 (Nutzerwunsch 21.12.2026): the status lives in the overview's
+   compact menu - one quiet value with its coloured dot opens every choice;
+   the segment row that showed all statuses at once is gone. */
+.event-status-menu {
+  display: inline-flex;
+  align-items: center;
+}
+.event-status-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.event-status-toggle:hover:not(:disabled) {
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 0.2em;
+}
+.event-status-toggle:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.event-status-toggle > svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  color: var(--muted);
+  flex: none;
+}
+.event-status-dot {
+  --status-dot: var(--status-cancelled);
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--status-dot);
+  flex: none;
+}
+.event-status-dot[data-status='inquiry'] {
+  --status-dot: var(--status-inquiry);
+}
+.event-status-dot[data-status='option'] {
+  --status-dot: var(--status-option);
+}
+.event-status-dot[data-status='booked'] {
+  --status-dot: var(--status-booked);
+}
+.event-status-menu-panel > button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+/* The current choice rests a step bolder, like the old active segment. */
+[popover].popover-menu > button[aria-current='true'] {
+  font-weight: 600;
+}
+.event-logbook time {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+.event-record-panel:focus-visible,
+.event-detail-section:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+.event-panel-hint {
+  max-width: 70ch;
+  margin-block: 0.25rem 0;
+  color: var(--muted);
+}
+.event-detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.event-detail-main {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+/* UI-BKP-03: Bookitup's record cards - white with a thin rule in the
+   middle, without a rule but with a soft all-round shadow on the right. */
+.event-detail-primary,
+.event-detail-overview,
+.event-detail-section,
+.event-aside-contact,
+.event-aside-location,
+.event-aside-print,
+.event-aside-folder,
+.event-aside-portal {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.event-aside-contact,
+.event-aside-location,
+.event-aside-print,
+.event-aside-folder,
+.event-aside-portal {
+  border-color: transparent;
+  box-shadow: var(--shadow-aside);
+}
+.event-detail-stack {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+  min-width: 0;
+}
+/* DESIGN-85 (UX-Review Nr. 37): the overview is the record's first answer —
+   values in a compact definition list, each value a quiet action that opens
+   its own field. */
+.event-overview {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 0.75rem;
+}
+.event-overview dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem 1.25rem;
+  margin: 0;
+}
+.event-overview dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.event-overview dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.event-overview .overview-value {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.event-overview .overview-value:hover {
+  text-decoration-color: currentColor;
+}
+.event-detail-primary > h4:first-child,
+.event-detail-overview > h4:first-child,
+.event-detail-section > h4:first-child,
+.event-aside-contact > h4:first-child,
+.event-aside-location > h4:first-child,
+.event-aside-print > h4:first-child,
+.event-aside-folder,
+.event-aside-portal > h4:first-child {
+  margin-block-start: 0;
+}
+.event-aside-contact,
+.event-aside-location,
+.event-aside-print,
+.event-aside-folder,
+.event-aside-portal {
+  margin-block-start: 1rem;
+  overflow-wrap: anywhere;
+}
+.event-aside > section:first-of-type {
+  margin-block-start: 0;
+}
+/* UI-BKP-03: every record card title in Bookitup's 18px bold. */
+:is(
+    .event-detail-primary,
+    .event-detail-section,
+    .event-aside-contact,
+    .event-aside-location,
+    .event-aside-print,
+    .event-aside-portal
+  )
+  > h4:first-child {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+/* POLISH-04: the inline editor sits one section deeper in the primary card;
+   its title takes the same card title size as Allgemein, Notizen, Kontakt. */
+.event-detail-primary > section:first-child > h4:first-child {
+  margin-block-start: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.event-aside-contact ul {
+  list-style: none;
+  padding: 0;
+}
+/* H042: every contact link is its own 44px row, never a run of inline text. */
+.event-aside-contact li > a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+/* CONTACT-EDIT-01: Bookitup's ⋯ menu sits at the top right of each contact. */
+.event-aside-contact li:has(> .event-contact-menu) {
+  position: relative;
+  padding-inline-end: 44px;
+}
+.event-contact-menu {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+}
+@media (min-width: 64rem) {
+  /* The wide record always shows contact and place; the disclosure title is
+     only needed where they fold away. */
+  .event-detail-aside .event-aside > summary {
+    display: none;
+  }
+}
+.event-aside-contact li + li {
+  margin-block-start: 1rem;
+}
+@media (min-width: 64rem) {
+  .event-detail-layout {
+    grid-template-columns: minmax(0, 1.6fr) minmax(17rem, 0.9fr);
+    align-items: start;
+  }
+  .event-detail-aside {
+    min-width: 0;
+  }
+}
+@media (min-width: 76rem) {
+  /* DESIGN-26: a booking action row above the editable schedule. */
+  .event-detail-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 27%);
+    grid-template-rows: auto auto 1fr;
+  }
+  .event-detail-main {
+    display: contents;
+  }
+  .event-detail-primary {
+    grid-column: 1;
+    grid-row: 2 / span 2;
+  }
+  .event-detail-aside {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .event-detail-stack {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .event-detail-overview {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 1rem;
+    align-items: end;
+  }
+  .event-detail-overview > :not(.card-head) {
+    grid-column: 1 / -1;
+  }
+  .event-detail-overview > .card-head {
+    margin: 0;
+    gap: 0.5rem;
+  }
+  .event-detail-overview > .card-head h4 {
+    margin: 0;
+  }
+  .event-inline-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .event-inline-fields > .inline-field:last-child,
+  .event-inline-fields > fieldset {
+    grid-column: 1 / -1;
+  }
+  .event-inline-fields > fieldset[aria-label='Termin'] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .event-inline-fields > fieldset[aria-label='Termin'] > legend,
+  .event-inline-fields > fieldset[aria-label='Termin'] > .event-panel-hint,
+  .event-inline-fields > fieldset[aria-label='Termin'] > p[role='alert'] {
+    grid-column: 1 / -1;
+  }
+}
+/* UI-BKP-03: below 64rem the record reads top to bottom; the rare actions
+   move below the work area instead of sitting at the top. */
+@media (max-width: 63.99rem) {
+  /* DESIGN-27: put the booking controls on one compact surface before the
+     event fields, without changing their form or focus order. */
+  .event-detail-overview {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    align-items: start;
+    gap: 0.35rem 0.5rem;
+    padding: 0.55rem;
+  }
+  .event-detail-overview > .card-head {
+    display: contents;
+  }
+  #event-panel-details,
+  .event-detail-overview > .card-head > h4 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .event-detail-overview > .card-head > button {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: end;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .event-detail-overview > .website-inquiry {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+    margin: 0;
+  }
+  .event-detail-overview > .secondary-action {
+    grid-column: 1 / -1;
+    min-height: 44px;
+    margin: 0;
+    padding-block: 0.35rem;
+    white-space: normal;
+    text-align: center;
+  }
+  .event-detail-overview > .website-inquiry > summary {
+    min-height: 44px;
+    padding-block: 0.75rem;
+  }
+  .event-detail-overview > .website-inquiry > p {
+    margin-block: 0.25rem 0.5rem;
+  }
+  .event-record-top-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .event-contact-reveal {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 0.5rem;
+  }
+  .event-record-layout {
+    display: flex;
+    flex-direction: column;
+  }
+  .event-record-side {
+    display: contents;
+  }
+  /* DESIGN-90 (UX-Review Nr. 42): the record's "Mehr" menu takes the place
+     the free action links had at the foot of the stacked record column. */
+  .event-record-menu {
+    order: 1;
+    margin-top: 1.5rem;
+  }
+}
+/* UI-BKP-03: from 64rem the record column stands left of the work area, the
+   areas listed vertically like Bookitup's file navigation. */
+@media (min-width: 64rem) {
+  .event-record-layout {
+    display: grid;
+    grid-template-columns: 13.5rem minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+  .event-record-side {
+    position: sticky;
+    top: 1rem;
+    display: grid;
+    gap: 0.75rem;
+  }
+  .event-record-side .event-record-head {
+    padding-block: 0 0.75rem;
+  }
+  .event-record-side .event-record-head h2 {
+    font-size: 1.25rem;
+  }
+  .event-record-side .record-navigation {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0 0 0.75rem;
+  }
+  .event-record-side .record-navigation button {
+    position: relative;
+    justify-content: flex-start;
+    padding-left: 1.5rem;
+    text-align: left;
+    border-color: transparent;
+    border-radius: var(--radius-field);
+  }
+  /* The current area like Bookitup's file navigation: tinted, bold and a
+     5px marker, so the state never rests on colour alone. */
+  .event-record-side .record-navigation button[aria-current] {
+    border-color: transparent;
+  }
+  .event-record-side .record-navigation button[aria-current]::before {
+    content: '';
+    position: absolute;
+    left: 0.5rem;
+    top: 25%;
+    bottom: 25%;
+    width: 5px;
+    border-radius: 25px;
+    background: var(--accent);
+  }
+  .event-record-body > .event-record-panel > h3:first-child {
+    margin-block-start: 0;
+  }
+}
+.event-detail-primary > dl,
+.event-detail-overview > dl {
+  margin-block: 0.5rem 1.25rem;
+}
+.event-aside > summary {
+  display: list-item;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.event-aside > summary:focus-visible {
+  outline-offset: -2px;
+}

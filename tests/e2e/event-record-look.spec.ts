@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { openEventForm } from '../helpers/open-event-form.js';
 
 // UI-BKP-03: the event record in Bookitup's shape with a fictional booked
 // event - the vertical record navigation with duplicate and delete at its
@@ -190,7 +191,7 @@ async function openRecord(page: Page, withOffer = false, withInquiry = false) {
   );
   await page.goto('/#event-' + id);
   await expect(
-    page.getByRole('heading', { name: 'Event: Fiktive Sommerhochzeit' }),
+    page.getByRole('heading', { name: 'Fiktive Sommerhochzeit' }),
   ).toBeVisible();
 }
 
@@ -199,6 +200,9 @@ test('the event record reads like Bookitup in both themes', async ({
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await openRecord(page);
+  // DESIGN-85: the geometry test measures the open record; the edit form
+  // is opened as the operator would.
+  await openEventForm(page);
   const record = page.getByRole('region', {
     name: 'Event-Details',
     exact: true,
@@ -216,12 +220,10 @@ test('the event record reads like Bookitup in both themes', async ({
     (await nav.getByRole('button').nth(1).boundingBox())!,
   ];
   expect(second.y).toBeGreaterThan(first.y);
-  // Duplicate and delete are quiet links below the areas, delete in red.
-  const remove = side.getByRole('button', { name: 'Event löschen' });
-  expect((await remove.boundingBox())!.y).toBeGreaterThan(second.y);
-  expect(
-    await remove.evaluate((el) => getComputedStyle(el).backgroundColor),
-  ).toBe('rgba(0, 0, 0, 0)');
+  // DESIGN-90 (UX-Review Nr. 42): the rare actions are no longer free links
+  // beside the navigation; the record's "Mehr" menu toggle sits below them.
+  const menuToggle = side.locator('.event-record-menu .row-menu-toggle');
+  expect((await menuToggle.boundingBox())!.y).toBeGreaterThan(second.y);
   // Booking actions above paired fields, with the contact pane alongside.
   const [fields, status, aside] = await Promise.all(
     [
@@ -232,7 +234,12 @@ test('the event record reads like Bookitup in both themes', async ({
   );
   expect(status!.x).toBeCloseTo(fields!.x, 0);
   expect(status!.y + status!.height).toBeLessThanOrEqual(fields!.y);
-  expect(status!.height).toBeLessThan(140);
+  // DESIGN-85: the card leads with the compact overview; the old 140px cap
+  // guarded the status-only card, the overview now carries the compactness.
+  const overviewBlock = (await record
+    .locator('.event-overview')
+    .boundingBox())!;
+  expect(overviewBlock.height).toBeLessThan(status!.height);
   expect(fields!.x + fields!.width).toBeLessThan(aside!.x);
   expect(aside!.y).toBeCloseTo(status!.y, 0);
   const begin = (await record
@@ -243,12 +250,14 @@ test('the event record reads like Bookitup in both themes', async ({
     .boundingBox())!;
   expect(begin.y).toBeCloseTo(end.y, 0);
   expect(begin.x + begin.width).toBeLessThan(end.x);
-  const save = (await record
-    .getByRole('button', { name: 'Status speichern' })
-    .boundingBox())!;
-  const change = (await record.getByLabel('Status des Events').boundingBox())!;
-  expect(save.x).toBeGreaterThan(change.x + change.width);
-  expect(Math.abs(save.y - change.y)).toBeLessThan(5);
+  // DESIGN-97: the status is a compact menu toggle in the overview; the
+  // segment row and any save button are gone, the toggle opens the choices.
+  await expect(
+    record.getByRole('button', { name: 'Status speichern' }),
+  ).toHaveCount(0);
+  await expect(
+    record.getByRole('button', { name: /Status des Events/ }),
+  ).toBeVisible();
   const notes = (await record.locator('.event-detail-stack').boundingBox())!;
   expect(notes.x).toBeCloseTo(aside!.x, 0);
   expect(notes.y).toBeGreaterThanOrEqual(aside!.y + aside!.height);
@@ -266,12 +275,12 @@ test('the event record reads like Bookitup in both themes', async ({
       .evaluate((el) => getComputedStyle(el, '::before').backgroundColor);
   expect(await marker(0)).toBe('rgb(78, 191, 70)');
   expect(await marker(1)).toBe('rgb(29, 81, 145)');
-  // The status marker gets its own column and cannot overlap native text.
-  const [dot, statusSelect] = await Promise.all([
-    record.locator('.event-status-dot').boundingBox(),
-    record.getByLabel('Status des Events').boundingBox(),
+  // DESIGN-97: the toggle carries its coloured dot before the status label.
+  const [dot, toggle] = await Promise.all([
+    record.locator('.event-status-toggle .event-status-dot').boundingBox(),
+    record.getByRole('button', { name: /Status des Events/ }).boundingBox(),
   ]);
-  expect(dot!.x + dot!.width).toBeLessThan(statusSelect!.x);
+  expect(dot!.x + dot!.width).toBeLessThan(toggle!.x + toggle!.width);
   expect(
     await nav
       .getByRole('button', { name: 'Details', exact: true })
@@ -303,9 +312,10 @@ test('the event record reads like Bookitup in both themes', async ({
   }
   for (const width of [1280, 1216, 1024, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    // On every width the rare actions come after the areas' content.
+    // DESIGN-90: at the phone width the record's "Mehr" menu takes the foot
+    // the free action links had, below the areas' content.
     if (width === 390)
-      expect((await remove.boundingBox())!.y).toBeGreaterThan(
+      expect((await menuToggle.boundingBox())!.y).toBeGreaterThan(
         (await record.locator('.event-detail-aside').boundingBox())!.y,
       );
     expect(
@@ -318,6 +328,31 @@ test('the event record reads like Bookitup in both themes', async ({
       fullPage: true,
     });
   }
+});
+
+// DESIGN-90 (UX-Review Nr. 42): at a 390 px phone width the record head is
+// three compact lines - date, the bare name and the facts - the empty event
+// type stays hidden and nothing spills sideways.
+test('the record head stays compact at a 390 px phone width', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openRecord(page);
+  const record = page.getByRole('region', {
+    name: 'Event-Details',
+    exact: true,
+  });
+  const head = record.locator('.event-record-head');
+  // The head names the event only; the old "Event:" prefix is gone, so the
+  // bare name holds a single line instead of wrapping.
+  const title = head.locator('h2');
+  await expect(title).toHaveText('Fiktive Sommerhochzeit');
+  expect((await title.boundingBox())!.height).toBeLessThan(50);
+  // An empty event type stays hidden rather than showing a caps placeholder.
+  await expect(head.locator('.event-record-type')).toHaveCount(0);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(391);
 });
 
 test('the location dialog is keyboard-accessible in both themes and widths', async ({
@@ -677,13 +712,23 @@ test('the list clears old deep links and opens the top of a simpler mobile event
   await page.screenshot({ path: test.info().outputPath('event-on-open.png') });
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
+    // DESIGN-85: the record opens as an overview; the overview region is
+    // the first answer and its value buttons are inline data actions that
+    // open their field, so the 44px rule keeps guarding the section's
+    // real actions only. DESIGN-97: the status toggle is such an inline
+    // value control and stays out of the 44px rule.
+    await expect(
+      record.getByRole('region', { name: 'Überblick' }),
+    ).toBeVisible();
     const overview = record.locator('.event-detail-overview');
-    expect((await overview.boundingBox())!.height).toBeLessThan(180);
-    for (const action of await overview.getByRole('button').all()) {
+    for (const action of await overview
+      .locator('button:not(.overview-value):not(.event-status-toggle)')
+      .all()) {
       const box = (await action.boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(44);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
     }
+    await openEventForm(page);
     const start = (await record.getByLabel('Terminbeginn').boundingBox())!;
     const dock = (await record.locator('.record-navigation').boundingBox())!;
     expect(start.y + start.height).toBeLessThanOrEqual(dock.y);
@@ -693,6 +738,9 @@ test('the list clears old deep links and opens the top of a simpler mobile event
     }
   }
   // WebKit on macOS uses Option-Tab for links and buttons by default.
+  // DESIGN-85: the form toggle took focus inside the loop; the tab order is
+  // measured from the record itself, like before the overview existed.
+  await record.focus();
   await page.keyboard.press(
     test.info().project.use.browserName === 'webkit' &&
       process.platform === 'darwin'
@@ -727,11 +775,17 @@ test('the list clears old deep links and opens the top of a simpler mobile event
     '2031-07-12T18:00',
   );
 
-  const status = record.getByLabel('Status des Events');
-  const marker = record.locator('.event-status-dot');
-  expect(
-    (await marker.boundingBox())!.x + (await marker.boundingBox())!.width,
-  ).toBeLessThan((await status.boundingBox())!.x);
+  // DESIGN-97: the toggle carries the current status with its coloured dot;
+  // opening the menu shows every choice with its own dot.
+  await expect(
+    record.locator('.event-status-toggle .event-status-dot'),
+  ).toHaveCount(1);
+  await record.getByRole('button', { name: /Status des Events/ }).click();
+  const choices = record.getByRole('group', { name: 'Status des Events' });
+  await expect(choices.locator('button .event-status-dot')).toHaveCount(
+    await choices.locator('button').count(),
+  );
+  await page.keyboard.press('Escape');
 
   const aside = record.locator('details.event-aside');
   await aside.locator(':scope > summary').click();
@@ -944,6 +998,8 @@ test('mobile event fields stay clear of both fixed bars when tabbing', async ({
 }) => {
   await page.setViewportSize({ width: 320, height: 620 });
   await openRecord(page);
+  // DESIGN-85: the fields live in the edit form, which opens as a step.
+  await openEventForm(page);
   const eventType = page.getByRole('combobox', {
     name: 'Eventart',
     exact: true,
@@ -1050,7 +1106,9 @@ test('website inquiry and booking controls share the full working width', async 
   await openRecord(page, false, true);
   const original = page.locator('.website-inquiry');
   await expect(original).toBeVisible();
-  const booking = page.locator('.event-detail-overview form');
+  // DESIGN-97: the status form became part of the overview list, which
+  // keeps the full width as the inquiry's full-width sibling block.
+  const booking = page.locator('.event-detail-overview > .event-overview');
   expect((await booking.boundingBox())!.width).toBeCloseTo(
     (await original.boundingBox())!.width,
     0,

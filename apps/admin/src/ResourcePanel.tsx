@@ -354,26 +354,16 @@ export function ResourcePanel({ csrfToken }: { csrfToken: string }) {
             <div className="section-heading">
               <h2>Ressourcen</h2>
               <div className="section-actions">
+                {/* DESIGN-92 (UX-Review Nr. 44): the empty state names this
+                    action, so the button carries its visible label. */}
                 <button
                   ref={createTrigger}
                   type="button"
-                  className="icon-action tier-primary-icon"
-                  aria-label="Ressource anlegen"
-                  title="Ressource anlegen"
+                  className="primary-action"
                   disabled={busy}
                   onClick={openNew}
                 >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 5v14M5 12h14" />
-                  </svg>
+                  Ressource anlegen
                 </button>
               </div>
             </div>
@@ -597,7 +587,7 @@ export function ResourcePanel({ csrfToken }: { csrfToken: string }) {
                   Ressourcen erneut laden
                 </button>
               </div>
-            ) : (
+            ) : loadFailed ? (
               <button
                 type="button"
                 className="tertiary-action"
@@ -606,7 +596,7 @@ export function ResourcePanel({ csrfToken }: { csrfToken: string }) {
               >
                 Ressourcen aktualisieren
               </button>
-            )}
+            ) : null}
           </div>
         </div>
       </div>
@@ -685,8 +675,7 @@ export function ResourcePanel({ csrfToken }: { csrfToken: string }) {
                 />
               </label>
               <p id="resource-category-hint" className="field-hint">
-                Eine neue Kategorie wird automatisch angelegt. Alles Weitere
-                folgt in der Akte.
+                Wird automatisch angelegt.
               </p>
               <datalist id="resource-category-options">
                 {categories.map((entry) => (

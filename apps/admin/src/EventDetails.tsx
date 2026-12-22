@@ -1,4 +1,3 @@
-import { addressFormSuffix } from './contact-links.js';
 import { BackButton } from './BackButton.js';
 import { navigateWorkspace } from './url-state.js';
 import { TaskBoard, type TaskCreateRequest } from './Tasks.js';
@@ -10,88 +9,32 @@ import {
   type DocumentKind,
 } from './TaskActions.js';
 import { Snackbar } from './Snackbar.js';
-import { ModalDialog } from './ModalDialog.js';
-import { WebsiteInquiry } from './WebsiteInquiry.js';
 import { ResourceAssignments } from './ResourceAssignments.js';
 import { EventDocuments } from './EventDocuments.js';
 import { EventMails } from './EventMails.js';
 import { EventLogistics } from './EventLogistics.js';
 import { EventLibraryFiles } from './EventLibraryFiles.js';
-import { EventNotes } from './EventNotes.js';
-import { EventLocationDialog } from './EventLocationDialog.js';
-import { ContactDialog, type Contact } from './ContactDialog.js';
+import { eventPhase, todayInZone } from './event-phase.js';
+import { useFeatureSettings } from './feature-settings.js';
 import {
-  menuPanelProps,
-  menuRendered,
-  menuToggleProps,
-} from './popover-menu.js';
-import {
-  EventInlineEditor,
   canonicalEventRow,
   eventInput,
   validEventRow,
   type EventInlineHandle,
   type ConfirmedContact,
 } from './EventInlineEditor.js';
-import { legacyPlaceText, type VenueChoice } from './venue.js';
+import type { VenueChoice } from './venue.js';
 import type { ContactHit } from './ContactPicker.js';
 import { useAutoRefresh } from './auto-refresh.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
-import { plainDateText } from './calendar-range.js';
 import { useEffect, useRef, useState } from 'react';
 import type { EventRow } from './EventPanel.js';
-import { stateLabel, type EventState } from './EventStatesPanel.js';
-import { EventCustomFields } from './EventFields.js';
-import { EventPortal } from './EventPortal.js';
-import { EventOrderFolder } from './EventOrderFolder.js';
-import { EventPrintLayout } from './EventPrintLayout.js';
-import {
-  eventOpenPoints,
-  type OpenPoint,
-  type OpenTask,
-} from './event-next-action.js';
-type Detail = {
-  event: EventRow;
-  openTasks?: OpenTask[];
-  websiteInquiryAvailable?: boolean;
-  contacts: {
-    id: string;
-    name: string;
-    contactPerson: string;
-    email: string;
-    phone: string;
-    mobile: string;
-    addressForm?: string;
-    role: string;
-    detailsUnavailable?: boolean;
-    removed?: boolean;
-  }[];
-  location: {
-    id: string;
-    name: string;
-    street: string;
-    postalCode: string;
-    city: string;
-    country: string;
-    addressAttribution?: string | null;
-  } | null;
-  eventType: { id: string; name: string } | null;
-  package: { id: string; name: string } | null;
-  activities: {
-    id: string;
-    kind: string;
-    // UI-BKP-03: the target status colours a status change in the logbook.
-    nextStatus?: string | null;
-    eventVersion: number | null;
-    occurredAt: string;
-    description: string;
-  }[];
-};
-// BKP013.1, UI-PARITY-02: the event file is one record with a stable head and
-// the work areas of Bookitup's event record (observed 31.10./24.11.2026):
-// Details also holds the notes and the logbook, Ressourcen keeps the atomic
-// assignment surface, Dateien owns the documents and E-Mails the event's mail.
-type Area = 'details' | 'resources' | 'files' | 'mails' | 'tasks' | 'logistics';
+import type { EventState } from './EventStatesPanel.js';
+import type { OpenPoint } from './event-next-action.js';
+import { EventRecordAside } from './EventRecordAside.js';
+import { EventRecordHead } from './EventRecordHead.js';
+import { EventRecordOverview } from './EventRecordOverview.js';
+import type { Area, Detail } from './event-record-types.js';
 export type { Area };
 const areas: { value: Area; label: string; icon: string }[] = [
   {
@@ -249,7 +192,13 @@ export function EventDetails({
   const [area, setArea] = useState<Area>(() =>
     openDocumentId ? 'files' : (linkedAction?.area ?? initialArea ?? 'details'),
   );
-  const [priority, setPriority] = useState<string | null>(null);
+  // DESIGN-89 (UX-Review Nr. 41): the logistics module can be switched off;
+  // its area and panel then disappear from the record. Until the settings
+  // load every module stays visible, so a failed load never hides work.
+  const { features } = useFeatureSettings();
+  const visibleAreas = areas.filter(
+    (entry) => entry.value !== 'logistics' || features.logistics,
+  );
   const [pointRequest, setPointRequest] = useState<{
     point: OpenPoint;
     request: number;
@@ -270,7 +219,6 @@ export function EventDetails({
     {},
   );
   const sourceFocus = useRef<string | null>(null);
-  const sourceSequence = useRef(0);
   const taskRequestFocus = useRef(false);
   const taskSourceHandled = useRef(false);
   const taskRefreshSequence = useRef(0);
@@ -288,14 +236,14 @@ export function EventDetails({
       id: number;
       status: string;
     } | null>(null);
+  // DESIGN-97: das Statusmenü des Überblicks öffnet sich für eine von einer
+  // Aufgabe angeforderte Statuswahl, damit sie Fokus bekommen kann wie das
+  // alte Segment.
+  const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   useEffect(() => {
     if (linkedAction) clearActionSearch();
   }, []);
   const [editingDocument, setEditingDocument] = useState(false);
-  // DESIGN-64 (Nr. 29): the removal confirmation is a dialog of its own that
-  // names the affected event before anything is deleted.
-  const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
-  const removeTrigger = useRef<HTMLButtonElement | null>(null);
   // MAIL-STATUS-01: raised by every send order so the mail list reloads.
   const [mailRevision, setMailRevision] = useState(0);
   const [dispatchRevision, setDispatchRevision] = useState(0);
@@ -336,27 +284,6 @@ export function EventDetails({
   const [locationTrigger, setLocationTrigger] =
     useState<HTMLButtonElement | null>(null);
   const [locationNotice, setLocationNotice] = useState('');
-  // CONTACT-EDIT-01: each event contact has its own ⋯ menu; "Bearbeiten" loads
-  // the current contact (with its version) and edits it in the shared dialog.
-  const [contactMenu, setContactMenu] = useState(''),
-    [editedContact, setEditedContact] = useState<Contact | null>(null),
-    [contactNotice, setContactNotice] = useState(''),
-    contactTrigger = useRef<HTMLElement | null>(null);
-  async function editContact(contactId: string) {
-    setContactNotice('');
-    try {
-      const response = await fetch('/api/v1/contacts/' + contactId);
-      if (!response.ok) throw Error('load');
-      setEditedContact((await response.json()) as Contact);
-    } catch {
-      setContactNotice('Kontakt konnte nicht geladen werden.');
-      contactTrigger.current?.focus();
-    }
-  }
-  function closeContactDialog() {
-    setEditedContact(null);
-    contactTrigger.current?.focus();
-  }
   const createdLocations = useRef<VenueChoice[]>([]);
   const availableLocations = [
     ...locations,
@@ -382,11 +309,9 @@ export function EventDetails({
   const record = useRef<HTMLElement>(null);
   const [contactFieldsTarget, setContactFieldsTarget] =
     useState<HTMLDivElement | null>(null);
-  const heading = useRef<HTMLHeadingElement>(null),
-    detailsPanel = useRef<HTMLDivElement>(null),
+  const detailsPanel = useRef<HTMLDivElement>(null),
     resourcesPanel = useRef<HTMLDivElement>(null),
     filesPanel = useRef<HTMLDivElement>(null),
-    activityPanel = useRef<HTMLDivElement>(null),
     mailsPanel = useRef<HTMLDivElement>(null),
     tasksPanel = useRef<HTMLDivElement>(null),
     logisticsPanel = useRef<HTMLDivElement>(null),
@@ -414,11 +339,54 @@ export function EventDetails({
     [refreshDeferred, setRefreshDeferred] = useState(false),
     [reloadWarning, setReloadWarning] = useState(false),
     // QW2: the tenant's cancellation reasons and the status the form shows.
-    [reasons, setReasons] = useState<VenueChoice[]>([]),
-    [statusChoice, setStatusChoice] = useState<string | null>(null);
-  const [inquirySave, setInquirySave] = useState<
+    [reasons, setReasons] = useState<VenueChoice[]>([]);
+  // DESIGN-86 (UX-Review Nr. 38): the status segment saves on the click;
+  // only consequential changes confirm first, and cancelling keeps the old
+  // status. The saved state shows at the field (DESIGN-41 pattern).
+  const [statusSaveState, setStatusSaveState] = useState<
     'saving' | 'saved' | 'error' | undefined
   >();
+  const [statusConfirm, setStatusConfirm] = useState<{
+    code: string;
+    stateId?: string | undefined;
+    label: string;
+  } | null>(null);
+  const [cancelReasonDraft, setCancelReasonDraft] = useState('');
+  // DESIGN-85 (UX-Review Nr. 37): the record opens as an overview; the edit
+  // form is a deliberate step and every overview value opens exactly its
+  // own field.
+  const [detailsFormOpen, setDetailsFormOpen] = useState(false);
+  // DESIGN-88 (UX-Review Nr. 40): the aside shows the cards that count for
+  // the event's phase; the rest folds into „Weitere Bereiche", never deleted.
+  const phase = data
+    ? eventPhase(
+        data.event.status,
+        data.event.eventDate,
+        todayInZone(data.event.timeZone),
+      )
+    : 'plan';
+  const overviewFocus = useRef<
+    ((root: HTMLElement) => HTMLElement | null) | null
+  >(null);
+  const primaryColumn = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const resolve = overviewFocus.current;
+    if (!detailsFormOpen || !resolve || !primaryColumn.current) return;
+    overviewFocus.current = null;
+    resolve(primaryColumn.current)?.focus();
+  }, [detailsFormOpen]);
+  function openOverviewField(
+    resolve: (root: HTMLElement) => HTMLElement | null,
+  ) {
+    // With the form already open the field takes focus right away; the
+    // effect below only runs on the opening step.
+    if (detailsFormOpen && primaryColumn.current) {
+      resolve(primaryColumn.current)?.focus();
+      return;
+    }
+    overviewFocus.current = resolve;
+    setDetailsFormOpen(true);
+  }
   const [metaBlocked, setMetaBlocked] = useState(false),
     [legacyBlocked, setLegacyBlocked] = useState(false),
     [resourceVersion, setResourceVersion] = useState<number | null>(null),
@@ -685,9 +653,6 @@ export function EventDetails({
       .catch(() => setReasons([]));
   }, []);
   useEffect(() => {
-    setStatusChoice(null);
-  }, [data?.event.version, epoch]);
-  useEffect(() => {
     if (loading || loadFailed) return;
     if (loadedId.current === id && loadedVersion.current === revision) return;
     // A successful response that still carries an older version must not turn
@@ -726,6 +691,11 @@ export function EventDetails({
     }[area];
     panel.current?.focus({ preventScroll: true });
   }, [area]);
+  // DESIGN-89: a switched-off logistics module must not leave the record on a
+  // hidden area; the fall back to Details keeps the record usable.
+  useEffect(() => {
+    if (!features.logistics && area === 'logistics') setArea('details');
+  }, [features.logistics, area]);
   // DESIGN-58: "Zur Quelle" returns to the note inside the record; a source
   // that is gone says so instead of pretending.
   useEffect(() => {
@@ -804,9 +774,11 @@ export function EventDetails({
         disclosure.querySelector<HTMLElement>('input[type=search]')?.focus();
       }
     } else if (point.key === 'date') {
-      detailsPanel.current
-        ?.querySelector<HTMLElement>('input[name="eventDate"]')
-        ?.focus();
+      // DESIGN-85 (UX-Review Nr. 37): the date field lives in the edit
+      // form, so opening the point opens the form and focuses the field.
+      openOverviewField((root) =>
+        root.querySelector('input[name="eventDate"]'),
+      );
     } else if (point.area !== 'tasks') {
       const panel = resourcesPanel.current;
       panel?.focus();
@@ -851,27 +823,56 @@ export function EventDetails({
     setPointRequest({ point, request });
     setArea(point.area);
   }
-  // TASKS-03: the status choice is prefilled and focused; saving stays with
-  // the operator.
+  // TASKS-03/DESIGN-86/DESIGN-97: the requested status choice is focused in
+  // the overview's status menu; the menu opens so the choice is reachable,
+  // and the operator confirms it with one click. Consequential changes
+  // confirm in the dialog, so saving is no longer a separate step.
   useEffect(() => {
-    const select = record.current?.querySelector<HTMLSelectElement>(
-      'select[name="status"]',
-    );
-    if (!statusRequest || !select || select.disabled) return;
-    if (
-      Array.from(select.options).some(
-        (option) => option.value === statusRequest.status,
-      )
-    ) {
-      select.value = statusRequest.status;
-      setStatusChoice(statusRequest.status);
-      dirty.current = true;
-      legacyChanged();
+    if (!statusRequest) return;
+    if (!statusMenuOpen) {
+      setStatusMenuOpen(true);
+      return;
     }
+    record.current
+      ?.querySelector<HTMLButtonElement>(
+        '.event-status-menu [data-status-choice="' +
+          statusRequest.status +
+          '"]',
+      )
+      ?.focus();
     setStatusRequest(null);
-    select.focus();
   });
-  async function saveStatus(form: HTMLFormElement) {
+  // DESIGN-86/DESIGN-97: a click on a choice saves at once; only changes with
+  // reservation effect (to or from "booked"/"cancelled") confirm first.
+  function chooseStatus(choice: {
+    code: string;
+    stateId?: string | undefined;
+    label: string;
+  }) {
+    if (!data || busy || loading) return;
+    const current = data.event.status;
+    if (choice.code === current) return;
+    setStatusSaveState(undefined);
+    setStatusResourceCorrection(false);
+    if (
+      choice.code === 'booked' ||
+      choice.code === 'cancelled' ||
+      current === 'booked' ||
+      current === 'cancelled'
+    ) {
+      setStatusConfirm(choice);
+      setCancelReasonDraft(data.event.cancellationReasonId ?? '');
+      return;
+    }
+    void saveStatus({ status: choice.code, stateId: choice.stateId });
+  }
+  // DESIGN-86 (UX-Review Nr. 38): the status saves like every other field –
+  // the menu choices hand their choice straight to this versioned save.
+  async function saveStatus(choice: {
+    status: string;
+    stateId?: string | undefined;
+    cancellationReasonId?: string;
+  }) {
     if (
       saving.current ||
       statusUncertainRef.current ||
@@ -884,15 +885,17 @@ export function EventDetails({
     saving.current = true;
     ++loadSequence.current;
     setStatusResourceCorrection(false);
+    setStatusSaveState('saving');
     legacyChanged();
     setBusy(true);
     setMessage('');
     try {
-      const values = new FormData(form),
-        // STATUS-01: a chosen tenant status names its base status too.
-        chosen = states.find((state) => state.id === values.get('stateId')),
-        status = chosen?.baseStatus ?? String(values.get('status')),
-        reason = String(values.get('cancellationReasonId') ?? '');
+      // STATUS-01: a chosen tenant status names its base status too.
+      const chosen = choice.stateId
+        ? states.find((state) => state.id === choice.stateId)
+        : undefined;
+      const status = chosen?.baseStatus ?? choice.status;
+      const reason = String(choice.cancellationReasonId ?? '');
       const response = await fetch('/api/v1/events/' + id, {
         method: 'PUT',
         headers: {
@@ -910,6 +913,7 @@ export function EventDetails({
         }),
       });
       if (!response.ok) {
+        setStatusSaveState('error');
         const error = (await response.json()) as { error: string };
         const uncertain =
           response.status >= 500 ||
@@ -952,6 +956,7 @@ export function EventDetails({
       adoptExternal(canonicalEventRow(row));
       // The PUT is confirmed; report it before reloading so a failing GET is
       // never mistaken for a failed save.
+      setStatusSaveState('saved');
       setMessage('Status gespeichert.');
       if (statusTask.current?.status === status) {
         void completeTaskAction(statusTask.current.taskId, csrfToken);
@@ -969,6 +974,7 @@ export function EventDetails({
       statusUncertainRef.current = true;
       setStatusUncertain(true);
       setStatusResourceCorrection(false);
+      setStatusSaveState('error');
       dirty.current = true;
       setMessage(
         'Verbindung fehlgeschlagen. Aktuellen Stand vor einem erneuten Versuch laden.',
@@ -978,17 +984,6 @@ export function EventDetails({
       legacyChanged();
       setBusy(false);
     }
-  }
-  // DESIGN-64 (Nr. 29): the trigger only opens the dialog; confirming it runs
-  // the versioned removal below.
-  function openRemoveDialog() {
-    if (!data || busy || loading || editingDocument || hasRecordChanges())
-      return;
-    setRemoveDialogOpen(true);
-  }
-  function closeRemoveDialog() {
-    setRemoveDialogOpen(false);
-    removeTrigger.current?.focus();
   }
   async function removeEvent() {
     if (!data || busy || loading || editingDocument || hasRecordChanges())
@@ -1114,15 +1109,6 @@ export function EventDetails({
     setReloadWarning(false);
     setRefreshDeferred(false);
     void load().catch(() => {});
-  }
-  function time(value: string | null) {
-    return value
-      ? new Intl.DateTimeFormat('de-DE', {
-          dateStyle: 'medium',
-          timeStyle: 'short',
-          timeZone: data!.event.timeZone,
-        }).format(new Date(value))
-      : 'Noch offen';
   }
   const schedule = data ? headSchedule(data.event) : '',
     place = data ? effectivePlace(data.event, data.location) : '',
@@ -1270,205 +1256,24 @@ export function EventDetails({
         <div className="event-record-layout">
           {/* UI-BKP-03: Bookitup's record column - the head, the areas as a
               vertical list and the rare actions as quiet links at its foot. */}
-          <div className="event-record-side">
-            <header
-              className="event-record-head"
-              data-status={data.event.status}
-            >
-              <p className="event-record-when">
-                <span className="event-record-date">
-                  {data.event.eventDate
-                    ? plainDateText(data.event.eventDate)
-                    : 'Ohne Datum'}
-                </span>
-                {schedule && (
-                  <span className="event-record-time">{schedule}</span>
-                )}
-              </p>
-              <h2 ref={heading}>Event: {data.event.name}</h2>
-              <p className="event-record-facts">
-                <span className="event-status">
-                  <span className="event-status-mark" aria-hidden="true" />
-                  {stateLabel(states, data.event.status, data.event.stateId) ??
-                    statuses.find((status) => status.code === data.event.status)
-                      ?.label ??
-                    data.event.status}
-                </span>
-                <span className="event-record-type">
-                  {data.eventType?.name ?? 'Art offen'}
-                </span>
-                {cancellationReason && (
-                  <span className="event-record-reason">
-                    Grund: {cancellationReason}
-                  </span>
-                )}
-                <span className="event-record-place">
-                  {place || 'Ort offen'}
-                </span>
-                {(data.event.source ?? '').startsWith('Website:') && (
-                  <span className="event-source-quiet">Website</span>
-                )}
-              </p>
-              {(() => {
-                const points = eventOpenPoints(data.event, data.openTasks);
-                if (!points.length)
-                  return data.event.resources?.conflict ? (
-                    <p role="status">
-                      Ressourcenkonflikt erfasst. Bitte Ressourcen prüfen.
-                    </p>
-                  ) : null;
-                // Conflicts remain first even when a different point is preferred.
-                const preferred = points.find(
-                  (point) => point.key === priority,
-                );
-                const first =
-                  points[0]!.key === 'conflict'
-                    ? points[0]!
-                    : (preferred ?? points[0]!);
-                return (
-                  <div className="event-next-action">
-                    <div className="event-next-primary">
-                      <button
-                        type="button"
-                        className="secondary-action"
-                        onClick={() => openPoint(first)}
-                      >
-                        {first.label}
-                      </button>
-                      <small>{first.reason}</small>
-                    </div>
-                    {points.length > 1 && (
-                      <details>
-                        <summary>Offene Punkte ({points.length})</summary>
-                        <ul>
-                          {points.map((point) => (
-                            <li key={point.key}>
-                              <button
-                                type="button"
-                                className="tertiary-action"
-                                onClick={() => openPoint(point)}
-                              >
-                                {point.label}
-                              </button>
-                              <small>{point.reason}</small>
-                              {point.key !== 'conflict' &&
-                                point.key !== priority && (
-                                  <button
-                                    type="button"
-                                    className="tertiary-action"
-                                    onClick={() => setPriority(point.key)}
-                                  >
-                                    Priorisieren
-                                  </button>
-                                )}
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                  </div>
-                );
-              })()}
-            </header>
-            <nav className="record-navigation" aria-label="Bereiche des Events">
-              {areas.map((entry) => (
-                <button
-                  key={entry.value}
-                  type="button"
-                  className="nav-action"
-                  aria-current={area === entry.value ? 'location' : undefined}
-                  onClick={() => {
-                    setArea(entry.value);
-                    heading.current?.scrollIntoView?.();
-                  }}
-                >
-                  <svg
-                    aria-hidden="true"
-                    focusable="false"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d={entry.icon} />
-                  </svg>
-                  {entry.label}
-                </button>
-              ))}
-            </nav>
-            <div className="event-record-actions">
-              {/* A copy starts from the stored record, so unsaved edits block
-                it instead of being silently left out. */}
-              {onDuplicate && (
-                <button
-                  type="button"
-                  className="tertiary-action"
-                  disabled={busy || loading || hasRecordChanges()}
-                  onClick={() => onDuplicate(data.event)}
-                >
-                  Event duplizieren
-                </button>
-              )}
-              <button
-                type="button"
-                ref={removeTrigger}
-                className="tertiary-action danger-link"
-                disabled={
-                  busy || loading || editingDocument || hasRecordChanges()
-                }
-                onClick={openRemoveDialog}
-              >
-                Event löschen
-              </button>
-            </div>
-            {removeDialogOpen && data && (
-              <ModalDialog
-                className="form-dialog event-remove-dialog"
-                aria-labelledby="event-remove-dialog-title"
-                busy={busy}
-                onDismiss={closeRemoveDialog}
-              >
-                <header className="form-dialog-header">
-                  <h2 id="event-remove-dialog-title">Event löschen</h2>
-                </header>
-                <p>
-                  Event „{data.event.name}“ · Status:{' '}
-                  {statuses.find((status) => status.code === data.event.status)
-                    ?.label ?? data.event.status}
-                </p>
-                <ul>
-                  <li>Aktive Ressourcen werden freigegeben.</li>
-                  <li>Finale Dokumente und Historie bleiben erhalten.</li>
-                  <li>Frühere Buchungen werden nicht reaktiviert.</li>
-                </ul>
-                <p>
-                  Das Event kann später über „Entfernte Events anzeigen“
-                  wiederhergestellt werden.
-                </p>
-                <div className="form-dialog-footer">
-                  <button
-                    type="button"
-                    className="secondary-action"
-                    onClick={closeRemoveDialog}
-                  >
-                    Abbrechen
-                  </button>
-                  <button
-                    type="button"
-                    className="primary-action"
-                    onClick={() => {
-                      setRemoveDialogOpen(false);
-                      void removeEvent();
-                    }}
-                  >
-                    Event löschen
-                  </button>
-                </div>
-              </ModalDialog>
-            )}
-          </div>
+          <EventRecordHead
+            data={data}
+            schedule={schedule}
+            place={place}
+            cancellationReason={cancellationReason}
+            statuses={statuses}
+            states={states}
+            visibleAreas={visibleAreas}
+            area={area}
+            setArea={setArea}
+            openPoint={openPoint}
+            onDuplicate={onDuplicate}
+            hasRecordChanges={hasRecordChanges}
+            busy={busy}
+            loading={loading}
+            editingDocument={editingDocument}
+            removeEvent={removeEvent}
+          />
           <div className="event-record-body">
             <div
               className="event-record-panel"
@@ -1480,552 +1285,76 @@ export function EventDetails({
             >
               <h3 id="event-panel-details">Details</h3>
               <div className="event-detail-layout">
-                <div className="event-detail-main">
-                  <div className="event-detail-overview">
-                    <div className="card-head">
-                      <h4>Allgemein</h4>
-                      <button
-                        type="button"
-                        className="icon-action tier-quiet-icon"
-                        aria-label={`Stammdaten bearbeiten: ${data.event.name}`}
-                        title="Event bearbeiten"
-                        disabled={busy || loading}
-                        onClick={() => {
-                          if (
-                            hasRecordChanges() &&
-                            !window.confirm(
-                              'Bereich trotz ungespeicherter Eingaben verlassen? Laufende Speicherungen werden fortgesetzt.',
-                            )
-                          )
-                            return;
-                          onEdit(data.event);
-                        }}
-                      >
-                        <svg
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.6"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                        </svg>
-                      </button>
-                    </div>
-                    {data.websiteInquiryAvailable && (
-                      <WebsiteInquiry
-                        key={id}
-                        eventId={id}
-                        timeZone={data.event.timeZone}
-                        reviewContext={{
-                          current: {
-                            date: data.event.eventDate ?? '',
-                            venue: data.event.venueOverride
-                              ? (data.event.venue ?? '')
-                              : legacyPlaceText(
-                                  data.location
-                                    ? { ...data.location, state: 'active' }
-                                    : null,
-                                ),
-                            package: data.package?.name ?? '',
-                            contact: (() => {
-                              const contact = data.contacts.find(
-                                (item) =>
-                                  item.id === data.event.primaryContactId,
-                              );
-                              return contact
-                                ? {
-                                    name: contact.name,
-                                    email: contact.email,
-                                    phone: contact.phone || contact.mobile,
-                                  }
-                                : null;
-                            })(),
-                          },
-                          packages,
-                          saveState: inquirySave,
-                          canChange:
-                            !metaBlocked &&
-                            !loading &&
-                            !hasRecordChanges() &&
-                            !legacyBlocked,
-                          dateLocked: !!(
-                            data.event.startsAt || data.event.endsAt
-                          ),
-                          apply: (change) => {
-                            if (hasRecordChanges() || metaBlocked || loading)
-                              return false;
-                            const applied =
-                              inline.current?.applyInquiry(change) ?? false;
-                            if (applied) setInquirySave('saving');
-                            return applied;
-                          },
-                        }}
-                      />
-                    )}
-                    <form
-                      key={data.event.version + ':' + epoch}
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void saveStatus(event.currentTarget);
-                      }}
-                    >
-                      <fieldset
-                        disabled={
-                          busy ||
-                          loading ||
-                          statusUncertain ||
-                          resourceUncertainRef.current ||
-                          legacyBlocked ||
-                          resourcesDirty.current
-                        }
-                      >
-                        <legend>Status ändern</legend>
-                        {/* UI-BKP-03: Bookitup's status choice with its
-                            coloured dot, following the current choice. */}
-                        <label
-                          className="event-status-field"
-                          data-status={statusChoice ?? data.event.status}
-                        >
-                          Status des Events
-                          <span className="event-status-choice">
-                            <span
-                              className="event-status-dot"
-                              aria-hidden="true"
-                            />
-                            {states.length ? (
-                              <select
-                                name="stateId"
-                                defaultValue={
-                                  (
-                                    states.find(
-                                      (state) =>
-                                        state.id === data.event.stateId,
-                                    ) ??
-                                    states.find(
-                                      (state) =>
-                                        state.baseStatus === data.event.status,
-                                    )
-                                  )?.id
-                                }
-                                onChange={(event) => {
-                                  const value = event.currentTarget.value;
-                                  setStatusResourceCorrection(false);
-                                  setStatusChoice(
-                                    states.find((state) => state.id === value)
-                                      ?.baseStatus ?? null,
-                                  );
-                                  dirty.current = true;
-                                  legacyChanged();
-                                }}
-                              >
-                                {states.map((state) => (
-                                  <option key={state.id} value={state.id}>
-                                    {state.emoji ? state.emoji + ' ' : ''}
-                                    {state.name}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              <select
-                                name="status"
-                                defaultValue={data.event.status}
-                                onChange={(event) => {
-                                  setStatusResourceCorrection(false);
-                                  setStatusChoice(event.currentTarget.value);
-                                  dirty.current = true;
-                                  legacyChanged();
-                                }}
-                              >
-                                {statuses.map((status) => (
-                                  <option key={status.code} value={status.code}>
-                                    {status.label}
-                                  </option>
-                                ))}
-                              </select>
-                            )}
-                          </span>
-                        </label>
-                        {(statusChoice ?? data.event.status) ===
-                          'cancelled' && (
-                          <label>
-                            Absagegrund
-                            <select
-                              name="cancellationReasonId"
-                              defaultValue={
-                                data.event.cancellationReasonId ?? ''
-                              }
-                              onChange={() => {
-                                dirty.current = true;
-                                legacyChanged();
-                              }}
-                            >
-                              <option value="">Kein Grund angegeben</option>
-                              {reasons
-                                .filter(
-                                  (reason) =>
-                                    reason.state === 'active' ||
-                                    reason.id ===
-                                      data.event.cancellationReasonId,
-                                )
-                                .map((reason) => (
-                                  <option key={reason.id} value={reason.id}>
-                                    {reason.name}
-                                    {reason.state !== 'active' &&
-                                      ' (archiviert)'}
-                                  </option>
-                                ))}
-                            </select>
-                          </label>
-                        )}
-                        <button className="primary-action">
-                          Status speichern
-                        </button>
-                      </fieldset>
-                    </form>
-                    {statusResourceCorrection && (
-                      <button
-                        type="button"
-                        className="secondary-action"
-                        disabled={
-                          busy ||
-                          loading ||
-                          metadataDirty.current ||
-                          resourcesDirty.current ||
-                          resourceMutation.current ||
-                          statusUncertainRef.current ||
-                          resourceUncertainRef.current
-                        }
-                        onClick={discardStatusDraftAndCorrectResources}
-                      >
-                        Statusentwurf verwerfen und Ressourcen korrigieren
-                      </button>
-                    )}
-                  </div>
-                  <div className="event-detail-primary">
-                    <EventInlineEditor
-                      ref={inline}
-                      key={'inline:' + data.event.id}
-                      event={canonicalEventRow(data.event)}
-                      csrfToken={csrfToken}
-                      types={types}
-                      packages={packages}
-                      locations={availableLocations}
-                      contacts={data.contacts}
-                      contactFieldsTarget={contactFieldsTarget}
-                      locked={metaBlocked || loading}
-                      canEdit={() =>
-                        !dirty.current &&
-                        !resourcesDirty.current &&
-                        !saving.current &&
-                        !resourceMutation.current &&
-                        !statusUncertainRef.current &&
-                        !resourceUncertainRef.current
-                      }
-                      onDirtyChange={metadataChanged}
-                      onInquiryState={setInquirySave}
-                      onConfirmed={applyConfirmed}
-                    />
-                    <EventCustomFields
-                      eventId={data.event.id}
-                      csrfToken={csrfToken}
-                    />
-                  </div>
-                  <div className="event-detail-stack">
-                    {/* UI-PARITY-02/04, QW3: dated notes and the logbook belong to
-                the details main column, like Bookitup's Notizen and Logbuch. */}
-                    <EventNotes
-                      eventId={data.event.id}
-                      csrfToken={csrfToken}
-                      onCreateTask={(request) => {
-                        // DESIGN-58: the prefilled form lives in the task area.
-                        taskRequestFocus.current = true;
-                        setTaskCreateRequest({ id: Date.now(), ...request });
-                        setArea('tasks');
-                      }}
-                      taskLinks={noteTaskLinks}
-                      onOpenTask={(taskId) => {
-                        taskRequestFocus.current = true;
-                        setArea('tasks');
-                        setTaskFocus({
-                          id: taskId,
-                          request: ++sourceSequence.current,
-                        });
-                      }}
-                    />
-                    <div
-                      className="event-detail-section"
-                      role="region"
-                      aria-labelledby="event-panel-activity"
-                      tabIndex={-1}
-                      ref={activityPanel}
-                    >
-                      <h4 id="event-panel-activity">Logbuch</h4>
-                      {!data.activities.length && (
-                        <p>Noch keine Aktivitäten.</p>
-                      )}
-                      {/* UI-PARITY-05: a timeline like Bookitup's logbook - the
-                      newest entry first, what happened above when it did. */}
-                      <ol className="event-logbook">
-                        {[...data.activities].reverse().map((activity) => (
-                          <li
-                            key={activity.id}
-                            data-kind={activity.kind}
-                            data-status={activity.nextStatus ?? undefined}
-                          >
-                            <span>
-                              {activity.description}
-                              {activity.eventVersion === null
-                                ? ' (Historischer Eintrag; frühere Details unbekannt)'
-                                : ''}
-                            </span>
-                            <time dateTime={activity.occurredAt}>
-                              {time(activity.occurredAt)}
-                            </time>
-                          </li>
-                        ))}
-                      </ol>
-                    </div>
-                  </div>
-                </div>
-                <aside className="event-detail-aside">
-                  <details
-                    className="event-aside"
-                    open={wideRecord}
-                    ref={eventAside}
-                  >
-                    <summary>Kontakt und Ort</summary>
-                    <section className="event-aside-contact">
-                      <h4>Kontakt</h4>
-                      {/* A missing link is a normal open state of an option, not an
-                      error and not a blocking step before the event exists. */}
-                      {!data.contacts.some(
-                        (person) => person.role === 'primary',
-                      ) && <p>Kontakt noch offen.</p>}
-                      <ul>
-                        {data.contacts.map((person) => (
-                          <li key={person.id}>
-                            <small>
-                              {person.role === 'primary'
-                                ? 'Hauptkontakt'
-                                : 'Weiterer Kontakt'}
-                            </small>
-                            {!person.removed && (
-                              <span className="row-menu event-contact-menu">
-                                <button
-                                  type="button"
-                                  className="icon-action tier-quiet-icon row-menu-toggle"
-                                  title="Weitere Aktionen"
-                                  aria-label={`Weitere Aktionen: ${person.name}`}
-                                  aria-haspopup="true"
-                                  disabled={Boolean(editedContact)}
-                                  {...menuToggleProps(
-                                    'event-contact-menu-' + person.id,
-                                    contactMenu === person.id,
-                                    (open) =>
-                                      setContactMenu(open ? person.id : ''),
-                                  )}
-                                >
-                                  <svg
-                                    aria-hidden="true"
-                                    viewBox="0 0 24 24"
-                                    width="18"
-                                    height="18"
-                                    fill="currentColor"
-                                  >
-                                    <circle cx="5" cy="12" r="1.7" />
-                                    <circle cx="12" cy="12" r="1.7" />
-                                    <circle cx="19" cy="12" r="1.7" />
-                                  </svg>
-                                </button>
-                                {menuRendered(contactMenu === person.id) && (
-                                  <span
-                                    className="popover-menu"
-                                    role="group"
-                                    aria-label={`Aktionen für ${person.name}`}
-                                    onKeyDown={(event) => {
-                                      if (event.key !== 'Escape') return;
-                                      event.preventDefault();
-                                      setContactMenu('');
-                                      event.currentTarget.parentElement
-                                        ?.querySelector<HTMLElement>(
-                                          '.row-menu-toggle',
-                                        )
-                                        ?.focus();
-                                    }}
-                                    {...menuPanelProps(
-                                      'event-contact-menu-' + person.id,
-                                      contactMenu === person.id,
-                                      (open) =>
-                                        setContactMenu(open ? person.id : ''),
-                                    )}
-                                  >
-                                    {contactMenu === person.id && (
-                                      <button
-                                        type="button"
-                                        className="tertiary-action"
-                                        aria-label={`Kontakt bearbeiten: ${person.name}`}
-                                        onClick={(event) => {
-                                          contactTrigger.current =
-                                            event.currentTarget
-                                              .closest('.event-contact-menu')
-                                              ?.querySelector<HTMLElement>(
-                                                '.row-menu-toggle',
-                                              ) ?? null;
-                                          setContactMenu('');
-                                          void editContact(person.id);
-                                        }}
-                                      >
-                                        Bearbeiten
-                                      </button>
-                                    )}
-                                  </span>
-                                )}
-                              </span>
-                            )}
-                            {person.removed ? (
-                              <p>{person.name} · Entfernt</p>
-                            ) : (
-                              <a
-                                href={'#contact-' + person.id}
-                                aria-label={'Details anzeigen: ' + person.name}
-                              >
-                                {person.name +
-                                  addressFormSuffix(person.addressForm)}
-                              </a>
-                            )}
-                            {person.contactPerson && (
-                              <p>{person.contactPerson}</p>
-                            )}
-                            {person.detailsUnavailable && (
-                              <p>Kontaktdaten noch nicht geladen.</p>
-                            )}
-                            {person.email && (
-                              <a
-                                href={
-                                  'mailto:' + encodeURIComponent(person.email)
-                                }
-                              >
-                                {person.email}
-                              </a>
-                            )}{' '}
-                            {[person.phone, person.mobile]
-                              .filter(Boolean)
-                              .map((number, index) => (
-                                <a
-                                  key={index}
-                                  href={'tel:' + number.replace(/[^+0-9]/g, '')}
-                                >
-                                  {number}{' '}
-                                </a>
-                              ))}
-                          </li>
-                        ))}
-                      </ul>
-                      {contactNotice && <p role="status">{contactNotice}</p>}
-                      <details className="event-contact-edit">
-                        <summary>Kontakte bearbeiten</summary>
-                        <div ref={setContactFieldsTarget} />
-                      </details>
-                    </section>
-                    <section
-                      className="event-aside-location"
-                      aria-labelledby="event-location-heading"
-                    >
-                      <div className="card-head">
-                        <h4 id="event-location-heading">Ort / Adresse</h4>
-                        <button
-                          type="button"
-                          className="icon-action tier-quiet-icon"
-                          aria-label="Location anlegen"
-                          title="Location anlegen"
-                          disabled={metaBlocked || loading}
-                          onClick={(event) =>
-                            setLocationTrigger(event.currentTarget)
-                          }
-                        >
-                          <svg
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.6"
-                            strokeLinecap="round"
-                            aria-hidden="true"
-                          >
-                            <path d="M12 5v14M5 12h14" />
-                          </svg>
-                        </button>
-                      </div>
-                      {locationNotice && <p role="status">{locationNotice}</p>}
-                      {data.event.venueOverride ? (
-                        data.event.venue?.trim() ? (
-                          <p className="event-venue">{data.event.venue}</p>
-                        ) : (
-                          <p>Kein Veranstaltungsort hinterlegt.</p>
-                        )
-                      ) : data.location ? (
-                        <>
-                          <p>{data.location.name}</p>
-                          <p>
-                            {[
-                              data.location.street,
-                              data.location.postalCode,
-                              data.location.city,
-                              data.location.country,
-                            ]
-                              .filter(Boolean)
-                              .join(', ')}
-                          </p>
-                          {data.location.addressAttribution && (
-                            <small>{data.location.addressAttribution}</small>
-                          )}
-                        </>
-                      ) : (
-                        <p>Ort offen.</p>
-                      )}
-                    </section>
-                    <EventPrintLayout
-                      key={'print:' + data.event.id}
-                      eventId={data.event.id}
-                      csrfToken={csrfToken}
-                      revision={dispatchRevision}
-                      timeZone={data.event.timeZone}
-                    />
-                    <EventOrderFolder
-                      key={'folder:' + data.event.id}
-                      eventId={data.event.id}
-                      csrfToken={csrfToken}
-                    />
-                    <EventPortal
-                      key={'portal:' + data.event.id}
-                      eventId={data.event.id}
-                      csrfToken={csrfToken}
-                      timeZone={data.event.timeZone}
-                    />
-                  </details>
-                  {editedContact && (
-                    <ContactDialog
-                      csrfToken={csrfToken}
-                      contact={editedContact}
-                      idPrefix="event-contact"
-                      onClose={closeContactDialog}
-                      onSaved={() => {
-                        closeContactDialog();
-                        setContactNotice('Kontakt gespeichert.');
-                        void load(true).catch(() => {});
-                      }}
-                    />
-                  )}
-                  {locationTrigger && (
-                    <EventLocationDialog
-                      csrfToken={csrfToken}
-                      onClose={closeLocationDialog}
-                      onCreated={locationCreated}
-                    />
-                  )}
-                </aside>
+                <EventRecordOverview
+                  data={data}
+                  id={id}
+                  busy={busy}
+                  loading={loading}
+                  statuses={statuses}
+                  states={states}
+                  csrfToken={csrfToken}
+                  hasRecordChanges={hasRecordChanges}
+                  onEdit={onEdit}
+                  openOverviewField={openOverviewField}
+                  detailsPanel={detailsPanel}
+                  primaryColumn={primaryColumn}
+                  inline={inline}
+                  detailsFormOpen={detailsFormOpen}
+                  setDetailsFormOpen={setDetailsFormOpen}
+                  types={types}
+                  packages={packages}
+                  availableLocations={availableLocations}
+                  contactFieldsTarget={contactFieldsTarget}
+                  metaBlocked={metaBlocked}
+                  legacyBlocked={legacyBlocked}
+                  statusUncertain={statusUncertain}
+                  dirty={dirty}
+                  resourcesDirty={resourcesDirty}
+                  metadataDirty={metadataDirty}
+                  resourceMutation={resourceMutation}
+                  saving={saving}
+                  statusUncertainRef={statusUncertainRef}
+                  resourceUncertainRef={resourceUncertainRef}
+                  chooseStatus={chooseStatus}
+                  statusMenuOpen={statusMenuOpen}
+                  setStatusMenuOpen={setStatusMenuOpen}
+                  statusSaveState={statusSaveState}
+                  statusConfirm={statusConfirm}
+                  setStatusConfirm={setStatusConfirm}
+                  cancelReasonDraft={cancelReasonDraft}
+                  setCancelReasonDraft={setCancelReasonDraft}
+                  saveStatus={saveStatus}
+                  reasons={reasons}
+                  statusResourceCorrection={statusResourceCorrection}
+                  discardStatusDraftAndCorrectResources={
+                    discardStatusDraftAndCorrectResources
+                  }
+                  metadataChanged={metadataChanged}
+                  applyConfirmed={applyConfirmed}
+                  taskRequestFocus={taskRequestFocus}
+                  setTaskCreateRequest={setTaskCreateRequest}
+                  setTaskFocus={setTaskFocus}
+                  noteTaskLinks={noteTaskLinks}
+                  setArea={setArea}
+                />
+                <EventRecordAside
+                  data={data}
+                  csrfToken={csrfToken}
+                  wideRecord={wideRecord}
+                  eventAside={eventAside}
+                  phase={phase}
+                  features={features}
+                  dispatchRevision={dispatchRevision}
+                  metaBlocked={metaBlocked}
+                  loading={loading}
+                  locationNotice={locationNotice}
+                  locationTrigger={locationTrigger}
+                  setLocationTrigger={setLocationTrigger}
+                  closeLocationDialog={closeLocationDialog}
+                  locationCreated={locationCreated}
+                  load={load}
+                  setContactFieldsTarget={setContactFieldsTarget}
+                />
               </div>
             </div>
             <div
@@ -2243,23 +1572,25 @@ export function EventDetails({
                 onAction={runAction}
               />
             </div>
-            <div
-              className="event-record-panel"
-              role="region"
-              aria-labelledby="event-panel-logistics"
-              tabIndex={-1}
-              ref={logisticsPanel}
-              hidden={area !== 'logistics'}
-            >
-              <h3 id="event-panel-logistics">Logistik</h3>
-              <EventLogistics
-                key={'logistics:' + data.event.id}
-                eventId={data.event.id}
-                csrfToken={csrfToken}
-                timeZone={data.event.timeZone}
-                active={area === 'logistics'}
-              />
-            </div>
+            {features.logistics && (
+              <div
+                className="event-record-panel"
+                role="region"
+                aria-labelledby="event-panel-logistics"
+                tabIndex={-1}
+                ref={logisticsPanel}
+                hidden={area !== 'logistics'}
+              >
+                <h3 id="event-panel-logistics">Logistik</h3>
+                <EventLogistics
+                  key={'logistics:' + data.event.id}
+                  eventId={data.event.id}
+                  csrfToken={csrfToken}
+                  timeZone={data.event.timeZone}
+                  active={area === 'logistics'}
+                />
+              </div>
+            )}
           </div>
         </div>
       )}

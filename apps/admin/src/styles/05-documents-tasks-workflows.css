@@ -1,0 +1,785 @@
+/* DESIGN-88: the folded remainder keeps its own quiet summary. Unlike the
+   outer aside summary it stays visible on wide screens, because it is the
+   affordance that opens the remaining cards. */
+.event-aside-more > summary {
+  display: list-item;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.event-aside-more > summary:focus-visible {
+  outline-offset: -2px;
+}
+.event-record dl,
+.website-inbox dl {
+  display: grid;
+  grid-template-columns: minmax(7rem, 0.35fr) minmax(0, 1fr);
+  gap: 0.75rem 1rem;
+  margin-block: 1.5rem;
+}
+.event-record dt,
+.website-inbox dt {
+  color: var(--muted);
+}
+.event-record dd,
+.website-inbox dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.event-record > .secondary-action {
+  margin: 0 0.5rem 0.75rem 0;
+}
+/* BKP013.1: every stored kind gets its own card instead of one mixed list.
+   The offer card keeps the existing creation surface. */
+.event-documents {
+  margin-top: 0.5rem;
+}
+.event-documents > p {
+  max-width: 70ch;
+}
+.document-cards {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+}
+.document-cards > .document-card {
+  margin-top: 0;
+}
+/* UI-BKP-05: Bookitup's file cards - white, a thin rule, radius 10, the
+   title in 18/700; the explanations stay as quiet small print. */
+.document-card {
+  margin-top: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 0.25rem 1rem 1rem;
+  background: var(--surface);
+}
+.document-card > h4 {
+  margin-block: 1rem 0.5rem;
+
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.document-card-hint {
+  max-width: 70ch;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+/* The state as a small badge beside the number, tinted like the deadline
+   badges of the overview. */
+.document-row .document-state {
+  padding: 0.1rem 0.5rem;
+  border-radius: var(--radius-field);
+  background: var(--status-surface);
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.document-row .document-state[data-state='final'] {
+  background: var(--status-booked-surface);
+  color: var(--status-booked-ink);
+}
+/* A document's actions read as one quiet row of text actions instead of a
+   wall of framed buttons; each keeps its 44px target. */
+.document-list .document-actions {
+  gap: 0.5rem;
+}
+.document-list .document-actions > .secondary-action {
+  padding-inline: 0.6rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+}
+.document-list .document-actions > .secondary-action:hover:not(:disabled) {
+  background: var(--hover-surface);
+}
+.document-list {
+  list-style: none;
+  margin: 1rem 0 1.5rem;
+  padding: 0;
+}
+.document-list > li {
+  margin: 0;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.document-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.document-row strong {
+  font-variant-numeric: tabular-nums;
+}
+/* MAIL-STATUS-01: every mail names its outcome in words; a failed one also
+carries the alert colour and its cause, never colour alone. */
+.event-mail-folders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.5rem;
+}
+.event-mail-folders [aria-pressed='true'] {
+  font-weight: 700;
+}
+.event-mail-meta {
+  display: block;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.event-mail-state {
+  font-weight: 600;
+}
+.event-mail[data-state='failed'] .event-mail-state,
+.event-mail[data-state='uncertain'] .event-mail-state,
+.event-mail-error {
+  color: var(--alert-ink);
+}
+.event-mail-error {
+  max-width: 70ch;
+  margin: 0.5rem 0;
+}
+.workspace > .undelivered-mails {
+  box-shadow: none;
+  margin: 0 0 1.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--alert-ink);
+  border-radius: 0.65rem;
+  background: var(--alert-surface);
+}
+/* ER-03: due reminders are work, not an error - a neutral card above the
+   event list, each line with its event link and two quiet actions. */
+.workspace > .due-reminders {
+  margin: 0 0 1.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  background: var(--surface);
+}
+.due-reminders h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.due-reminders ul {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.due-reminders li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--border);
+}
+.due-reminder-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+.due-reminders-status:empty {
+  display: none;
+}
+.reminder-settings fieldset {
+  display: grid;
+  gap: 0.75rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  align-items: end;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.reminder-settings fieldset > div {
+  display: grid;
+  gap: 0.35rem;
+}
+.reminder-settings button {
+  justify-self: start;
+}
+/* TASKS-05: the daily summary; one column of plain controls. */
+.task-notification-settings > fieldset {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 36rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.task-notification-settings fieldset > div {
+  display: grid;
+  gap: 0.35rem;
+}
+.task-notification-settings .workflow-rule-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.task-notification-settings button {
+  justify-self: start;
+}
+/* TASKS-01: one quiet list; overdue is named in words and colour. */
+.task-board {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.task-board-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+.task-filters {
+  display: grid;
+  flex: 1 1 32rem;
+  gap: 0.75rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+}
+.task-filters > div,
+.task-form fieldset > div {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.task-show-closed {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+.task-form fieldset {
+  display: grid;
+  gap: 0.75rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.task-form legend {
+  padding: 0 0.25rem;
+  font-weight: 650;
+}
+.task-form-title,
+.task-form-description,
+.task-form-hint,
+.task-form-error,
+.task-form-actions {
+  grid-column: 1 / -1;
+}
+.task-form-hint,
+.task-form-error {
+  margin: 0;
+}
+.task-form-hint {
+  color: var(--muted);
+}
+.task-form-error {
+  color: var(--alert-ink);
+}
+.task-form-error:empty,
+.task-status:empty {
+  display: none;
+}
+.task-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.task-status,
+.task-empty,
+.task-load-error {
+  margin: 0;
+}
+.task-empty {
+  color: var(--muted);
+}
+.task-group :is(h2, h4) {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 0.95rem;
+}
+.task-group-overdue {
+  color: var(--alert-ink);
+}
+.task-count {
+  color: var(--muted);
+  font-weight: 400;
+}
+.task-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.task-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--border);
+}
+.task-check {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0.7rem 0.6rem;
+}
+.task-body {
+  min-width: 0;
+  padding-top: 0.5rem;
+}
+.task-body p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.task-title {
+  font-weight: 600;
+}
+/* Nr. 45: the title of an open task is the edit trigger; it looks like the
+   title text and only reveals itself on hover. */
+.task-title-trigger {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.task-title-trigger:hover:not(:disabled) {
+  text-decoration: underline;
+}
+:is(.task-done, .task-dismissed) .task-title {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.task-description {
+  color: var(--muted);
+  white-space: pre-line;
+}
+.task-body .task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.2rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.task-overdue {
+  color: var(--alert-ink);
+  font-weight: 600;
+}
+.task-origin {
+  padding: 0 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+}
+.task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 0.25rem;
+}
+.task-filter-toggle {
+  display: none;
+}
+@media (max-width: 40rem) {
+  .workspace-page:has(> .task-board) {
+    overflow: visible;
+    border-radius: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+  }
+  .task-filters > div:first-child label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .workspace-page > .task-board .task-actions .tertiary-action {
+    padding-inline: 0.5rem;
+  }
+  .task-filters {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 0.65rem;
+  }
+  .task-filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding-inline: 0.75rem;
+  }
+  .task-filter-toggle svg {
+    width: 18px;
+    height: 18px;
+  }
+  .task-filter-toggle[aria-expanded='true'] {
+    background: var(--status-inquiry-surface);
+    color: var(--status-inquiry-ink);
+  }
+  .task-filter-toggle[aria-expanded='false'] ~ div {
+    display: none;
+  }
+  .task-filter-toggle ~ div {
+    grid-column: 1 / -1;
+  }
+  .task-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .task-actions {
+    grid-column: 2;
+    justify-content: start;
+  }
+}
+/* TASKS-03: a task's action is a link dressed like the quiet row actions;
+   its fields form one row group below the dates; a checklist is a plain list
+   of native checkboxes inside the row body. */
+.task-actions a.secondary-action {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--quiet-action-border);
+  border-radius: 0.4rem;
+  text-decoration: none;
+}
+.task-actions a.secondary-action:hover {
+  background: var(--hover-surface);
+}
+.task-action-missing {
+  align-self: center;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.task-action-fields {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.75rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+.task-action-fields > div {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.task-action-wide,
+.task-action-completes {
+  grid-column: 1 / -1;
+}
+.task-action-completes,
+.task-checklist label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+.task-checklist {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.task-checklist input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+}
+/* TASKS-02: workflow templates reuse the task form and quiet rows; a step
+   is a bordered group, its rule reads as plain text below the fields. */
+.workflow-settings > p.muted {
+  max-width: 70ch;
+  margin-top: 0;
+}
+.workflow-settings {
+  display: grid;
+  gap: 0.75rem;
+}
+.workflow-settings > h2 {
+  margin-bottom: 0;
+}
+.workflow-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.workflow-row {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--border);
+}
+.workflow-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}
+.workflow-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.workflow-state {
+  padding: 0 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.workflow-state.workflow-active {
+  border-color: var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+.workflow-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.workflow-steps {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+}
+.workflow-steps li {
+  overflow-wrap: anywhere;
+}
+.workflow-rule {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.workflow-steps .workflow-rule::before {
+  content: ' · ';
+}
+.workflow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.workflow-form :is(.workflow-switch, .workflow-step-list) {
+  grid-column: 1 / -1;
+}
+.workflow-switch {
+  margin-block: 0;
+}
+.workflow-step-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.task-form .workflow-step {
+  padding: 0.75rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+}
+.task-form .workflow-step {
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+}
+/* A step note is one or two lines; seven full-height boxes bury the rules. */
+.workflow-step textarea {
+  min-height: 4.5rem;
+}
+/* The action row is a div child of the fieldset; keep it a row. */
+.task-form fieldset > .task-form-actions {
+  display: flex;
+}
+.task-form .workflow-step > legend {
+  padding: 0 0.5rem 0 0;
+}
+/* TASKS-04: a step's rules fold into one native disclosure whose summary
+   names them; the status choices wrap as a row of checkboxes. */
+.task-form .workflow-rules {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.75rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+.workflow-rules > summary {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  padding: 0.6rem 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.workflow-rules > div {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.task-form .workflow-rule-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 0 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.workflow-rule-statuses legend {
+  padding: 0 0 0.35rem;
+  font-weight: 400;
+}
+.workflow-rule-statuses label,
+.workflow-repeat {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+.workflow-repeat {
+  grid-column: 1 / -1;
+}
+.workflow-archive > summary {
+  min-height: 44px;
+  padding: 0.6rem 0.25rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.workflow-apply {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 0.75rem;
+}
+.workflow-apply > div {
+  display: grid;
+  gap: 0.35rem;
+}
+.workflow-apply .workflow-applied,
+.workflow-apply .task-form-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+.workflow-applied {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.undelivered-mails h2 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--alert-ink);
+}
+.undelivered-mails ul {
+  margin: 0.5rem 0 0;
+}
+.document-row span {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.document-meta {
+  color: var(--muted);
+  font-size: 0.875rem;
+  margin: 0.25rem 0 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.document-actions,
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.document-download {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+.document-hint {
+  color: var(--muted);
+}
+/* DESIGN-87: a section keeps at most one resting hint. A hint that only
+   explains its own field's special values carries this class: it stays in the
+   markup but appears while its label has focus, so the calm view regains its
+   room without the text being lost for sighted or screen-reader users.
+   Hidden via visibility, not display: the reserved space keeps the layout
+   stable, so blurring the field by clicking a button below (for example
+   „Fristen speichern") cannot shift the button away mid-click. */
+.hint-focus {
+  visibility: hidden;
+}
+label:focus-within + .hint-focus {
+  visibility: visible;
+}
+/* The placeholder picker belongs to the text field above it and uses the whole
+   form row instead of an own field column. */
+.template-placeholder-picker {
+  display: grid;
+  grid-column: 1 / -1;
+  justify-items: start;
+  gap: 0.4rem;
+}
+/* MAIL-EDITOR-01: the formatted body editor of the document mail. The
+   editable area looks like the other fields; the toolbar and the picker stay
+   quiet rows with the usual 44px targets. */
+.mail-editor-field {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.4rem;
+}
+.mail-editor-label {
+  font-weight: 600;
+}
+.mail-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+/* Icon tools in the navigation's stroke language: quiet 44px squares, state
+   over icon colour plus a border - never colour alone. */
+.mail-editor-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: inherit;
+}
+.mail-editor-tool svg {
+  width: 22px;
+  height: 22px;
+}
+.mail-editor-tool:hover:not(:disabled) {
+  background: var(--surface);
+}
+.mail-editor-tool[aria-pressed='true'] {
+  border-color: var(--action);
+  color: var(--action);
+  background: var(--surface);
+}
+.mail-editor-more-tools {
+  display: none;
+}
+@media (max-width: 30rem) {
+  .mail-editor-more-tools svg {
+    stroke-width: 3.5;
+  }
+  .mail-editor-more-tools[aria-expanded='true'] {
+    color: var(--selected-ink);
+    background: var(--selected-surface);
+  }
+  .mail-editor-more-tools {
+    display: inline-flex;
+  }
+  .mail-editor-more-tools[aria-expanded='false'] ~ * {
+    display: none;
+  }
+}

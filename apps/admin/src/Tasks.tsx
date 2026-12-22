@@ -14,6 +14,12 @@ import {
 } from './TaskActions.js';
 import { updateUrlSearch } from './url-state.js';
 import { WorkflowApply } from './Workflows.js';
+import {
+  menuPanelProps,
+  menuRendered,
+  menuToggleProps,
+  rowMenuState,
+} from './popover-menu.js';
 
 // TASKS-01: one list for the operator's own tasks and the due reminders
 // (ER-01..ER-03), which appear as automatic tasks. The main menu shows all of
@@ -258,6 +264,9 @@ export function TaskBoard({
   const [moving, setMoving] = useState<{ item: TaskItem; date: string } | null>(
     null,
   );
+  // Nr. 45: one row menu open at a time; the row keeps its Erledigt check
+  // and the menu carries the rest of its actions.
+  const [openMenu, setOpenMenu] = useState<TaskItem | null>(null);
   const [dateUndo, setDateUndo] = useState<{ task: Task; date: string } | null>(
     null,
   );
@@ -1070,27 +1079,19 @@ export function TaskBoard({
                   />
                   <div className="task-body">
                     <p className="task-title">
-                      {!eventId && item.eventId && item.task && open ? (
-                        <a
-                          href={`?ta_area=tasks&ta_task=${item.task.id}#event-${item.eventId}`}
-                          onClick={(event) => {
-                            if (
-                              event.button !== 0 ||
-                              event.metaKey ||
-                              event.ctrlKey ||
-                              event.shiftKey ||
-                              event.altKey
-                            )
-                              return;
-                            event.preventDefault();
-                            updateUrlSearch(
-                              { ta_area: 'tasks', ta_task: item.task!.id },
-                              'event-' + item.eventId,
-                            );
-                          }}
+                      {/* Nr. 45: the title itself opens editing; the event
+                          stays reachable once, through the meta link. */}
+                      {item.task && open ? (
+                        <button
+                          id={id + 'edit-' + item.key}
+                          type="button"
+                          className="task-title-trigger"
+                          aria-label={`Bearbeiten: ${item.title}`}
+                          disabled={busy || editing !== null}
+                          onClick={() => openForm(item)}
                         >
                           {item.title}
-                        </a>
+                        </button>
                       ) : (
                         item.title
                       )}
@@ -1129,14 +1130,11 @@ export function TaskBoard({
                           {dueLabel(item, today)}
                         </span>
                       )}
-                      {!eventId &&
-                        (item.eventId ? (
-                          <a href={'#event-' + item.eventId}>
-                            {item.eventName}
-                          </a>
-                        ) : (
-                          <span>Ohne Event</span>
-                        ))}
+                      {/* Nr. 45: without an event is the normal case and
+                          stays unsaid; only an actual event is named. */}
+                      {!eventId && item.eventId && (
+                        <a href={'#event-' + item.eventId}>{item.eventName}</a>
+                      )}
                       {item.automatic && (
                         <span className="task-origin">Erinnerung</span>
                       )}
@@ -1264,60 +1262,123 @@ export function TaskBoard({
                   </div>
                   <span className="task-actions">
                     {action && open && actionControl(item, action)}
-                    {item.task && item.status === 'open' && (
+                    {/* Nr. 45: the row keeps the Erledigt check and one menu;
+                        Verwerfen and the source link live inside it. */}
+                    <span className="task-cell-menu">
                       <button
-                        id={id + 'edit-' + item.key}
                         type="button"
-                        className="tertiary-action"
-                        aria-label={`Bearbeiten: ${item.title}`}
-                        disabled={busy || editing !== null}
-                        onClick={() => openForm(item)}
+                        className="icon-action tier-quiet-icon row-menu-toggle"
+                        disabled={busy}
+                        title="Weitere Aktionen"
+                        aria-label={`Weitere Aktionen: ${item.title}`}
+                        aria-haspopup="true"
+                        {...menuToggleProps(
+                          'task-menu-' + item.key,
+                          openMenu === item,
+                          (open) => setOpenMenu(rowMenuState(item, open, null)),
+                        )}
                       >
-                        Bearbeiten
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          width="18"
+                          height="18"
+                          fill="currentColor"
+                        >
+                          <circle cx="5" cy="12" r="1.7" />
+                          <circle cx="12" cy="12" r="1.7" />
+                          <circle cx="19" cy="12" r="1.7" />
+                        </svg>
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      className="tertiary-action"
-                      aria-label={
-                        item.status === 'dismissed'
-                          ? `Wieder öffnen: ${item.title}`
-                          : `Verwerfen: ${item.title}`
-                      }
-                      disabled={busy}
-                      onClick={() =>
-                        void setItemStatus(
-                          item,
-                          item.status === 'dismissed' ? 'open' : 'dismissed',
-                        )
-                      }
-                    >
-                      {item.status === 'dismissed'
-                        ? 'Wieder öffnen'
-                        : 'Verwerfen'}
-                    </button>
-                    {/* DESIGN-58: a sourced task links back to its note or
-                        message; outside the record the link opens the event. */}
-                    {item.task?.source &&
-                      (onOpenSource ? (
-                        <button
-                          type="button"
-                          className="tertiary-action"
-                          aria-label={`Zur Quelle: ${item.title}`}
-                          disabled={busy}
-                          onClick={() => onOpenSource(item.task!.source!)}
+                      {menuRendered(openMenu === item) && (
+                        <span
+                          className="popover-menu"
+                          role="group"
+                          aria-label={`Aktionen für ${item.title}`}
+                          onKeyDown={(event) => {
+                            if (event.key !== 'Escape') return;
+                            event.preventDefault();
+                            setOpenMenu(null);
+                            event.currentTarget.parentElement
+                              ?.querySelector<HTMLElement>('.row-menu-toggle')
+                              ?.focus();
+                          }}
+                          {...menuPanelProps(
+                            'task-menu-' + item.key,
+                            openMenu === item,
+                            (open) =>
+                              setOpenMenu(rowMenuState(item, open, null)),
+                          )}
                         >
-                          Zur Quelle
-                        </button>
-                      ) : item.eventId ? (
-                        <a
-                          className="tertiary-action"
-                          href={'#event-' + item.eventId}
-                          aria-label={`Zur Quelle: ${item.title}`}
-                        >
-                          Zur Quelle
-                        </a>
-                      ) : null)}
+                          {/* Only the open menu renders its actions. */}
+                          {openMenu === item && (
+                            <>
+                              <button
+                                type="button"
+                                className="tertiary-action"
+                                disabled={busy}
+                                aria-label={
+                                  item.status === 'dismissed'
+                                    ? `Wieder öffnen: ${item.title}`
+                                    : `Verwerfen: ${item.title}`
+                                }
+                                onClick={(event) => {
+                                  // The toggle, not the closing menu, gets
+                                  // the focus back.
+                                  event.currentTarget.parentElement?.parentElement
+                                    ?.querySelector<HTMLElement>(
+                                      '.row-menu-toggle',
+                                    )
+                                    ?.focus();
+                                  setOpenMenu(null);
+                                  void setItemStatus(
+                                    item,
+                                    item.status === 'dismissed'
+                                      ? 'open'
+                                      : 'dismissed',
+                                  );
+                                }}
+                              >
+                                {item.status === 'dismissed'
+                                  ? 'Wieder öffnen'
+                                  : 'Verwerfen'}
+                              </button>
+                              {/* DESIGN-58: a sourced task links back to its
+                                  note or message; outside the record the link
+                                  opens the event. */}
+                              {item.task?.source &&
+                                (onOpenSource ? (
+                                  <button
+                                    type="button"
+                                    className="tertiary-action"
+                                    aria-label={`Zur Quelle: ${item.title}`}
+                                    disabled={busy}
+                                    onClick={(event) => {
+                                      event.currentTarget.parentElement?.parentElement
+                                        ?.querySelector<HTMLElement>(
+                                          '.row-menu-toggle',
+                                        )
+                                        ?.focus();
+                                      setOpenMenu(null);
+                                      onOpenSource(item.task!.source!);
+                                    }}
+                                  >
+                                    Zur Quelle
+                                  </button>
+                                ) : item.eventId ? (
+                                  <a
+                                    className="tertiary-action"
+                                    href={'#event-' + item.eventId}
+                                    aria-label={`Zur Quelle: ${item.title}`}
+                                  >
+                                    Zur Quelle
+                                  </a>
+                                ) : null)}
+                            </>
+                          )}
+                        </span>
+                      )}
+                    </span>
                   </span>
                 </li>
               );

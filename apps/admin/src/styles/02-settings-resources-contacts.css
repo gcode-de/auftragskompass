@@ -1,0 +1,1246 @@
+/* KU-03: the VAT settings read top to bottom: field, hint, its own button. */
+.vat-settings fieldset {
+  grid-template-columns: minmax(0, 1fr);
+}
+.vat-settings input[inputmode='decimal'] {
+  max-width: 12rem;
+}
+.vat-settings fieldset p {
+  margin: 0;
+  color: var(--muted);
+}
+.document-deadlines {
+  margin-top: 2rem;
+}
+.document-deadlines fieldset {
+  grid-template-columns: minmax(0, 1fr);
+}
+.document-deadlines input[inputmode='numeric'] {
+  max-width: 8rem;
+}
+.document-layout-actions,
+.document-layout-preview-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.document-layout-preview-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+@media (max-width: 38rem) {
+  .document-layout-summary div {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+  .document-layout-sender {
+    grid-template-columns: minmax(0, 35fr) minmax(0, 65fr);
+  }
+  .document-layout-sender > label:nth-child(-n + 2) {
+    grid-column: 1 / -1;
+  }
+  .document-layout-footer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.mobile-menu {
+  width: min(21rem, calc(100% - 2rem));
+  max-height: 100dvh;
+  height: 100dvh;
+  max-width: none;
+  margin: 0;
+  padding: 1.25rem 1rem max(1.5rem, env(safe-area-inset-bottom));
+  border: 0;
+  background: var(--sidebar);
+  color: var(--sidebar-ink);
+}
+.mobile-menu::backdrop {
+  background: var(--backdrop);
+}
+.menu-close {
+  display: block;
+  margin: 0 0 1.5rem auto;
+  background: transparent;
+  border-color: var(--menu-close-border);
+  font-size: 0.875rem;
+}
+button {
+  transition: transform 150ms var(--ease-out);
+}
+button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+button:focus-visible {
+  outline-color: currentColor;
+  transform: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mobile-menu[data-motion='pointer'] {
+    transition:
+      transform 220ms var(--ease-out),
+      opacity 220ms var(--ease-out);
+  }
+  @starting-style {
+    .mobile-menu[data-motion='pointer'][open] {
+      transform: translateX(-1rem);
+      opacity: 0;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+  button:active:not(:disabled) {
+    transform: none;
+  }
+}
+@media (min-width: 901px) {
+  .app-shell:has(.desktop-sidebar.collapsed) {
+    padding-left: 7rem;
+  }
+}
+@media (max-width: 900px) {
+  .app-shell {
+    padding: 0 1rem max(2rem, env(safe-area-inset-bottom));
+  }
+  .desktop-sidebar {
+    display: none;
+  }
+  .account-bar {
+    margin-bottom: 1rem;
+  }
+  .workspace-toolbar {
+    position: sticky;
+    top: 0;
+    background: var(--canvas);
+    z-index: var(--layer-sticky);
+    padding: 0.75rem 0;
+    gap: clamp(0.25rem, 10vw - 1.75rem, 0.75rem);
+  }
+  .workspace-toolbar > :not(.workspace-heading) {
+    align-self: center;
+    flex-shrink: 0;
+  }
+  .workspace-title {
+    font-size: 1.15rem;
+    line-height: 1.2;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+  }
+  .workspace-toolbar:has(.global-search-shell.open) {
+    flex-wrap: wrap;
+  }
+  .global-search-shell.open {
+    flex: 1 1 100%;
+    order: 5;
+    margin-left: 0;
+  }
+  .global-search {
+    width: 100%;
+  }
+  .menu-trigger {
+    display: block;
+    padding: 0.6rem 0.75rem;
+    font-size: 0.875rem;
+  }
+  .workspace-page > section,
+  .workspace > section {
+    padding: 1rem;
+  }
+  section {
+    scroll-margin-top: 5rem;
+  }
+  .settings-navigation {
+    display: block;
+  }
+  .settings-navigation-links {
+    display: none;
+  }
+  .settings-navigation-select {
+    display: grid;
+    gap: 0.35rem;
+    padding: 0;
+  }
+  .settings-navigation-select select {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0.55rem 0.65rem;
+    color: var(--ink);
+    font: inherit;
+    background: var(--field-surface);
+    border: 1px solid var(--field-border);
+    border-radius: 0.4rem;
+  }
+  .login-card {
+    margin-top: 2rem;
+  }
+}
+.account-bar button:hover:not(:disabled) {
+  background: var(--hover-surface);
+}
+.search-shortcut {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* The theme switch is a quiet utility: colour plus border, and the pressed
+   state also thickens the ring instead of relying on the fill alone. */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+  margin: 0;
+  background: transparent;
+  color: var(--quiet-ink);
+  border: 1px solid var(--quiet-action-border);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.theme-toggle svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.theme-toggle:hover:not(:disabled),
+.theme-toggle[aria-pressed='true'] {
+  background: var(--selected-surface);
+  color: var(--selected-ink);
+  border-color: var(--selected-ink);
+}
+.theme-toggle[aria-pressed='true'] {
+  border-width: 2px;
+}
+th,
+td,
+time {
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-close {
+  color: var(--sidebar-ink);
+}
+
+.menu-close:hover:not(:disabled) {
+  background: var(--sidebar-hover);
+}
+
+.section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+/* BKP009: the resource panel leads with its list; search and the two
+   narrowing selects sit in one compact toolbar beside the create action.
+   BKP010: the product panel reuses that compact toolbar. */
+.resource-toolbar,
+.product-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.resource-toolbar label,
+.product-toolbar label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.resource-toolbar .section-actions,
+.product-toolbar .section-actions {
+  margin-left: 0;
+}
+.resource-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.resource-filter-trigger {
+  margin-bottom: 0.75rem;
+}
+.resource-layout .resource-toolbar[hidden] {
+  display: none;
+}
+.resource-layout .resource-toolbar {
+  align-content: start;
+  margin: 0;
+}
+.resource-layout .resource-toolbar label {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.resource-results {
+  min-width: 0;
+}
+@media (min-width: 960px) {
+  .resource-layout {
+    grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
+    align-items: start;
+  }
+  .resource-layout .resource-toolbar {
+    display: grid;
+    gap: 0.75rem;
+  }
+}
+.resource-list {
+  list-style: none;
+  padding: 0;
+}
+.resource-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 0.5rem;
+  background: var(--field-surface);
+}
+.resource-summary {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* RES-REC-01: the whole row opens the record. The name stays the one link
+   (one tab stop, one accessible name); its overlay covers the row. */
+.resource-row {
+  position: relative;
+}
+.resource-row:hover {
+  background: var(--hover-surface);
+}
+.resource-name-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.resource-name-link:focus-visible {
+  outline: none;
+}
+.resource-name-link:focus-visible::after {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+/* UI-BKP-14: the resource list as a table - Name, Bestand, Kategorie and
+   Zustand - with alternating rows; one accessible line per row stays the
+   summary, its parts become the cells. Narrow screens keep the summary. */
+.resource-list {
+  margin: 0;
+}
+.resource-list > li:nth-child(even):not(:hover) {
+  background: var(--table-surface);
+}
+.resource-summary > :is(.resource-cell-quantity, .resource-cell-category) {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+/* Narrow: the name, then one muted line "1 Stück · Fotobox · Aktiv". */
+.resource-summary > .resource-name-link {
+  display: block;
+  margin-bottom: 0.2rem;
+  font-size: 1rem;
+}
+.resource-cell-quantity,
+.resource-cell-category {
+  display: inline;
+}
+.resource-cell-quantity::after,
+.resource-cell-category::after {
+  content: ' · ';
+}
+.resource-cell-state {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.resource-blocked {
+  margin-inline-start: 0.5rem;
+  color: var(--danger-ink);
+  font-weight: 600;
+}
+.resource-list-head {
+  display: none;
+}
+/* Narrow: the type as a small label above the name. */
+.resource-row > .resource-cell-kind {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.field-hint {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+/* RES-BKP-02: Bookitup's filter lists - Typ and Kategorie as plain entries,
+   the chosen one bold with a bar; the pen leads to the category settings. */
+.resource-filter-list {
+  display: grid;
+  gap: 0.1rem;
+  flex: 1 1 100%;
+}
+.resource-filter-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.resource-filter-list > button {
+  justify-content: flex-start;
+  min-height: 40px;
+  padding: 0.35rem 0.75rem 0.35rem 1.5rem;
+  border: 0;
+  border-radius: var(--radius-field);
+  background: transparent;
+  color: var(--ink);
+  font-weight: 400;
+  text-align: left;
+  box-shadow: none;
+}
+.resource-filter-list > button:hover {
+  background: var(--hover-surface);
+}
+.resource-filter-list > button[aria-pressed='true'] {
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--ink);
+}
+.resource-archive-filter {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+.resource-intro {
+  color: var(--muted);
+}
+@media (width < 48rem) {
+  .workspace-page > section#resources:not(:has(.resource-list-body[hidden])) {
+    background: transparent;
+    border: 0;
+    padding: 0;
+  }
+  .resource-filter-body .section-heading {
+    margin-bottom: 0.5rem;
+  }
+  .resource-filter-trigger {
+    margin-bottom: 0;
+  }
+  .resource-intro {
+    margin-top: 0;
+  }
+  .resource-list > .resource-row {
+    margin: 0;
+    gap: 0.15rem;
+    padding: 0.875rem 1.65rem 0.875rem 0.25rem;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+    background: var(--canvas);
+  }
+  .resource-list > .resource-row:hover {
+    background: var(--hover-surface);
+  }
+  .resource-row::before {
+    content: '';
+    position: absolute;
+    inset-inline-end: 0.65rem;
+    top: calc(50% - 0.25rem);
+    width: 0.45rem;
+    height: 0.45rem;
+    border-top: 2px solid var(--muted);
+    border-right: 2px solid var(--muted);
+    transform: rotate(45deg);
+  }
+}
+@media (min-width: 48rem) {
+  .resource-list-head,
+  .resource-row {
+    display: grid;
+    /* RES-BKP-02: Bookitup's list leads with the type. */
+    grid-template-columns:
+      minmax(0, 0.6fr) minmax(0, 1.6fr) minmax(0, 0.7fr) minmax(0, 1fr)
+      minmax(0, 1fr);
+    align-items: center;
+    column-gap: 1rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: 0;
+  }
+  .resource-row > .resource-cell-kind {
+    flex-basis: auto;
+    color: var(--ink);
+    font-size: 0.9375rem;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .resource-list-head {
+    padding-block: 0.75rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .resource-summary {
+    display: contents;
+  }
+  .resource-summary > .resource-name-link {
+    display: flex;
+    align-items: center;
+    margin-bottom: 0;
+    min-height: 44px;
+    min-width: 0;
+  }
+  .resource-summary > :is(.resource-cell-quantity, .resource-cell-category),
+  .resource-cell-state {
+    color: var(--ink);
+    font-size: 0.9375rem;
+  }
+  .resource-cell-quantity::after,
+  .resource-cell-category::after {
+    content: none;
+  }
+}
+@media (min-width: 1024px) {
+  /* The column beside the rail, like Kontakte; the h1 stays for assistive
+     technology, the column title names the page visually. */
+  .workspace-page > section#resources {
+    background: transparent;
+    border: 0;
+    padding: 0;
+  }
+  main.app-shell:has(> .workspace[data-route='resources']) {
+    padding-left: calc(var(--rail-width) + 17.125rem + 2rem);
+  }
+  main.app-shell:has(> .workspace[data-route='resources']) .workspace-heading {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .resource-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .resource-filter-column {
+    position: fixed;
+    inset: 0 auto 0 var(--rail-width);
+    z-index: var(--layer-sticky);
+    width: 17.125rem;
+    padding: 1.5rem 0.75rem 2rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .resource-filter-column > .section-heading {
+    margin: 0 0 1rem;
+  }
+  .resource-filter-column > .section-heading h2 {
+    margin: 0;
+    font-size: 1.375rem;
+    font-weight: 600;
+  }
+  .resource-filter-column .resource-toolbar input {
+    border-color: transparent;
+    background: var(--filled-field);
+  }
+  .resource-results > .resource-list,
+  .resource-results > .resource-list-head {
+    background: var(--surface);
+  }
+  .resource-results > .resource-list-head {
+    border: 1px solid var(--border);
+    border-bottom-color: var(--border);
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+  }
+  .resource-results > .resource-list {
+    border: 1px solid var(--border);
+    border-top: 0;
+    border-radius: 0 0 var(--radius-card) var(--radius-card);
+    overflow: hidden;
+  }
+}
+.product-list {
+  list-style: none;
+  padding: 0;
+}
+.product-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 0.5rem;
+  background: var(--field-surface);
+}
+.product-summary {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.product-meta {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.product-row > button {
+  align-self: center;
+  margin: 0;
+}
+.product-row > [role='group'] {
+  flex-basis: 100%;
+}
+/* AB-06: the report filters wrap into as many columns as fit. */
+.cancellation-report-filters {
+  display: grid;
+  gap: 0.75rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  margin-bottom: 0.75rem;
+}
+.cancellation-report-filters > div {
+  display: grid;
+  gap: 0.35rem;
+}
+.report-table {
+  width: 100%;
+  margin-bottom: 1rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.report-table :is(th, td) {
+  padding: 0.6rem 0.5rem;
+  text-align: left;
+  vertical-align: middle;
+}
+.report-table :is(th, td):nth-child(n + 2) {
+  width: 6rem;
+  text-align: right;
+}
+.report-table thead th {
+  border-bottom: 2px solid var(--border);
+  font-weight: 400;
+}
+.report-table tbody th {
+  padding-top: 1rem;
+  font-weight: 600;
+}
+.report-table tbody td {
+  border-bottom: 1px solid var(--border);
+}
+.report-table :is(tbody, tfoot) th {
+  background: none;
+}
+.report-table tfoot :is(th, td) {
+  border-top: 2px solid var(--border);
+  font-weight: 600;
+}
+.master-data-list {
+  list-style: none;
+  padding: 0;
+}
+.master-data-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 0.5rem;
+  background: var(--field-surface);
+}
+.master-data-list > li > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.master-data-list > li > button {
+  align-self: center;
+  margin: 0 0 0 auto;
+}
+/* STATUS-01: statuses grouped by base; the delete choice opens in its row. */
+.event-states-group h3 {
+  margin-block: 1.25rem 0.25rem;
+  font-size: 1rem;
+}
+.event-states-group h3 small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.master-data-list > li > span small {
+  color: var(--muted);
+}
+.master-data-list > li > button + button {
+  margin-inline-start: 0;
+}
+.event-states-remove {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 1rem;
+}
+.event-states-remove label {
+  display: grid;
+  gap: 0.25rem;
+}
+/* FIELDS-01: own fields under the master data, two columns where they fit. */
+.event-builtin-edit {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 1rem;
+}
+.event-builtin-edit label {
+  display: grid;
+  flex: 1 1 14rem;
+  gap: 0.25rem;
+}
+.event-custom-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem 1rem;
+  align-items: end;
+}
+.event-custom-fields-grid > label {
+  display: grid;
+  gap: 0.25rem;
+}
+.event-custom-fields-grid > .event-field-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+.event-custom-fields-grid > label:has(textarea) {
+  grid-column: 1 / -1;
+}
+.event-custom-fields-grid textarea {
+  min-height: 4.5rem;
+}
+.master-data-editor > summary {
+  min-height: 44px;
+  padding-block: 0.6rem;
+  color: var(--quiet-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.master-data-editor > summary span {
+  color: var(--muted);
+  font-weight: 400;
+}
+.contact-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.contact-list > li {
+  scroll-margin-top: 6rem;
+}
+.contact-list > li:nth-child(even) > .contact-row {
+  background: var(--table-surface);
+}
+/* UI-BKP-12: Bookitup's contact table - Name, E-Mail and Telefonnummer
+   columns with alternating rows and one ⋯ menu at the end. Narrow screens
+   keep name and menu on the first line, the addresses below. */
+.contact-list-head,
+.contact-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  grid-template-areas:
+    'name menu'
+    'meta menu'
+    'mail menu'
+    'phone menu';
+  align-items: center;
+  column-gap: 1rem;
+  padding: 0.35rem 0.75rem;
+  background: var(--surface);
+}
+.contact-list-head {
+  display: none;
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.contact-row[hidden] {
+  display: none;
+}
+.contact-name-link {
+  grid-area: name;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  color: var(--ink);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.contact-name-link:hover,
+.contact-name-link:focus-visible {
+  text-decoration: underline;
+}
+.contact-cell-meta {
+  grid-area: meta;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.contact-row:not([data-meta]) > .contact-cell-meta {
+  display: none;
+}
+.contact-cell-mail {
+  grid-area: mail;
+}
+.contact-cell-phone {
+  grid-area: phone;
+  font-variant-numeric: tabular-nums;
+}
+.contact-cell-phone {
+  display: grid;
+  align-content: center;
+  gap: 0.125rem;
+}
+.contact-phone-target {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 0.4rem;
+}
+.contact-phone-target > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.contact-phone-target > a:hover {
+  text-decoration: underline;
+}
+.contact-phone-label {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.contact-cell-mail,
+.contact-cell-phone {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.contact-cell-mail > a,
+.contact-cell-phone > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.contact-cell-mail > a:hover,
+.contact-cell-phone > a:hover {
+  text-decoration: underline;
+}
+.contact-cell-menu {
+  grid-area: menu;
+  justify-self: end;
+}
+@media (min-width: 48rem) {
+  .contact-list-head,
+  .contact-row {
+    grid-template-columns:
+      minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(0, 0.9fr)
+      44px;
+    grid-template-areas:
+      'name mail phone menu'
+      'meta mail phone menu';
+  }
+  .contact-list-head {
+    display: grid;
+    grid-template-areas: none;
+  }
+  .contact-row:not([data-meta]) {
+    grid-template-areas: 'name mail phone menu';
+  }
+}
+/* The context column: title and plus, the filled search and the export. */
+.contacts-layout {
+  display: grid;
+  gap: 1rem;
+}
+.contacts-results {
+  min-width: 0;
+}
+.contacts-result-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding-inline: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+.contacts-result-count {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.contacts-context {
+  display: grid;
+  gap: 0.75rem;
+}
+.contacts-context > .section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  align-self: start;
+  margin: 0;
+}
+.contacts-context .context-title {
+  display: none;
+}
+.contacts-context form {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  margin: 0;
+}
+.contacts-search-reset {
+  grid-column: 1 / -1;
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  border: 0;
+  background: transparent;
+  color: var(--quiet-ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.contacts-search-reset:hover:not(:disabled) {
+  background: var(--hover-surface);
+}
+.contacts-search-reset:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.contacts-search-reset:disabled {
+  color: var(--disabled-ink);
+  cursor: not-allowed;
+}
+/* The label stays the field's accessible name; like Bookitup only the
+   filled field with its placeholder shows. */
+.contacts-context form > label {
+  font-size: 0;
+}
+.contacts-context form input {
+  border-color: transparent;
+  background: var(--filled-field);
+  font-size: 0.9375rem;
+}
+.contacts-result-toolbar .contacts-export {
+  display: inline-flex;
+  gap: 0.25em;
+  align-items: center;
+  justify-self: start;
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding-inline: 0.35rem;
+  border: 0;
+  background: transparent;
+  color: var(--quiet-ink);
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+.contacts-export:hover,
+.contacts-export:focus-visible {
+  text-decoration: underline;
+}
+@media (max-width: 30rem) {
+  .contacts-export-prefix {
+    display: none;
+  }
+}
+/* Without the column (narrow screens, global search) it is a toolbar. */
+.contacts-context {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+.contacts-context > .section-heading {
+  grid-column: 2;
+  grid-row: 1;
+}
+.contacts-context > form {
+  grid-column: 1;
+  grid-row: 1;
+}
+@media (min-width: 1024px) {
+  /* Like the event list the table sits on the canvas, the column beside the
+     rail; the page h1 stays for assistive technology only. */
+  .workspace-page > section#contacts:has(> .contacts-layout[data-column]) {
+    background: transparent;
+    border: 0;
+    padding: 0;
+  }
+  /* main. outranks the collapsed-rail padding rule of equal weight. */
+  main.app-shell:has(> .workspace[data-route='contacts']) {
+    padding-left: calc(var(--rail-width) + 17.125rem + 2rem);
+  }
+  main.app-shell:has(> .workspace[data-route='contacts']) .workspace-heading {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  [data-column] > .contacts-context {
+    grid-template-columns: minmax(0, 1fr);
+    position: fixed;
+    inset: 0 auto 0 var(--rail-width);
+    z-index: var(--layer-sticky);
+    align-content: start;
+    width: 17.125rem;
+    padding: 1.5rem 0.75rem 2rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+  }
+  [data-column] > .contacts-context > :is(.section-heading, form) {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  [data-column] > .contacts-context .context-title {
+    display: block;
+    font-size: 1.375rem;
+    font-weight: 600;
+  }
+  [data-column] > .contacts-results {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  [data-column] > .contacts-results > :is(p, .reload-warning) {
+    margin: 1rem;
+  }
+  [data-column] > .contacts-results > .contacts-result-toolbar {
+    padding-inline: 1rem;
+  }
+}
+/* BKP011.1: the reading record opens inline in its row; it stays secondary to
+   the page's single primary action and shows the stored values unabridged. */
+.contact-record {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-block: 0.5rem;
+  padding-inline-start: 0.5rem;
+  border-inline-start: 2px solid var(--border);
+}
+.contact-record-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-block: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+.contact-record-kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.contact-record-state {
+  color: var(--ink);
+}
+.contact-record-head h2 {
+  scroll-margin-top: 6rem;
+  margin: 0;
+  font-size: 1.2rem;
+  overflow-wrap: anywhere;
+}
+.contact-record dl {
+  display: grid;
+  grid-template-columns: minmax(7rem, 0.35fr) minmax(0, 1fr);
+  gap: 0.75rem 1rem;
+  margin-block: 1rem 0.75rem;
+}
+.contact-record dt {
+  color: var(--muted);
+}
+.contact-record dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.contact-record h3 {
+  font-size: 0.9rem;
+  font-weight: 650;
+  margin-block: 1.25em 0.35em;
+}
+.contact-record-address address {
+  font-style: normal;
+  overflow-wrap: anywhere;
+}
+.contact-record-address address > span {
+  display: block;
+}
+.contact-inline-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 0.75rem 1rem;
+}
+.event-inline-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem 1rem;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+/* UI-BKP-04: a compact composer above the list. Each note
+   shows its time and an edit pen, the text sits in a quiet grey box and the
+   red "Event-Notiz löschen" link stands centred below it. */
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.card-head > :is(h2, h3, h4),
+.event-record .card-head > h4 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.event-note-composer {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+  margin-top: 0.5rem;
+}
+.event-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+/* DESIGN-58: the note's own actions stay centered like the rest of the card. */
+.event-note-row-actions {
+  justify-content: center;
+}
+.event-note-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+.event-note-list li {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.75rem 0;
+  scroll-margin-top: 7rem;
+}
+.event-note-list li + li {
+  border-top: 1px solid var(--border);
+}
+.event-note-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem 0.5rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.event-note-meta time {
+  color: var(--ink);
+  font-weight: 700;
+}
+.event-note-meta .icon-action {
+  margin-inline-start: auto;
+}
+.event-note-body {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-field);
+  background: var(--status-surface);
+  overflow-wrap: anywhere;
+}
+.event-note-body > :first-child {
+  margin-top: 0;
+}
+.event-note-body > :last-child {
+  margin-bottom: 0;
+}
+.tertiary-action.danger-link {
+  justify-self: center;
+  color: var(--danger-ink);
+}
+.contact-inline-conflicts dl {
+  display: block;
+}
+.contact-event-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+}
+.contact-event-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.75rem;
+  margin: 0;
+}
+.contact-event-date,
+.contact-event-status {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+/* UI-BKP-13: Bookitup's contact record - a breadcrumb back to the list,
+   then white cards on the canvas: the contact with its pen, the direct
+   editing and the events with their two tabs. The other rows step aside. */
+#contacts[data-record] .contacts-results {
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+#contacts[data-record] .contact-list-head,
+.contact-list > li[data-other] {
+  display: none;
+}
+#contacts[data-record] .contact-list > li {
+  background: transparent;
+}
+.contact-record {
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

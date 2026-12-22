@@ -446,3 +446,10 @@ export {
   registerPhotoRetentionRoutes,
   runPhotoRetentionPass,
 } from './photo-retention.js';
+export {
+  featureSettings,
+  featureSettingsDrafts,
+  registerFeatureSettingsRoutes,
+  FeatureSettingsError,
+  type FeatureSettings,
+} from './feature-settings.js';

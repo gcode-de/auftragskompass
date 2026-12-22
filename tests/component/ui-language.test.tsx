@@ -96,11 +96,16 @@ test('visible screens keep one page title and the detail uses Event language', a
   const details = await screen.findByRole('region', { name: 'Event-Details' });
   expect(
     await within(details).findByRole('heading', {
-      name: 'Event: Synthetic event',
+      name: 'Synthetic event',
     }),
   ).toBeTruthy();
+  // DESIGN-97: the status is a named menu; opening the toggle reveals the
+  // group, which keeps the accessible name "Status des Events".
+  fireEvent.click(
+    within(details).getByRole('button', { name: /Status des Events/ }),
+  );
   expect(
-    within(details).getByRole('combobox', { name: 'Status des Events' }),
+    within(details).getByRole('group', { name: 'Status des Events' }),
   ).toBeTruthy();
   expect(
     within(details).getByRole('navigation', { name: 'Bereiche des Events' }),

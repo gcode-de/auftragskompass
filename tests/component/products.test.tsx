@@ -151,13 +151,14 @@ test('the product page leads with its list, toolbar and no exposed editor', asyn
     search.closest('.product-toolbar')!.nextElementSibling?.localName,
   ).not.toBe('form');
   expect(screen.getByLabelText('Zustand filtern')).toBeTruthy();
+  // DESIGN-92 (UX-Review Nr. 44): the create action carries its visible
+  // label because the empty state names it, and the healthy list offers no
+  // manual refresh - saving reloads the list itself.
   const create = screen.getByRole('button', { name: 'Produkt anlegen' });
-  expect(create.getAttribute('title')).toBe('Produkt anlegen');
-  expect(create.textContent).toBe('');
-  expect(create.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+  expect(create.textContent).toBe('Produkt anlegen');
   expect(
-    screen.getByRole('button', { name: 'Produkte aktualisieren' }),
-  ).toBeTruthy();
+    screen.queryByRole('button', { name: 'Produkte aktualisieren' }),
+  ).toBeNull();
 });
 
 test('the plus action opens one accessible dialog with focus, trap, dirty guard and focus return', async () => {
@@ -521,7 +522,14 @@ test('separates an empty catalogue from a filter without matches', async () => {
   render(<ProductPanel csrfToken="csrf" />);
   await screen.findByText(/Noch keine Produkte/);
   expect(screen.queryByText(/Keine Treffer/)).toBeNull();
-  expect(screen.getByRole('button', { name: 'Produkt anlegen' })).toBeTruthy();
+  // DESIGN-92: the empty state names „Produkt anlegen“ and the action it
+  // names is visibly labeled; no manual refresh sits in the healthy list.
+  expect(
+    screen.getByRole('button', { name: 'Produkt anlegen' }).textContent,
+  ).toBe('Produkt anlegen');
+  expect(
+    screen.queryByRole('button', { name: 'Produkte aktualisieren' }),
+  ).toBeNull();
   expect(
     screen.queryByRole('button', { name: 'Filter zurücksetzen' }),
   ).toBeNull();
@@ -806,14 +814,11 @@ test('reports loading, list failures and a retry without inventing rows', async 
   expect(
     screen.queryByText('Produkte konnten nicht geladen werden.'),
   ).toBeNull();
-  // A failing manual refresh reports the failure and keeps the last known
-  // rows instead of pretending the list is empty.
-  fail = true;
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Produkte aktualisieren' }),
-  );
-  await screen.findByText('Produkte konnten nicht geladen werden.');
-  expect(screen.getByText(summaryText(rowText))).toBeTruthy();
+  // DESIGN-92: the healthy list offers no manual refresh of its own; saving
+  // reloads it, and a failed load or reload carries its own retry.
+  expect(
+    screen.queryByRole('button', { name: 'Produkte aktualisieren' }),
+  ).toBeNull();
   cleanup();
   // A 403 is reported as a load failure, not as an empty catalogue.
   vi.stubGlobal(

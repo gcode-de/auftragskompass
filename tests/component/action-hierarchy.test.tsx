@@ -7,8 +7,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readStylesheet } from '../helpers/stylesheet.js';
 import { AuthPanel } from '../../apps/admin/src/AuthPanel.js';
 import { CalendarFeedsPanel } from '../../apps/admin/src/CalendarFeedsPanel.js';
 import { CalendarPanel } from '../../apps/admin/src/CalendarPanel.js';
@@ -77,6 +76,10 @@ function classify(scope: Element) {
     // QW3: the shared text editor's format toggles (aria-pressed) are a
     // formatting toolbar inside a field, not page actions with a tier.
     if (control.closest('.mail-editor-toolbar')) continue;
+    // DESIGN-97: the overview's status toggle is a quiet value control - a
+    // coloured dot and the current status that opens the status menu - not a
+    // page action with a tier.
+    if (control.closest('.event-status-toggle')) continue;
     // Chrome of the shell itself: the sidebar drawer's own open/close and
     // collapse controls belong to the navigation, not to a page frame. Their
     // geometry is covered by the navigation and Chromium tests.
@@ -340,8 +343,9 @@ test('settings lists render one primary action and name every other tier', async
   const resources = screen.getByRole('region', { name: 'Ressourcen' });
   await within(resources).findByText(/Synthetic box/);
   // BKP009: the page leads with its list. The dialog is mounted on demand, so
-  // the frame's one primary action is the create glyph in the toolbar; the
-  // editor's save primary only exists once the dialog is open.
+  // the frame's one primary action is the labeled create action in the
+  // toolbar (DESIGN-92: the empty state names it); the editor's save primary
+  // only exists once the dialog is open.
   expectHierarchy(resources, 'Ressourcen');
   expect(
     primaryLabels(resources),
@@ -350,24 +354,24 @@ test('settings lists render one primary action and name every other tier', async
   const create = within(resources).getByRole('button', {
     name: 'Ressource anlegen',
   });
-  expect(tier(create), 'Ressource anlegen is an icon-only action').toBe(
-    'icon-action',
+  expect(tier(create), 'Ressource anlegen is the labeled primary').toBe(
+    'primary-action',
   );
   expect(
     create.getAttribute('class'),
-    'Ressource anlegen carries the dominant icon modifier',
-  ).toContain('tier-primary-icon');
+    'Ressource anlegen carries the filled primary tier',
+  ).toContain('primary-action');
   expect(
     within(resources).queryByRole('button', { name: 'Ressource speichern' }),
     'the editor is not mounted until it is opened',
   ).toBeNull();
+  // DESIGN-92: the healthy list offers no manual refresh; a failed load or
+  // reload carries its own retry.
   expect(
-    tier(
-      within(resources).getByRole('button', {
-        name: 'Ressourcen aktualisieren',
-      }),
-    ),
-  ).toBe('tertiary-action');
+    within(resources).queryByRole('button', {
+      name: 'Ressourcen aktualisieren',
+    }),
+  ).toBeNull();
   // RES-REC-01: a row opens its record by its name; no pen beside it.
   expect(
     within(resources).queryByRole('button', {
@@ -404,8 +408,9 @@ test('settings lists render one primary action and name every other tier', async
   const products = screen.getByRole('region', { name: 'Produkte' });
   await within(products).findByText(/Synthetic product/);
   // BKP010.1: the product page leads with its list too. The dialog is mounted
-  // on demand, so the frame's one primary action is the create glyph in the
-  // toolbar; the editor's save primary only exists once the dialog is open.
+  // on demand, so the frame's one primary action is the labeled create action
+  // in the toolbar (DESIGN-92: the empty state names it); the editor's save
+  // primary only exists once the dialog is open.
   expectHierarchy(products, 'Produkte');
   expect(
     primaryLabels(products),
@@ -414,22 +419,22 @@ test('settings lists render one primary action and name every other tier', async
   const productCreate = within(products).getByRole('button', {
     name: 'Produkt anlegen',
   });
-  expect(tier(productCreate), 'Produkt anlegen is an icon-only action').toBe(
-    'icon-action',
+  expect(tier(productCreate), 'Produkt anlegen is the labeled primary').toBe(
+    'primary-action',
   );
   expect(
     productCreate.getAttribute('class'),
-    'Produkt anlegen carries the dominant icon modifier',
-  ).toContain('tier-primary-icon');
+    'Produkt anlegen carries the filled primary tier',
+  ).toContain('primary-action');
   expect(
     within(products).queryByRole('button', { name: 'Produkt speichern' }),
     'the editor is not mounted until it is opened',
   ).toBeNull();
+  // DESIGN-92: the healthy list offers no manual refresh; a failed load or
+  // reload carries its own retry.
   expect(
-    tier(
-      within(products).getByRole('button', { name: 'Produkte aktualisieren' }),
-    ),
-  ).toBe('tertiary-action');
+    within(products).queryByRole('button', { name: 'Produkte aktualisieren' }),
+  ).toBeNull();
   const productEdit = within(products).getByRole('button', {
     name: 'Produkt bearbeiten: Synthetic product',
   });
@@ -688,14 +693,8 @@ test('event list, editor and filter block share one primary action', async () =>
     ),
     'event filter reset',
   ).toBe('tertiary-action');
-  expect(
-    tier(
-      within(filters as HTMLElement).getByRole('button', {
-        name: 'Events filtern',
-      }),
-    ),
-    'event filter submit',
-  ).toBe('secondary-action');
+  // DESIGN-91 (UX-Review Nr. 43): the column filter has no submit button; its
+  // choices act immediately, so the reset is the only filter action here.
 });
 
 test('event create dialog keeps save primary and close tertiary', async () => {
@@ -772,7 +771,7 @@ test('event details keep status save primary and quiet the rest', async () => {
     />,
   );
   await screen.findByRole('heading', {
-    name: 'Event: Synthetic detail',
+    name: 'Synthetic detail',
     level: 2,
   });
   const section = document.querySelector('section')!;
@@ -788,10 +787,10 @@ test('event details keep status save primary and quiet the rest', async () => {
   const frames = Array.from(overview.children).filter((child) =>
     child.querySelector('button.primary-action, button.tier-primary-icon'),
   );
-  // Event-Details deliberately keeps two primaries in separate frames: "Status
-  // speichern" owns the status form, "Entwurf anlegen" owns the offers section.
-  // The durable rule is the ceiling per frame, so a future section cannot break
-  // the contract merely by existing.
+  // DESIGN-86: the status form no longer carries a primary; the remaining
+  // frame with a primary is the offers section (its own surface, asserted in
+  // the next test). The durable rule is the ceiling per frame, so a future
+  // section cannot break the contract merely by existing.
   expect(frames.length).toBeGreaterThan(0);
   for (const frame of frames) expectAtMostOnePrimary(frame, 'Event-Details');
   const navigation = section.querySelector('.record-navigation')!;
@@ -801,9 +800,16 @@ test('event details keep status save primary and quiet the rest', async () => {
         control.getAttribute('class')?.includes('nav-action'),
       'record navigation marks its current section and keeps a quiet tier',
     ).toBe(true);
-  expect(tier(screen.getByRole('button', { name: 'Status speichern' }))).toBe(
-    'primary-action',
-  );
+  // DESIGN-97: the status menu stays a quiet tier - the toggle is a plain
+  // overview value and the choices keep the tertiary tier; the consequential
+  // change confirms in a dialog whose "Status bestätigen" owns the primary
+  // there. The menu itself carries none.
+  const statusMenu = section.querySelector('.event-status-menu')!;
+  expect(primaryLabels(statusMenu)).toEqual([]);
+  for (const choice of Array.from(
+    statusMenu.querySelectorAll('.event-status-menu-panel button'),
+  ))
+    expect(tier(choice)).toBe('tertiary-action');
   expect(tier(screen.getByRole('button', { name: 'Zurück' }))).toBe(
     'tertiary-action',
   );
@@ -1600,7 +1606,7 @@ test('resources resolves its create and save primaries through the hidden-page r
     'two visible frames, one primary each',
   ).toEqual(['Ressource anlegen', 'Ressource speichern']);
   const hiddenRule = /\[hidden\]\s*\{[^}]*display:\s*none\s*!important/.test(
-    readFileSync(resolve(process.cwd(), 'apps/admin/src/styles.css'), 'utf8'),
+    readStylesheet(),
   );
   expect(hiddenRule, '[hidden] removes the page from the paint').toBe(true);
 });
@@ -1631,10 +1637,7 @@ test('sign-in keeps a single primary action', async () => {
 
 // Structural checks on the shipped stylesheet: jsdom does not evaluate the
 // cascade, so the tokens are read and asserted instead of faking a render.
-const css = readFileSync(
-  resolve(process.cwd(), 'apps/admin/src/styles.css'),
-  'utf8',
-);
+const css = readStylesheet();
 
 function rule(selector: string) {
   const escaped = selector

@@ -1,0 +1,1356 @@
+/* Cards on the canvas, never cards inside the page frame. */
+.workspace-page > section#contacts[data-record] {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.contact-record-crumbs {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+}
+.contact-record-crumbs > .tertiary-action {
+  min-height: 44px;
+  padding-inline: 0;
+}
+.contact-record-crumb-current {
+  color: var(--accent);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.contact-record-card,
+.contact-record
+  > section:is(
+    [aria-label='Kontaktdaten direkt bearbeiten'],
+    .contact-record-events
+  ) {
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.contact-record-card > .contact-record-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  padding-block: 0 0.75rem;
+}
+.contact-record-head > :not(.contact-record-edit) {
+  grid-column: 1;
+}
+.contact-record-edit {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: start;
+}
+.contact-record > section > h3:first-child,
+.contact-record-events > h3 {
+  margin-top: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.contact-inline-toggle {
+  display: none;
+}
+@media (max-width: 40rem) {
+  #contacts[data-record] .contacts-context {
+    display: none;
+  }
+  .contact-record-crumbs {
+    position: static;
+  }
+  .contact-record dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.125rem;
+  }
+  .contact-record dt {
+    font-size: 0.8125rem;
+  }
+  .contact-record dd > a,
+  .contact-event-list a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    overflow-wrap: anywhere;
+  }
+  .contact-record-address h3 {
+    margin-top: 0;
+  }
+  .contact-record > section:has(.contact-inline-toggle) {
+    padding: 0.3rem 0.6rem;
+  }
+  .contact-record > section:has(.contact-inline-toggle) > h3,
+  .contact-inline-toggle[aria-expanded='false'] ~ * {
+    display: none;
+  }
+  .contact-inline-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    border: 0;
+    padding-inline: 0.5rem;
+    text-align: left;
+  }
+  .contact-inline-toggle svg {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex-shrink: 0;
+  }
+}
+.contact-event-tabs {
+  display: flex;
+  gap: 1.25rem;
+  margin-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+.contact-event-tabs > button {
+  min-height: 44px;
+  margin-bottom: -1px;
+  padding: 0 0.15rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 400;
+}
+.contact-event-tabs > button[aria-pressed='true'] {
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+.contact-event-list > li {
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-field);
+  background: var(--table-surface);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.field-error {
+  color: var(--alert-ink);
+  font-weight: 550;
+}
+/* Native modal dialogs: the browser centres them in the top layer and draws
+   the scrim as ::backdrop. */
+.event-create-dialog::backdrop,
+.form-dialog::backdrop {
+  background: var(--scrim);
+}
+/* UI-BKP-01: Bookitup's dialog - white, radius 10, the warm brand stripe
+   along the top edge (a transparent top border filled by a second
+   background), soft layered shadow. */
+.event-create-dialog,
+.form-dialog {
+  width: min(100%, 38rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  padding: 1.25rem;
+  color: var(--ink);
+  border: 0;
+  border-top: 10px solid transparent;
+  border-radius: var(--radius-card);
+  background:
+    linear-gradient(var(--surface), var(--surface)) padding-box,
+    var(--brand-stripe) border-box;
+  box-shadow: var(--shadow-dialog);
+}
+.event-location-dialog:modal,
+.event-location-dialog::backdrop {
+  overscroll-behavior: contain;
+}
+.event-location-dialog::backdrop {
+  overflow: hidden;
+}
+.document-deliver-layout {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+/* The preview takes the room; the actions keep a narrow column beside it,
+   as in Bookitup's delivery view. */
+.form-dialog.document-deliver-dialog {
+  width: min(100%, 64rem);
+}
+.document-deliver-preview {
+  width: 100%;
+  height: min(70dvh, 48rem);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+@media (min-width: 48rem) {
+  .document-deliver-layout {
+    grid-template-columns: minmax(0, 1fr) 15rem;
+  }
+}
+@media (max-width: 47.99rem) {
+  .document-deliver-preview {
+    height: 60dvh;
+  }
+}
+.document-deliver-actions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
+.document-deliver-actions li {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+}
+.document-deliver-actions .secondary-action {
+  justify-self: start;
+  margin: 0;
+}
+/* The download is a real link (download attribute) dressed like the other
+   delivery actions, so the column reads as one set of equal choices. */
+.document-deliver-actions a.secondary-action {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--quiet-action-border);
+  border-radius: 0.4rem;
+  text-decoration: none;
+}
+.document-deliver-actions a.secondary-action:hover {
+  background: var(--hover-surface);
+}
+.event-create-header,
+.form-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+/* A dialog title is the top heading of its own dialog box; the page heading is
+   its first level, so the dialog names itself with an h2. */
+.event-create-header h2,
+.event-create-header h3,
+.form-dialog-header h2,
+.form-dialog-header h3 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.event-create-header p {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.event-create-close,
+.form-dialog-close {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.event-create-close {
+  align-self: flex-start;
+  margin: -0.5rem -0.5rem 0 0.25rem;
+}
+.event-create-header .event-create-close:hover:not(:disabled) {
+  text-decoration: none;
+}
+.event-create-dialog form,
+.form-dialog form {
+  margin: 0.75rem 0 0;
+}
+.event-create-dialog fieldset,
+.form-dialog fieldset {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.9rem;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.event-create-dialog .contact-picker input::placeholder {
+  color: var(--muted);
+  font-weight: 400;
+  opacity: 1;
+}
+.event-create-dialog :is(#event-create-date-help, .contact-picker-current) {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.event-create-dialog .event-advanced {
+  border-block: 1px solid var(--border);
+}
+.event-create-dialog .event-advanced-fields {
+  padding-bottom: 1rem;
+}
+.event-create-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.25rem;
+}
+/* BKP012.1: the customer search keeps this dialog compact – one field, a short
+   list of real buttons and the deliberate creation action beside it. */
+.contact-picker {
+  display: grid;
+  gap: 0.4rem;
+}
+.contact-picker-hits {
+  display: grid;
+  gap: 0.2rem;
+  max-height: 11rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.contact-picker-hit {
+  display: grid;
+  justify-items: start;
+  gap: 0.1rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0.45rem;
+  font-weight: 600;
+}
+.contact-picker-hit:hover:not(:disabled) {
+  background: var(--hover-surface);
+}
+.contact-picker-hit[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+.contact-picker-name {
+  font-weight: 600;
+}
+.contact-picker-detail {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 450;
+}
+.contact-picker-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+.contact-dialog-inline {
+  margin-top: 0.75rem;
+}
+/* CONTACT-EDIT-01: Bookitup's Privat/Firma switch above the contact form,
+   drawn like the files status segments; native radios keep arrow keys. */
+.form-dialog fieldset.contact-kind,
+.contact-dialog-inline fieldset.contact-kind {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: var(--radius-field);
+  background: var(--filled-field);
+}
+.contact-kind > label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-field);
+  color: var(--ink);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.contact-kind > label > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.contact-kind > label:has(:checked) {
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  font-weight: 700;
+}
+.contact-kind > label:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.contact-person > legend,
+.mailbox-section > legend {
+  padding-top: 0.25rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+/* IMAP-01: Bookitup's setup dialog groups SMTP, IMAP, login and "Andere"
+   under small section legends; the two encryption switches share a row. */
+.mailbox-setup-dialog {
+  width: min(34rem, calc(100% - 1rem));
+}
+.form-dialog fieldset.mailbox-section {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+.mailbox-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+.mailbox-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+/* IMAP-03a: "Event zuweisen" reuses the picker's scrolling list; each event
+   is one full-width button with its name over date and status. */
+.event-assign-dialog {
+  width: min(100%, 32rem);
+}
+.event-assign-results {
+  max-height: min(50dvh, 22rem);
+  overflow-y: auto;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  border-block: 1px solid var(--border);
+}
+.event-assign-choice {
+  display: grid;
+  gap: 0.1rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.4rem 0.35rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.event-assign-choice:hover {
+  background: var(--hover-surface);
+}
+.event-assign-choice strong {
+  overflow-wrap: anywhere;
+}
+.event-assign-choice span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+/* IMAP-05: attachments below the mail text - a kept file is a download
+   link, a held one names why it stayed at the provider. */
+.mail-attachments h3 {
+  margin: 1rem 0 0.4rem;
+  font-size: 1.05rem;
+}
+.mail-attachments ul {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mail-attachments li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5rem;
+  min-height: 44px;
+  padding-block: 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+.mail-attachments li > :first-child {
+  overflow-wrap: anywhere;
+}
+.mail-attachments small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.mail-assign-suggestion {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.75rem;
+}
+.mail-assign-suggestion p {
+  margin: 0;
+  font-weight: 600;
+}
+.mail-assign-suggestion .event-assign-results {
+  margin: 0;
+}
+.mail-assign-suggestion li + li {
+  border-top: 1px solid var(--border);
+}
+.mail-assign-suggestion .event-assign-choice {
+  padding: 0.5rem;
+}
+.inline-event-choice {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.inline-event-choice > :not(.event-choice-action) {
+  grid-column: 1;
+  overflow-wrap: anywhere;
+}
+.inline-event-choice .event-choice-date,
+.inline-event-choice .event-choice-location {
+  color: var(--ink);
+  font-weight: 600;
+}
+.inline-event-choice .event-choice-action {
+  grid-column: 2;
+  grid-row: 1 / 5;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.4rem;
+  background: var(--action);
+  color: var(--action-ink);
+  font-weight: 600;
+}
+.form-dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+}
+.offer-create-dialog {
+  width: min(32rem, calc(100% - 1rem));
+  margin: auto;
+}
+/* EDITOR-ACTIONS-01: the removal question stays one short, deliberate box. */
+.position-remove-dialog {
+  width: min(100%, 26rem);
+}
+/* EDITOR-PICKER-01: the catalog picker is a modal list - a search field, a
+   scrollable set of checkbox rows and one add action at the bottom centre. The
+   close icon sits in the dialog header like every other form dialog. */
+.product-picker-dialog {
+  width: min(100%, 32rem);
+}
+.product-picker-list {
+  max-height: min(50dvh, 22rem);
+  overflow-y: auto;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  border-block: 1px solid var(--border);
+}
+.product-picker-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding: 0.4rem 0.35rem;
+  border-radius: 0.45rem;
+  cursor: pointer;
+}
+.product-picker-option:hover {
+  background: var(--hover-surface);
+}
+.product-picker-option input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.15rem;
+}
+.product-picker-text {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.product-picker-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.product-picker-detail,
+.product-picker-description {
+  color: var(--muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.product-picker-description {
+  white-space: pre-line;
+}
+.product-picker-footer {
+  display: flex;
+  justify-content: center;
+  margin-top: 0.9rem;
+}
+
+.offer-create-dialog::backdrop {
+  background: var(--scrim);
+}
+.offer-create-dialog h4 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+@media (max-width: 30rem) {
+  .event-create-dialog,
+  .form-dialog {
+    max-height: calc(100dvh - 1rem);
+    padding: 1rem;
+  }
+  .event-create-dialog {
+    padding: 0.75rem;
+  }
+  .event-create-dialog .event-create-header {
+    gap: 0.25rem;
+  }
+  .event-create-dialog .event-create-header p {
+    margin-top: 0.2rem;
+    line-height: 1.3;
+  }
+  .event-create-dialog .event-create-close {
+    margin: -0.25rem -0.25rem 0 0.25rem;
+  }
+  .event-create-dialog > form {
+    margin-top: 0.35rem;
+  }
+  .event-create-dialog > form > fieldset {
+    gap: 0.625rem;
+  }
+  .event-create-dialog > form > fieldset > label {
+    gap: 0.15rem;
+    line-height: 1.35;
+  }
+  .event-create-dialog > form > fieldset > p,
+  .event-create-dialog .contact-picker > p {
+    margin: 0;
+    line-height: 1.3;
+  }
+  .event-create-dialog .contact-picker {
+    gap: 0.375rem;
+  }
+  .event-create-dialog .event-advanced-fields {
+    gap: 0.5rem;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+  .event-create-dialog .event-advanced > summary {
+    min-height: 44px;
+  }
+  .event-create-dialog .event-create-footer {
+    margin-top: 0;
+  }
+  .event-create-dialog .event-create-footer > .primary-action {
+    width: 100%;
+  }
+}
+
+.event-editor {
+  border-block: 1px solid var(--border);
+  margin: 1rem 0;
+}
+/* BKP007: the event filters are a context column beside the list on wide
+   screens and a modal sheet on narrow ones. Both frames hold the same form, so
+   the applied state stays the one URL. */
+.event-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.event-results {
+  min-width: 0;
+}
+.event-active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0.25rem 0 0.75rem;
+}
+.event-active-filters > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 44px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0.35rem 0.55rem 0.35rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  white-space: normal;
+}
+.event-active-filters > button:hover:not(:disabled) {
+  background: var(--hover-surface);
+}
+.event-active-filters > button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.event-active-filters > button > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.event-active-filters > button > svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+.event-filter-access {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1875rem;
+  padding: 0.1875rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--filled-field);
+}
+.event-filter-access > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 0 auto;
+  gap: 0.25rem;
+  min-height: 44px;
+  padding: 0 0.375rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-field);
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.event-filter-access > button:hover {
+  background: var(--hover-surface);
+}
+.event-filter-access > button[aria-pressed='true'] {
+  border-color: var(--action-border);
+  background: var(--selected-surface);
+  color: var(--selected-ink);
+}
+.event-filter-access > .agenda-reset {
+  flex: 0 0 44px;
+  padding: 0;
+}
+.event-filter-access svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+@media (max-width: 380px) {
+  .event-filter-trigger svg {
+    display: none;
+  }
+}
+/* The frame carries the border; the inner fieldset stays flat. */
+.event-filters fieldset,
+.event-filter-drawer fieldset {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  gap: 0.75rem;
+}
+/* UI-BKP-02: Bookitup's filter column - every choice is a quiet list row;
+   the chosen one gets a 5px rounded marker and bold text (never colour
+   alone). Views are real routes, so they stay links. */
+.event-view-choice {
+  position: static;
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.event-view-choice::before {
+  content: 'Ansicht';
+  display: block;
+  padding: 0 0 0.4rem 0.6rem;
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+:is(
+  .event-view-choice a,
+  .event-sorting label,
+  .date-presets .date-preset,
+  .event-quick-filters .quick-filter,
+  .status-choice
+) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 0.75rem 0 2.75rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 400;
+  text-decoration: none;
+  text-align: left;
+  align-self: stretch;
+}
+:is(
+  .event-view-choice a,
+  .event-sorting label,
+  .date-presets .date-preset,
+  .event-quick-filters .quick-filter,
+  .status-choice
+):hover {
+  background: var(--hover-surface);
+}
+:is(
+  .event-view-choice a[aria-current='page'],
+  .event-sorting label.sort-choice-active,
+  .date-presets .date-preset-active,
+  .event-quick-filters .quick-filter-active,
+  .status-choice[aria-pressed='true']
+)::before {
+  content: '';
+  position: absolute;
+  left: 1.25rem;
+  top: 50%;
+  width: 5px;
+  height: 20px;
+  border-radius: 25px;
+  background: var(--ink);
+  transform: translateY(-50%);
+}
+:is(
+  .event-view-choice a[aria-current='page'],
+  .event-sorting label.sort-choice-active,
+  .date-presets .date-preset-active,
+  .event-quick-filters .quick-filter-active
+) {
+  font-weight: 700;
+  text-decoration: none;
+}
+.event-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.event-filter-drawer {
+  width: min(28rem, 100%);
+  max-width: none;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0 0 0 auto;
+  padding: 1rem 1rem max(1.5rem, env(safe-area-inset-bottom));
+  border: 0;
+  background: var(--surface);
+  color: var(--ink);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.event-filter-drawer::backdrop {
+  background: var(--backdrop);
+}
+.event-filter-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+.event-filter-drawer-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+@media (min-width: 1024px) {
+  .event-layout {
+    grid-template-columns: minmax(15rem, 17.5rem) minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+  .event-layout > .event-context {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .event-layout > .event-results {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  /* An open event record keeps its full width: the column steps aside. */
+  .event-layout:has(> .event-context[hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .event-layout:has(> .event-context[hidden]) > .event-results {
+    grid-column: 1;
+  }
+  /* UI-BKP-02: the filter column is Bookitup's light context column -
+     no frame, the surface colour and a hairline to the list. */
+  .event-context {
+    padding: 0 0 1rem;
+    border: 0;
+    border-right: 1px solid var(--border);
+    border-radius: 0;
+    background: var(--surface);
+  }
+  .event-context > form > fieldset > legend {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+summary {
+  min-height: 48px;
+  padding: 0.75rem 0.25rem;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+}
+/* H041/UI-BKP-02: sort, presets and counters as Bookitup's rows; the
+   radio stays for keyboard and screen readers but is visually hidden. */
+.event-sorting,
+.custom-range {
+  border: 0;
+  padding: 0;
+  margin: 0 0 0.75rem;
+  display: block;
+  inline-size: auto;
+}
+.event-sorting {
+  display: grid;
+  gap: 0;
+}
+.event-sorting legend,
+.filter-heading {
+  padding: 0 0 0.4rem 0.6rem;
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.event-sorting input[type='radio'] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+.event-sorting label:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+.event-count {
+  margin-left: auto;
+  min-width: 1.5rem;
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.event-quick-filters,
+.date-presets,
+.status-choices {
+  display: grid;
+  gap: 0;
+  margin: 0 0 0.75rem;
+}
+@media (min-width: 1024px) {
+  .event-context .event-filter-form > fieldset,
+  .event-context .event-sorting {
+    gap: 0.25rem;
+  }
+  .event-context .event-filter-form > fieldset > label:last-of-type,
+  .event-context .event-filter-actions {
+    margin-inline: 0.625rem;
+  }
+  .event-context .event-sorting label,
+  .event-context .event-quick-filters .quick-filter {
+    padding-left: 1.5rem;
+  }
+  .event-context .event-sorting label.sort-choice-active::before,
+  .event-context .event-quick-filters .quick-filter-active::before {
+    left: 0.75rem;
+  }
+  .event-context .date-presets,
+  .event-context .status-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.25rem;
+    padding-inline: 0.375rem;
+  }
+  .event-context .date-presets .date-preset,
+  .event-context .status-choices .status-choice {
+    min-width: 0;
+    padding-inline: 1.125rem 0.125rem;
+    border-radius: var(--radius-field);
+    overflow-wrap: anywhere;
+  }
+  .event-context
+    :is(.date-preset-active, .status-choice[aria-pressed='true'])::before {
+    left: 0.375rem;
+  }
+  .event-context .status-choices > .filter-heading {
+    padding-left: 0.25rem;
+    grid-column: 1 / -1;
+  }
+  .event-context .status-choices > .status-choice:last-child:nth-child(even) {
+    grid-column: 1 / -1;
+  }
+}
+/* Booking status: a coloured marker and a tinted row when chosen, like
+   Bookitup; the text keeps AA contrast through the darker status ink. */
+.status-choice[aria-pressed='true'] {
+  font-weight: 700;
+}
+.status-choice[data-status='inquiry'][aria-pressed='true'] {
+  background: var(--status-inquiry-surface);
+  color: var(--status-inquiry-ink);
+}
+.status-choice[data-status='option'][aria-pressed='true'] {
+  background: var(--status-option-surface);
+  color: var(--status-option-ink);
+}
+.status-choice[data-status='booked'][aria-pressed='true'] {
+  background: var(--status-booked-surface);
+  color: var(--status-booked-ink);
+}
+.status-choice[data-status='inquiry']::before {
+  background: var(--status-inquiry);
+}
+.status-choice[data-status='option']::before {
+  background: var(--status-option);
+}
+.status-choice[data-status='booked']::before {
+  background: var(--status-booked);
+}
+.custom-range {
+  border: 0;
+  margin: 0 0 0.5rem;
+}
+.custom-range > summary {
+  padding-inline: 0.6rem;
+  font-weight: 400;
+  color: var(--ink);
+}
+/* DESIGN-24: one paper surface per month, with quiet row rules instead of
+   individually elevated cards. */
+.event-month {
+  margin-top: 1.5rem;
+}
+.event-month:has(> :is(h2, h3):not([hidden])) {
+  padding: 1rem 1.25rem 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+}
+.event-results > .event-month:first-of-type {
+  margin-top: 0.5rem;
+}
+.event-month > :is(h2, h3) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0 -1.25rem 0;
+  padding: 0.2rem 1.25rem 0.8rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 1.125rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+.event-month > :is(h2, h3) span {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.event-month > :is(h2, h3) span.event-month-count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.event-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: block;
+}
+.event-list > li {
+  padding: 1rem 0.25rem;
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+}
+.event-card,
+.event-record-head {
+  --event-status-tone: var(--status-cancelled);
+}
+.event-list > li.event-card {
+  position: relative;
+  padding: 0.875rem 0.25rem;
+}
+.event-list > li.event-card:last-child,
+.event-list > li.event-card:has(.event-record) {
+  border-bottom: 0;
+}
+.event-list > li.event-card:has(.event-record) {
+  padding: 0;
+}
+:is(.event-card, .event-record-head)[data-status='inquiry'] {
+  --event-status-tone: var(--status-inquiry);
+}
+:is(.event-card, .event-record-head)[data-status='option'] {
+  --event-status-tone: var(--status-option);
+}
+:is(.event-card, .event-record-head)[data-status='booked'] {
+  --event-status-tone: var(--status-booked);
+}
+:is(.event-card, .event-record-head)[data-status='hold'] {
+  --event-status-tone: var(--status-hold);
+}
+:is(.event-card, .event-record-head)[data-status='cancelled'] {
+  --event-status-tone: var(--status-cancelled);
+}
+:is(.event-card, .event-record-head)[data-status='blocked'] {
+  --event-status-tone: var(--status-blocked);
+}
+:is(.event-card, .event-record-head)[data-status='unavailable'] {
+  --event-status-tone: var(--status-unavailable);
+}
+:is(.event-card, .event-record-head)[data-status='conflict'] {
+  --event-status-tone: var(--status-conflict);
+}
+.event-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+}
+.event-summary {
+  container: event-summary / inline-size;
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+  min-width: 0;
+  min-height: 70px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-field);
+}
+/* A fixed date column keeps names aligned across single and double digits. */
+.event-date {
+  display: grid;
+  grid-template-areas: 'day' 'label' 'time';
+  place-content: center;
+  justify-items: center;
+  gap: 0.25rem;
+  align-self: stretch;
+  padding-right: 1rem;
+  border-right: 1px solid var(--border);
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.event-date-day {
+  grid-area: day;
+  white-space: nowrap;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.event-date-label {
+  grid-area: label;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.event-date > .event-time {
+  grid-area: time;
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+}
+.event-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.event-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.event-status-mark {
+  display: none;
+}
+.event-body > .event-status {
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  background: var(--status-surface);
+}
+.event-card[data-status='booked'] .event-body > .event-status {
+  color: var(--status-booked-ink);
+  background: var(--status-booked-surface);
+}
+.event-card[data-status='inquiry'] .event-body > .event-status {
+  color: var(--status-inquiry-ink);
+  background: var(--status-inquiry-surface);
+}
+.event-card[data-status='option'] .event-body > .event-status {
+  color: var(--status-option-ink);
+  background: var(--status-option-surface);
+}
+.event-type {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.event-type:empty,
+.event-type[data-empty] {
+  display: none;
+}
+.event-title {
+  display: block;
+  font-weight: 700;
+  font-size: 1rem;
+  line-height: 1.15;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* The place with Bookitup's pin; the icon is a mask over currentColor so it
+   follows both themes. */
+.event-place {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.event-place:not(:empty)::before {
+  content: '';
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.1rem;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z'/%3E%3Ccircle cx='12' cy='10' r='2'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.event-meta {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.75rem;
+  row-gap: 0.1rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+@container event-summary (min-width: 42rem) {
+  .event-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(14rem, 0.65fr);
+    grid-template-areas:
+      'status meta'
+      'type meta'
+      'title meta'
+      'place meta';
+    align-items: start;
+    gap: 0.2rem 1rem;
+  }
+  .event-body > .event-status {
+    grid-area: status;
+  }
+  .event-body > .event-type {
+    grid-area: type;
+  }
+  .event-body > .event-title {
+    grid-area: title;
+  }
+  .event-body > .event-place {
+    grid-area: place;
+  }
+  .event-body > .event-meta {
+    display: grid;
+    grid-area: meta;
+    grid-template-columns: minmax(0, 1fr);
+    align-self: center;
+    gap: 0.3rem;
+    min-width: 0;
+    font-size: 0.8125rem;
+    line-height: 1.35;
+  }
+  .event-meta > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .event-meta .event-day-label {
+    color: var(--ink);
+    font-size: 0.875rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+  .event-meta .event-source-quiet {
+    justify-self: start;
+  }
+}
+.event-meta:empty {
+  display: none;
+}
+.event-time {
+  font-variant-numeric: tabular-nums;
+}
+.event-source-quiet {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border-radius: var(--radius-field);
+  background: var(--status-surface);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.event-summary:hover .event-title,
+.event-summary:focus-visible .event-title {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.event-summary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+.event-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}

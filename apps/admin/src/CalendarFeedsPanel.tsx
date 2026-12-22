@@ -261,9 +261,6 @@ export function CalendarFeedsPanel({ csrfToken }: { csrfToken: string }) {
           )}
           <fieldset className="feed-choices">
             <legend>Inhalt der Termine</legend>
-            <p className="document-hint">
-              Uhrzeit, Status und Ressourcen stehen immer im Termin.
-            </p>
             <label>
               <input type="checkbox" name="contact" />
               Ansprechpartner mit Telefon und E-Mail aufnehmen

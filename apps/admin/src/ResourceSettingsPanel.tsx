@@ -270,9 +270,6 @@ export function ResourceSettingsPanel({ csrfToken }: { csrfToken: string }) {
       aria-busy={loading || busy}
     >
       <h2>Ressourcen</h2>
-      <p className="muted">
-        Lege fest, wie du deine Ressourcen in AuftragsKompass verwaltest.
-      </p>
       <label className="switch-row">
         <span>
           <strong>Ressourcen-Modul in Navigation ausblenden</strong>

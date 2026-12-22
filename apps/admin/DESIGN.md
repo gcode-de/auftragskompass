@@ -190,7 +190,8 @@ Bestandsabgleich; eine PDF-Vorschau wird nach einem Upload neu erzeugt.
 
 ## Colors
 
-Maßgeblich ist der eine `:root`-Block in `src/styles.css`. Die Frontmatter bewahrt die exakten Farbpaare als `light-dark(Hellwert, Dunkelwert)`; die erste Farbe gehört zum Hellmodus, die zweite zum Dunkelmodus. `color-scheme: light dark` übernimmt zunächst die Systempräferenz; `data-theme="light"` beziehungsweise `"dark"` setzt das explizite Farbschema. Native Formelemente folgen diesem Schema.
+Maßgeblich ist der eine `:root`-Block in `src/styles/01-base-forms-brand.css`
+(die Blätter liegen geordnet unter `src/styles/`). Die Frontmatter bewahrt die exakten Farbpaare als `light-dark(Hellwert, Dunkelwert)`; die erste Farbe gehört zum Hellmodus, die zweite zum Dunkelmodus. `color-scheme: light dark` übernimmt zunächst die Systempräferenz; `data-theme="light"` beziehungsweise `"dark"` setzt das explizite Farbschema. Native Formelemente folgen diesem Schema.
 
 DESIGN-01 behält die Buchungsfarben bei. Die Kontrasttests in tests/component/action-hierarchy.test.tsx und tests/e2e/shell.spec.ts prüfen beide Farbschemata.
 
@@ -312,13 +313,21 @@ Gemeinsame Eingabefelder und Knöpfe verwenden 9 px Radius, Karten 10 px. Bis 60
 - **Produktliste (BKP010.4):** Produktname und Preis-/Steuer-/Zustandsangaben
   stehen in einer ruhigen Zeile untereinander; Bearbeiten und weitere Aktionen
   bleiben daneben und können mobil umbrechen. Aufgeklappte Aktionen stehen
-  darunter. Die bestehenden Fokus-, Archiv- und Speicherregeln bleiben erhalten.
+  darunter. Die Anlageaktion trägt ihre Beschriftung „Produkt anlegen“ als
+  gefüllter Primärknopf in der Werkzeugleiste, weil der Leerzustand auf sie
+  verweist (DESIGN-92, UX-Review Nr. 44); ein manuelles Listen-Aktualisieren
+  erscheint nur im Fehlerzustand, das Speichern lädt die Liste selbst neu.
+  Die bestehenden Fokus-, Archiv- und Speicherregeln bleiben erhalten.
 
 - **Ressourcenliste (BKP009.3):** Jede vorhandene Ressource erscheint als
   ruhige Zeile mit hervorgehobenem Namen, darunter Bestand, Kategorie und
   Status; die Bearbeiten-Aktion ist am Zeilenende ausgerichtet und bleibt
   mindestens 44px hoch. Auf schmalen Flächen dürfen Name und Aktion umbrechen.
-  Suche, Filter und die getrennte Sperrverwaltung bleiben unverändert.
+  Die Anlageaktion heißt „Ressource anlegen“ und ist als beschrifteter
+  gefüllter Primärknopf ausgeführt, weil der Leerzustand auf sie verweist
+  (DESIGN-92, UX-Review Nr. 44); ein manuelles Listen-Aktualisieren erscheint
+  nur im Fehlerzustand. Suche, Filter und die getrennte Sperrverwaltung
+  bleiben unverändert.
 
 - **Kontaktliste (BKP011.2):** Die Listenansicht verwendet ruhige Flächen
   `field-surface` ohne Aufzählungspunkte. Der vollständige Kontaktname steht
@@ -344,7 +353,7 @@ Gemeinsame Eingabefelder und Knöpfe verwenden 9 px Radius, Karten 10 px. Bis 60
 - **Seltene Vorlagenaktionen (BKP015.7):** Bearbeiten bleibt sichtbar; der ruhige benannte Schalter „Aktionen“ öffnet Duplizieren und Archivieren nur für eine Zeile. Native Buttons in einer benannten Gruppe, keine ARIA-Menürolle mit unvollständigem Tastaturmodell. Die Gruppe bleibt im normalen Layoutfluss und bricht mobil um; kein abgeschnittenes Overlay. Escape schließt und fokussiert den Schalter, ein Wechsel nach außen schließt ohne Fokusübernahme. Duplizieren/Archivieren verwenden den sichtbaren Schalter als Rückkehrziel. Archivierte Vorlagen behalten die deaktivierte Archivaktion. Bestehende Touchziele, Fokusrahmen und Aktionsstufen bleiben erhalten; keine neue Farbe, Animation oder Einstellung.
 - **Fiktive Vorlagenvorschau (BKP015.8):** Im offenen Editor eine sekundäre Inhaltsvorschauaktion, Speichern bleibt primär. Der Hinweis grenzt Beispieldaten und neutrales Briefpapier von echten Geschäftsdaten ab. Fortschritt/Erfolg in genau einer Statusmeldung, Fehler als verständlicher Hinweis mit erhaltenen Eingaben. Erst eine geprüfte PDF-Antwort bietet den bewussten Download über den vorhandenen mindestens44px hohen `document-download`-Link. Nach Entwurfsänderungen verschwindet die veraltete Vorschau mit Hinweis zum erneuten Erstellen. Kein Popup, kein zusätzlicher Dialog, keine neue Farbe oder Bewegung; vorhandene responsive Formulargruppen und Fokusrahmen bleiben maßgeblich.
 - **Freier Rechnungsentwurf (DOC-BLANK-INVOICE-02):** „Dokument anlegen“ öffnet die bekannte Dokumentauswahl. „Rechnung ohne Auftragsbestätigung“ zeigt den Eventkontakt und eine primäre Anlageaktion. Ein unklarer Auftrag lässt sich aus demselben Dialog mit seiner gespeicherten Vorgangs-ID samt Event und Kontakt wiederholen. Der Dialog zeigt die Sperre bei verändertem Hauptkontakt an. Eine beschädigte Vorgangs-ID kann erst nach Listenabgleich und ausdrücklichem Verwerfen mit Dublettenhinweis freigegeben werden. Der bestätigte Entwurf öffnet im bestehenden Rechnungseditor; Schließen gibt den Fokus an den Auslöser zurück. Feldraster, Dialoggröße, Farben und Tastaturverhalten folgen der vorhandenen Gestaltung.
-- **Aufgaben (TASKS-01):** Hauptmenüpunkt „Aufgaben“ und Reiter „Aufgaben“ in der Eventakte nutzen dieselbe Liste. Filter (Suche, Status, Fällig, Herkunft, Eventart, Sortieren) stehen als beschriftete native Felder in einem umbrechenden Raster (`minmax(9.5rem, 1fr)`), im Event nur der Schalter „Erledigte und verworfene zeigen“. Nach Fälligkeit sortiert gruppiert die offene Liste in Überfällig, Heute, Nächste 7 Tage und Später; die Gruppenüberschrift ist h2 auf der Seite und h4 im Event (`0.95rem`), die Anzahl steht in `muted` daneben. Überfällig ist in Wort und `alert-ink` benannt, nie nur farbig. Zeilen sind Trennlinien-Zeilen ohne Karte: native Checkbox „Erledigt: Titel“, Titel (Gewicht 600), Beschreibung und Meta-Zeile (`0.875rem`, `muted`) mit Fälligkeit, Eventlink oder „Ohne Event“ und den umrandeten Hinweisen „Erinnerung“ beziehungsweise „Ablauf: Name“ und „Datum fest“; rechts ruhige Textaktionen Bearbeiten und Verwerfen, bei gesourcer Aufgaben zusätzlich „Zur Quelle“ (innerhalb der Eventakte fokussiert die Quelle, in der Gesamtliste öffnet sie die Eventakte), unter `40rem` darunter. Anlegen und Bearbeiten öffnen ein Inline-Formular in derselben Fläche, Fokus auf den Titel und danach zurück zum Auslöser. Erledigen und Verwerfen melden sich in einer Statuszeile mit „Rückgängig“. Die mobile Leiste der Eventbereiche verteilt beliebig viele Bereiche auf eine Zeile (`grid-auto-flow: column`) und trennt lange Wörter mit `hyphens: auto`.
+- **Aufgaben (TASKS-01):** Hauptmenüpunkt „Aufgaben“ und Reiter „Aufgaben“ in der Eventakte nutzen dieselbe Liste. Filter (Suche, Status, Fällig, Herkunft, Eventart, Sortieren) stehen als beschriftete native Felder in einem umbrechenden Raster (`minmax(9.5rem, 1fr)`), im Event nur der Schalter „Erledigte und verworfene zeigen“. Nach Fälligkeit sortiert gruppiert die offene Liste in Überfällig, Heute, Nächste 7 Tage und Später; die Gruppenüberschrift ist h2 auf der Seite und h4 im Event (`0.95rem`), die Anzahl steht in `muted` daneben. Überfällig ist in Wort und `alert-ink` benannt, nie nur farbig. Zeilen sind Trennlinien-Zeilen ohne Karte: native Checkbox „Erledigt: Titel“, Titel (Gewicht 600), bei offenen Aufgaben selbst der Auslöser für Bearbeiten (Nr. 45), Beschreibung und Meta-Zeile (`0.875rem`, `muted`) mit Fälligkeit, Eventlink (ohne Event steht nichts) und den umrandeten Hinweisen „Erinnerung“ beziehungsweise „Ablauf: Name“ und „Datum fest“; rechts steht die Aufgabe-Aktion, danach das ⋯-Zeilenmenü „Weitere Aktionen: Titel“ mit Verwerfen beziehungsweise Wieder öffnen und bei gesourcer Aufgaben „Zur Quelle“ (innerhalb der Eventakte fokussiert die Quelle, in der Gesamtliste öffnet sie die Eventakte), unter `40rem` darunter. Anlegen und Bearbeiten öffnen ein Inline-Formular in derselben Fläche, Fokus auf den Titel und danach zurück zum Auslöser. Erledigen und Verwerfen melden sich in einer Statuszeile mit „Rückgängig“. Die mobile Leiste der Eventbereiche verteilt beliebig viele Bereiche auf eine Zeile (`grid-auto-flow: column`) und trennt lange Wörter mit `hyphens: auto`.
 - **Aktionen (TASKS-03):** Die Aktion einer Aufgabe steht als erste ruhige Aktion rechts in der Zeile, ein echter Link im Kleid von `secondary-action` (Rand `quiet-action-border`, `0.4rem` Radius, 44px), mit Aufgabentitel im zugänglichen Namen („Mail schreiben: Titel“, „Rechnung erstellen: …“, „Status „Gebucht“ setzen: …“, „Anrufen: …“, „Link öffnen: … (neues Fenster)“). Ohne Telefonnummer steht gedämpft „Keine Telefonnummer“. Eine Checkliste ist eine schlichte Liste nativer Checkboxen im Zeilenkörper (44px Zeilen), der Stand „n von m abgehakt“ in der Meta-Zeile. Im Formular und im Ablauf-Schritt bilden „Aktion“ und ihre Felder eine eigene Rasterzeile (`minmax(12rem, 1fr)`), Checkliste und Adresse über die ganze Breite, darunter der Schalter „Erledigt, sobald …“ in Worten der Aktion. Die Ablaufliste nennt die Aktion gedämpft nach der Regel.
 - **Regeln (TASKS-04):** Unter Aktion jedes Ablauf-Schritts ein natives `<details>` „Regeln“, dessen Zusammenfassung die Regeln als Satz nennt („Regeln: nur bei Gebucht · entfällt bei „Rechnung bezahlt“ · alle 7 Tage, höchstens 3-mal“, Gewicht 600, 44px). Darin „Nur bei Status (leer: immer)“ als umbrechende Reihe nativer Checkboxen ohne Rahmen, „Entfällt, sobald eintritt“ als Auswahl und der Schalter „Nach dem Erledigen wiederholen“, der „Abstand in Tagen“ und „Höchstens, insgesamt“ zeigt. Die Ablaufliste nennt dieselbe Regelzeile gedämpft. Aufgabenzeilen zeigen in der Meta-Zeile „Runde n von m“ und statt „Verworfen“ „Entfallen“.
 - **Tägliche Zusammenfassung (TASKS-05):** Eigener Abschnitt unter den Abläufen (h2, gedämpfte Einleitung). Ein schlichtes einspaltiges Formular (`max-width: 36rem`) ohne Karte: Schalter „Zusammenfassung senden“, „Kanal“ und „Wochentage“ als umbrechende Reihen nativer Checkboxen ohne Rahmen (Wochentage sichtbar „Mo … So“, zugänglich ausgeschrieben), Zieladressen nur bei E-Mail, natives Zeitfeld, Schalter „Nur senden, wenn etwas fällig ist“ und `secondary-action` „Zusammenfassung speichern“. Fehlendes wird vor dem Speichern in einer `alert`-Zeile benannt.
@@ -1046,6 +1055,63 @@ Der Browser der Look-Tests läuft mit `locale: 'de-DE'` und
 `timezoneId: 'Europe/Berlin'`: Screenshots zeigen Datums- und
 Zeitfelder im Format des Betreibers (`12.07.2031, 18:00`), der
 Contract-Test `browser-locale.spec.ts` hält dies fest (DESIGN-94).
+
+### Eventakte als Überblick (DESIGN-85, UX-Review Nr. 37)
+
+Die Eventakte öffnet sich als Überblick: Termin, Status, Kunde (mit
+Anruf- und Mail-Verbindung), wirksamer Ort mit Navigation und Paket
+stehen als kompakte Definitionsliste zuerst. Jeder Wert ist eine ruhige
+Aktion (`tertiary-action`-Stufe, linkhafte Darstellung über
+`.overview-value`) und öffnet genau sein eigenes Feld. Das Formular
+„Eventstammdaten direkt bearbeiten“ bleibt bis zu „Alle Angaben
+bearbeiten“ geschlossen – bewusster Schritt statt immer offenes
+Formular. Der Ort-Wert
+zeigt wie BKP013.1 den wirksamen Ort; ein gespeicherter Name hinter
+einem Override tritt nirgends im Überblick zutage. Mockup vom Betreiber
+am 19.12.2026 freigegeben.
+
+### Status ohne eigenen Speichern-Knopf (DESIGN-86, UX-Review Nr. 38)
+
+Der Status steht als Segmentreihe (`role="group"`, je Status eine
+`tertiary-action`-Stufe mit farbigem Punkt) und speichert per Klick wie
+die übrigen Felder – ein Speichermodell in der Eventakte. Der gedrückte
+Zustand folgt dem eigenen State des Events, sonst dem ersten State seiner
+Basis (`activeState`) – dieselbe Ableitung wie das Kopf-Label und die
+frühere Select-Vorauswahl. Nur Wechsel
+mit Reservierungswirkung (Ziel oder Quelle „Gebucht"/„Abgesagt") öffnen
+vorher den Folgen-Dialog „Statuswechsel bestätigen"; Abbrechen lässt den
+alten Status stehen, der Dialog fragt bei „Abgesagt" den Absagegrund ab.
+Der Gespeichert-Zustand erscheint am Feld (`InlineSaveState`,
+DESIGN-41-Muster). Damit löst sich die frühere Statusauswahl mit
+eigenem „Status speichern"-Knopf auf; der TASKS-03-Fokus springt weiter
+auf das gewünschte Segment und der Betreiber bestätigt es mit einem Klick.
+
+### Ein Hinweis je Abschnitt (DESIGN-87, UX-Review Nr. 39)
+
+Ein Abschnitt zeigt im Ruhezustand höchstens einen dauerhaft sichtbaren
+Hinweis. Hinweise zu Folgen – Reservierung, Versand, Löschen,
+Unveränderlichkeit, Datenschutz – bleiben sichtbar. Hinweise, die nur die
+Sonderwerte eines einzelnen Feldes erklären (etwa „0 = ohne Gültigkeit"),
+tragen die Klasse `hint-focus` und erscheinen erst, während ihr Feld Fokus
+hat: `label:focus-within + .hint-focus` macht sie sichtbar, ohne den Text
+aus dem Markup oder für Screenreader zu verlieren. Versteckt wird per
+`visibility`, nicht per `display`: Der reservierte Platz hält das Layout
+stabil, damit ein Klick auf eine Schaltfläche unter dem Feld (etwa
+„Fristen speichern") den Knopf nicht mitten im Klick wegspringt. Füllsätze
+ohne Folge- und Semantikwert entfallen ganz.
+
+### Karten der Eventakte nach Phase (DESIGN-88, UX-Review Nr. 40)
+
+Die Seitenleiste der Eventakte zeigt nur, was in der Phase des Events zählt:
+Anfrage/Option ruhend Kontakt und Ort; gebucht zusätzlich Kundenportal,
+Drucklayout und Auftragsordner; nach dem Event führt der Auftragsordner,
+weil seine Fotos und die Gästegalerie jetzt zählen. Das Kundenportal der
+Planungsphase klappt unter „Weitere Bereiche" auf und bleibt erreichbar –
+nie verschwindet eine Funktion. Drucklayout und Auftragsordner verstecken sich
+selbst, solange sie keine Inhalte oder offenen Probleme tragen, eine Karte
+mit Inhalt bleibt also immer sichtbar. Die Phase leitet sich aus Basisstatus
+und Eventdatum ab (`event-phase.ts`); Logistik bleibt Navigationsbereich
+und ist in jeder Phase erreichbar.
 
 ### Arbeitskontext zurück zum Treffer (DESIGN-70, Nr. 35)
 

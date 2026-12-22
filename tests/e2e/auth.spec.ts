@@ -4032,7 +4032,8 @@ async function signInScenario(
     const productCreate = products.getByRole('button', {
       name: 'Produkt anlegen',
     });
-    await expect(productCreate).toHaveAttribute('title', 'Produkt anlegen');
+    // DESIGN-92: the create action carries its visible label.
+    await expect(productCreate).toHaveText('Produkt anlegen');
     await productCreate.click();
     const productDialog = products.getByRole('dialog', {
       name: 'Produkt anlegen',
@@ -4950,14 +4951,17 @@ async function signInScenario(
         '16. Oktober 2026',
       );
       await expect(openRecord.locator('.event-record-head h2')).toHaveText(
-        'Event: Synthetic browser event',
+        'Synthetic browser event',
       );
       await expect(
         openRecord.locator('.event-record-facts .event-status'),
       ).toHaveText('Anfrage');
       // Wide frames keep contact and place beside the main information.
+      // DESIGN-85: the measurement takes the overview card; the edit form is
+      // a deliberate step and stays closed here (and .event-detail-main is
+      // display:contents in the wide frame).
       const [mainBox, asideBox] = await Promise.all([
-        openRecord.locator('.event-detail-primary').boundingBox(),
+        openRecord.locator('.event-detail-overview').boundingBox(),
         openRecord.locator('.event-detail-aside').boundingBox(),
       ]);
       if (width === 1280)
@@ -4976,23 +4980,15 @@ async function signInScenario(
         openRecord.getByRole('region', { name: 'Angebote' }),
       ).toBeVisible();
       await expect(openRecord.locator('.event-record-head h2')).toHaveText(
-        'Event: Synthetic browser event',
+        'Synthetic browser event',
       );
       await openRecord
         .getByRole('button', { name: 'Details', exact: true })
         .click();
-      await openRecord
-        .getByRole('combobox', { name: 'Status des Events', exact: true })
-        .selectOption({ label: 'Option' });
       for (const area of ['Dateien', 'E-Mails', 'Details'])
         await openRecord
           .getByRole('button', { name: area, exact: true })
           .click();
-      await expect(
-        openRecord
-          .getByRole('combobox', { name: 'Status des Events' })
-          .locator('option:checked'),
-      ).toHaveText('Option');
       // The chosen area keeps the keyboard focus for the next Tab press.
       await openRecord
         .getByRole('button', { name: 'Dateien', exact: true })
@@ -5004,6 +5000,16 @@ async function signInScenario(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(width + 1);
       await audit(`event-record-${width}-${theme}`);
+      // DESIGN-86: the status saves with its click and leaves no draft, so
+      // the loop proves the dirty-leave prompt with an open metadata edit.
+      await openRecord
+        .getByRole('button', { name: 'Details', exact: true })
+        .click();
+      await openRecord
+        .getByRole('button', { name: 'Alle Angaben bearbeiten' })
+        .click();
+      const eventName = openRecord.getByLabel('Eventname', { exact: true });
+      await eventName.fill((await eventName.inputValue()) + ' ');
       const discardDraft = page.waitForEvent('dialog');
       const navigation = page.goBack();
       const dialog = await discardDraft;
@@ -5106,10 +5112,10 @@ async function signInScenario(
       exact: true,
     });
     await record.getByRole('button', { name: 'Details', exact: true }).click();
-    await record
-      .getByRole('combobox', { name: 'Status des Events', exact: true })
-      .selectOption({ label: 'Option' });
-    await record.getByRole('button', { name: 'Status speichern' }).click();
+    // DESIGN-97: the status is a compact menu - open it and choose Option.
+    // DESIGN-86: the consequence-free change saves without confirmation.
+    await record.getByRole('button', { name: /Status des Events/ }).click();
+    await record.getByRole('button', { name: 'Option', exact: true }).click();
     await expect(
       record.getByText('Status gespeichert.', { exact: true }),
     ).toBeVisible();
@@ -5809,7 +5815,16 @@ async function signInScenario(
     await events.getByLabel('Filter von').fill('2026-10-16');
     await events.getByLabel('Filter bis').fill('2026-10-16');
     await ensureStatus('Annulliert');
-    await events.getByRole('button', { name: 'Events filtern' }).click();
+    // DESIGN-91 (UX-Review Nr. 43): the column has no submit button - Enter
+    // in a field applies the filter. The status chip just above remounts the
+    // keyed search input (the existing history-restore design), and the
+    // remounted node can slip past name- and label-based locators, so focus
+    // it through the DOM and send Enter from the keyboard - the keys a user
+    // presses - instead of anchoring the press on such a locator.
+    await events
+      .locator('input[name="q"]')
+      .evaluate((el) => (el as HTMLInputElement).focus());
+    await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/statuses=[^&]*cancelled/);
     await expectEventCard('16', 'Fr / Okt');
     // The column is the desktop frame, the compact access with its sheet the
@@ -6148,7 +6163,7 @@ async function signInScenario(
       .click();
     await expect(
       events.getByRole('heading', {
-        name: 'Event: Synthetic browser event',
+        name: 'Synthetic browser event',
         exact: true,
       }),
     ).toBeInViewport();
@@ -6307,7 +6322,7 @@ async function signInScenario(
       events
         .getByRole('region', { name: 'Event-Details', exact: true })
         .getByRole('heading', {
-          name: 'Event: Fictional Future Event',
+          name: 'Fictional Future Event',
           exact: true,
         }),
     ).toBeVisible();
@@ -6354,7 +6369,7 @@ async function signInScenario(
       await expect(dispositionStart).toHaveValue('option');
       await currentRecord
         .getByRole('heading', {
-          name: 'Event: Fictional Future Event',
+          name: 'Fictional Future Event',
           exact: true,
         })
         .scrollIntoViewIfNeeded();
@@ -6364,7 +6379,7 @@ async function signInScenario(
       expect((await recordNav.boundingBox())!.height).toBeLessThan(100);
       await currentRecord
         .getByRole('heading', {
-          name: 'Event: Fictional Future Event',
+          name: 'Fictional Future Event',
           exact: true,
         })
         .click({ trial: true });
@@ -7097,7 +7112,7 @@ async function signInScenario(
     });
     await expect(
       websiteRecord.getByRole('heading', {
-        name: 'Event: Fictional Website Browser',
+        name: 'Fictional Website Browser',
         exact: true,
       }),
     ).toBeVisible();
@@ -7107,8 +7122,8 @@ async function signInScenario(
     ).toBeVisible();
     // The recovered website entry is an Option, never a booking.
     await expect(
-      websiteRecord.getByLabel('Status des Events').locator('option:checked'),
-    ).toHaveText('Option');
+      websiteRecord.getByRole('button', { name: /Status des Events/ }),
+    ).toHaveAttribute('data-status', 'option');
     expect(
       (
         await pool.query(
@@ -7353,7 +7368,7 @@ async function signInScenario(
     );
     await expect(
       websiteRecord.getByRole('heading', {
-        name: 'Event: Fictional Website Browser',
+        name: 'Fictional Website Browser',
         exact: true,
       }),
     ).toBeVisible();
@@ -7378,8 +7393,13 @@ async function signInScenario(
     });
     await expect(desktopBrand).toBeVisible();
     await expect(desktopBrand).toHaveAttribute('href', '#events');
-    const detailStatus = page.getByLabel('Status des Events');
-    await detailStatus.selectOption({ label: 'Option' });
+    // DESIGN-86: the status saves with its click, so the dirty-leave prompt
+    // is proven with an open metadata edit instead of a status draft. The
+    // click blurs and saves the field, so the kept value must survive the
+    // server's name trim - a trailing space would not, an inner change does.
+    await page.getByRole('button', { name: 'Alle Angaben bearbeiten' }).click();
+    const eventName = page.getByLabel('Eventname', { exact: true });
+    await eventName.fill((await eventName.inputValue()) + ' II');
     let homePrompt = '';
     page.once('dialog', (dialog) => {
       homePrompt = dialog.message();
@@ -7387,7 +7407,7 @@ async function signInScenario(
     });
     await desktopBrand.click();
     await expect(page).toHaveURL(/#event-/);
-    await expect(detailStatus.locator('option:checked')).toHaveText('Option');
+    await expect(eventName).toHaveValue(/ II$/);
     expect(homePrompt).toContain('Ungespeicherte Eingaben verwerfen');
     page.once('dialog', (dialog) => void dialog.accept());
     await desktopBrand.click();

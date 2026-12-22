@@ -8,12 +8,18 @@
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
-- [ ] DESIGN-96 (Übergabe als Stand) – UX-Review Nr. 48: `docs/handoff.md`
+- [x] DESIGN-97 (Status kompakt im Überblick) – Nutzerwunsch 21.12.2026:
+      Das Feld „Status ändern" mit der Buttonreihe aller Status entfällt;
+      der Überblick trägt den Status als ruhigen Wert mit farbigem Punkt,
+      der ein Popover-Menü (bewährtes Mehr-Menü-Muster) mit allen Choices
+      öffnet. Klick-Speichern und die Bestätigung bei Reservierungswirkung
+      bleiben; `aria-current` markiert den aktiven Choice.
+- [x] DESIGN-96 (Übergabe als Stand) – UX-Review Nr. 48: `docs/handoff.md`
       auf den aktuellen Stand kürzen (~150 Zeilen: Betrieb, offene
       Entscheidungen, nächste Schritte); ältere Abschnitte nach
       `docs/changelog.md`. Reine Klassen-/Textkorrekturen künftig als
       ein Ticket je Fläche bündeln.
-- [ ] DESIGN-95 (Große Komponenten teilen) – UX-Review Nr. 47: Folge von
+- [x] DESIGN-95 (Große Komponenten teilen) – UX-Review Nr. 47: Folge von
       DESIGN-81–83; `EventDocuments.tsx` in Liste, Entwurfseditor-Rahmen,
       Versand und Zahlungen; `EventDetails.tsx` in Kopf, Überblick und
       Seitenleiste; `styles.css` nach Bereichen. Je Teilung ein reiner
@@ -22,44 +28,44 @@
       `tests/playwright.config.ts` mit `locale: 'de-DE'` und
       `timezoneId: 'Europe/Berlin'`; Look-Screenshots zeigen
       `12.07.2031, 18:00` statt US-Format; keine E2E-Regression.
-- [ ] DESIGN-93 (Aufgabenliste mobil ruhiger) – UX-Review Nr. 45:
+- [x] DESIGN-93 (Aufgabenliste mobil ruhiger) – UX-Review Nr. 45:
       Zeilen-Tip öffnet Bearbeiten, „Verwerfen" ins Zeilenmenü,
       „Ohne Event" entfällt; sichtbare Erledigt-Aktion plus Menü bleibt.
-- [ ] DESIGN-92 (Leere Zustände und Aktionen) – UX-Review Nr. 44:
+- [x] DESIGN-92 (Leere Zustände und Aktionen) – UX-Review Nr. 44:
       Leerzustands-Verweis trägt die Knopf-Beschriftung; manuelle
       „… aktualisieren"-Links nur im Fehlerzustand.
-- [ ] DESIGN-91 (Eventfilter ohne Absende-Knopf) – UX-Review Nr. 43:
+- [x] DESIGN-91 (Eventfilter ohne Absende-Knopf) – UX-Review Nr. 43:
       Eventart filtert sofort wie die Status-Chips; „Events filtern"
       entfällt, „Zurücksetzen" nur bei aktivem Filter; Mobil-Zähler nur
       bei aktiven Filtern.
-- [ ] DESIGN-90 (Kopf der Eventakte entschlacken) – UX-Review Nr. 42:
+- [x] DESIGN-90 (Kopf der Eventakte entschlacken) – UX-Review Nr. 42:
       Titel ohne „Event:", „ART OFFEN" normal/weglassen, Duplizieren
       und Löschen ins „Mehr"-Menü; Kopf bei 390 px in drei Zeilen.
-- [ ] DESIGN-89 (Module abschaltbar) – UX-Review Nr. 41: Einstellungen →
+- [x] DESIGN-89 (Module abschaltbar) – UX-Review Nr. 41: Einstellungen →
       „Funktionen" mit Schaltern für Logistik, Drucklayout-Freigaben,
       Galerie-Link, Website-Anfragen. Betreiber-Entscheidung 19.12.2026:
       Logistik zunächst aus, übrige drei an. Aus ist nirgends sichtbar,
       Daten bleiben erhalten.
-- [ ] DESIGN-88 (Karten nach Phase) – UX-Review Nr. 40: Seitenleiste der
+- [x] DESIGN-88 (Karten nach Phase) – UX-Review Nr. 40: Seitenleiste der
       Eventakte zeigt nur Phasen-relevante Karten; Übriges unter
       „Weitere Bereiche" aufklappbar; Karte mit Inhalt/Problem bleibt.
-- [ ] DESIGN-87 (Hilfetexte beschränken) – UX-Review Nr. 39: statische
+- [x] DESIGN-87 (Hilfetexte beschränken) – UX-Review Nr. 39: statische
       Hinweissätze inventarisieren; streichen/kürzen/bei Fokus zeigen;
       Regel in DESIGN.md: höchstens ein Hinweis je Abschnitt.
-- [ ] DESIGN-86 (Status ohne Speichern-Knopf) – UX-Review Nr. 38: Status
-      als Segment, das sofort speichert; nur folgenrelevante Wechsel
-      öffnen den Folgen-Dialog; DESIGN-41-Muster am Feld.
-- [ ] DESIGN-85 (Eventakte öffnet als Überblick) – UX-Review Nr. 37:
-      kompakter Überblicksblock statt offenem Stammdatenformular; jeder
-      Wert öffnet sein Inline-Feld; „Alle Angaben bearbeiten" für das
-      Formular. Betreiber-Entscheidung 19.12.2026: zuerst Screenshot zum
-      Abstimmen, Umsetzung nach Freigabe.
-- [ ] DESIGN-84 (Branch in Etappen nach main) – UX-Review Nr. 36: vier
-      PRs gegen main (a) DESIGN-37–57 bis `bc93ec2`, (b) Aufgabenquelle +
-      Logistik bis `1a97048`, (c) Drucklayout +Rest bis `7f21aaf`,
-      (d) Refactorings bis `cfac030`; jeweils volle CI. Betreiber hat
-      19.12.2026 das direkte Mergen freigegeben. Bis zum letzten Merge
-      keine neuen Fachobjekte.
+- [x] DESIGN-86 (Status ohne Speichern-Knopf) – `feat: save the event status
+    with a click on its segment`. UX-Review Nr. 38: Status als Segment,
+      das sofort speichert; nur folgenrelevante Wechsel öffnen den
+      Folgen-Dialog; DESIGN-41-Muster am Feld.
+- [x] DESIGN-85 (Eventakte öffnet als Überblick) – `feat: open the event record as an overview`.
+      UX-Review Nr. 37 (19.12.2026): Überblicksblock (Termin, Status,
+      Kunde mit Anruf-/Mail-Verbindung, wirksamer Ort mit Navigation,
+      Paket) als Definitionsliste; jeder Wert öffnet sein eigenes Feld;
+      „Alle Angaben bearbeiten“ öffnet das Stammdatenformular. Mockup
+      vom Betreiber freigegeben; Contract `event-overview.test.tsx`.
+- [x] DESIGN-84 (Branch in Etappen nach main) – UX-Review Nr. 36: vier
+      PRs gegen main gemerged (#269 `bc93ec2`, #270/#271 bis `7f21aaf`,
+      #272 `0297e7a`), `main` = `e5b6781`, alle CI grün
+      (19.12.2026).
 
 - [x] DESIGN-83 (Dokumentvorlagen-Hilfen ausgelagert) – `refactor: move the template helpers out of the panel file`.
       UX-Schritt 3 (19.12.2026): Aus `DocumentTemplatesPanel.tsx` (2482

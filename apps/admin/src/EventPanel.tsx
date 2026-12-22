@@ -316,7 +316,6 @@ export function EventPanel({
   >({});
   const recordDirty = useRef(false);
   const deferredList = useRef(false);
-  const [recordListDeferred, setRecordListDeferred] = useState(false);
   const [view, setView] = useState<'event' | 'contact'>('event'),
     [pickedContact, setPickedContact] = useState<ContactHit | null>(null),
     [pickerFocus, setPickerFocus] = useState(0),
@@ -536,12 +535,10 @@ export function EventPanel({
   }
   function deferRecordList() {
     deferredList.current = true;
-    setRecordListDeferred(true);
   }
   function flushRecordList() {
     if (!deferredList.current) return;
     deferredList.current = false;
-    setRecordListDeferred(false);
     setTimeout(() => {
       void refresh().catch(() => setReloadWarning(true));
     }, 0);
@@ -1196,7 +1193,21 @@ export function EventPanel({
       );
     }
     return (
-      <form className="event-filter-form" onSubmit={applyFilters}>
+      <form
+        className="event-filter-form"
+        onSubmit={applyFilters}
+        onKeyDown={(event) => {
+          // DESIGN-91 (UX-Review Nr. 43): the column has no submit button and
+          // the form holds a search and two date fields, so the browser blocks
+          // implicit submission; Enter in a field submits the form itself. The
+          // sheet keeps its „Ergebnisse anzeigen" button — preventDefault keeps
+          // it from submitting a second time on top of this one.
+          if (event.key !== 'Enter' || event.repeat) return;
+          if (!(event.target instanceof HTMLInputElement)) return;
+          event.preventDefault();
+          event.currentTarget.requestSubmit();
+        }}
+      >
         <fieldset disabled={busy || !timeZone}>
           <legend>Eventfilter</legend>
           <label>
@@ -1393,16 +1404,16 @@ export function EventPanel({
           })()}
           <label>
             Nach Eventart filtern
+            {/* DESIGN-91 (UX-Review Nr. 43): the type filters immediately like
+                the status chips - in the column it writes the URL, in the
+                sheet it joins the one draft. A stable key keeps the choice
+                from remounting and dropping the keyboard focus. */}
             <select
-              key={'event-filter-type:' + appliedControlsKey}
+              key="event-filter-type"
               name="eventTypeId"
-              value={drafting ? values.eventTypeId : undefined}
-              defaultValue={drafting ? undefined : values.eventTypeId}
-              onChange={
-                drafting
-                  ? (event) =>
-                      choose({ eventTypeId: event.currentTarget.value })
-                  : undefined
+              value={values.eventTypeId}
+              onChange={(event) =>
+                choose({ eventTypeId: event.currentTarget.value })
               }
             >
               <option value="">Alle Eventarten</option>
@@ -1414,14 +1425,17 @@ export function EventPanel({
             </select>
           </label>
           <div className="event-filter-actions">
-            <button className="secondary-action">
-              {mobile ? 'Ergebnisse anzeigen' : 'Events filtern'}
-            </button>
+            {/* DESIGN-91 (UX-Review Nr. 43): the column has no submit button -
+                its choices act immediately. Only the sheet still commits its
+                draft with one write. The reset stays available in both frames;
+                the mobile access shows its own "Zurücksetzen" only while a
+                filter is active. */}
+            {mobile && (
+              <button className="secondary-action">Ergebnisse anzeigen</button>
+            )}
             <button
               type="button"
               className="tertiary-action"
-              // In the sheet the reset clears the draft only; the applied
-              // filter changes when the operator completes the draft.
               onClick={() =>
                 mobile
                   ? setFilterDraft({ ...emptyEventFilters })
@@ -1517,9 +1531,12 @@ export function EventPanel({
                 aria-expanded={filtersOpen}
                 aria-controls="event-filter-panel"
                 aria-label={
-                  // The visible count is part of the name (WCAG 2.5.3), so the
-                  // trigger never shows a number its label leaves out.
-                  `Filter, ${activeCriteria} aktive Kriterien`
+                  // DESIGN-91 (UX-Review Nr. 43): the counter only shows while
+                  // a filter is active, so the name carries its number then
+                  // alone (WCAG 2.5.3 keeps visible words and name in step).
+                  activeCriteria > 0
+                    ? `Filter, ${activeCriteria} aktive Kriterien`
+                    : 'Filter'
                 }
                 onClick={() => openFilters()}
               >
@@ -1534,12 +1551,21 @@ export function EventPanel({
                 >
                   <path d="M4 5h16l-6 7v6l-4 2v-8Z" />
                 </svg>
-                {/* The space keeps the visible label "Filter 0"; the written
-                name carries the same words (WCAG 2.5.3). */}
+                {/* DESIGN-91 (UX-Review Nr. 43): "Filter" stands alone until a
+                    filter is active; the counter appears only then (WCAG 2.5.3
+                    keeps the visible words in step with the name). The inline
+                    flex gap separates them visually, but axe compares the raw
+                    text, so the literal space stays: without it the words run
+                    together as „Filter3", which the name does not contain. */}
                 Filter{' '}
-                <span className="event-count" data-testid="active-filter-count">
-                  {activeCriteria}
-                </span>
+                {activeCriteria > 0 && (
+                  <span
+                    className="event-count"
+                    data-testid="active-filter-count"
+                  >
+                    {activeCriteria}
+                  </span>
+                )}
               </button>
               <button
                 type="button"
@@ -2336,12 +2362,6 @@ export function EventPanel({
                       </div>
                       {detailId === row.id && (
                         <>
-                          {recordListDeferred && (
-                            <p role="status">
-                              Das Event bleibt bis zum Schließen geöffnet. Die
-                              Trefferliste wird danach aktualisiert.
-                            </p>
-                          )}
                           <EventDetails
                             key={row.id}
                             revision={row.version}

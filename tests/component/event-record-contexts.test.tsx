@@ -175,7 +175,7 @@ async function open() {
   };
   const view = render(<EventDetails {...props} />);
   await screen.findByRole('heading', {
-    name: 'Event: Fictional record event',
+    name: 'Fictional record event',
     level: 2,
   });
   const panel = screen.getByRole('region', { name: 'Event-Details' });
@@ -194,7 +194,7 @@ test('the record head keeps date, title and status in every work area', async ()
     expect(within(head).getByText(/18:00–20:00 Uhr/)).toBeTruthy();
     expect(
       within(head).getByRole('heading', {
-        name: 'Event: Fictional record event',
+        name: 'Fictional record event',
       }),
     ).toBeTruthy();
     expect(within(head).getByText('Option')).toBeTruthy();
@@ -306,21 +306,24 @@ test('the record offers the Bookitup areas including E-Mails', async () => {
 test('a dirty status or resource draft survives every work area switch', async () => {
   mockRecord();
   const { area, tab } = await open();
-  const status = screen.getByLabelText(
-    'Status des Events',
-  ) as HTMLSelectElement;
-  fireEvent.change(status, { target: { value: 'inquiry' } });
+  // DESIGN-86: the status draft is gone; an unfinished metadata edit now
+  // carries the record-level unsaved input across the area switches.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Alle Angaben bearbeiten' }),
+  );
+  const title = (await screen.findByLabelText('Eventname')) as HTMLInputElement;
+  fireEvent.change(title, { target: { value: 'Unfinished' } });
   fireEvent.click(tab('Ressourcen'));
   const resourceStatus = within(
     await screen.findByRole('region', { name: 'Ressourcenzuweisung' }),
   ).getByLabelText('Buchungsstatus') as HTMLSelectElement;
   fireEvent.change(resourceStatus, { target: { value: 'option' } });
-  for (const name of ['Dateien', 'E-Mails', 'Details', 'Dateien'])
-    fireEvent.click(tab(name));
+  for (const areaName of ['Dateien', 'E-Mails', 'Details', 'Dateien'])
+    fireEvent.click(tab(areaName));
   fireEvent.click(tab('Ressourcen'));
   expect(resourceStatus.value).toBe('option');
   fireEvent.click(tab('Details'));
-  expect(status.value).toBe('inquiry');
+  expect(title.value).toBe('Unfinished');
   // The notes stand under the details, like in Bookitup.
   expect(area('Notizen')).toBeTruthy();
 });
@@ -328,17 +331,20 @@ test('a dirty status or resource draft survives every work area switch', async (
 test('a background refresh never replaces a draft that waits in another area', async () => {
   const { loads } = mockRecord();
   const { panel, tab } = await open();
+  // DESIGN-86: the status draft is gone; an unfinished metadata edit now
+  // carries the unsaved input into the other area.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Alle Angaben bearbeiten' }),
+  );
+  const title = (await screen.findByLabelText('Eventname')) as HTMLInputElement;
+  fireEvent.change(title, { target: { value: 'Unfinished' } });
   fireEvent.click(tab('Dateien'));
-  const status = screen.getByLabelText(
-    'Status des Events',
-  ) as HTMLSelectElement;
-  fireEvent.change(status, { target: { value: 'inquiry' } });
   const before = loads();
   fireEvent(document, new Event('visibilitychange'));
   fireEvent(window, new Event('focus'));
   await screen.findByText(/Aktualisierung steht aus/);
   expect(loads()).toBe(before);
-  expect(status.value).toBe('inquiry');
+  expect(title.value).toBe('Unfinished');
   // A background refresh must also not decide the area for the user.
   expect(
     within(panel)
@@ -706,6 +712,10 @@ test('keeps a created location selectable when the event version conflicts', asy
       'Ort offen.',
     ),
   ).toBeTruthy();
+  // DESIGN-85: the edit form opens as a deliberate step.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Alle Angaben bearbeiten' }),
+  );
   expect(
     within(screen.getByLabelText('Gespeicherter Ort')).getByRole('option', {
       name: location.name,
@@ -865,14 +875,22 @@ test('a status action prefills the status and closes the task once saved', async
       url.endsWith('/action-done') ? new Response(null, { status: 204 }) : null,
   });
   const view = await open();
-  const select = view
+  // DESIGN-97: the requested status is focused in the open status menu; there
+  // is no draft anymore, so focusing leaves the record clean until the
+  // operator confirms the consequential change with the choice click.
+  const segment = view
     .area('Details')
-    .querySelector('select[name="status"]') as HTMLSelectElement;
-  await waitFor(() => expect(select.value).toBe('booked'));
-  expect(document.activeElement).toBe(select);
-  expect(hasUnsavedChanges()).toBe(true);
+    .querySelector('[data-status-choice="booked"]') as HTMLElement;
+  await waitFor(() => expect(document.activeElement).toBe(segment));
+  expect(hasUnsavedChanges()).toBe(false);
   expect(actionDone(calls)).toHaveLength(0);
-  fireEvent.click(screen.getByRole('button', { name: 'Status speichern' }));
+  expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(0);
+  fireEvent.click(segment);
+  fireEvent.click(
+    within(
+      screen.getByRole('dialog', { name: 'Statuswechsel bestätigen' }),
+    ).getByRole('button', { name: 'Status bestätigen' }),
+  );
   expect(await screen.findByText('Status gespeichert.')).toBeTruthy();
   await waitFor(() => expect(actionDone(calls)).toHaveLength(1));
   window.history.replaceState(null, '', '/');
