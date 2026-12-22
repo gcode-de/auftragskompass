@@ -4,10 +4,11 @@ Stand: 22.12.2026. Ältere Chronik: `docs/changelog.md`.
 
 ## Arbeitsgrundlage
 
-- `main` liegt bei `d175ca7`: der UX-Review Nr. 36–48 (DESIGN-84 bis 97)
+- `main` liegt bei `8340a56`: der UX-Review Nr. 36–48 (DESIGN-84 bis 97)
   ist vollständig gemergt (PR #273), das formale Release `v1.0.0` (C085)
-  ist gesetzt. Als Nächstes folgt der öffentliche Verfügbarkeitskalender
-  (C029–C033, C036; Nutzertrag 22.12.2026).
+  ist mit dem Tag `v1.0.0` gesetzt (PR #274). In Umsetzung: der öffentliche
+  Verfügbarkeitskalender (C029–C033, C036; Nutzertrag 22.12.2026), Slice
+  C029.1 auf dem Zweig `codex/availability-calendar`.
 - Autoritierte Reihenfolge: `AGENTS.md` → `Lastenheft_Fotobox-Verwaltung_MVP.md`
   → `IMPLEMENTATION_PLAN.md` → Paritäts-Spezifikation.
 - Ein nummerierter Slice pro Arbeitsphase: RED-Test, Implementierung,
@@ -62,12 +63,13 @@ Stand: 22.12.2026. Ältere Chronik: `docs/changelog.md`.
 - **DESIGN-85 bis 97 gemergt (PR #273, 22.12.2026):** `main` = `d175ca7`,
   alle 27 Commits als Einzelcommits erhalten; der UX-Review Nr. 36–48 ist
   damit vollständig auf `main`.
-- **Release v1.0.0 (C085, 22.12.2026):** Tag `v1.0.0` auf dem
-  Release-Stand von `main`; Nachweis: Main-Lauf `51021080079`
-  (`d175ca7`) – quality (inkl. `test:ops` mit Clean-Install-Stack und
-  Restore), browser und images grün; die Stage-Auslieferung läuft
-  automatisch über den Updater.
-- **Letzter verifizierter Volllauf:** Run `51021080079` (SHA `d175ca7`,
+- **Release v1.0.0 (C085, 22.12.2026):** Tag `v1.0.0` (Objekt `3805069`)
+  auf dem Release-Stand `8340a56` von `main` (PR #274) gesetzt und zur
+  GitHub-Remote gepusht; Nachweis: Main-Läufe `51021080079` (`d175ca7`)
+  und `51028297364` (`8340a56`) – quality (inkl. `test:ops` mit
+  Clean-Install-Stack und Restore), browser und images grün; die
+  Stage-Auslieferung läuft automatisch über den Updater.
+- **Letzter verifizierter Volllauf:** Run `51028297364` (SHA `8340a56`,
   `main`) – quality + browser + images success, 22.12.2026.
 
 ## Betrieb
