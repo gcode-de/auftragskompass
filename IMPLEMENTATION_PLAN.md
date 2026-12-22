@@ -60,12 +60,16 @@ Commit, sofortigem Push und CI-Verifikation.
       **Abnahme:** Vertragstests (Signatur, falscher Zweck, Replay,
       Mandant), Integration (Netzfehler, Wiederholung, Duplikat, Reihen-
       folge, Quittierung, begrenzte Aufbewahrung), Outbox-Idempotenz.
-- [ ] **C031.1 — `feat: render the embeddable availability widget`** (C031):
-      Responsiver Monatskalender als Web Component (WK-01, WK-13: Monats-
-      ansicht plus kompakte Datumsprüfung als zwei Darstellungsvarianten),
-      Anzeigestufen nach WK-05, Tastaturbedienung, Mobilansicht ohne
-      Seitenneuladen (WK-14), Theme- und Browser-Isolation; Verknüpfung zur
-      bestehenden Anfrage ohne neuen Anfrage-Weg.
+- [ ] **C031.1 — `feat: render the embeddable availability widget`** (C031;
+      Betreiberwunsch 22.12.2026): Eigenständige, minimale und
+      leichtgewichtige JavaScript-Datei als Web Component (WK-01), die über
+      ein HTML-Snippet in die bestehende Website eingebunden wird und mit der
+      Verfügbarkeits-API kommuniziert; responsiver Monatskalender (WK-13:
+      Monatsansicht plus kompakte Datumsprüfung als zwei Darstellungs-
+      varianten), Anzeigestufen nach WK-05, Tastaturbedienung, Mobilansicht
+      ohne Seitenneuladen (WK-14), Theme- und Browser-Isolation; Verknüpfung
+      zur bestehenden Anfrage ohne neuen Anfrage-Weg. Leichtgewichtig heißt:
+      eigener, minimaler Bundle ohne schwere Abhängigkeiten.
       **Abnahme:** Komponenten- und Browser-Tests mit axe bei 320/390/1280 in
       beiden Themes, visuelle Snapshots, kein personenbezogener Inhalt im
       Markup.
