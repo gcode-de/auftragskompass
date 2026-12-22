@@ -22,7 +22,7 @@ WK-11) wird verlinkt, nicht dupliziert. Jedes Ticket ist ein Slice mit
 RED-Test, vollen Gates, Changed-Code-Coverage ≥ 80 %, Conventional
 Commit, sofortigem Push und CI-Verifikation.
 
-- [ ] **C029.1 — `feat: project anonymized availability snapshots`** (C029, lokal):
+- [x] **C029.1 — `feat: project anonymized availability snapshots`** (C029, lokal; umgesetzt `97da2ad`, CI `51037316071`):
       Abgeleitete, anonymisierte Verfügbarkeitsprojektion je Tag und Box aus
       Ressourcen (FB1/FB2-Einheiten), Reservierungen, Vormerkungen und den
       konfigurierten Vor-/Nachlaufzeiten; konfigurierbare Statusregeln, welche
@@ -36,6 +36,16 @@ Commit, sofortigem Push und CI-Verifikation.
       Integration (Migration, Version, Mandant, Rechte), Datenschutztest, dass
       die Projektion keine personenbezogenen Daten enthält; Komponenten-
       tests für den Einstellungsbereich (Zählvertrag anpassen).
+- [ ] **C029.2 — `feat: pick photo-box categories from existing resources`**
+      (C029, lokal; Betreiberwunsch 22.12.2026): Die Fotoboxen-Kategorien in
+      den Verfügbarkeits-Einstellungen (C029.1 `boxCategories`, bislang
+      Freitext) werden über eine Auswahlliste mit Vorschlägen aus den bereits
+      angelegten Ressourcen-Kategorien (`DISTINCT category` aus `resources` je
+      Mandant) gepflegt: per Klick als Chip zur Auswahl hinzufügen und wieder
+      entfernen; weiterhin manuelle Freitext-Eingabe bleibt möglich.
+      **Abnahme:** Integration (Kategorieliste je Mandant, keine Fremddaten,
+      leer), Komponenten (Chip hinzufügen/entfernen per Klick, Vorschläge,
+      manuelle Eingabe bleibt), Accessibility.
 - [ ] **C030.1 — `feat: synchronize availability through the outbox`** (C030):
       Signierte Übertragung der Projektion vom Kern zum Gateway über Outbox-
       Jobs (neuer Zweck, z. B. `availability.push`), idempotent mit stabiler
@@ -56,14 +66,18 @@ Commit, sofortigem Push und CI-Verifikation.
       **Abnahme:** Komponenten- und Browser-Tests mit axe bei 320/390/1280 in
       beiden Themes, visuelle Snapshots, kein personenbezogener Inhalt im
       Markup.
-- [ ] **C032.1 — `feat: configure widget branding and labels`** (C032; WK-02, WK-12):
+- [ ] **C032.1 — `feat: configure widget branding and labels`** (C032; WK-02, WK-05, WK-12, WK-13):
       Farben, Schrift, Abstände, Rundungen, Legende und Texte ohne
       Programmänderung konfigurierbar, mit Live-Vorschau (Muster FORM-01);
+      zusätzlich konfigurierbar: Darstellungsart (Monatsansicht und kompakte
+      Datumsprüfung als zwei Varianten, WK-13), Kalendergröße, Navigations-
+      Optionen im Kalender und die Labels/Texte je Anzeigestufe (verfügbar /
+      nur noch eine / auf Anfrage / ausgebucht, WK-05) samt Legenden-Design;
       erlaubte Einbettungsdomains und widerrufbare Widget-Kennungen ohne
       Geheimnisse; unsichere CSS-/HTML-Werte werden abgewehrt; die Konfiguration
       wirkt ohne Neubuild.
       **Abnahme:** Integration (Version, Mandant, Rechte, Domain-Prüfung),
-      Komponenten (Vorschau, Validierung, Widerruf), axe.
+      Komponenten (Vorschau, Validierung, Widerruf, Stufen-Labels/Legende), axe.
 - [ ] **C033.1 — `feat: add wordpress shortcode integration`** (C033; WK-01):
       Minimales WordPress-Plugin (Shortcode und Script-Laden) und die
       Implementierungs-Code-Anzeige in den App-Settings: Code-Bereich mit
