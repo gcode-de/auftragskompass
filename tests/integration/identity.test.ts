@@ -110,7 +110,10 @@ test('migrations serialize, restart safely and detect changed history', async ()
   // existing contract changes.
   // DESIGN-89 (0139) adds the additive feature_settings table and widens the
   // audit vocabulary by feature.settings_updated; no existing contract changes.
-  expect(applied.at(-1)!.name).toBe('0139_feature_settings.sql');
+  // C029.1 (0140) adds the additive availability_settings table and widens the
+  // audit vocabulary by availability.settings_updated; no existing contract
+  // changes.
+  expect(applied.at(-1)!.name).toBe('0140_availability_settings.sql');
   expect(
     (
       await pool.query<{ column_name: string; is_nullable: string }>(

@@ -124,6 +124,8 @@ test('resolves deep links, settings and browser history without losing search', 
     ['#settings-security', 'security'],
     ['#settings-export', 'export'],
     ['#settings-inquiry', 'inquiry'],
+    // C029.1: the public availability calendar rules.
+    ['#settings-availability', 'availability'],
     // RES-BKP-01: the settings entry opens the resource settings page.
     ['#settings-resources', 'resource-settings'],
     ['#settings-products', 'products'],
@@ -157,7 +159,7 @@ test('settings navigation groups its areas like Bookitup in links and select', a
   const select = within(settingsNavigation).getByRole('combobox', {
     name: 'Einstellungsbereich',
   }) as HTMLSelectElement;
-  expect(select.options).toHaveLength(18);
+  expect(select.options).toHaveLength(19);
   expect(select.value).toBe('#settings-resources');
   // UI-PARITY-01: every option keeps its own hash; groups are optgroups.
   // DESIGN-89: the module switches lead the settings as their own area.
@@ -177,6 +179,8 @@ test('settings navigation groups its areas like Bookitup in links and select', a
     ['Integrationen', 'Telegram', '#settings-telegram'],
     ['Integrationen', 'Kontaktformulare', '#settings-inquiry'],
     ['Integrationen', 'Website-Eingänge', '#settings-website'],
+    // C029.1: the public availability calendar rules.
+    ['Integrationen', 'Verfügbarkeit', '#settings-availability'],
     ['', 'Ressourcen', '#settings-resources'],
     ['', 'E-Mail', '#settings-mail'],
     ['Dokumente', 'Dokument-Vorlagen', '#settings-templates'],
@@ -204,7 +208,13 @@ test('settings navigation groups its areas like Bookitup in links and select', a
   ).toEqual([
     [
       'Integrationen',
-      ['Kalender-Abos', 'Telegram', 'Kontaktformulare', 'Website-Eingänge'],
+      [
+        'Kalender-Abos',
+        'Telegram',
+        'Kontaktformulare',
+        'Website-Eingänge',
+        'Verfügbarkeit',
+      ],
     ],
     [
       'Dokumente',

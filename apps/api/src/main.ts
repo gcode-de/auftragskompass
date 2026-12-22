@@ -26,6 +26,7 @@ import {
   registerLogisticsRoutes,
   registerPrintLayoutReleaseRoutes,
   registerFeatureSettingsRoutes,
+  registerAvailabilityRoutes,
   registerTaskNotificationRoutes,
   registerSalutationRoutes,
   registerAddressFormRoutes,
@@ -165,6 +166,8 @@ try {
     registerAuditRoutes(app, pool, auth.tenantId);
     // DESIGN-89: per-tenant feature switches for the optional modules.
     registerFeatureSettingsRoutes(app, pool, auth.tenantId);
+    // C029.1: settings for the public availability calendar.
+    registerAvailabilityRoutes(app, pool, auth.tenantId);
     registerMasterDataRoutes(app, pool, auth.tenantId);
     registerEventStateRoutes(app, pool, auth.tenantId);
     registerEventFieldRoutes(app, pool, auth.tenantId);

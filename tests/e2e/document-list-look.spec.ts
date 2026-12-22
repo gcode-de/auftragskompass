@@ -440,7 +440,7 @@ test('settings finder matches tasks from a compact phone and desktop', async ({
     await trigger.press('Enter');
     await expect(search).toBeFocused();
     await expect(search).toHaveValue('');
-    await expect(finder.getByRole('link')).toHaveCount(18);
+    await expect(finder.getByRole('link')).toHaveCount(19);
     await search.fill('logo');
     const result = finder.getByRole('link', { name: /Dokument-Layout/ });
     await expect(result).toHaveAttribute(

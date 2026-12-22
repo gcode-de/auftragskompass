@@ -453,3 +453,18 @@ export {
   FeatureSettingsError,
   type FeatureSettings,
 } from './feature-settings.js';
+export {
+  availabilityRules,
+  availabilitySettings,
+  availabilitySettingsDrafts,
+  availabilitySnapshot,
+  projectAvailability,
+  registerAvailabilityRoutes,
+  AvailabilitySettingsError,
+  type AvailabilityLevel,
+  type AvailabilityReservationRow,
+  type AvailabilityResourceRow,
+  type AvailabilityRule,
+  type AvailabilitySettings,
+  type AvailabilitySnapshot,
+} from './availability.js';

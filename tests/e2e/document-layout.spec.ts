@@ -597,9 +597,10 @@ test('document layout setup, preview, conflict recovery, and persistence work in
           await expect(settingsSelect).toHaveValue('#settings-document-layout');
           // UI-PARITY-01: the areas in Bookitup's groups, since UI-BKP-09
           // the file library under Dokumente, since TASKS-02 the workflows,
-          // since MAIL-SET-01 one mail page instead of three and since
-          // DESIGN-89 the module switches as their own area.
-          await expect(settingsSelect.locator('option')).toHaveCount(18);
+          // since MAIL-SET-01 one mail page instead of three, since
+          // DESIGN-89 the module switches as their own area and since C029.1
+          // the availability area under Integrationen.
+          await expect(settingsSelect.locator('option')).toHaveCount(19);
           await expect(
             settingsNavigation.getByRole('link', {
               name: 'Dokument-Layout',
@@ -685,9 +686,11 @@ test('document layout setup, preview, conflict recovery, and persistence work in
         settingsNavigation.locator('a[aria-current="page"]'),
       ).toBeInViewport({ ratio: 1, timeout: 1400 });
       const links = settingsNavigation.getByRole('link');
-      await expect(links).toHaveCount(18);
+      await expect(links).toHaveCount(19);
       await first.focus();
-      for (let i = 1; i < 17; i++) await page.keyboard.press('Tab');
+      // C029.1: the availability area sits between the other integrations and
+      // the resources, so the walk to the last link gains one Tab.
+      for (let i = 1; i < 18; i++) await page.keyboard.press('Tab');
       await expect(last).toBeFocused();
       await expect(last).toBeInViewport({ ratio: 1 });
       await last.press('Enter');
