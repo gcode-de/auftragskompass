@@ -1244,3 +1244,41 @@ time {
   padding: 0;
   border: 0;
 }
+
+/* C029.2: photo-box categories as toggle chips, picked from the managed
+   resource categories. Pills for small controls; the pressed state fills with
+   the action colour so the selection reads at a glance. */
+.availability-categories-group {
+  display: grid;
+  gap: 0.4rem;
+}
+.availability-categories-group > .field-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.availability-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.availability-category {
+  align-self: center;
+  min-height: 40px;
+  padding: 0.3rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+.availability-category:not([aria-pressed='true']):hover:not(:disabled) {
+  background: var(--filled-field);
+}
+.availability-category[aria-pressed='true'] {
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--action-ink);
+  font-weight: 700;
+}

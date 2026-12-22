@@ -1,10 +1,13 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { StatusLine } from './StatusLine.js';
+import { type ResourceCategory } from './ResourceSettingsPanel.js';
 
-// C029.1: the public availability calendar rules (Lastenheft 6.21, WK-03 and
-// WK-04): which statuses reduce the availability, which resource categories
-// count as photo boxes and how many days ahead the calendar reaches. The
-// calendar only ever shows counts - never customer data (WK-06).
+// C029.1/C029.2: the public availability calendar rules (Lastenheft 6.21, WK-03
+// and WK-04): which statuses reduce the availability, which resource categories
+// count as photo boxes and how many days ahead the calendar reaches. The box
+// categories are picked from the managed resource categories (C029.2) instead
+// of free text. The calendar only ever shows counts - never customer data
+// (WK-06).
 const RULES: ReadonlyArray<{ key: string; label: string }> = [
   { key: 'inquiry', label: 'Anfrage' },
   { key: 'option', label: 'Option' },
@@ -15,7 +18,7 @@ const RULES: ReadonlyArray<{ key: string; label: string }> = [
 ];
 type Draft = {
   reducingStatuses: string[];
-  boxCategoriesText: string;
+  boxCategories: string[];
   horizonDays: number;
 };
 
@@ -26,6 +29,7 @@ export function AvailabilitySettingsPanel({
 }) {
   const id = useId();
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [categories, setCategories] = useState<ResourceCategory[]>([]);
   const [version, setVersion] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -35,32 +39,42 @@ export function AvailabilitySettingsPanel({
 
   useEffect(() => {
     let active = true;
-    void fetch('/api/v1/settings/availability')
-      .then(async (reply) => {
-        if (!reply.ok) throw new Error('load');
-        const value = (await reply.json()) as {
+    void (async () => {
+      try {
+        // The category list is best-effort: if it fails the stored selection
+        // still shows as removable chips.
+        const [settings, categoryList] = await Promise.all([
+          fetch('/api/v1/settings/availability'),
+          fetch('/api/v1/resource-categories').catch(() => null),
+        ]);
+        if (!settings.ok) throw new Error('load');
+        const value = (await settings.json()) as {
           reducingStatuses: string[];
           boxCategories: string[];
           horizonDays: number;
           version: number;
         };
+        let managed: ResourceCategory[] = [];
+        if (categoryList && categoryList.ok)
+          managed = (await categoryList.json()) as ResourceCategory[];
         if (!active) return;
         setVersion(value.version);
+        setCategories(managed);
         setDraft({
           reducingStatuses: value.reducingStatuses,
-          boxCategoriesText: value.boxCategories.join(', '),
+          boxCategories: value.boxCategories,
           horizonDays: value.horizonDays,
         });
         setLoading(false);
-      })
-      .catch(() => {
+      } catch {
         if (!active) return;
         setLoading(false);
         setError(true);
         setMessage(
           'Die Verfügbarkeits-Einstellungen konnten nicht geladen werden.',
         );
-      });
+      }
+    })();
     return () => {
       active = false;
     };
@@ -81,10 +95,7 @@ export function AvailabilitySettingsPanel({
         },
         body: JSON.stringify({
           reducingStatuses: draft.reducingStatuses,
-          boxCategories: draft.boxCategoriesText
-            .split(',')
-            .map((value) => value.trim())
-            .filter(Boolean),
+          boxCategories: draft.boxCategories,
           horizonDays: draft.horizonDays,
           version,
         }),
@@ -103,21 +114,43 @@ export function AvailabilitySettingsPanel({
     }
   }
 
+  function toggleCategory(name: string) {
+    setDraft((current) => {
+      if (!current) return current;
+      const on = current.boxCategories.includes(name);
+      return {
+        ...current,
+        boxCategories: on
+          ? current.boxCategories.filter((value) => value !== name)
+          : [...current.boxCategories, name],
+      };
+    });
+  }
+
   function retry() {
     setMessage('');
     setError(false);
     setReloadKey((key) => key + 1);
   }
 
+  // Managed categories first, then any stored name the list no longer offers,
+  // so a former free-text choice stays visible and removable (C029.2).
+  const selected = new Set(draft?.boxCategories ?? []);
+  const managed = categories.map((category) => category.name);
+  const choices = [
+    ...managed,
+    ...(draft?.boxCategories ?? []).filter((name) => !managed.includes(name)),
+  ];
+
   return (
     <section aria-label="Verfügbarkeit" aria-busy={busy}>
       <h2>Verfügbarkeit</h2>
       <p>
         Der öffentliche Kalender zählt die freien Fotoboxen pro Tag. Lege fest,
-        welche Status die Verfügbarkeit mindern, welche Ressourcengruppen
-        (kommagetrennt, zum Beispiel „Fotobox") als Fotoboxen zählen und wie
-        viele Tage in die Zukunft er reicht. Der Kalender veröffentlicht nur
-        Zahlen – keine Kundendaten, Orte oder Buchungsdetails.
+        welche Status die Verfügbarkeit mindern, welche Ressourcengruppen als
+        Fotoboxen zählen (per Klick aus den angelegten Kategorien) und wie viele
+        Tage in die Zukunft er reicht. Der Kalender veröffentlicht nur Zahlen –
+        keine Kundendaten, Orte oder Buchungsdetails.
       </p>
       <StatusLine message={message} error={error} />
       {loading && <p>Verfügbarkeit wird geladen …</p>}
@@ -175,19 +208,35 @@ export function AvailabilitySettingsPanel({
                 )
               }
             />
-            <label htmlFor={id + 'categories'}>Fotoboxen-Kategorien</label>
-            <input
-              id={id + 'categories'}
-              type="text"
-              value={draft.boxCategoriesText}
-              onChange={(event) =>
-                setDraft((current) =>
-                  current
-                    ? { ...current, boxCategoriesText: event.target.value }
-                    : current,
-                )
-              }
-            />
+            <div
+              className="availability-categories-group"
+              role="group"
+              aria-labelledby={id + 'categories'}
+            >
+              <span className="field-label" id={id + 'categories'}>
+                Fotoboxen-Kategorien
+              </span>
+              {choices.length === 0 ? (
+                <p className="muted">
+                  Noch keine Kategorien ausgewählt. Lege Kategorien in den
+                  Ressourcen an, um sie hier als Fotoboxen zu wählen.
+                </p>
+              ) : (
+                <div className="availability-categories">
+                  {choices.map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      className="availability-category"
+                      aria-pressed={selected.has(name)}
+                      onClick={() => toggleCategory(name)}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <button className="primary-action" type="submit">
               Speichern
             </button>

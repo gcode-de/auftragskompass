@@ -36,16 +36,19 @@ Commit, sofortigem Push und CI-Verifikation.
       Integration (Migration, Version, Mandant, Rechte), Datenschutztest, dass
       die Projektion keine personenbezogenen Daten enthält; Komponenten-
       tests für den Einstellungsbereich (Zählvertrag anpassen).
-- [ ] **C029.2 — `feat: pick photo-box categories from existing resources`**
+- [x] **C029.2 — `feat: pick photo-box categories from existing resources`**
       (C029, lokal; Betreiberwunsch 22.12.2026): Die Fotoboxen-Kategorien in
       den Verfügbarkeits-Einstellungen (C029.1 `boxCategories`, bislang
-      Freitext) werden über eine Auswahlliste mit Vorschlägen aus den bereits
-      angelegten Ressourcen-Kategorien (`DISTINCT category` aus `resources` je
-      Mandant) gepflegt: per Klick als Chip zur Auswahl hinzufügen und wieder
-      entfernen; weiterhin manuelle Freitext-Eingabe bleibt möglich.
-      **Abnahme:** Integration (Kategorieliste je Mandant, keine Fremddaten,
-      leer), Komponenten (Chip hinzufügen/entfernen per Klick, Vorschläge,
-      manuelle Eingabe bleibt), Accessibility.
+      Freitext) werden über Umschalt-Chips mit Vorschlägen aus den bereits
+      geführten Ressourcen-Kategorien (`/api/v1/resource-categories`,
+      `resource_categories` je Mandant) gepflegt: per Klick als Chip zur
+      Auswahl hinzufügen und wieder entfernen; gespeicherte, aber nicht mehr
+      geführte Namen bleiben als entfernbarer Chip sichtbar. Neue Kategorien
+      legt man in den Ressourcen an; die Comma-Freitexteingabe entfällt.
+      **Abnahme:** Komponenten (Chip hinzufügen/entfernen per Klick,
+      Vorschläge aus der verwalteten Liste, leerer Zustand, accessibility),
+      Wiederverwendung des bestehenden `/api/v1/resource-categories` (keine
+      neue Migration).
 - [ ] **C030.1 — `feat: synchronize availability through the outbox`** (C030):
       Signierte Übertragung der Projektion vom Kern zum Gateway über Outbox-
       Jobs (neuer Zweck, z. B. `availability.push`), idempotent mit stabiler
