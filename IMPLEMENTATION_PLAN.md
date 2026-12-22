@@ -49,7 +49,7 @@ Commit, sofortigem Push und CI-Verifikation.
       Vorschläge aus der verwalteten Liste, leerer Zustand, accessibility),
       Wiederverwendung des bestehenden `/api/v1/resource-categories` (keine
       neue Migration).
-- [ ] **C030.1 — `feat: synchronize availability through the outbox`** (C030):
+- [x] **C030.1 — `feat: synchronize availability through the outbox`** (C030):
       Signierte Übertragung der Projektion vom Kern zum Gateway über Outbox-
       Jobs (neuer Zweck, z. B. `availability.push`), idempotent mit stabiler
       operationId, Quittierung, Wiederholung mit Backoff, Crash-Recovery und

@@ -469,6 +469,11 @@ export {
   type AvailabilitySnapshot,
 } from './availability.js';
 export {
+  availabilityPushRetryDelaySeconds,
+  deliverAvailabilityPush,
+  enqueueAvailabilityPush,
+} from './availability-outbox.js';
+export {
   availabilityWidgetLevels,
   availabilityWidgetSettings,
   availabilityWidgetSettingsDrafts,

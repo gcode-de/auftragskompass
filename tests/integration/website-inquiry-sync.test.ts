@@ -1249,6 +1249,10 @@ test('the sync loop pulls, acknowledges and becomes ready until it is stopped', 
     expect(fetcher.mock.calls.map((call) => call[0])).toEqual([
       'https://fictional-gateway.example.invalid/sync/v1/inquiries/pull',
       'https://fictional-gateway.example.invalid/sync/v1/inquiries/ack',
+      // C030.1: the availability snapshot rides the same cycle. The stub
+      // cannot answer a valid availability receipt, so the push backs off
+      // without breaking the loop.
+      'https://fictional-gateway.example.invalid/sync/v1/availability/push',
     ]);
     expect(errors).not.toHaveBeenCalled();
     expect((await counts()).website_inquiry_deliveries).toBe(1);

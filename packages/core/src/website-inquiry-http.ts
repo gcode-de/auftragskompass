@@ -48,7 +48,8 @@ export async function postInquiryGatewayPacket(
     | 'portal-file'
     | 'portal-uploads'
     | 'portal-chunk'
-    | 'portal-uploads-ack',
+    | 'portal-uploads-ack'
+    | 'availability-push',
   packet: ReturnType<typeof signGatewayMessage>,
 ) {
   const path = {
@@ -60,6 +61,7 @@ export async function postInquiryGatewayPacket(
     'portal-uploads': '/sync/v1/portal/uploads/pull',
     'portal-chunk': '/sync/v1/portal/uploads/chunk',
     'portal-uploads-ack': '/sync/v1/portal/uploads/ack',
+    'availability-push': '/sync/v1/availability/push',
   }[kind];
   // A chunk of a customer upload comes back as one large signed message.
   const limit = kind === 'portal-chunk' ? 8_500_000 : 132096;

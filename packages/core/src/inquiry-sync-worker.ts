@@ -5,6 +5,11 @@ import { acknowledgeWebsiteInquiries } from './website-inquiry-ack-send.js';
 import { deliverInquiryForms } from './inquiry-form-delivery.js';
 import { deliverPortals } from './portal-delivery.js';
 import { collectPortalUploads } from './portal-uploads.js';
+import { availabilitySnapshot } from './availability.js';
+import {
+  deliverAvailabilityPush,
+  enqueueAvailabilityPush,
+} from './availability-outbox.js';
 import type { StorageAdapter } from './storage.js';
 
 // One durable cycle: fetch signed batches, then commit prepared receipts.
@@ -42,6 +47,13 @@ export function startWebsiteInquirySync(
       })
       // FORM-02: published contact form settings follow the same cycle.
       .then(() => deliverInquiryForms(pool, config.tenantId, options))
+      // C030.1: the anonymized availability snapshot rides the same signed
+      // cycle: one push per change, delivered with a verified receipt.
+      .then(async () => {
+        const snapshot = await availabilitySnapshot(pool, config.tenantId);
+        await enqueueAvailabilityPush(pool, config.tenantId, snapshot);
+        return deliverAvailabilityPush(pool, config.tenantId, options);
+      })
       // PORTAL-02: customer uploads are fetched before the links are
       // published again, so the published quota includes them.
       .then(() =>
