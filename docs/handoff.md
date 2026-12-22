@@ -6,9 +6,11 @@ Stand: 22.12.2026. Ältere Chronik: `docs/changelog.md`.
 
 - `main` liegt bei `8340a56`: der UX-Review Nr. 36–48 (DESIGN-84 bis 97)
   ist vollständig gemergt (PR #273), das formale Release `v1.0.0` (C085)
-  ist mit dem Tag `v1.0.0` gesetzt (PR #274). In Umsetzung: der öffentliche
-  Verfügbarkeitskalender (C029–C033, C036; Nutzertrag 22.12.2026), Slice
-  C029.1 auf dem Zweig `codex/availability-calendar`.
+  ist mit dem Tag `v1.0.0` gesetzt (PR #274). Der öffentliche
+  Verfügbarkeitskalender (C029–C033, C036; Nutzertrag 22.12.2026) ist
+  vollständig umgesetzt: alle sieben Slices auf
+  `codex/availability-calendar`, ausgeliefert über
+  `codex/kompass-vereinfachen`.
 - Autoritierte Reihenfolge: `AGENTS.md` → `Lastenheft_Fotobox-Verwaltung_MVP.md`
   → `IMPLEMENTATION_PLAN.md` → Paritäts-Spezifikation.
 - Ein nummerierter Slice pro Arbeitsphase: RED-Test, Implementierung,
@@ -69,6 +71,20 @@ Stand: 22.12.2026. Ältere Chronik: `docs/changelog.md`.
   und `51028297364` (`8340a56`) – quality (inkl. `test:ops` mit
   Clean-Install-Stack und Restore), browser und images grün; die
   Stage-Auslieferung läuft automatisch über den Updater.
+- **Öffentlicher Verfügbarkeitskalender abgeschlossen (22.12.2026):**
+  C029.1 `97da2ad`, C029.2 `49814ab`, C031.1 `f6f1472`, C032.1 `6c89736`,
+  C033.1 `9ece04e` (WordPress-Shortcode und Embed-Code in den Settings),
+  C030.1 `e698ac1` (Outbox-Sync, Gatewaysnapshot mit Aufbewahrungsfenster,
+  öffentliche Route) und C036.1 `8833627` (Veraltungskennung,
+  Versions-Rücksprungsschutz, 60-Sekunden-Aktualisierung) – alle sieben
+  als Einzelcommits auf `codex/availability-calendar`, per Fast-Forward
+  nach `codex/kompass-vereinfachen` ausgeliefert. Dazu `dd389c8`:
+  pnpm-Override `domutils ^4.1.0` gegen GHSA-42h4-gpjh-8xhf in der
+  Mail-Parse-Kette (Audit-Gate war rot; kein Slice-Code).
+- **WK-12-Follow-up (offen):** Die durchsetzende Prüfung von Embed-Key und
+  Domain-Sperre an der öffentlichen Gateway-Route wurde in C030.1 bewusst
+  zurückgestellt (nicht Teil der Abnahme); ein kleines Ticket wartet auf
+  die Betreiber-Entscheidung.
 - **Letzter verifizierter Volllauf:** Run `51028297364` (SHA `8340a56`,
   `main`) – quality + browser + images success, 22.12.2026.
 
@@ -92,12 +108,9 @@ Stand: 22.12.2026. Ältere Chronik: `docs/changelog.md`.
 
 ## Nächste Schritte
 
-1. **Öffentlichen Verfügbarkeitskalender umsetzen** (C029–C033, C036;
-   Nutzertrag 22.12.2026): die Tickets C029.1–C036.1 sind auf dem Zweig
-   `codex/availability-calendar` registriert; in Umsetzung ist Slice
-   C029.1 (anonymisierte Verfügbarkeitsprojektion), inklusive
-   Einstellungsmöglichkeiten und Implementierungs-Code-Anzeige in den
-   App-Settings.
+1. **WK-12-Follow-up entscheiden:** Embed-Key- und Domain-Durchsetzung an
+   der öffentlichen Gateway-Route als kleines Ticket registrieren oder in
+   einen späteren Paritäts-Slice einziehen (Offen aus C030.1).
 2. **Steuer-Follow-up DOC-PRODUCT-01.5:** Betreiber-Auskunft zur
    Steuerberater-Bestätigung und Aufhebung der Gesamtrabatt-Sperre
    einholen und im Plan-Eintrag nachtragen.
