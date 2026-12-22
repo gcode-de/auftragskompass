@@ -1,12 +1,13 @@
 # Projektübergabe AuftragsKompass
 
-Stand: 21.12.2026. Ältere Chronik: `docs/changelog.md`.
+Stand: 22.12.2026. Ältere Chronik: `docs/changelog.md`.
 
 ## Arbeitsgrundlage
 
-- Branch `codex/kompass-vereinfachen`; `main` liegt bei `e5b6781`.
-  Der UX-Review `docs/ux-review-2026-12-19.md` (Nr. 36–48) ist als
-  Tickets DESIGN-84 bis 96 in `IMPLEMENTATION_PLAN.md` registriert.
+- `main` liegt bei `d175ca7`: der UX-Review Nr. 36–48 (DESIGN-84 bis 97)
+  ist vollständig gemergt (PR #273), das formale Release `v1.0.0` (C085)
+  ist gesetzt. Als Nächstes folgt der öffentliche Verfügbarkeitskalender
+  (C029–C033, C036; Nutzertrag 22.12.2026).
 - Autoritierte Reihenfolge: `AGENTS.md` → `Lastenheft_Fotobox-Verwaltung_MVP.md`
   → `IMPLEMENTATION_PLAN.md` → Paritäts-Spezifikation.
 - Ein nummerierter Slice pro Arbeitsphase: RED-Test, Implementierung,
@@ -58,33 +59,45 @@ Stand: 21.12.2026. Ältere Chronik: `docs/changelog.md`.
   entfernte Status-UI - der Look-Spec das Formular (`73865d9`), das
   Sign-in-Szenario die Segmente (`749f448`) - und folgen jetzt dem
   Menü.
-- **Letzter verifizierter Volllauf:** Run `50853215183` (SHA `749f448`)
-  – quality + browser success, 21.12.2026. UX-Review Nr. 36–48 damit
-  vollständig; DESIGN-85–97 liegen auf dem Branch vor `main`
-  (`e5b6781`), noch nicht gemergt.
+- **DESIGN-85 bis 97 gemergt (PR #273, 22.12.2026):** `main` = `d175ca7`,
+  alle 27 Commits als Einzelcommits erhalten; der UX-Review Nr. 36–48 ist
+  damit vollständig auf `main`.
+- **Release v1.0.0 (C085, 22.12.2026):** Tag `v1.0.0` auf dem
+  Release-Stand von `main`; Nachweis: Main-Lauf `51021080079`
+  (`d175ca7`) – quality (inkl. `test:ops` mit Clean-Install-Stack und
+  Restore), browser und images grün; die Stage-Auslieferung läuft
+  automatisch über den Updater.
+- **Letzter verifizierter Volllauf:** Run `51021080079` (SHA `d175ca7`,
+  `main`) – quality + browser + images success, 22.12.2026.
 
 ## Betrieb
 
 - Stage-Deployment läuft automatisch auf dem Host (Updater auf grüne
   `main`-Stände); keine manuelle Stage-Auslieferung.
-- `main` muss jederzeit releasbar und grün sein; der Branch trägt die
-  Umbauten, bis sie gemerged sind.
+- `main` muss jederzeit releasbar und grün sein; Arbeitszweige tragen
+  ihre Umbauten, bis sie gemerged sind (zuletzt PR #273).
 
 ## Offene Entscheidungen
 
 - **Nr. 41 (beschlossen 19.12.2026):** Logistik standardmäßig aus,
   Drucklayout-Freigaben, Galerie-Link und Website-Anfragen an; die
   Umsetzung fällt mit dem zuständigen Ticket.
-- Keine weiteren offenen Entscheidungen.
+- **Steuer-Follow-up DOC-PRODUCT-01.5 (offen):** Die anteilige
+  QW7-Verteilung des Gesamtrabatts ist implementiert; Betreiber-Auskunft
+  steht aus, ob eine Steuerberater-Bestätigung eingeholt wird bzw. nötig
+  ist und ob die Sperre „keine echten Rechnungen mit Gesamtrabatt"
+  aufgehoben wird. Das Ergebnis gehört in den Plan-Eintrag.
 
 ## Nächste Schritte
 
-1. **Branch nach main mergen:** DESIGN-85–97 sind CI-grün auf
-   `codex/kompass-vereinfachen`, aber noch nicht in `main` (`e5b6781`).
-   Kein offenes PR – der Merge ist ein bewusster Betreiber-Schritt
-   (Etappen-PR wie bei DESIGN-84 oder direkt), keine automatische Aktion.
-2. **Formales Release** bei Gelegenheit (siehe Plan; nicht Teil des
-   UX-Reviews).
+1. **Öffentlichen Verfügbarkeitskalender umsetzen** (C029–C033, C036;
+   Nutzertrag 22.12.2026 inkl. Einstellungsmöglichkeiten und
+   Implementierungs-Code-Anzeige in den App-Settings): Ticket-
+   Registrierung in `IMPLEMENTATION_PLAN.md`, dann Slice C029.1
+   (anonymisierte Verfügbarkeitsprojektion) auf eigenem Zweig.
+2. **Steuer-Follow-up DOC-PRODUCT-01.5:** Betreiber-Auskunft zur
+   Steuerberater-Bestätigung und Aufhebung der Gesamtrabatt-Sperre
+   einholen und im Plan-Eintrag nachtragen.
 
 ## Arbeitshinweise
 
