@@ -36,6 +36,7 @@ const defaults = {
   embedKey: '',
   embedKeyRevokedAt: null,
   version: 1,
+  embed: { gatewayOrigin: null, scriptUrl: null },
 };
 
 function stubFetcher(
@@ -53,21 +54,29 @@ function stubFetcher(
         embedKey: '',
         embedKeyRevokedAt: null,
         version: defaults.version + 1,
+        embed:
+          (overrides.settings as { embed?: unknown } | undefined)?.embed ??
+          defaults.embed,
       });
     }
     if (init?.method === 'POST') {
       const body = JSON.parse(String(init.body)) as { action: string };
+      const embed =
+        (overrides.settings as { embed?: unknown } | undefined)?.embed ??
+        defaults.embed;
       return Response.json(
         body.action === 'revoke'
           ? {
               embedKey: 'akw_0123456789abcdef',
               embedKeyRevokedAt: '2026-12-22T00:00:00.000Z',
               version: 3,
+              embed,
             }
           : {
               embedKey: 'akw_0123456789abcdef',
               embedKeyRevokedAt: null,
               version: 2,
+              embed,
             },
       );
     }
@@ -183,6 +192,8 @@ test('the widget key can be created and revoked', async () => {
       }) as HTMLButtonElement
     ).disabled,
   ).toBe(true);
+  // C033.1: the Code area warns about the revoked key.
+  expect(screen.getByText(/Die Kennung ist widerrufen/)).toBeTruthy();
 });
 
 test('a refused save keeps the draft and explains', async () => {
@@ -225,5 +236,97 @@ test('a failed load offers a retry', async () => {
   ).toBeTruthy();
   expect(
     screen.getByRole('button', { name: 'Widget-Einstellungen neu laden' }),
+  ).toBeTruthy();
+});
+
+// C033.1: the Code area (Muster FORM-05a) - the shortcode for WordPress and
+// the HTML-/Script-Block, with the deployment addresses or placeholders.
+test('the code area shows shortcode and HTML block with placeholders', async () => {
+  stubFetcher();
+  render(<AvailabilityWidgetPanel csrfToken="csrf-1" />);
+  await screen.findByLabelText('Darstellungsart');
+  expect(
+    (screen.getByLabelText('WordPress-Shortcode') as HTMLTextAreaElement).value,
+  ).toBe(
+    '[ak_availability_calendar script="https://www.example.invalid/availability-widget/availability-widget.js" endpoint="https://gateway.example.invalid/api/v1/public/availability" key=""]',
+  );
+  expect(
+    (screen.getByLabelText('HTML-/Script-Block') as HTMLTextAreaElement).value,
+  ).toBe(
+    [
+      '<ak-availability-calendar',
+      '  data-endpoint="https://gateway.example.invalid/api/v1/public/availability"></ak-availability-calendar>',
+      '<script type="module" src="https://www.example.invalid/availability-widget/availability-widget.js"></script>',
+    ].join('\n'),
+  );
+  // Unset deployment addresses stay visible placeholders; without a key the
+  // embedded calendar cannot load availability data.
+  expect(screen.getByText(/AK_GATEWAY_ORIGIN/)).toBeTruthy();
+  expect(screen.getByText(/Erzeuge zuerst eine Widget-Kennung/)).toBeTruthy();
+});
+
+test('configured addresses and a fresh key fill the embed code', async () => {
+  stubFetcher({
+    settings: {
+      ...defaults,
+      embed: {
+        gatewayOrigin: 'https://gateway.example.invalid',
+        scriptUrl: 'https://cdn.example.invalid/widget.js',
+      },
+      embedKey: 'akw_0123456789abcdef',
+    },
+  });
+  render(<AvailabilityWidgetPanel csrfToken="csrf-1" />);
+  await screen.findByLabelText('Darstellungsart');
+  expect(
+    (screen.getByLabelText('WordPress-Shortcode') as HTMLTextAreaElement).value,
+  ).toBe(
+    '[ak_availability_calendar script="https://cdn.example.invalid/widget.js" endpoint="https://gateway.example.invalid/api/v1/public/availability" key="akw_0123456789abcdef"]',
+  );
+  const html = (
+    screen.getByLabelText('HTML-/Script-Block') as HTMLTextAreaElement
+  ).value;
+  expect(html).toContain('data-embed-key="akw_0123456789abcdef"');
+  expect(html).toContain('src="https://cdn.example.invalid/widget.js"');
+  expect(screen.queryByText(/AK_GATEWAY_ORIGIN/)).toBeNull();
+  expect(screen.queryByText(/Erzeuge zuerst eine Widget-Kennung/)).toBeNull();
+});
+
+test('the copy buttons report the copied code', async () => {
+  const writeText = vi.fn(async () => undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  stubFetcher();
+  render(<AvailabilityWidgetPanel csrfToken="csrf-1" />);
+  await screen.findByLabelText('Darstellungsart');
+  fireEvent.click(screen.getByRole('button', { name: 'Shortcode kopieren' }));
+  expect(await screen.findByText('Code kopiert.')).toBeTruthy();
+  expect(writeText).toHaveBeenCalledWith(
+    expect.stringContaining('[ak_availability_calendar'),
+  );
+});
+
+test('copying explains a refusal without a working clipboard', async () => {
+  vi.stubGlobal('navigator', {
+    clipboard: { writeText: vi.fn(async () => Promise.reject(new Error())) },
+  });
+  stubFetcher();
+  render(<AvailabilityWidgetPanel csrfToken="csrf-1" />);
+  await screen.findByLabelText('Darstellungsart');
+  fireEvent.click(screen.getByRole('button', { name: 'HTML-Code kopieren' }));
+  expect(
+    await screen.findByText(
+      'Kopieren nicht möglich. Bitte den Code markieren.',
+    ),
+  ).toBeTruthy();
+  // Without any clipboard support the same explanation appears.
+  cleanup();
+  vi.stubGlobal('navigator', {});
+  render(<AvailabilityWidgetPanel csrfToken="csrf-1" />);
+  await screen.findByLabelText('Darstellungsart');
+  fireEvent.click(screen.getByRole('button', { name: 'Shortcode kopieren' }));
+  expect(
+    await screen.findByText(
+      'Kopieren nicht möglich. Bitte den Code markieren.',
+    ),
   ).toBeTruthy();
 });

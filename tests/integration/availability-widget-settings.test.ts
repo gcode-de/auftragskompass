@@ -94,6 +94,9 @@ const defaults = {
   allowedDomains: [],
 };
 
+/** C033.1: without deployment addresses the Code area stays placeholdered. */
+const noEmbed = { gatewayOrigin: null, scriptUrl: null };
+
 test('widget settings need a session and CSRF, start from the defaults and save with versioning', async () => {
   expect(
     (await app.inject('/api/v1/settings/availability-widget')).statusCode,
@@ -104,7 +107,13 @@ test('widget settings need a session and CSRF, start from the defaults and save 
     (
       await app.inject({ url: '/api/v1/settings/availability-widget', headers })
     ).json(),
-  ).toEqual({ ...defaults, embedKey: '', embedKeyRevokedAt: null, version: 0 });
+  ).toEqual({
+    ...defaults,
+    embedKey: '',
+    embedKeyRevokedAt: null,
+    version: 0,
+    embed: noEmbed,
+  });
   // A write without the CSRF token is refused.
   expect(
     (
@@ -142,6 +151,7 @@ test('widget settings need a session and CSRF, start from the defaults and save 
     embedKey: '',
     embedKeyRevokedAt: null,
     version: 1,
+    embed: noEmbed,
   });
   expect(
     (
@@ -152,6 +162,7 @@ test('widget settings need a session and CSRF, start from the defaults and save 
     embedKey: '',
     embedKeyRevokedAt: null,
     version: 1,
+    embed: noEmbed,
   });
   // The change is audited.
   expect(
@@ -403,4 +414,58 @@ test('a foreign tenant keeps its own row and non-administrators are refused', as
     (await failing.inject('/api/v1/settings/availability-widget')).statusCode,
   ).toBe(500);
   await failing.close();
+});
+
+test('the embed addresses answer from the deployment configuration', async () => {
+  // C033.1: a second app instance carries the deployment addresses; they ride
+  // along with every settings response so the Code area can render them.
+  const embed = {
+    gatewayOrigin: 'https://gateway.example.invalid',
+    scriptUrl:
+      'https://www.example.invalid/availability-widget/availability-widget.js',
+  };
+  const configured = Fastify();
+  await registerAuth(configured, pool, config);
+  registerAvailabilityWidgetRoutes(configured, pool, tenantId, { embed });
+  const login = await configured.inject({
+    method: 'POST',
+    url: '/auth/login',
+    headers: { origin: config.origin },
+    payload: { identifier: 'fictional.widget', password },
+  });
+  const cookie = login.cookies[0]!;
+  const headers = {
+    cookie: `${cookie.name}=${cookie.value}`,
+    origin: config.origin,
+  };
+  expect(
+    (
+      await configured.inject({
+        url: '/api/v1/settings/availability-widget',
+        headers,
+      })
+    ).json(),
+  ).toMatchObject({ embed });
+  const csrf = {
+    'x-csrf-token': (
+      await configured.inject({ url: '/auth/me', headers })
+    ).json().csrfToken,
+  };
+  // Reads move the shared row's version only through writes; save against
+  // the current one and check the response carries the addresses back.
+  const current = (
+    await configured.inject({
+      url: '/api/v1/settings/availability-widget',
+      headers,
+    })
+  ).json() as { version: number };
+  const saved = await configured.inject({
+    method: 'PUT',
+    url: '/api/v1/settings/availability-widget',
+    headers: { ...headers, ...csrf },
+    payload: { ...defaults, navigation: 'prev', version: current.version },
+  });
+  expect(saved.statusCode).toBe(200);
+  expect(saved.json()).toMatchObject({ embed });
+  await configured.close();
 });

@@ -1377,6 +1377,16 @@ time {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+/* C033.1: the Code area. Informational placeholder notes stay muted; the
+   embed code reads as code, not as prose. */
+.widget-embed-note {
+  color: var(--muted);
+}
+.widget-embed-code {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+  word-break: break-all;
+}
 .widget-error {
   color: var(--danger-ink);
 }

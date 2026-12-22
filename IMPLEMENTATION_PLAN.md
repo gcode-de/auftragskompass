@@ -85,7 +85,7 @@ Commit, sofortigem Push und CI-Verifikation.
       wirkt ohne Neubuild.
       **Abnahme:** Integration (Version, Mandant, Rechte, Domain-Prüfung),
       Komponenten (Vorschau, Validierung, Widerruf, Stufen-Labels/Legende), axe.
-- [ ] **C033.1 — `feat: add wordpress shortcode integration`** (C033; WK-01):
+- [x] **C033.1 — `feat: add wordpress shortcode integration`** (C033; WK-01):
       Minimales WordPress-Plugin (Shortcode und Script-Laden) und die
       Implementierungs-Code-Anzeige in den App-Settings: Code-Bereich mit
       Einbettcode für Shortcode/HTML-Script-Block und konfigurierbaren

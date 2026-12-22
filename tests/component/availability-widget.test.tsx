@@ -370,3 +370,15 @@ test('invalid data-settings fall back to the built-in defaults', async () => {
       .style.getPropertyValue('--ak-available'),
   ).toBe('');
 });
+
+test('the C033.1 embed attributes stay inert until the gateway wires them', async () => {
+  stubFetch();
+  // The embed code already carries the key and the gateway (WK-01); the
+  // element renders from its endpoint and ignores what it does not read yet.
+  const element = await mount({
+    'data-endpoint': ENDPOINT,
+    'data-embed-key': 'akw_0123456789abcdef',
+    'data-gateway': 'https://gateway.example.invalid',
+  });
+  expect(element.shadowRoot!.querySelectorAll('.ak-day')).toHaveLength(31);
+});

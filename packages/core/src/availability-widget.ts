@@ -6,6 +6,8 @@
 // the widget may run on. The embed key is a revocable, public identifier -
 // never a secret - that the gateway can check once it serves the widget
 // (C030.1). Colours may stay empty: the widget then keeps its theme colours.
+// C033.1 adds the Code area's embed addresses (WK-01, NF-18): they come from
+// the deployment environment and ride along with every settings answer.
 import type { Pool } from 'pg';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { sql } from 'drizzle-orm';
@@ -174,6 +176,38 @@ export type AvailabilityWidgetSettingsRow = AvailabilityWidgetSettings & {
   version: number;
 };
 
+/** C033.1: the Code area's embed addresses from the deployment configuration
+ *  (FORM-05a rules): the gateway stays a bare https origin, the widget script
+ *  URL may carry a path or a cache-version query (NF-18). Unset or unsafe
+ *  values stay null so the Code area shows visible placeholders. */
+export type AvailabilityWidgetEmbed = {
+  gatewayOrigin: string | null;
+  scriptUrl: string | null;
+};
+
+export function availabilityWidgetEmbedFromEnv(
+  env: NodeJS.ProcessEnv,
+): AvailabilityWidgetEmbed {
+  const https = (value: string | undefined, origin: boolean) => {
+    try {
+      const url = new URL(value ?? '');
+      if (url.protocol !== 'https:' || url.username || url.password)
+        return null;
+      return origin
+        ? url.pathname === '/' && !url.search && !url.hash
+          ? url.origin
+          : null
+        : url.href;
+    } catch {
+      return null;
+    }
+  };
+  return {
+    gatewayOrigin: https(env.AK_GATEWAY_ORIGIN, true),
+    scriptUrl: https(env.AK_AVAILABILITY_WIDGET_URL, false),
+  };
+}
+
 type ReviewedSql = {
   execute: (query: ReturnType<typeof sql>) => Promise<unknown>;
 };
@@ -244,6 +278,15 @@ const writeSchema = {
     version: { type: 'integer', minimum: 0 },
   },
 };
+const embedSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['gatewayOrigin', 'scriptUrl'],
+  properties: {
+    gatewayOrigin: { type: ['string', 'null'] },
+    scriptUrl: { type: ['string', 'null'] },
+  },
+} as const;
 const responseSchema = {
   ...settingsSchema,
   required: [
@@ -251,12 +294,14 @@ const responseSchema = {
     'embedKey',
     'embedKeyRevokedAt',
     'version',
+    'embed',
   ],
   properties: {
     ...settingsSchema.properties,
     embedKey: { type: 'string' },
     embedKeyRevokedAt: { type: ['string', 'null'] },
     version: { type: 'integer', minimum: 0 },
+    embed: embedSchema,
   },
 };
 
@@ -264,9 +309,13 @@ export function registerAvailabilityWidgetRoutes(
   app: FastifyInstance,
   pool: Pool,
   tenantId: string,
-  options: { now?: () => Date } = {},
+  options: { now?: () => Date; embed?: AvailabilityWidgetEmbed } = {},
 ) {
   const now = options.now ?? (() => new Date());
+  // C033.1: the Code area's addresses ride along with every settings answer
+  // so the panel can render the embed code without a second request.
+  const embed = options.embed ?? { gatewayOrigin: null, scriptUrl: null };
+  const withEmbed = (row: AvailabilityWidgetSettingsRow) => ({ ...row, embed });
   app.get('/api/v1/settings/availability-widget', async (request, reply) => {
     if (!request.authSession)
       return reply.code(401).send({ error: 'unauthorized' });
@@ -274,7 +323,7 @@ export function registerAvailabilityWidgetRoutes(
       return await database(pool).transaction(async (tx) => {
         await lockTenant(tx, tenantId);
         await requireAdministrator(tx, tenantId, request.authSession!.userId);
-        return availabilityWidgetSettings(tx, tenantId);
+        return withEmbed(await availabilityWidgetSettings(tx, tenantId));
       });
     } catch (error) {
       return failure(error, reply);
@@ -314,7 +363,7 @@ export function registerAvailabilityWidgetRoutes(
             request.authSession!.userId,
             null,
           );
-          return availabilityWidgetSettings(tx, tenantId);
+          return withEmbed(await availabilityWidgetSettings(tx, tenantId));
         });
       } catch (error) {
         return failure(error, reply);
@@ -387,7 +436,7 @@ export function registerAvailabilityWidgetRoutes(
               null,
             );
           }
-          return availabilityWidgetSettings(tx, tenantId);
+          return withEmbed(await availabilityWidgetSettings(tx, tenantId));
         });
       } catch (error) {
         return failure(error, reply);

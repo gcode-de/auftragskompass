@@ -16,6 +16,8 @@ type WidgetMeta = {
   embedKey: string;
   embedKeyRevokedAt: string | null;
   version: number;
+  /** C033.1: the Code area's deployment addresses; null stays a placeholder. */
+  embed: { gatewayOrigin: string | null; scriptUrl: string | null };
 };
 
 const MODES: Array<[WidgetSettings['mode'], string]> = [
@@ -51,11 +53,13 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
     embedKey: '',
     embedKeyRevokedAt: null,
     version: 0,
+    embed: { gatewayOrigin: null, scriptUrl: null },
   });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState(false);
+  const [copied, setCopied] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -70,6 +74,7 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
           embedKey: value.embedKey,
           embedKeyRevokedAt: value.embedKeyRevokedAt,
           version: value.version,
+          embed: value.embed,
         });
         setDomainsText(value.allowedDomains.join(', '));
         setDraft({
@@ -123,6 +128,22 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
   const emptyLabels = draft
     ? WIDGET_LEVELS.filter((level) => !draft.levels[level].label.trim())
     : [];
+
+  // C033.1: the Code area (FORM-05a pattern). Unconfigured deployment
+  // addresses stay visible example.invalid placeholders until the operator
+  // sets them; the key comes from the revocable widget identifier.
+  const gateway = meta.embed.gatewayOrigin ?? 'https://gateway.example.invalid';
+  const script =
+    meta.embed.scriptUrl ??
+    'https://www.example.invalid/availability-widget/availability-widget.js';
+  const endpoint = `${gateway}/api/v1/public/availability`;
+  const shortcode = `[ak_availability_calendar script="${script}" endpoint="${endpoint}" key="${meta.embedKey}"]`;
+  const htmlBlock = [
+    '<ak-availability-calendar',
+    ...(meta.embedKey ? [`  data-embed-key="${meta.embedKey}"`] : []),
+    `  data-endpoint="${endpoint}"></ak-availability-calendar>`,
+    `<script type="module" src="${script}"></script>`,
+  ].join('\n');
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -196,6 +217,17 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
     setMessage('');
     setError(false);
     setReloadKey((key) => key + 1);
+  }
+
+  // C033.1: copy the embed code; a missing or refusing clipboard explains
+  // itself instead of failing silently (FORM-05a pattern).
+  function copyCode(text: string) {
+    const failed = () =>
+      setCopied('Kopieren nicht möglich. Bitte den Code markieren.');
+    if (!('clipboard' in navigator)) return failed();
+    void navigator.clipboard
+      .writeText(text)
+      .then(() => setCopied('Code kopiert.'), failed);
   }
 
   return (
@@ -388,6 +420,77 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
                   </button>
                 </span>
               </div>
+
+              <h3 className="widget-section">Einbettcode</h3>
+              <p>
+                Füge diesen Code auf Deiner Webseite ein, wo der Kalender
+                erscheinen soll. In WordPress kommt der Shortcode in einen
+                Beitrag oder einen HTML-Block und lädt das Widget-Skript mit
+                Cache-Versionierung; der HTML-Block bindet dasselbe Widget
+                direkt ein.
+              </p>
+              {(!meta.embed.gatewayOrigin || !meta.embed.scriptUrl) && (
+                <p className="field-hint widget-embed-note">
+                  Die Adressen von Gateway und Widget sind noch nicht
+                  eingerichtet (AK_GATEWAY_ORIGIN, AK_AVAILABILITY_WIDGET_URL).
+                  Ersetze die example.invalid-Adressen vor dem Einbinden.
+                </p>
+              )}
+              {!meta.embedKey && (
+                <p className="field-hint widget-error">
+                  Erzeuge zuerst eine Widget-Kennung, damit der Kalender
+                  Verfügbarkeit laden kann.
+                </p>
+              )}
+              {meta.embedKeyRevokedAt && (
+                <p className="field-hint widget-error">
+                  Die Kennung ist widerrufen. Erzeuge eine neue Kennung, bevor
+                  der Kalender eingebettet wird.
+                </p>
+              )}
+              <div className="field">
+                <label htmlFor="availability-widget-shortcode">
+                  WordPress-Shortcode
+                </label>
+                <textarea
+                  id="availability-widget-shortcode"
+                  className="widget-embed-code"
+                  readOnly
+                  rows={3}
+                  spellCheck={false}
+                  value={shortcode}
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+                <button
+                  className="secondary-action"
+                  type="button"
+                  onClick={() => copyCode(shortcode)}
+                >
+                  Shortcode kopieren
+                </button>
+              </div>
+              <div className="field">
+                <label htmlFor="availability-widget-html">
+                  HTML-/Script-Block
+                </label>
+                <textarea
+                  id="availability-widget-html"
+                  className="widget-embed-code"
+                  readOnly
+                  rows={5}
+                  spellCheck={false}
+                  value={htmlBlock}
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+                <button
+                  className="secondary-action"
+                  type="button"
+                  onClick={() => copyCode(htmlBlock)}
+                >
+                  HTML-Code kopieren
+                </button>
+              </div>
+              <p role="status">{copied}</p>
 
               <button
                 className="primary-action"
