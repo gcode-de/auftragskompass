@@ -193,6 +193,8 @@ importers:
         specifier: 8.23.0
         version: 8.23.0
 
+  apps/availability-widget: {}
+
   apps/gateway:
     dependencies:
       '@auftragskompass/core':

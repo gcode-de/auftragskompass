@@ -1,0 +1,231 @@
+import { afterEach, expect, test, vi } from 'vitest';
+// C031.1: the embeddable availability calendar widget. Everything here is
+// synthetic; importing the entry registers the custom element (WK-01).
+import '../../apps/availability-widget/src/index.js';
+
+type Level = 'available' | 'one_left' | 'on_request' | 'booked';
+type Day = { date: string; freeUnits: number; level: Level };
+type Snapshot = {
+  generatedAt: string;
+  timeZone: string;
+  horizonDays: number;
+  days: Day[];
+};
+
+// December 2026 and January 2027, cycling through all four levels (WK-05).
+const CYCLE: Level[] = ['available', 'one_left', 'on_request', 'booked'];
+function snapshot(): Snapshot {
+  const days: Day[] = [];
+  for (const [month, count] of [
+    ['2026-12', 31],
+    ['2027-01', 31],
+  ] as const)
+    for (let day = 1; day <= count; day++) {
+      const level = CYCLE[(day - 1) % 4]!;
+      days.push({
+        date: `${month}-${String(day).padStart(2, '0')}`,
+        freeUnits: level === 'available' ? 3 : level === 'one_left' ? 1 : 0,
+        level,
+      });
+    }
+  return {
+    generatedAt: '2026-12-01T09:00:00.000Z',
+    timeZone: 'Europe/Berlin',
+    horizonDays: 62,
+    days,
+  };
+}
+
+const ENDPOINT = 'https://gateway.example.invalid/api/v1/public/availability';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.body.replaceChildren();
+});
+
+function stubFetch(snapshotValue: Snapshot | 'error' = snapshot()) {
+  const fetcher = vi.fn(async () =>
+    snapshotValue === 'error'
+      ? new Response('x', { status: 500 })
+      : Response.json(snapshotValue),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  return fetcher;
+}
+
+async function mount(attrs: Record<string, string> = {}): Promise<HTMLElement> {
+  const element = document.createElement('ak-availability-calendar');
+  for (const [key, value] of Object.entries(attrs))
+    element.setAttribute(key, value);
+  document.body.append(element);
+  await vi.waitFor(() => {
+    const state = element.shadowRoot?.querySelector('[data-state]');
+    if (!state || state.getAttribute('data-state') === 'loading')
+      throw new Error('widget not ready');
+  });
+  return element;
+}
+
+test('the month view shows every day with its level and a legend', async () => {
+  stubFetch();
+  const element = await mount({ 'data-endpoint': ENDPOINT });
+  const root = element.shadowRoot!;
+  // December 2026 has 31 days; leading blanks are not day buttons.
+  const days = Array.from(root.querySelectorAll<HTMLButtonElement>('.ak-day'));
+  expect(days).toHaveLength(31);
+  expect(root.querySelector('.ak-month-title')!.textContent).toContain(
+    'Dezember 2026',
+  );
+  // Day 1 cycles to "available" and names the date and the level.
+  expect(days[0]!.getAttribute('aria-label')).toContain('1. Dezember 2026');
+  expect(days[0]!.getAttribute('aria-label')).toContain('Verfügbar');
+  // The legend names all four display levels (WK-05).
+  const legend = root.querySelector('.ak-legend')!;
+  for (const label of [
+    'Verfügbar',
+    'Nur noch eine Fotobox verfügbar',
+    'Auf Anfrage',
+    'Ausgebucht',
+  ])
+    expect(legend.textContent).toContain(label);
+});
+
+test('the month view navigates to the next month inside the horizon', async () => {
+  stubFetch();
+  const element = await mount({ 'data-endpoint': ENDPOINT });
+  const root = element.shadowRoot!;
+  root.querySelector<HTMLButtonElement>('.ak-next')!.click();
+  expect(root.querySelector('.ak-month-title')!.textContent).toContain(
+    'Januar 2027',
+  );
+  expect(root.querySelectorAll('.ak-day')).toHaveLength(31);
+  // The first month has no earlier month to show.
+  root.querySelector<HTMLButtonElement>('.ak-prev')!.click();
+  expect(root.querySelector('.ak-month-title')!.textContent).toContain(
+    'Dezember 2026',
+  );
+});
+
+test('arrow keys move the day focus within the month', async () => {
+  stubFetch();
+  const element = await mount({ 'data-endpoint': ENDPOINT });
+  const root = element.shadowRoot!;
+  const grid = root.querySelector('.ak-grid')!;
+  const days = Array.from(root.querySelectorAll<HTMLButtonElement>('.ak-day'));
+  // Exactly one day starts in the tab order (roving tabindex).
+  expect(days.filter((day) => day.tabIndex === 0)).toHaveLength(1);
+  days[0]!.focus();
+  grid.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+  );
+  expect(days[1]!.tabIndex).toBe(0);
+  expect(days[0]!.tabIndex).toBe(-1);
+  grid.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+  );
+  expect(days[8]!.tabIndex).toBe(0);
+});
+
+test('the compact mode answers a chosen date from the snapshot', async () => {
+  stubFetch();
+  const element = await mount({
+    'data-endpoint': ENDPOINT,
+    mode: 'compact',
+  });
+  const root = element.shadowRoot!;
+  const input = root.querySelector<HTMLInputElement>('input[type="date"]')!;
+  expect(input).toBeTruthy();
+  // December 4, 2026 cycles to "booked".
+  input.value = '2026-12-04';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  expect(root.querySelector('[role="status"]')!.textContent).toContain(
+    'Ausgebucht',
+  );
+  // A day outside the snapshot says so instead of guessing.
+  input.value = '2027-06-01';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  expect(root.querySelector('[role="status"]')!.textContent).toMatch(/keine/i);
+});
+
+test('the widget announces loading before the data arrives', async () => {
+  stubFetch();
+  const element = document.createElement('ak-availability-calendar');
+  element.setAttribute('data-endpoint', ENDPOINT);
+  document.body.append(element);
+  expect(element.shadowRoot!.textContent).toContain('wird geladen');
+  await vi.waitFor(() => {
+    expect(
+      element.shadowRoot!.querySelector('[data-state="ready"]'),
+    ).toBeTruthy();
+  });
+});
+
+test('a failed load offers a retry that recovers', async () => {
+  let fail = true;
+  const fetcher = vi.fn(async () =>
+    fail ? new Response('x', { status: 500 }) : Response.json(snapshot()),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  const element = await mount({ 'data-endpoint': ENDPOINT });
+  const root = element.shadowRoot!;
+  expect(root.textContent).toContain('nicht geladen werden');
+  fail = false;
+  root.querySelector<HTMLButtonElement>('.ak-retry')!.click();
+  await vi.waitFor(() => {
+    expect(root.querySelector('[data-state="ready"]')).toBeTruthy();
+  });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(root.querySelectorAll('.ak-day')).toHaveLength(31);
+});
+
+test('the inquiry link appears only when configured', async () => {
+  stubFetch();
+  const without = await mount({ 'data-endpoint': ENDPOINT });
+  expect(without.shadowRoot!.querySelector('.ak-inquiry')).toBeNull();
+  const element = await mount({
+    'data-endpoint': ENDPOINT,
+    'inquiry-url': 'https://website.example.invalid/anfrage',
+  });
+  const link =
+    element.shadowRoot!.querySelector<HTMLAnchorElement>('.ak-inquiry')!;
+  expect(link.getAttribute('href')).toBe(
+    'https://website.example.invalid/anfrage',
+  );
+  expect(link.textContent).toContain('Anfrage stellen');
+});
+
+test('switching the mode re-renders the widget', async () => {
+  stubFetch();
+  const element = await mount({ 'data-endpoint': ENDPOINT });
+  expect(element.shadowRoot!.querySelector('.ak-month')).toBeTruthy();
+  element.setAttribute('mode', 'compact');
+  expect(element.shadowRoot!.querySelector('input[type="date"]')).toBeTruthy();
+});
+
+test('changing the endpoint reloads the snapshot', async () => {
+  const fetcher = stubFetch();
+  const element = await mount({ 'data-endpoint': ENDPOINT });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  element.setAttribute('data-endpoint', ENDPOINT + '?v=2');
+  await vi.waitFor(() => {
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+});
+
+test('the theme attribute is handled by CSS without a re-render', async () => {
+  stubFetch();
+  const element = await mount({ 'data-endpoint': ENDPOINT });
+  const title = element.shadowRoot!.querySelector('.ak-month-title')!;
+  element.setAttribute('theme', 'dark');
+  expect(element.getAttribute('theme')).toBe('dark');
+  expect(element.shadowRoot!.querySelector('.ak-month-title')).toBe(title);
+});
+
+test('the widget without an endpoint explains that no data is available', () => {
+  stubFetch();
+  const element = document.createElement('ak-availability-calendar');
+  document.body.append(element);
+  expect(element.shadowRoot!.textContent).toContain(
+    'Keine Verfügbarkeitsdaten',
+  );
+});

@@ -60,7 +60,7 @@ Commit, sofortigem Push und CI-Verifikation.
       **Abnahme:** Vertragstests (Signatur, falscher Zweck, Replay,
       Mandant), Integration (Netzfehler, Wiederholung, Duplikat, Reihen-
       folge, Quittierung, begrenzte Aufbewahrung), Outbox-Idempotenz.
-- [ ] **C031.1 — `feat: render the embeddable availability widget`** (C031;
+- [x] **C031.1 — `feat: render the embeddable availability widget`** (C031;
       Betreiberwunsch 22.12.2026): Eigenständige, minimale und
       leichtgewichtige JavaScript-Datei als Web Component (WK-01), die über
       ein HTML-Snippet in die bestehende Website eingebunden wird und mit der
