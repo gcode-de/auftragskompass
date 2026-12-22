@@ -43,6 +43,14 @@ export const WIDGET_STYLES = `
 }
 .ak-status { margin: 0; color: var(--ak-muted); font-size: 0.875rem; }
 .ak-error { color: var(--ak-booked); font-weight: 600; }
+/* C036.1: the stale mark sits above the stand - present, but calm; the
+   inquiry link below stays the alternative. */
+.ak-stale {
+  margin: 0 0 0.6rem;
+  color: var(--ak-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
 .ak-retry {
   margin-top: 0.6rem;
   min-height: 40px;

@@ -290,6 +290,28 @@ test('the newest snapshot wins in push order', async () => {
   expect(row!.sequence).toBe(2);
 });
 
+test('a late older sequence never rolls the snapshot back', async () => {
+  // C036.1: pushes may cross on the wire. The older push is confirmed, but
+  // the served snapshot stays the newer version.
+  const newer = snapshot('2030-11-02T10:00:00.000Z');
+  expect(
+    (await signedPush({ sequence: 2, snapshot: newer }).post()).statusCode,
+  ).toBe(200);
+  const late = signedPush({
+    sequence: 1,
+    snapshot: snapshot('2030-11-02T09:00:00.000Z'),
+  });
+  const response = await late.post();
+  expect(response.statusCode).toBe(200);
+  expect(receipt(response.json())?.payload).toEqual({
+    requestId: late.messageId,
+    sequence: 1,
+  });
+  expect((await serve()).json()).toEqual(newer);
+  const [row] = await stored();
+  expect(row!.sequence).toBe(2);
+});
+
 test('an expired snapshot is not served and the next push replaces it', async () => {
   await signedPush({ sequence: 1, snapshot: snapshot() }).post();
   // WK-17: once the window passed, the public route no longer serves it.

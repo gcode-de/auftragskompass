@@ -92,7 +92,7 @@ Commit, sofortigem Push und CI-Verifikation.
       Adressen (Muster FORM-05a); Mehrfacheinbindung und Cache-Versionierung.
       **Abnahme:** WordPress-Integrationsfixture, Widget-Tests, Komponenten-
       tests für den Code-Bereich.
-- [ ] **C036.1 — `feat: degrade safely when availability is stale`** (C036; WK-16, NF-19):
+- [x] **C036.1 — `feat: degrade safely when availability is stale`** (C036; WK-16, NF-19):
       Der öffentliche Stand wird als möglicherweise veraltet gekennzeichnet,
       wenn die Synchronisation stockt; keine feste Zusage bei Störung,
       verständliche Alternativen; Snapshot-Versionen verhindern Rücksprünge;

@@ -49,6 +49,9 @@ async function openPage(
   page: import('@playwright/test').Page,
   mode: string | null,
   settings?: object | string,
+  // C036.1: the degradation tests steer the gateway themselves (offline,
+  // delayed, out of order); the default answers with the fixed snapshot.
+  gateway?: (route: import('@playwright/test').Route) => Promise<unknown>,
 ) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -86,12 +89,15 @@ async function openPage(
       });
     return route.fulfill({ status: 404, body: '' });
   });
-  await page.route(availabilityOrigin + '/**', (route) =>
-    route.fulfill({
-      contentType: 'application/json',
-      headers: { 'access-control-allow-origin': origin },
-      body: JSON.stringify(snapshot()),
-    }),
+  await page.route(
+    availabilityOrigin + '/**',
+    gateway ??
+      ((route) =>
+        route.fulfill({
+          contentType: 'application/json',
+          headers: { 'access-control-allow-origin': origin },
+          body: JSON.stringify(snapshot()),
+        })),
   );
   await page.goto(origin);
   await expect(page.locator('ak-availability-calendar')).toBeVisible();
@@ -285,4 +291,105 @@ test('the data-settings attribute chooses the compact mode and survives junk', a
   await expect(
     page.getByText('Verfügbar', { exact: true }).first(),
   ).toBeVisible();
+});
+
+// C036.1: safe degradation while availability is stale (WK-16, NF-19). The
+// gateway goes offline or answers late, and the widget must never turn an
+// unverifiable stand into a firm promise.
+
+test('offers an alternative when the gateway is offline at load', async ({
+  page,
+}) => {
+  const errors = await openPage(page, null, undefined, (route) =>
+    route.fulfill({ status: 503, body: '' }),
+  );
+  // WK-16: no firm promise without a current stand - the widget says so,
+  // offers the retry, and the inquiry stays as the understandable
+  // alternative.
+  await expect(
+    page.getByText('Die Verfügbarkeit konnte nicht geladen werden.'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Erneut laden' }),
+  ).toBeVisible();
+  await expect(page.locator('.ak-day')).toHaveCount(0);
+  await expect(page.locator('.ak-inquiry')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('marks the stand as possibly stale when refreshes stop arriving', async ({
+  page,
+}) => {
+  // The fake clock lets the test live through the 60 second window.
+  await page.clock.install({ time: new Date('2026-12-22T10:00:00Z') });
+  let online = true;
+  const errors = await openPage(page, null, undefined, async (route) =>
+    online
+      ? route.fulfill({
+          contentType: 'application/json',
+          headers: { 'access-control-allow-origin': origin },
+          body: JSON.stringify(snapshot()),
+        })
+      : route.fulfill({ status: 503, body: '' }),
+  );
+  await expect(page.locator('.ak-day')).toHaveCount(31);
+  await expect(page.locator('.ak-stale')).toHaveCount(0);
+  online = false;
+  // Two 30 s pulls fail; the second one passes the 60 second window.
+  await page.clock.runFor(60_000);
+  await expect(page.locator('.ak-stale')).toBeVisible();
+  await expect(page.locator('.ak-stale')).toContainText(
+    'möglicherweise veraltet',
+  );
+  // The last stand stays on screen and the inquiry is the alternative.
+  await expect(page.locator('.ak-day')).toHaveCount(31);
+  await expect(page.locator('.ak-inquiry')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('refuses a late snapshot that rolls the version back', async ({
+  page,
+}) => {
+  // The first pull answers slowly with an older stand; the second pull
+  // (triggered by the endpoint change) is fast and newer. The slow, older
+  // answer lands last and must not win.
+  const older = {
+    ...snapshot(),
+    generatedAt: '2026-11-01T09:00:00.000Z',
+    days: Array.from({ length: 30 }, (_, index) => ({
+      date: `2026-11-${String(index + 1).padStart(2, '0')}`,
+      freeUnits: 0,
+      level: 'booked' as Level,
+    })),
+  };
+  const errors = await openPage(page, null, undefined, async (route) => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.has('fast')) {
+      // The late answer travels for 700 ms - past the newer render.
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      return route.fulfill({
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': origin },
+        body: JSON.stringify(older),
+      });
+    }
+    return route.fulfill({
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': origin },
+      body: JSON.stringify(snapshot()),
+    });
+  });
+  // Switch while the slow, older pull is still travelling.
+  await page.evaluate((url) => {
+    document
+      .querySelector('ak-availability-calendar')!
+      .setAttribute('data-endpoint', url);
+  }, `${endpoint}?fast=1`);
+  await expect(page.locator('.ak-month-title')).toContainText('Dezember 2026');
+  await expect(page.locator('.ak-day')).toHaveCount(31);
+  // The delayed, older answer arrives last and must not roll the stand back.
+  await page.waitForTimeout(1000);
+  await expect(page.locator('.ak-month-title')).toContainText('Dezember 2026');
+  await expect(page.getByText('November 2026')).toHaveCount(0);
+  expect(errors).toEqual([]);
 });

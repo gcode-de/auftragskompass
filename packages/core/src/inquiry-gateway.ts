@@ -32,7 +32,7 @@ import { database } from './database.js';
 import { registerPortalGateway } from './portal-gateway.js';
 import type { StorageAdapter } from './storage.js';
 import { gatewayAvailability, gatewayForms } from './gateway-schema.js';
-import { lte } from 'drizzle-orm';
+import { lte, sql } from 'drizzle-orm';
 import type { AvailabilitySnapshot } from './availability.js';
 import {
   inquiryFormSettingsSchema,
@@ -653,6 +653,9 @@ export async function createInquiryGateway(options: Options) {
           .onConflictDoUpdate({
             target: gatewayAvailability.tenantId,
             set: { sequence, snapshot, receivedAt: at, expiresAt },
+            // C036.1: pushes may cross on the wire; an older sequence is
+            // confirmed but never rolls the served snapshot back.
+            setWhere: sql`${gatewayAvailability.sequence} < ${sequence}`,
           })
           .returning({ sequence: gatewayAvailability.sequence });
         return stored.length;

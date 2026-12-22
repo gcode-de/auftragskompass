@@ -30,6 +30,13 @@ const ARROW_DELTAS: Record<string, number> = {
   ArrowUp: -7,
 };
 
+// C036.1: NF-19 keeps the public availability fresh within a minute; the
+// 30 s pull reaches that even with the core's 30 s sync cycle. Refreshes
+// missing the 60 s window mark the shown stand as possibly stale (the
+// gateway decision: Aktualisierung binnen 60 Sekunden, sonst veraltet).
+const REFRESH_INTERVAL_MS = 30_000;
+const STALE_AFTER_MS = 60_000;
+
 type Status = 'idle' | 'loading' | 'ready' | 'error';
 
 let instances = 0;
@@ -50,12 +57,25 @@ export class AvailabilityCalendar extends HTMLElement {
   #widget: HTMLDivElement | null = null;
   #dateId = `ak-date-${(instances += 1)}`;
   #settings: WidgetSettings = DEFAULT_WIDGET_SETTINGS;
+  // C036.1: refresh timer, the last successful pull and the generation time
+  // of the shown stand (the version the widget never rolls back below).
+  #timer: ReturnType<typeof setTimeout> | null = null;
+  #lastSuccessAt: number | null = null;
+  #lastGeneratedMs: number | null = null;
+  // The stale mark as the DOM last showed it; the refresh skip logic
+  // compares against this, not against the load start.
+  #renderedStale: boolean | null = null;
 
   connectedCallback(): void {
     if (!this.shadowRoot) this.attachShadow({ mode: 'open' });
     this.#settings = this.#readSettings();
     this.#renderShell();
     void this.#load();
+  }
+
+  disconnectedCallback(): void {
+    // C036.1: a removed widget must not keep polling in the background.
+    this.#clearTimer();
   }
 
   attributeChangedCallback(name: string): void {
@@ -96,12 +116,20 @@ export class AvailabilityCalendar extends HTMLElement {
   async #load(): Promise<void> {
     const endpoint = this.getAttribute('data-endpoint') ?? '';
     if (!endpoint) {
+      this.#clearTimer();
       this.#status = 'idle';
       this.#render();
       return;
     }
-    this.#status = 'loading';
-    this.#render();
+    // C036.1: a background refresh keeps the shown stand on screen; only the
+    // first load swaps the widget into its loading state.
+    const first = this.#snapshot === null;
+    const statusBefore = this.#status;
+    if (first) {
+      this.#status = 'loading';
+      this.#render();
+    }
+    let adopted = false;
     try {
       const response = await fetch(endpoint, {
         headers: { accept: 'application/json' },
@@ -109,13 +137,67 @@ export class AvailabilityCalendar extends HTMLElement {
       if (!response.ok) throw new Error('load');
       const snapshot = parseSnapshot(await response.json());
       if (!snapshot) throw new Error('shape');
-      this.#snapshot = snapshot;
-      this.#monthIndex = 0;
+      adopted = this.#adopt(snapshot);
+      this.#lastSuccessAt = Date.now();
       this.#status = 'ready';
     } catch {
-      this.#status = 'error';
+      // C036.1/WK-16: a failed refresh keeps the last stand; only the first
+      // load may swap into the error state.
+      if (first) this.#status = 'error';
     }
-    this.#render();
+    // Re-render only when something really changed or the stale mark differs
+    // from what the DOM shows, so a healthy pull never steals focus and a
+    // dark gateway never wipes the stand.
+    if (
+      first ||
+      adopted ||
+      this.#status !== statusBefore ||
+      this.#isStale() !== this.#renderedStale
+    )
+      this.#render();
+    this.#scheduleRefresh();
+  }
+
+  /** C036.1: snapshot versions never roll back - a late, older answer is
+   * refused while the shown stand stays (gateway decision on version
+   * order). An unparseable generation time cannot be compared, so it is
+   * adopted without setting the floor. */
+  #adopt(snapshot: AvailabilitySnapshot): boolean {
+    const generated = Date.parse(snapshot.generatedAt);
+    if (
+      this.#lastGeneratedMs !== null &&
+      !Number.isNaN(generated) &&
+      generated < this.#lastGeneratedMs
+    )
+      return false;
+    const first = this.#snapshot === null;
+    this.#snapshot = snapshot;
+    if (!Number.isNaN(generated)) this.#lastGeneratedMs = generated;
+    if (first) this.#monthIndex = 0;
+    return true;
+  }
+
+  /** C036.1: the shown stand is possibly stale once refreshes miss the 60 s
+   * window (WK-16); the widget then marks it instead of promising it. */
+  #isStale(): boolean {
+    return (
+      this.#snapshot !== null &&
+      this.#lastSuccessAt !== null &&
+      Date.now() - this.#lastSuccessAt >= STALE_AFTER_MS
+    );
+  }
+
+  #scheduleRefresh(): void {
+    this.#clearTimer();
+    this.#timer = setTimeout(() => {
+      this.#timer = null;
+      void this.#load();
+    }, REFRESH_INTERVAL_MS);
+  }
+
+  #clearTimer(): void {
+    if (this.#timer !== null) clearTimeout(this.#timer);
+    this.#timer = null;
   }
 
   #renderShell(): void {
@@ -136,7 +218,11 @@ export class AvailabilityCalendar extends HTMLElement {
     if (!widget) return;
     // C032.1: the configured branding becomes custom properties on the widget.
     this.#applyStyle();
+    const stale = this.#isStale();
+    this.#renderedStale = stale;
     widget.setAttribute('data-state', this.#status);
+    // C036.1: the programmatic stale mark beside the visible state line.
+    widget.setAttribute('data-stale', String(stale));
     widget.setAttribute(
       'aria-busy',
       this.#status === 'loading' ? 'true' : 'false',
@@ -154,12 +240,19 @@ export class AvailabilityCalendar extends HTMLElement {
         ),
         this.#retryButton(),
       );
+      // C036.1/WK-16: the inquiry is the understandable alternative while
+      // the gateway is unreachable - no firm promise without a current stand.
+      const inquiry = this.#inquiryLink();
+      if (inquiry) widget.append(inquiry);
       return;
     }
     if (this.#status === 'idle' || !this.#snapshot) {
       widget.append(this.#statusLine('Keine Verfügbarkeitsdaten vorhanden.'));
       return;
     }
+    // C036.1: the stand is marked as possibly stale before it can be read
+    // as a promise (WK-16).
+    if (stale) widget.append(this.#staleLine());
     widget.append(
       this.#mode() === 'compact' ? this.#renderCompact() : this.#renderMonth(),
     );
@@ -180,6 +273,15 @@ export class AvailabilityCalendar extends HTMLElement {
     line.className = error ? 'ak-status ak-error' : 'ak-status';
     line.setAttribute('role', 'status');
     line.textContent = text;
+    return line;
+  }
+
+  /** C036.1: the calm, visible stale mark above the shown stand. */
+  #staleLine(): HTMLParagraphElement {
+    const line = document.createElement('p');
+    line.className = 'ak-stale';
+    line.setAttribute('role', 'status');
+    line.textContent = 'Der angezeigte Stand ist möglicherweise veraltet.';
     return line;
   }
 

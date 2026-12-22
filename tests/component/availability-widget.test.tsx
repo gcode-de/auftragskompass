@@ -382,3 +382,121 @@ test('the C033.1 embed attributes stay inert until the gateway wires them', asyn
   });
   expect(element.shadowRoot!.querySelectorAll('.ak-day')).toHaveLength(31);
 });
+
+// C036.1: safe degradation while availability is stale (WK-16, NF-19). The
+// widget pulls on a timer inside the 60 second window, marks the shown stand
+// as possibly stale once refreshes miss it, and never rolls the version back.
+
+test('refreshes the snapshot on a timer inside the 60 second window', async () => {
+  vi.useFakeTimers();
+  try {
+    const fetcher = stubFetch();
+    const element = document.createElement('ak-availability-calendar');
+    element.setAttribute('data-endpoint', ENDPOINT);
+    document.body.append(element);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    // NF-19: the periodic pull keeps the public stand inside the minute.
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('marks the shown stand as possibly stale once refreshes miss it', async () => {
+  vi.useFakeTimers();
+  try {
+    const fetcher = stubFetch();
+    const element = document.createElement('ak-availability-calendar');
+    element.setAttribute('data-endpoint', ENDPOINT);
+    element.setAttribute(
+      'inquiry-url',
+      'https://website.example.invalid/anfrage',
+    );
+    document.body.append(element);
+    await vi.advanceTimersByTimeAsync(0);
+    const root = element.shadowRoot!;
+    expect(root.querySelector('.ak-stale')).toBeNull();
+    // The gateway goes dark; the widget keeps the last stand on screen.
+    fetcher.mockImplementation(async () => new Response('x', { status: 500 }));
+    await vi.advanceTimersByTimeAsync(30_000);
+    // Inside the 60 second window the stand stays unmarked.
+    expect(root.querySelector('.ak-stale')).toBeNull();
+    expect(root.querySelectorAll('.ak-day')).toHaveLength(31);
+    await vi.advanceTimersByTimeAsync(30_000);
+    // WK-16: the stand is marked as possibly stale and the inquiry stays as
+    // the understandable alternative - no firm promise from a dark gateway.
+    expect(root.querySelector('.ak-stale')!.textContent).toContain(
+      'möglicherweise veraltet',
+    );
+    expect(root.querySelector('[data-state]')!.getAttribute('data-stale')).toBe(
+      'true',
+    );
+    expect(root.querySelector('.ak-inquiry')).not.toBeNull();
+    expect(root.querySelectorAll('.ak-day')).toHaveLength(31);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('refuses a late snapshot that rolls the version back and adopts a newer one', async () => {
+  vi.useFakeTimers();
+  try {
+    const current = snapshot(); // December 2026, generated 2026-12-01
+    // The late answer is older in generation time and shows November only.
+    const late: Snapshot = {
+      ...current,
+      generatedAt: '2026-11-01T09:00:00.000Z',
+      days: Array.from({ length: 30 }, (_, index) => ({
+        date: `2026-11-${String(index + 1).padStart(2, '0')}`,
+        freeUnits: 0,
+        level: 'booked' as Level,
+      })),
+    };
+    // The fresh answer keeps December but books the first day.
+    const fresh: Snapshot = {
+      ...current,
+      generatedAt: '2026-12-02T09:00:00.000Z',
+      days: current.days.map((day, index) =>
+        index === 0 ? { ...day, level: 'booked' as Level, freeUnits: 0 } : day,
+      ),
+    };
+    let call = 0;
+    const responses = [current, late, fresh];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json(responses[call++] ?? fresh)),
+    );
+    const element = document.createElement('ak-availability-calendar');
+    element.setAttribute('data-endpoint', ENDPOINT);
+    document.body.append(element);
+    await vi.advanceTimersByTimeAsync(0);
+    const root = element.shadowRoot!;
+    expect(root.querySelector('.ak-month-title')!.textContent).toContain(
+      'Dezember 2026',
+    );
+    // A late answer with an older generation time is refused (C036.1).
+    element.setAttribute('data-endpoint', `${ENDPOINT}?late=1`);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(root.querySelector('.ak-month-title')!.textContent).toContain(
+      'Dezember 2026',
+    );
+    expect(root.querySelectorAll('.ak-day')).toHaveLength(31);
+    // An answer with a newer generation time is adopted.
+    element.setAttribute('data-endpoint', `${ENDPOINT}?fresh=1`);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(
+      root
+        .querySelector<HTMLButtonElement>('.ak-day')!
+        .getAttribute('aria-label'),
+    ).toContain('Ausgebucht');
+    expect(root.querySelector('.ak-month-title')!.textContent).toContain(
+      'Dezember 2026',
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
