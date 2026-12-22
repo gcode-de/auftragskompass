@@ -6,6 +6,79 @@
 
 **Neue Session:** Zuerst die [Projektübergabe mit Funktionsstand und Skill-Vorgaben](docs/handoff.md) lesen und den tatsächlichen Repository-/Betriebsstand verifizieren.
 
+## Nutzertrag 22.12.2026 (Öffentlicher Verfügbarkeitskalender: C029–C033, C036)
+
+Betreiberwunsch 22.12.2026: den öffentlichen Verfügbarkeitskalender
+(Lastenheft 6.21, WK-01 bis WK-18) umsetzen, inklusive
+Einstellungsmöglichkeiten und Implementierungs-Code-Anzeige in den
+App-Settings. Grundlagen: der signierte Gateway-Vertrag
+(`docs/gateway-protocol.md`), die Anfrage-Gateway-Doku
+(`docs/inquiry-gateway.md`), das Publish- und Code-Bereich-Muster aus
+FORM-02/FORM-05 und das Einstellungsbereich-Muster der Kalender-Abos.
+Nur anonymisierte Daten gehen ausgehend nach außen (WK-15); der lokale
+Kern bleibt für Reservierungen maßgeblich (WK-18); eine neue Anfrage-
+Strecke entsteht nicht – das bestehende Anfrage-Widget (WK-07 bis
+WK-11) wird verlinkt, nicht dupliziert. Jedes Ticket ist ein Slice mit
+RED-Test, vollen Gates, Changed-Code-Coverage ≥ 80 %, Conventional
+Commit, sofortigem Push und CI-Verifikation.
+
+- [ ] **C029.1 — `feat: project anonymized availability snapshots`** (C029, lokal):
+      Abgeleitete, anonymisierte Verfügbarkeitsprojektion je Tag und Box aus
+      Ressourcen (FB1/FB2-Einheiten), Reservierungen, Vormerkungen und den
+      konfigurierten Vor-/Nachlaufzeiten; konfigurierbare Statusregeln, welche
+      Eventstatus (Anfrage, Option, Gebucht, Blockierung, Annullierung) die
+      öffentliche Verfügbarkeit mindern (WK-03, WK-04). Anzeigestufen mindestens
+      „verfügbar“, „nur noch eine Fotobox verfügbar“, „auf Anfrage“ und
+      „ausgebucht“ (WK-05). Keine Kundennamen, Orte, Auftragsarten, internen
+      Notizen oder Buchungsdetails (WK-06). Eigener Einstellungsbereich
+      „Verfügbarkeit“ mit Regeln und Pufferzeiten; Änderungen auditiert.
+      **Abnahme:** Unit (Tagesgrenzen, Puffer, Statusregeln, Ausstufung),
+      Integration (Migration, Version, Mandant, Rechte), Datenschutztest, dass
+      die Projektion keine personenbezogenen Daten enthält; Komponenten-
+      tests für den Einstellungsbereich (Zählvertrag anpassen).
+- [ ] **C030.1 — `feat: synchronize availability through the outbox`** (C030):
+      Signierte Übertragung der Projektion vom Kern zum Gateway über Outbox-
+      Jobs (neuer Zweck, z. B. `availability.push`), idempotent mit stabiler
+      operationId, Quittierung, Wiederholung mit Backoff, Crash-Recovery und
+      sichtbaren endgültigen Fehlern; das Gateway speichert Snapshots
+      zeitlich begrenzt (WK-17) und stellt sie über eine öffentliche,
+      schreibgeschützte Route für das Widget bereit. Kein ungeschützter
+      eingehender Zugriff auf das lokale Verwaltungsnetz (WK-15).
+      **Abnahme:** Vertragstests (Signatur, falscher Zweck, Replay,
+      Mandant), Integration (Netzfehler, Wiederholung, Duplikat, Reihen-
+      folge, Quittierung, begrenzte Aufbewahrung), Outbox-Idempotenz.
+- [ ] **C031.1 — `feat: render the embeddable availability widget`** (C031):
+      Responsiver Monatskalender als Web Component (WK-01, WK-13: Monats-
+      ansicht plus kompakte Datumsprüfung als zwei Darstellungsvarianten),
+      Anzeigestufen nach WK-05, Tastaturbedienung, Mobilansicht ohne
+      Seitenneuladen (WK-14), Theme- und Browser-Isolation; Verknüpfung zur
+      bestehenden Anfrage ohne neuen Anfrage-Weg.
+      **Abnahme:** Komponenten- und Browser-Tests mit axe bei 320/390/1280 in
+      beiden Themes, visuelle Snapshots, kein personenbezogener Inhalt im
+      Markup.
+- [ ] **C032.1 — `feat: configure widget branding and labels`** (C032; WK-02, WK-12):
+      Farben, Schrift, Abstände, Rundungen, Legende und Texte ohne
+      Programmänderung konfigurierbar, mit Live-Vorschau (Muster FORM-01);
+      erlaubte Einbettungsdomains und widerrufbare Widget-Kennungen ohne
+      Geheimnisse; unsichere CSS-/HTML-Werte werden abgewehrt; die Konfiguration
+      wirkt ohne Neubuild.
+      **Abnahme:** Integration (Version, Mandant, Rechte, Domain-Prüfung),
+      Komponenten (Vorschau, Validierung, Widerruf), axe.
+- [ ] **C033.1 — `feat: add wordpress shortcode integration`** (C033; WK-01):
+      Minimales WordPress-Plugin (Shortcode und Script-Laden) und die
+      Implementierungs-Code-Anzeige in den App-Settings: Code-Bereich mit
+      Einbettcode für Shortcode/HTML-Script-Block und konfigurierbaren
+      Adressen (Muster FORM-05a); Mehrfacheinbindung und Cache-Versionierung.
+      **Abnahme:** WordPress-Integrationsfixture, Widget-Tests, Komponenten-
+      tests für den Code-Bereich.
+- [ ] **C036.1 — `feat: degrade safely when availability is stale`** (C036; WK-16, NF-19):
+      Der öffentliche Stand wird als möglicherweise veraltet gekennzeichnet,
+      wenn die Synchronisation stockt; keine feste Zusage bei Störung,
+      verständliche Alternativen; Snapshot-Versionen verhindern Rücksprünge;
+      Aktualisierung binnen 60 Sekunden im Normalbetrieb.
+      **Abnahme:** E2E (Gateway offline, verspätete Snapshots, Race-Condition),
+      Aktualitätsanzeige im Widget, Test für die 60-Sekunden-Frist.
+
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
 - [x] DESIGN-97 (Status kompakt im Überblick) – Nutzerwunsch 21.12.2026:

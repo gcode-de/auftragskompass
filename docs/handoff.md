@@ -91,10 +91,11 @@ Stand: 22.12.2026. Ältere Chronik: `docs/changelog.md`.
 ## Nächste Schritte
 
 1. **Öffentlichen Verfügbarkeitskalender umsetzen** (C029–C033, C036;
-   Nutzertrag 22.12.2026 inkl. Einstellungsmöglichkeiten und
-   Implementierungs-Code-Anzeige in den App-Settings): Ticket-
-   Registrierung in `IMPLEMENTATION_PLAN.md`, dann Slice C029.1
-   (anonymisierte Verfügbarkeitsprojektion) auf eigenem Zweig.
+   Nutzertrag 22.12.2026): die Tickets C029.1–C036.1 sind auf dem Zweig
+   `codex/availability-calendar` registriert; in Umsetzung ist Slice
+   C029.1 (anonymisierte Verfügbarkeitsprojektion), inklusive
+   Einstellungsmöglichkeiten und Implementierungs-Code-Anzeige in den
+   App-Settings.
 2. **Steuer-Follow-up DOC-PRODUCT-01.5:** Betreiber-Auskunft zur
    Steuerberater-Bestätigung und Aufhebung der Gesamtrabatt-Sperre
    einholen und im Plan-Eintrag nachtragen.
