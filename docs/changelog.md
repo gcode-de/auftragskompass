@@ -1,7 +1,34 @@
 # Änderungschronik AuftragsKompass
 
-Archivierte Stand-Abschnitte aus docs/handoff.md (bis 19.12.2026).
-Der aktuelle Stand steht in docs/handoff.md.
+Archivierte Stand-Abschnitte aus docs/handoff.md (bis 19.12.2026) und
+Release-Markierungen. Der aktuelle Stand steht in docs/handoff.md.
+
+## Release v1.0.0, 22.12.2026 (erste produktionsreife Version, C085)
+
+- **`main` = `d175ca7`:** PR #273 hat die 27 Commits aus
+  `codex/kompass-vereinfachen` als Merge-Commit übernommen (UX-Review
+  Nr. 37–48 als DESIGN-85 bis 97: Eventakte-Überblick, Status-Segmente
+  und das kompakte Status-Menü, Seitenleisten-Karten nach Phase,
+  abschaltbare Module, schlanker Eventkopf, Eventfilter, Leerzustände,
+  mobile Aufgabenliste, deutscher Locale in den Look-Tests,
+  Komponenten-Splits, Übergabe als Stand – plus die E2E-Anpassungen ans
+  Status-Menü und die Entfernung der Deferred-List-Hinweiszeile).
+- **Nachweis:** CI-Lauf `51021080079` auf `d175ca7` – quality (komplette
+  Suite inkl. `test:ops` mit Clean-Install-Stack und Restore) und
+  browser (volle Chromium-Suite) grün; das images-Job veröffentlicht
+  `runtime-<sha>`/`admin-<sha>` für `main`. Versionierter Tag `v1.0.0`
+  auf dem Release-Stand von `main`.
+- **Auslieferung:** Der automatische Updater zieht grüne `main`-Stände
+  allein in den Testbetrieb (genau ein Updateweg); die Host-Verifikation
+  (drei gesunde Container, OCI-Revision, Checkpoint-SHA-256) notiert der
+  Betreiberabgleich.
+- **Damit erledigt:** Das formale Release (C085); der UX-Review Nr. 36–48
+  liegt vollständig auf `main`.
+- **Offen bleibt:** IMAP-Posteingang (C040–C042), Online-Verträge und
+  Fragebögen (M5), der öffentliche Verfügbarkeitskalender (C029–C033,
+  C036 – als Nächstes in Umsetzung), TASKS-06, das Steuer-Follow-up zu
+  DOC-PRODUCT-01.5 und die vom Betreiber ausgeklammerten Aufgaben-
+  Einträge (C067–C070, C072).
 
 ## Aktueller Stand, 19.12.2026 (Aufteilungs-Slices DESIGN-82 und 83)
 
