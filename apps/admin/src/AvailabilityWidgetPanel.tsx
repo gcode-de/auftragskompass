@@ -160,10 +160,7 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
         },
         body: JSON.stringify({
           ...draft,
-          allowedDomains: domainsText
-            .split(',')
-            .map((domain) => domain.trim())
-            .filter(Boolean),
+          allowedDomains: domainsText.split(',').map(hostname).filter(Boolean),
           version: meta.version,
         }),
       });
@@ -381,7 +378,7 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
                 label="Erlaubte Domains"
                 value={domainsText}
                 maxLength={2000}
-                hint="Kommagetrennt, zum Beispiel: fotobox-beispiel.de, www.beispiel.de"
+                hint="Kommagetrennt, mit und ohne www, zum Beispiel: fotobox-beispiel.de, www.fotobox-beispiel.de. Leer erlaubt jede Website."
                 onChange={setDomainsText}
               />
               <div className="widget-key">
@@ -397,8 +394,9 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
                   <p className="muted">Noch keine Kennung erzeugt.</p>
                 )}
                 <p className="field-hint">
-                  Die Kennung ist öffentlich, kein Geheimnis. Ihr Widerruf
-                  stoppt den Bezug der Verfügbarkeit für diese Einbindung.
+                  Ohne gültige Kennung zeigt der Kalender nichts. Ein Widerruf
+                  oder eine neue Kennung stoppt bisherige Einbindungen innerhalb
+                  weniger Minuten.
                 </p>
                 <span className="widget-key-actions">
                   <button
@@ -506,6 +504,15 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
       ) : null}
     </section>
   );
+}
+
+/** AVAIL-05: a pasted website address counts as its domain. */
+function hostname(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/[/?#:].*$/, '');
 }
 
 function Select<T extends string>({

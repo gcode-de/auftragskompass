@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 function stubFetch(snapshotValue: Snapshot | 'error' = snapshot()) {
-  const fetcher = vi.fn(async () =>
+  const fetcher = vi.fn<typeof fetch>(async () =>
     snapshotValue === 'error'
       ? new Response('x', { status: 500 })
       : Response.json(snapshotValue),
@@ -407,16 +407,16 @@ test('invalid data-settings fall back to the built-in defaults', async () => {
   ).toBe('');
 });
 
-test('the C033.1 embed attributes stay inert until the gateway wires them', async () => {
-  stubFetch();
-  // The embed code already carries the key and the gateway (WK-01); the
-  // element renders from its endpoint and ignores what it does not read yet.
-  const element = await mount({
-    'data-endpoint': ENDPOINT,
+test('the embed key travels with every request beside other parameters', async () => {
+  const fetcher = stubFetch();
+  await mount({
+    'data-endpoint': ENDPOINT + '?v=2',
     'data-embed-key': 'akw_0123456789abcdef',
-    'data-gateway': 'https://gateway.example.invalid',
   });
-  expect(element.shadowRoot!.querySelectorAll('.ak-day')).toHaveLength(31);
+  expect(fetcher).toHaveBeenCalledWith(
+    ENDPOINT + '?v=2&key=akw_0123456789abcdef',
+    expect.anything(),
+  );
 });
 
 // C036.1: safe degradation while availability is stale (WK-16, NF-19). The

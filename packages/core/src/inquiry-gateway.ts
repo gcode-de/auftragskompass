@@ -247,6 +247,17 @@ function isAvailabilitySnapshot(value: unknown): value is AvailabilitySnapshot {
   });
 }
 
+/** AVAIL-05: an empty list allows every website; a missing Origin is no
+ *  foreign website, because browsers always send it across origins. */
+function embeddingAllowed(domains: string[], origin: string | undefined) {
+  if (!domains.length || origin === undefined) return true;
+  try {
+    return domains.includes(new URL(origin).hostname);
+  } catch {
+    return false;
+  }
+}
+
 export async function createInquiryGateway(options: Options) {
   const now = options.now ?? (() => new Date());
   if (
@@ -386,11 +397,8 @@ export async function createInquiryGateway(options: Options) {
       if (origin !== undefined)
         return reply.code(403).send({ error: 'forbidden' });
     } else if (request.routeOptions.url === '/api/v1/public/availability') {
-      // C030.1: the availability snapshot is fully public and anonymized
-      // (WK-06), so this read-only route answers any embedding origin; the
-      // operator restricts where the widget runs in the widget settings.
-      if (origin !== undefined)
-        reply.header('access-control-allow-origin', String(origin));
+      // AVAIL-05: the route itself checks the published key and domains and
+      // only then allows the embedding origin to read the answer.
     } else if (origin !== undefined) {
       if (typeof origin !== 'string' || !origins.has(origin))
         return reply.code(403).send({ error: 'forbidden' });
@@ -694,27 +702,50 @@ export async function createInquiryGateway(options: Options) {
   // the projection anonymized (WK-06).
   // AVAIL-03: ageSeconds is how long the core has been silent, measured by this
   // clock alone, so a visitor's wrong clock cannot hide or invent an outage.
-  app.get('/api/v1/public/availability', async (_request, reply) => {
-    const { rows } = await pool.query<{
-      snapshot: AvailabilitySnapshot;
-      widget: AvailabilityWidgetPublication | null;
-      received_at: Date;
-    }>(
-      `SELECT snapshot, widget, received_at FROM ak_gateway_availability
+  // AVAIL-05: the key can be revoked and the domains keep other websites from
+  // showing the calendar. Neither is a secret: the projection stays anonymized
+  // because it is public (WK-06).
+  app.get<{ Querystring: { key?: string } }>(
+    '/api/v1/public/availability',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: { key: { type: 'string', maxLength: 64 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { rows } = await pool.query<{
+        snapshot: AvailabilitySnapshot;
+        widget: AvailabilityWidgetPublication | null;
+        received_at: Date;
+      }>(
+        `SELECT snapshot, widget, received_at FROM ak_gateway_availability
         WHERE tenant_id = $1 AND expires_at > now()`,
-      [tenantId],
-    );
-    const [row] = rows;
-    if (!row) return reply.code(404).send({ error: 'not_found' });
-    return {
-      ...row.snapshot,
-      ageSeconds: Math.max(
-        0,
-        Math.floor((now().getTime() - row.received_at.getTime()) / 1000),
-      ),
-      ...(row.widget ? { widget: row.widget.settings } : {}),
-    };
-  });
+        [tenantId],
+      );
+      const [row] = rows;
+      if (!row) return reply.code(404).send({ error: 'not_found' });
+      const { origin } = request.headers;
+      if (
+        !row.widget?.embedKey ||
+        request.query.key !== row.widget.embedKey ||
+        !embeddingAllowed(row.widget.allowedDomains, origin)
+      )
+        return reply.code(403).send({ error: 'forbidden' });
+      if (origin !== undefined)
+        reply.header('access-control-allow-origin', origin);
+      return {
+        ...row.snapshot,
+        ageSeconds: Math.max(
+          0,
+          Math.floor((now().getTime() - row.received_at.getTime()) / 1000),
+        ),
+        widget: row.widget.settings,
+      };
+    },
+  );
   // PORTAL-01: customer links published by the core.
   registerPortalGateway(app, {
     pool,

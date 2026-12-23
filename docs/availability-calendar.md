@@ -62,3 +62,19 @@ Pushes ohne `widget` aus einer älteren Kernversion nimmt das Gateway an.
 - „Nicht verfügbar“ und „Annulliert“ geben ihre Reservierungen frei (RE-10) und
   belegen ohne Reservierung nichts.
 - Inaktive und archivierte Fotoboxen gehören nicht zum Bestand.
+
+## Kennung und Domains (AVAIL-05)
+
+`GET /api/v1/public/availability?key=…` prüft am Gateway:
+
+| Fall | Antwort |
+| --- | --- |
+| gültige Kennung, Domain erlaubt oder Liste leer | 200 |
+| Kennung fehlt, falsch, widerrufen oder nie erzeugt | 403 |
+| Website nicht in der Domainliste | 403, ohne CORS-Freigabe |
+| noch kein oder ein abgelaufener Stand | 404 |
+
+Verglichen wird der genaue Hostname; `www` ist ein eigener Eintrag. Die
+Domainliste begrenzt Einbindungen im Browser. Geheim sind weder Kennung noch
+Verfügbarkeit: Direkte Abrufe ohne `Origin` brauchen nur die Kennung.
+Ein Widerruf wirkt mit dem nächsten Push, in der Regel nach 30 Sekunden.

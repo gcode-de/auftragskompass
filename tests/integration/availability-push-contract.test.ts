@@ -14,6 +14,7 @@ import {
   type GatewayMessage,
 } from '../../packages/core/src/gateway-message.js';
 import { createInquiryGateway } from '../../packages/core/src/inquiry-gateway.js';
+import { availabilityWidgetSettingsDrafts } from '../../packages/core/src/availability-widget.js';
 import type { FastifyInstance } from 'fastify';
 
 // C030.1: the availability projection travels to the gateway as a signed
@@ -92,6 +93,14 @@ const snapshot = (generatedAt = '2030-11-02T09:59:00.000Z'): Snapshot => ({
   ],
 });
 
+const embedKey = 'akw_0123456789abcdef';
+const widget = (
+  changes: { embedKey?: string | null; allowedDomains?: string[] } = {},
+) => {
+  const { allowedDomains, ...settings } = availabilityWidgetSettingsDrafts;
+  return { embedKey, allowedDomains, settings, ...changes };
+};
+
 /** One signed availability push; the caller keeps the message id for the receipt. */
 function signedPush(
   payload: Record<string, unknown>,
@@ -134,8 +143,8 @@ const receipt = (body: unknown) =>
     keys: [gateway],
     now: epoch,
   }) as GatewayMessage | null;
-const serve = (headers: Record<string, string> = {}) =>
-  app.inject({ url: '/api/v1/public/availability', headers });
+const serve = (headers: Record<string, string> = {}, key = embedKey) =>
+  app.inject({ url: '/api/v1/public/availability?key=' + key, headers });
 const stored = async () =>
   (
     await pool.query(
@@ -145,7 +154,11 @@ const stored = async () =>
 
 test('the gateway accepts a signed availability push and serves the snapshot read-only', async () => {
   const snap = snapshot();
-  const { messageId, post } = signedPush({ sequence: 1, snapshot: snap });
+  const { messageId, post } = signedPush({
+    sequence: 1,
+    snapshot: snap,
+    widget: widget(),
+  });
   const response = await post();
   expect(response.statusCode).toBe(200);
   // The receipt names the request and the stored sequence.
@@ -156,7 +169,11 @@ test('the gateway accepts a signed availability push and serves the snapshot rea
   // The public route serves exactly the snapshot shape the widget reads.
   const served = await serve();
   expect(served.statusCode).toBe(200);
-  expect(served.json()).toEqual({ ...snap, ageSeconds: 0 });
+  expect(served.json()).toEqual({
+    ...snap,
+    ageSeconds: 0,
+    widget: widget().settings,
+  });
   // WK-17: the row is stored only for the retention window (24 h here).
   const [row] = await stored();
   expect(row!.sequence).toBe(1);
@@ -165,12 +182,59 @@ test('the gateway accepts a signed availability push and serves the snapshot rea
   expect(kept).toBeLessThanOrEqual(24 * 3600 * 1000);
 });
 
-test('the read-only route answers any embedding origin', async () => {
-  await signedPush({ sequence: 1, snapshot: snapshot() }).post();
-  const response = await serve({ origin });
-  expect(response.headers['access-control-allow-origin']).toBe(origin);
-  // Without an Origin header (plain fetch) the route still answers.
+test('only the valid embed key opens the calendar', async () => {
+  await signedPush({
+    sequence: 1,
+    snapshot: snapshot(),
+    widget: widget(),
+  }).post();
   expect((await serve()).statusCode).toBe(200);
+  for (const key of ['', 'akw_ffffffffffffffff', 'x'.repeat(65)])
+    expect((await serve({}, key)).statusCode).toBeGreaterThanOrEqual(400);
+  expect(
+    (await app.inject({ url: '/api/v1/public/availability' })).statusCode,
+  ).toBe(403);
+  // Revoked, never created, or a core that did not send any widget document.
+  for (const [sequence, extra] of [
+    [2, { widget: widget({ embedKey: null }) }],
+    [3, {}],
+  ] as const) {
+    await signedPush({ sequence, snapshot: snapshot(), ...extra }).post();
+    expect((await serve()).statusCode).toBe(403);
+    expect((await serve({}, 'null')).statusCode).toBe(403);
+  }
+});
+
+test('the allowed domains decide which website may read the calendar', async () => {
+  const from = (value: string) => serve({ origin: value });
+  // Without a list every website may embed it.
+  await signedPush({
+    sequence: 1,
+    snapshot: snapshot(),
+    widget: widget(),
+  }).post();
+  expect((await from(origin)).headers['access-control-allow-origin']).toBe(
+    origin,
+  );
+  await signedPush({
+    sequence: 2,
+    snapshot: snapshot(),
+    widget: widget({ allowedDomains: ['fotobox-beispiel.invalid'] }),
+  }).post();
+  const allowed = await from(origin);
+  expect(allowed.statusCode).toBe(200);
+  expect(allowed.headers['access-control-allow-origin']).toBe(origin);
+  expect(allowed.headers.vary).toContain('Origin');
+  for (const foreign of [
+    'https://fremd.invalid',
+    'https://fotobox-beispiel.invalid.fremd.invalid',
+    'https://www.fotobox-beispiel.invalid',
+    'null',
+  ]) {
+    const refused = await from(foreign);
+    expect(refused.statusCode).toBe(403);
+    expect(refused.headers['access-control-allow-origin']).toBeUndefined();
+  }
 });
 
 test('tampered, misaddressed or wrongly typed messages are rejected', async () => {
@@ -287,12 +351,24 @@ test('the newest snapshot wins in push order', async () => {
   const first = snapshot('2030-11-02T09:00:00.000Z'),
     second = snapshot('2030-11-02T10:00:00.000Z');
   expect(
-    (await signedPush({ sequence: 1, snapshot: first }).post()).statusCode,
+    (
+      await signedPush({
+        sequence: 1,
+        snapshot: first,
+        widget: widget(),
+      }).post()
+    ).statusCode,
   ).toBe(200);
   expect(
-    (await signedPush({ sequence: 2, snapshot: second }).post()).statusCode,
+    (
+      await signedPush({
+        sequence: 2,
+        snapshot: second,
+        widget: widget(),
+      }).post()
+    ).statusCode,
   ).toBe(200);
-  expect((await serve()).json()).toEqual({ ...second, ageSeconds: 0 });
+  expect((await serve()).json()).toMatchObject(second);
   const [row] = await stored();
   expect(row!.sequence).toBe(2);
 });
@@ -302,7 +378,13 @@ test('a late older sequence never rolls the snapshot back', async () => {
   // the served snapshot stays the newer version.
   const newer = snapshot('2030-11-02T10:00:00.000Z');
   expect(
-    (await signedPush({ sequence: 2, snapshot: newer }).post()).statusCode,
+    (
+      await signedPush({
+        sequence: 2,
+        snapshot: newer,
+        widget: widget(),
+      }).post()
+    ).statusCode,
   ).toBe(200);
   const late = signedPush({
     sequence: 1,
@@ -314,13 +396,17 @@ test('a late older sequence never rolls the snapshot back', async () => {
     requestId: late.messageId,
     sequence: 1,
   });
-  expect((await serve()).json()).toEqual({ ...newer, ageSeconds: 0 });
+  expect((await serve()).json()).toMatchObject(newer);
   const [row] = await stored();
   expect(row!.sequence).toBe(2);
 });
 
 test('the answer tells how long the core has been silent', async () => {
-  await signedPush({ sequence: 1, snapshot: snapshot() }).post();
+  await signedPush({
+    sequence: 1,
+    snapshot: snapshot(),
+    widget: widget(),
+  }).post();
   await pool.query(
     "UPDATE ak_gateway_availability SET received_at = received_at - interval '20 minutes'",
   );
@@ -328,7 +414,11 @@ test('the answer tells how long the core has been silent', async () => {
 });
 
 test('an expired snapshot is not served and the next push replaces it', async () => {
-  await signedPush({ sequence: 1, snapshot: snapshot() }).post();
+  await signedPush({
+    sequence: 1,
+    snapshot: snapshot(),
+    widget: widget(),
+  }).post();
   // WK-17: once the window passed, the public route no longer serves it.
   // The retention window is anchored at received_at, so both move back.
   await pool.query(
@@ -343,6 +433,7 @@ test('an expired snapshot is not served and the next push replaces it', async ()
       await signedPush({
         sequence: 2,
         snapshot: snapshot('2030-11-02T10:00:00.000Z'),
+        widget: widget(),
       }).post()
     ).statusCode,
   ).toBe(200);

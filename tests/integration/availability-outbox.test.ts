@@ -12,7 +12,10 @@ import { migrateGateway } from '../../packages/core/src/gateway-operations.js';
 import { createInquiryGateway } from '../../packages/core/src/inquiry-gateway.js';
 import type { GatewayKey } from '../../packages/core/src/gateway-message.js';
 import type { AvailabilitySnapshot } from '../../packages/core/src/availability.js';
-import { availabilityWidgetPublication } from '../../packages/core/src/availability-widget.js';
+import {
+  availabilityWidgetPublication,
+  availabilityWidgetSettingsDrafts,
+} from '../../packages/core/src/availability-widget.js';
 import {
   availabilityPushRetryDelaySeconds,
   deliverAvailabilityPush,
@@ -100,6 +103,16 @@ const snapshot = (
     { date: '2026-12-24', freeUnits: 0, level: 'booked' },
   ],
 });
+
+const embedKey = 'akw_0123456789abcdef';
+const publication = () => {
+  const { allowedDomains, ...settings } = availabilityWidgetSettingsDrafts;
+  return { embedKey, allowedDomains, settings };
+};
+const serve = () =>
+  gatewayApp.inject({
+    url: '/api/v1/public/availability?key=' + embedKey,
+  });
 
 const sync = () => ({
   origin: gatewayOrigin,
@@ -195,7 +208,7 @@ test('the first snapshot becomes one push; identical content is not queued twice
 
 test('an unchanged stand is confirmed again, so a quiet week never expires', async () => {
   gatewayFetch();
-  await enqueueAvailabilityPush(pool, tenantId, snapshot());
+  await enqueueAvailabilityPush(pool, tenantId, snapshot(), publication());
   await deliverAvailabilityPush(pool, tenantId, sync());
   // Almost a day without any change: the gateway's copy is about to expire.
   await gatewayPool.query(
@@ -205,11 +218,11 @@ test('an unchanged stand is confirmed again, so a quiet week never expires', asy
   await pool.query(
     "UPDATE availability_push_outbox SET delivered_at = now() - interval '3 minutes'",
   );
-  expect(await enqueueAvailabilityPush(pool, tenantId, snapshot())).toBe(2);
+  expect(
+    await enqueueAvailabilityPush(pool, tenantId, snapshot(), publication()),
+  ).toBe(2);
   await deliverAvailabilityPush(pool, tenantId, sync());
-  const served = (
-    await gatewayApp.inject({ url: '/api/v1/public/availability' })
-  ).json() as { ageSeconds: number };
+  const served = (await serve()).json() as { ageSeconds: number };
   expect(served.ageSeconds).toBeLessThan(60);
   const { rows: kept } = await gatewayPool.query<{ hours: number }>(
     `SELECT extract(epoch FROM expires_at - now())::int / 3600 AS hours
@@ -231,12 +244,12 @@ test('saved widget settings reach the public answer as their own push', async ()
     return queued;
   };
   const served = async () =>
-    (
-      await gatewayApp.inject({ url: '/api/v1/public/availability' })
-    ).json() as { widget: { levels: { available: { label: string } } } };
-  // Without saved settings the defaults travel, never the key or the domains.
+    (await serve()).json() as {
+      widget: { levels: { available: { label: string } } };
+    };
+  // Without a saved key nothing is public yet.
   expect(await publish()).toBe(1);
-  expect((await served()).widget.levels.available.label).toBe('Verfügbar');
+  expect((await serve()).statusCode).toBe(403);
   expect(await publish()).toBeNull();
   const { settings, allowedDomains } = await availabilityWidgetPublication(
     pool,
@@ -258,13 +271,12 @@ test('saved widget settings reach the public answer as their own push', async ()
     expect(await publish()).toBe(2);
     expect((await served()).widget.levels.available.label).toBe('Frei');
     expect(JSON.stringify(await served())).not.toMatch(/akw_|fotobox-beispiel/);
-    // A revoked key never leaves the core as a valid one.
+    // Revoking the key in the app closes the calendar with the next push.
     await pool.query(
       'UPDATE availability_widget_settings SET embed_key_revoked_at = now()',
     );
-    expect(
-      (await availabilityWidgetPublication(pool, tenantId)).embedKey,
-    ).toBeNull();
+    expect(await publish()).toBe(3);
+    expect((await serve()).statusCode).toBe(403);
   } finally {
     await pool.query('TRUNCATE availability_widget_settings');
   }
@@ -286,7 +298,7 @@ test('finished pushes are pruned while the newest stay for diagnosis', async () 
 test('delivery marks the row delivered and the gateway serves the snapshot', async () => {
   gatewayFetch();
   const snap = snapshot();
-  await enqueueAvailabilityPush(pool, tenantId, snap);
+  await enqueueAvailabilityPush(pool, tenantId, snap, publication());
   expect(await deliverAvailabilityPush(pool, tenantId, sync())).toEqual({
     delivered: 1,
     failed: 0,
@@ -295,11 +307,9 @@ test('delivery marks the row delivered and the gateway serves the snapshot', asy
   expect(row!.state).toBe('delivered');
   expect(row!.deliveredAt).toBeInstanceOf(Date);
   expect(row!.errorCode).toBeNull();
-  const served = await gatewayApp.inject({
-    url: '/api/v1/public/availability',
-  });
+  const served = await serve();
   expect(served.statusCode).toBe(200);
-  expect(served.json()).toEqual({ ...snap, ageSeconds: expect.any(Number) });
+  expect(served.json()).toMatchObject(snap);
 });
 
 test('a network failure backs off the push with a visible error', async () => {
@@ -416,12 +426,12 @@ test('pushes reach the gateway in queue order', async () => {
   gatewayFetch();
   const first = snapshot('2026-12-22T09:00:00.000Z'),
     second = snapshot('2026-12-22T10:00:00.000Z', 1);
-  await enqueueAvailabilityPush(pool, tenantId, first);
+  await enqueueAvailabilityPush(pool, tenantId, first, publication());
   expect(await deliverAvailabilityPush(pool, tenantId, sync())).toEqual({
     delivered: 1,
     failed: 0,
   });
-  await enqueueAvailabilityPush(pool, tenantId, second);
+  await enqueueAvailabilityPush(pool, tenantId, second, publication());
   expect(await deliverAvailabilityPush(pool, tenantId, sync())).toEqual({
     delivered: 1,
     failed: 0,
@@ -430,8 +440,6 @@ test('pushes reach the gateway in queue order', async () => {
     [1, 'delivered'],
     [2, 'delivered'],
   ]);
-  const served = await gatewayApp.inject({
-    url: '/api/v1/public/availability',
-  });
-  expect(served.json()).toEqual({ ...second, ageSeconds: expect.any(Number) });
+  const served = await serve();
+  expect(served.json()).toMatchObject(second);
 });

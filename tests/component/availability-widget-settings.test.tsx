@@ -214,7 +214,7 @@ test('the domain field saves as a list', async () => {
   const fetcher = stubFetcher();
   render(<AvailabilityWidgetPanel csrfToken="csrf-1" />);
   fireEvent.change(await screen.findByLabelText('Erlaubte Domains'), {
-    target: { value: 'a.example.invalid, b.example.invalid' },
+    target: { value: 'https://A.example.invalid/kalender, b.example.invalid' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
   expect(

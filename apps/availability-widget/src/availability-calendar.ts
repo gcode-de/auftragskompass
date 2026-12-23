@@ -47,6 +47,7 @@ let instances = 0;
 export class AvailabilityCalendar extends HTMLElement {
   static observedAttributes = [
     'data-endpoint',
+    'data-embed-key',
     'data-settings',
     'mode',
     'inquiry-url',
@@ -86,7 +87,8 @@ export class AvailabilityCalendar extends HTMLElement {
 
   attributeChangedCallback(name: string): void {
     if (!this.isConnected || !this.shadowRoot) return;
-    if (name === 'data-endpoint') void this.#load();
+    if (name === 'data-endpoint' || name === 'data-embed-key')
+      void this.#load();
     else if (name === 'data-settings') {
       this.#settings = this.#readSettings();
       this.#render();
@@ -120,6 +122,15 @@ export class AvailabilityCalendar extends HTMLElement {
     return this.#settings.levels[level].label;
   }
 
+  /** AVAIL-05: the gateway only answers a request with the valid key. */
+  #address(endpoint: string): string {
+    const key = this.getAttribute('data-embed-key');
+    if (!key) return endpoint;
+    const url = new URL(endpoint, document.baseURI);
+    url.searchParams.set('key', key);
+    return url.href;
+  }
+
   async #load(): Promise<void> {
     const endpoint = this.getAttribute('data-endpoint') ?? '';
     if (!endpoint) {
@@ -138,7 +149,7 @@ export class AvailabilityCalendar extends HTMLElement {
     }
     let adopted = false;
     try {
-      const response = await fetch(endpoint, {
+      const response = await fetch(this.#address(endpoint), {
         headers: { accept: 'application/json' },
       });
       if (!response.ok) throw new Error('load');
