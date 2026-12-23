@@ -1,6 +1,6 @@
 # Projektübergabe AuftragsKompass
 
-Stand: 22.12.2026. Ältere Chronik: `docs/changelog.md`.
+Stand: 23.12.2026. Ältere Chronik: `docs/changelog.md`.
 
 ## Arbeitsgrundlage
 
@@ -88,10 +88,13 @@ Stand: 22.12.2026. Ältere Chronik: `docs/changelog.md`.
   (Betreiber-Auskunft 23.12.2026). Die Sperre „keine echten Rechnungen
   mit Gesamtrabatt" ist aufgehoben; die Funktion ist freigegeben.
   Ergebnis im Plan-Eintrag und in `docs/documents.md` nachgetragen.
-- **WK-12-Follow-up (offen):** Die durchsetzende Prüfung von Embed-Key und
-  Domain-Sperre an der öffentlichen Gateway-Route wurde in C030.1 bewusst
-  zurückgestellt (nicht Teil der Abnahme); ein kleines Ticket wartet auf
-  die Betreiber-Entscheidung.
+- **Arbeitsauftrag 23.12.2026, Phase 1 und 2 umgesetzt**
+  ([Auftrag](auftrag-2026-12-23.md)): OPS-UPD-01/02 und AVAIL-01 bis 07 als
+  Einzelcommits auf `codex/kompass-vereinfachen`. Verhalten und Betrieb des
+  Kalenders stehen in [availability-calendar.md](availability-calendar.md). Das
+  WK-12-Follow-up ist mit AVAIL-05 erledigt. Zusätzlich behoben: Der Worker
+  legte alle 30 Sekunden einen neuen Push an, weil `jsonb` die Reihenfolge der
+  Schlüssel nicht erhält.
 - **Letzter verifizierter Volllauf:** Run `51028297364` (SHA `8340a56`,
   `main`) – quality + browser + images success, 22.12.2026.
 
@@ -114,9 +117,13 @@ Stand: 22.12.2026. Ältere Chronik: `docs/changelog.md`.
 
 ## Nächste Schritte
 
-1. **WK-12-Follow-up entscheiden:** Embed-Key- und Domain-Durchsetzung an
-   der öffentlichen Gateway-Route als kleines Ticket registrieren oder in
-   einen späteren Paritäts-Slice einziehen (Offen aus C030.1).
+1. **Betreiber, Phase 1:** Installation des neuen `scripts/auto_update.py` auf
+   dem Host freigeben (Platzprüfung, 5-MiB-Grenze und Zielzweig in einem Stand).
+2. **Betreiber, Phase 2:** `AK_AVAILABILITY_WIDGET_URL` am API-Container setzen,
+   Kennung, Domains und Anfrageseite speichern, auf einer Testseite prüfen,
+   dann einbinden.
+3. **Phase 3:** Mockup zu DESIGN-98 zur Freigabe vorlegen, danach DESIGN-99 bis
+   103. **Phase 4** (E-Rechnung) folgt mit den Freigaben laut Auftrag.
 
 ## Arbeitshinweise
 
