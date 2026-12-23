@@ -52,6 +52,34 @@ class AutoUpdateTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.module.github('fictional')
 
+    def test_compare_response_limit_and_safe_failure(self):
+        def response(size):
+            return contextlib.nullcontext(io.BytesIO(b'{}' + b' ' * (size - 2)))
+        with patch.object(self.module.urllib.request, 'build_opener') as build:
+            build.return_value.open.return_value = response(1221323)
+            self.assertEqual(self.module.github('compare/fictional'), {})
+            build.return_value.open.return_value = response(5 * 1024 * 1024)
+            self.assertEqual(self.module.github('compare/fictional'), {})
+            for path, size in [('compare/fictional', 5 * 1024 * 1024 + 1),
+                               ('git/ref/heads/main', 1024 * 1024 + 1)]:
+                build.return_value.open.return_value = response(size)
+                with self.subTest(path=path), self.assertRaises(self.module.GitHubResponseTooLarge):
+                    self.module.github(path)
+        config_file = self.root / 'operator.json'
+        config_file.write_text(json.dumps(self.config))
+        config_file.chmod(0o600)
+        output = io.StringIO()
+        with patch.object(self.module.sys, 'argv', ['auto_update.py', '--config', str(config_file)]), \
+                patch('builtins.open', return_value=contextlib.nullcontext(io.StringIO())), \
+                patch.object(self.module.os, 'umask'), \
+                patch.object(self.module.fcntl, 'flock'), \
+                patch.object(self.module, 'update', side_effect=self.module.GitHubResponseTooLarge('private detail')), \
+                contextlib.redirect_stderr(output):
+            with self.assertRaises(SystemExit):
+                self.module.main()
+        self.assertIn('github_response_too_large', output.getvalue())
+        self.assertNotIn('private detail', output.getvalue())
+
     def remote(self, config, args, **kwargs):
         self.events.append(args)
         if args[:2] == ['podman', 'inspect']:

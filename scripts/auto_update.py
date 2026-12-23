@@ -38,14 +38,19 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+class GitHubResponseTooLarge(ValueError):
+    pass
+
+
 def github(path):
     request = urllib.request.Request('https://api.github.com/repos/' + REPO + '/' + path,
                                      headers={'Accept': 'application/vnd.github+json',
                                               'User-Agent': 'AuftragsKompass-updater'})
     with urllib.request.build_opener(NoRedirect()).open(request, timeout=20) as response:
-        data = response.read(1024 * 1024 + 1)
-        if len(data) > 1024 * 1024:
-            raise ValueError('GitHub response too large')
+        limit = (5 if path.startswith('compare/') else 1) * 1024 * 1024
+        data = response.read(limit + 1)
+        if len(data) > limit:
+            raise GitHubResponseTooLarge('GitHub response too large')
         return json.loads(data)
 
 
@@ -206,6 +211,9 @@ def main():
         with open('/run/lock/auftragskompass-update.lock', 'a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             print(update(config, check_only=args.check_only))
+    except GitHubResponseTooLarge:
+        print('github_response_too_large', file=sys.stderr)
+        raise SystemExit(1) from None
     except Exception:
         # Never print API bodies, command output, configuration or private paths.
         print('Update not confirmed; inspect operator state and service health', file=sys.stderr)

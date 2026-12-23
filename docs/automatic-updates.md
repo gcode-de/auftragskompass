@@ -19,6 +19,10 @@ des jeweils letzten Laufs. Der Rechner des Betreibers muss dafür nicht laufen.
    anderen Branch und alte erfolgreiche Revisionen werden übersprungen; der Lauf
    muss zusätzlich exakt die abgefragte Branch und den abgefragten Head melden.
    Bei Netzwerk-/Rate-Limit-Fehlern werden keine Images umgestellt.
+   Compare-Antworten dürfen bis zu 5 MiB groß sein. Für alle anderen
+   GitHub-Endpunkte gilt weiterhin 1 MiB. Bei Überschreitung meldet der
+   Dienst ausschließlich die feste Kategorie `github_response_too_large`
+   und bricht vor einer Umstellung ab. Compare bleibt unpaginiert.
 2. Gesunde, konsistente laufende Revision prüfen; nur vorwärts gerichtete Git-Historie
    erlauben. Gleicher Stand ist ein No-op, kein erneuter Neustart.
 3. Runtime- und Admin-Tags für exakt diesen SHA ziehen, OCI-Revision prüfen und
