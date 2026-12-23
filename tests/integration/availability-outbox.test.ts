@@ -282,6 +282,25 @@ test('saved widget settings reach the public answer as their own push', async ()
   }
 });
 
+test('a full year with settings fits into one signed push', async () => {
+  gatewayFetch();
+  const year = {
+    ...snapshot(),
+    horizonDays: 365,
+    days: Array.from({ length: 365 }, (_, index) => ({
+      date: new Date(Date.UTC(2027, 0, 1 + index)).toISOString().slice(0, 10),
+      freeUnits: 10,
+      level: 'on_request' as const,
+    })),
+  };
+  await enqueueAvailabilityPush(pool, tenantId, year, publication());
+  expect(await deliverAvailabilityPush(pool, tenantId, sync())).toEqual({
+    delivered: 1,
+    failed: 0,
+  });
+  expect((await serve()).json()).toMatchObject(year);
+});
+
 test('finished pushes are pruned while the newest stay for diagnosis', async () => {
   await pool.query(
     `INSERT INTO availability_push_outbox (tenant_id, sequence, snapshot, state, delivered_at)

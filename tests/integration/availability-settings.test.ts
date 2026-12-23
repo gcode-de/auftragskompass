@@ -80,7 +80,7 @@ async function signedIn() {
 const defaults = {
   reducingStatuses: ['option', 'booked', 'unavailable', 'blocked'],
   boxCategories: ['Fotobox'],
-  horizonDays: 90,
+  horizonDays: 365,
 };
 
 test('availability settings need a session and CSRF, start from the defaults and save with versioning', async () => {

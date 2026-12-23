@@ -87,3 +87,8 @@ Link dorthin und hängt `eventDate=JJJJ-MM-TT` an. Das Anfrage-Widget füllt dam
 sein Datumsfeld (FORM-05c). Kalender und Formular dürfen auf derselben Seite
 stehen; ein Anker wie `#anfrage` bleibt erhalten. Auch ausgebuchte Tage bieten
 eine Rückfrage an. Ohne Adresse zeigt der Tag nur die Auskunft.
+
+## Zeitraum (AVAIL-07)
+
+Ohne gespeicherte Regeln reicht der Kalender 365 Tage weit. Ein bereits
+gespeicherter Wert bleibt, bis er in den Einstellungen geändert wird.

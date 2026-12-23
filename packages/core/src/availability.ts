@@ -36,7 +36,7 @@ export type AvailabilitySettings = {
 export const availabilitySettingsDrafts: AvailabilitySettings = {
   reducingStatuses: ['option', 'booked', 'unavailable', 'blocked'],
   boxCategories: ['Fotobox'],
-  horizonDays: 90,
+  horizonDays: 365,
 };
 export type AvailabilityLevel =
   'available' | 'one_left' | 'on_request' | 'booked';

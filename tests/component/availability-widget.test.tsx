@@ -106,6 +106,28 @@ test('the month view navigates to the next month inside the horizon', async () =
   );
 });
 
+test('a full year can be paged from the first to the last month', async () => {
+  const days = Array.from({ length: 365 }, (_, index) => ({
+    date: new Date(Date.UTC(2026, 11, 24 + index)).toISOString().slice(0, 10),
+    freeUnits: 3,
+    level: 'available' as const,
+  }));
+  stubFetch({ ...snapshot(), horizonDays: 365, days });
+  const root = (await mount({ 'data-endpoint': ENDPOINT })).shadowRoot!;
+  let shown = root.querySelectorAll('.ak-day').length,
+    pages = 1;
+  const next = () => root.querySelector<HTMLButtonElement>('.ak-next')!;
+  while (!next().disabled) {
+    next().click();
+    shown += root.querySelectorAll('.ak-day').length;
+    pages++;
+  }
+  expect([pages, shown]).toEqual([13, 365]);
+  expect(root.querySelector('.ak-month-title')!.textContent).toBe(
+    'Dezember 2027',
+  );
+});
+
 test('arrow keys move the day focus within the month', async () => {
   stubFetch();
   const element = await mount({ 'data-endpoint': ENDPOINT });
