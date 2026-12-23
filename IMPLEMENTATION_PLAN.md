@@ -19,7 +19,7 @@ dort; ein Ticket ist ein Slice.
 - [x] **AVAIL-03 — `fix: mark availability as stale when the core is silent`**
 - [x] **AVAIL-04 — `fix: count booked events without a photo box`**
 - [x] **AVAIL-05 — `feat: enforce the embed key and the allowed domains`**
-- [ ] **AVAIL-06 — `feat: lead from a calendar day to the inquiry`**
+- [x] **AVAIL-06 — `feat: lead from a calendar day to the inquiry`**
 - [ ] **AVAIL-07 — `feat: show a full year of availability by default`**
 - [ ] **DESIGN-98 bis DESIGN-103 — Oberfläche vereinfachen** (DESIGN-98 erst nach Mockup-Freigabe)
 - [ ] **ERE-01 bis ERE-07 — ZUGFeRD und XRechnung** (Freigaben laut Auftrag)

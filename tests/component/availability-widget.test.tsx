@@ -194,6 +194,102 @@ test('the inquiry link appears only when configured', async () => {
   expect(link.textContent).toContain('Anfrage stellen');
 });
 
+test('choosing a day says what it means and leads to its inquiry', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        ...snapshot(),
+        widget: { inquiryUrl: 'https://website.example.invalid/?a=1#anfrage' },
+      }),
+    ),
+  );
+  const element = await mount({ 'data-endpoint': ENDPOINT });
+  const root = element.shadowRoot!;
+  const days = root.querySelectorAll<HTMLButtonElement>('.ak-day');
+  const link = root.querySelector<HTMLAnchorElement>('.ak-inquiry')!;
+  expect(link.getAttribute('href')).toBe(
+    'https://website.example.invalid/?a=1#anfrage',
+  );
+  days[4]!.click();
+  expect(root.querySelector('.ak-result')!.textContent).toBe(
+    '5. Dezember 2026: Verfügbar, 3 Fotoboxen frei',
+  );
+  expect(link.textContent).toBe('Für diesen Tag anfragen');
+  // The inquiry form fills its date from this parameter (FORM-05c).
+  expect(link.href).toBe(
+    'https://website.example.invalid/?a=1&eventDate=2026-12-05#anfrage',
+  );
+  expect(days[4]!.getAttribute('aria-pressed')).toBe('true');
+  expect(days[4]!.tabIndex).toBe(0);
+  // A booked day still offers to ask.
+  days[7]!.click();
+  expect(root.querySelector('.ak-result')!.textContent).toBe(
+    '8. Dezember 2026: Ausgebucht',
+  );
+  expect(link.textContent).toBe('Trotzdem für diesen Tag anfragen');
+  expect(root.querySelectorAll('[aria-pressed="true"]')).toHaveLength(1);
+  // Another month starts without a choice.
+  root.querySelector<HTMLButtonElement>('.ak-next')!.click();
+  expect(root.querySelector('.ak-result')!.textContent).toContain('Wähle');
+  expect(root.querySelector('.ak-inquiry')!.textContent).toBe(
+    'Anfrage stellen',
+  );
+});
+
+test('an unsafe inquiry address from the gateway shows no link', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        ...snapshot(),
+        widget: { inquiryUrl: 'javascript:alert(1)' },
+      }),
+    ),
+  );
+  const element = await mount({ 'data-endpoint': ENDPOINT });
+  const root = element.shadowRoot!;
+  root.querySelector<HTMLButtonElement>('.ak-day')!.click();
+  expect(root.querySelector('.ak-result')!.textContent).toContain('Verfügbar');
+  expect(root.querySelector('.ak-inquiry')).toBeNull();
+});
+
+test('new data keeps the chosen day and the keyboard focus', async () => {
+  vi.useFakeTimers();
+  try {
+    let next = snapshot();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json(next)),
+    );
+    const element = document.createElement('ak-availability-calendar');
+    element.setAttribute('data-endpoint', ENDPOINT);
+    document.body.append(element);
+    await vi.advanceTimersByTimeAsync(0);
+    const root = element.shadowRoot!;
+    const day = () =>
+      root.querySelector<HTMLButtonElement>('[data-date="2026-12-05"]')!;
+    day().focus();
+    day().click();
+    next = {
+      ...next,
+      generatedAt: '2026-12-01T10:00:00.000Z',
+      days: next.days.map((item) =>
+        item.date === '2026-12-05'
+          ? { ...item, freeUnits: 0, level: 'booked' }
+          : item,
+      ),
+    };
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(root.querySelector('.ak-result')!.textContent).toContain(
+      'Ausgebucht',
+    );
+    expect(root.activeElement).toBe(day());
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test('switching the mode re-renders the widget', async () => {
   stubFetch();
   const element = await mount({ 'data-endpoint': ENDPOINT });

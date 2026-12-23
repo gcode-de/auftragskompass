@@ -91,6 +91,7 @@ const defaults = {
     radius: 10,
     padding: 14,
   },
+  inquiryUrl: '',
   allowedDomains: [],
 };
 
@@ -137,6 +138,7 @@ test('widget settings need a session and CSRF, start from the defaults and save 
     },
     legend: { visible: false, placement: 'above' as const },
     style: { ...defaults.style, radius: 16, padding: 20, fontSize: 16 },
+    inquiryUrl: 'https://fotobox-beispiel.de/anfrage/#formular',
     allowedDomains: ['fotobox-beispiel.de'],
   };
   const saved = await app.inject({
@@ -193,6 +195,10 @@ test('unsafe CSS, HTML and domain values are refused before anything is stored',
   ).json() as { version: number };
   const base = { ...defaults, version: current.version };
   const invalid = [
+    // AVAIL-06: the inquiry page is a plain https address.
+    { ...base, inquiryUrl: 'javascript:alert(1)' },
+    { ...base, inquiryUrl: 'http://fotobox-beispiel.invalid' },
+    { ...base, inquiryUrl: 'https://x.invalid/"><script>' },
     // Colours must be hex or empty - no CSS fragments.
     { ...base, style: { ...base.style, background: 'red; } body {' } },
     {

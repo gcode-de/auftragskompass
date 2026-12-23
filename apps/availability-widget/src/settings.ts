@@ -28,6 +28,8 @@ export type WidgetSettings = {
     radius: number;
     padding: number;
   };
+  /** AVAIL-06: the page with the inquiry form; empty shows no link. */
+  inquiryUrl: string;
 };
 
 const DAY_SIZES: Record<WidgetSettings['size'], string> = {
@@ -58,6 +60,7 @@ export const DEFAULT_WIDGET_SETTINGS: WidgetSettings = {
     radius: 10,
     padding: 14,
   },
+  inquiryUrl: '',
 };
 
 /** The day cell height for a configured size. */
@@ -152,6 +155,11 @@ export function parseWidgetSettings(value: unknown): WidgetSettings {
       radius: pixels(style.radius, 0, 40, 10),
       padding: pixels(style.padding, 0, 64, 14),
     },
+    inquiryUrl:
+      typeof source.inquiryUrl === 'string' &&
+      /^https:\/\/[^\s<>"']+$/.test(source.inquiryUrl)
+        ? source.inquiryUrl
+        : '',
   };
 }
 

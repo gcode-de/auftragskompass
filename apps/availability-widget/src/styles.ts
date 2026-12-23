@@ -121,8 +121,14 @@ export const WIDGET_STYLES = `
   background: var(--ak-surface);
   color: var(--ak-ink);
   font: inherit;
-  cursor: default;
+  cursor: pointer;
 }
+.ak-day:hover { border-width: 2px; }
+.ak-day[aria-pressed='true'] {
+  border: 2px solid var(--ak-ink);
+  font-weight: 700;
+}
+.ak-month .ak-result { margin-top: 0.75rem; }
 .ak-day[data-level='available'] { background: var(--ak-available-bg); border-color: var(--ak-available); }
 .ak-day[data-level='one_left'] { background: var(--ak-one-left-bg); border-color: var(--ak-one-left); }
 .ak-day[data-level='on_request'] { background: var(--ak-on-request-bg); border-color: var(--ak-on-request); }

@@ -47,6 +47,8 @@ export type AvailabilityWidgetSettings = {
     radius: number;
     padding: number;
   };
+  /** AVAIL-06: the page with the inquiry form; empty shows no link. */
+  inquiryUrl: string;
   /** Domains the widget may run on (WK-12); lowercase hostnames only. */
   allowedDomains: string[];
 };
@@ -73,6 +75,7 @@ export const availabilityWidgetSettingsDrafts: AvailabilityWidgetSettings = {
     radius: 10,
     padding: 14,
   },
+  inquiryUrl: '',
   allowedDomains: [],
 };
 
@@ -107,6 +110,7 @@ const settingsSchema = {
     'levels',
     'legend',
     'style',
+    'inquiryUrl',
     'allowedDomains',
   ],
   properties: {
@@ -161,6 +165,12 @@ const settingsSchema = {
         radius: { type: 'integer', minimum: 0, maximum: 40 },
         padding: { type: 'integer', minimum: 0, maximum: 64 },
       },
+    },
+    // https only and without quotes, spaces or tags.
+    inquiryUrl: {
+      type: 'string',
+      maxLength: 500,
+      pattern: '^(https://[^\\s<>"\']+)?$',
     },
     allowedDomains: {
       type: 'array',
@@ -246,6 +256,8 @@ export async function availabilityWidgetSettings(
       version: 0,
     };
   return {
+    // Documents saved before a field existed keep its default.
+    ...availabilityWidgetSettingsDrafts,
     ...row.settings,
     embedKey: row.embed_key,
     embedKeyRevokedAt: row.embed_key_revoked_at
@@ -325,6 +337,7 @@ function documentOf(
     levels: settings.levels,
     legend: settings.legend,
     style: settings.style,
+    inquiryUrl: settings.inquiryUrl,
     allowedDomains: settings.allowedDomains,
   };
 }

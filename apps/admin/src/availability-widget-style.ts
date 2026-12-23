@@ -27,6 +27,7 @@ export type WidgetSettings = {
     radius: number;
     padding: number;
   };
+  inquiryUrl: string;
   allowedDomains: string[];
 };
 
@@ -58,6 +59,7 @@ export const defaultWidgetSettings: WidgetSettings = {
     radius: 10,
     padding: 14,
   },
+  inquiryUrl: '',
   allowedDomains: [],
 };
 

@@ -32,6 +32,7 @@ const defaults = {
     radius: 10,
     padding: 14,
   },
+  inquiryUrl: '',
   allowedDomains: [],
   embedKey: '',
   embedKeyRevokedAt: null,
@@ -224,6 +225,27 @@ test('the domain field saves as a list', async () => {
     'a.example.invalid',
     'b.example.invalid',
   ]);
+});
+
+test('the inquiry page is saved and must be an https address', async () => {
+  const fetcher = stubFetcher();
+  render(<AvailabilityWidgetPanel csrfToken="csrf-1" />);
+  const field = await screen.findByLabelText('Adresse der Anfrageseite');
+  fireEvent.change(field, { target: { value: 'fotobox-beispiel.invalid' } });
+  expect(screen.getByRole('alert').textContent).toContain('https://');
+  expect(
+    (screen.getByRole('button', { name: 'Speichern' }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.change(field, {
+    target: { value: 'https://fotobox-beispiel.invalid/anfrage' },
+  });
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+  await screen.findByText('Widget-Einstellungen gespeichert.');
+  expect(putBody(fetcher).inquiryUrl).toBe(
+    'https://fotobox-beispiel.invalid/anfrage',
+  );
 });
 
 test('a failed load offers a retry', async () => {

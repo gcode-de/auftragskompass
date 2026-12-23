@@ -78,3 +78,12 @@ Verglichen wird der genaue Hostname; `www` ist ein eigener Eintrag. Die
 Domainliste begrenzt Einbindungen im Browser. Geheim sind weder Kennung noch
 Verfügbarkeit: Direkte Abrufe ohne `Origin` brauchen nur die Kennung.
 Ein Widerruf wirkt mit dem nächsten Push, in der Regel nach 30 Sekunden.
+
+## Vom Tag zur Anfrage (AVAIL-06)
+
+Ein gewählter Tag nennt Datum, Stufe und freie Fotoboxen im Klartext. Ist in den
+Einstellungen eine „Adresse der Anfrageseite“ (nur `https`) hinterlegt, führt der
+Link dorthin und hängt `eventDate=JJJJ-MM-TT` an. Das Anfrage-Widget füllt damit
+sein Datumsfeld (FORM-05c). Kalender und Formular dürfen auf derselben Seite
+stehen; ein Anker wie `#anfrage` bleibt erhalten. Auch ausgebuchte Tage bieten
+eine Rückfrage an. Ohne Adresse zeigt der Tag nur die Auskunft.

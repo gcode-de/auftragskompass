@@ -57,7 +57,10 @@ export class AvailabilityCalendar extends HTMLElement {
   #snapshot: AvailabilitySnapshot | null = null;
   #status: Status = 'idle';
   #monthIndex = 0;
-  #compactDate = '';
+  /** AVAIL-06: the chosen day in either presentation. */
+  #chosen = '';
+  #detail: HTMLParagraphElement | null = null;
+  #inquiry: HTMLAnchorElement | null = null;
   #widget: HTMLDivElement | null = null;
   #dateId = `ak-date-${(instances += 1)}`;
   #settings: WidgetSettings = DEFAULT_WIDGET_SETTINGS;
@@ -256,7 +259,18 @@ export class AvailabilityCalendar extends HTMLElement {
       'aria-busy',
       this.#status === 'loading' ? 'true' : 'false',
     );
+    const active = this.shadowRoot?.activeElement;
+    const focused =
+      active instanceof HTMLElement
+        ? active.dataset.date
+          ? `.ak-day[data-date="${active.dataset.date}"]`
+          : active.classList.contains('ak-nav')
+            ? '.' + active.classList[1]
+            : null
+        : null;
     widget.replaceChildren();
+    this.#detail = null;
+    this.#inquiry = null;
     if (this.#status === 'loading') {
       widget.append(this.#statusLine('Verfügbarkeit wird geladen …'));
       return;
@@ -271,8 +285,7 @@ export class AvailabilityCalendar extends HTMLElement {
       );
       // C036.1/WK-16: the inquiry is the understandable alternative while
       // the gateway is unreachable - no firm promise without a current stand.
-      const inquiry = this.#inquiryLink();
-      if (inquiry) widget.append(inquiry);
+      this.#appendInquiryLink(widget);
       return;
     }
     if (this.#status === 'idle' || !this.#snapshot) {
@@ -285,8 +298,10 @@ export class AvailabilityCalendar extends HTMLElement {
     widget.append(
       this.#mode() === 'compact' ? this.#renderCompact() : this.#renderMonth(),
     );
-    const inquiry = this.#inquiryLink();
-    if (inquiry) widget.append(inquiry);
+    this.#appendInquiryLink(widget);
+    if (this.#chosen) this.#choose(this.#chosen);
+    // New data redraws the grid; a keyboard user stays where they were.
+    if (focused) this.shadowRoot?.querySelector<HTMLElement>(focused)?.focus();
   }
 
   /** C032.1: write the configured custom properties onto the widget. */
@@ -325,14 +340,78 @@ export class AvailabilityCalendar extends HTMLElement {
     return button;
   }
 
-  #inquiryLink(): HTMLAnchorElement | null {
-    const url = this.getAttribute('inquiry-url');
-    if (!url) return null;
+  #appendInquiryLink(widget: HTMLElement): void {
+    const url = this.#inquiryAddress();
+    if (!url) return;
     const link = document.createElement('a');
     link.className = 'ak-inquiry';
     link.textContent = 'Anfrage stellen';
     link.href = url;
-    return link;
+    this.#inquiry = link;
+    widget.append(link);
+  }
+
+  /** The inquiry page; the form there reads the day from `eventDate`. */
+  #inquiryAddress(date?: string): string {
+    const address =
+      this.getAttribute('inquiry-url') || this.#settings.inquiryUrl;
+    if (!address || !date) return address;
+    try {
+      const url = new URL(address, document.baseURI);
+      url.searchParams.set('eventDate', date);
+      return url.href;
+    } catch {
+      return address;
+    }
+  }
+
+  /** AVAIL-06: says in words what the chosen day means and points the inquiry
+   * link at it. Only the affected nodes change, so the focus stays put. */
+  #choose(date: string): void {
+    this.#chosen = date;
+    const day = this.#snapshot?.days.find((item) => item.date === date);
+    this.#widget
+      ?.querySelectorAll<HTMLButtonElement>('.ak-day')
+      .forEach((button) =>
+        button.setAttribute(
+          'aria-pressed',
+          String(button.dataset.date === date),
+        ),
+      );
+    const detail = this.#detail;
+    if (detail) {
+      if (day) {
+        detail.dataset.level = day.level;
+        detail.textContent = this.#sentence(day);
+      } else {
+        detail.removeAttribute('data-level');
+        detail.textContent = date
+          ? 'Für diesen Tag liegt keine Angabe vor.'
+          : 'Wähle ein Datum, um die Verfügbarkeit zu prüfen.';
+      }
+    }
+    if (this.#inquiry) {
+      this.#inquiry.href = this.#inquiryAddress(day?.date);
+      this.#inquiry.textContent = !day
+        ? 'Anfrage stellen'
+        : day.freeUnits > 0
+          ? 'Für diesen Tag anfragen'
+          : 'Trotzdem für diesen Tag anfragen';
+    }
+  }
+
+  #sentence(day: AvailabilityDay): string {
+    const free = day.freeUnits > 1 ? `, ${day.freeUnits} Fotoboxen frei` : '';
+    return `${formatDayDate(day.date)}: ${this.#levelLabel(day.level)}${free}`;
+  }
+
+  #detailLine(): HTMLParagraphElement {
+    const line = document.createElement('p');
+    line.className = 'ak-result';
+    line.setAttribute('role', 'status');
+    line.textContent = 'Wähle ein Datum, um die Verfügbarkeit zu prüfen.';
+    this.#detail = line;
+    return line;
   }
 
   #renderMonth(): HTMLElement {
@@ -359,6 +438,7 @@ export class AvailabilityCalendar extends HTMLElement {
     );
     previous.addEventListener('click', () => {
       this.#monthIndex = Math.max(0, this.#monthIndex - 1);
+      this.#chosen = '';
       this.#render();
     });
     const title = document.createElement('div');
@@ -372,6 +452,7 @@ export class AvailabilityCalendar extends HTMLElement {
     );
     next.addEventListener('click', () => {
       this.#monthIndex = Math.min(monthKeys.length - 1, this.#monthIndex + 1);
+      this.#chosen = '';
       this.#render();
     });
     // C032.1: the configured navigation decides which arrows show.
@@ -402,6 +483,16 @@ export class AvailabilityCalendar extends HTMLElement {
     days.forEach((day, position) => {
       grid.append(this.#dayButton(day, position === 0));
     });
+    grid.addEventListener('click', (event) => {
+      const button = (event.target as Element).closest<HTMLButtonElement>(
+        '.ak-day',
+      );
+      if (!button) return;
+      grid
+        .querySelectorAll<HTMLButtonElement>('.ak-day')
+        .forEach((day) => (day.tabIndex = day === button ? 0 : -1));
+      this.#choose(button.dataset.date ?? '');
+    });
     grid.addEventListener('keydown', (event) =>
       this.#onGridKeydown(event, grid),
     );
@@ -409,7 +500,7 @@ export class AvailabilityCalendar extends HTMLElement {
     const legend = this.#settings.legend.visible ? this.#legend() : null;
     if (legend && this.#settings.legend.placement === 'above')
       container.append(legend);
-    container.append(grid);
+    container.append(grid, this.#detailLine());
     if (legend && this.#settings.legend.placement === 'below')
       container.append(legend);
     return container;
@@ -438,11 +529,8 @@ export class AvailabilityCalendar extends HTMLElement {
     button.dataset.date = day.date;
     button.tabIndex = roving ? 0 : -1;
     button.textContent = String(Number(day.date.slice(8)));
-    const free = day.freeUnits > 0 ? `, ${day.freeUnits} Fotoboxen frei` : '';
-    button.setAttribute(
-      'aria-label',
-      `${formatDayDate(day.date)}: ${this.#levelLabel(day.level)}${free}`,
-    );
+    button.setAttribute('aria-label', this.#sentence(day));
+    button.setAttribute('aria-pressed', 'false');
     return button;
   }
 
@@ -498,31 +586,9 @@ export class AvailabilityCalendar extends HTMLElement {
     const dates = snapshot.days.map((day) => day.date).sort();
     input.min = dates[0] ?? '';
     input.max = dates[dates.length - 1] ?? '';
-    if (this.#compactDate) input.value = this.#compactDate;
-    const result = document.createElement('p');
-    result.className = 'ak-result';
-    result.setAttribute('role', 'status');
-    result.textContent = 'Wähle ein Datum, um die Verfügbarkeit zu prüfen.';
-    input.addEventListener('input', () => {
-      this.#compactDate = input.value;
-      this.#updateCompactResult(result, input.value);
-    });
-    container.append(label, input, result);
+    if (this.#chosen) input.value = this.#chosen;
+    input.addEventListener('input', () => this.#choose(input.value));
+    container.append(label, input, this.#detailLine());
     return container;
-  }
-
-  #updateCompactResult(result: HTMLElement, value: string): void {
-    const day = this.#snapshot?.days.find(
-      (candidate) => candidate.date === value,
-    );
-    result.replaceChildren();
-    if (!day) {
-      result.removeAttribute('data-level');
-      result.textContent = 'Für diesen Tag liegt keine Angabe vor.';
-      return;
-    }
-    result.dataset.level = day.level;
-    const free = day.freeUnits > 0 ? ` – ${day.freeUnits} Fotoboxen frei` : '';
-    result.textContent = `${this.#levelLabel(day.level)}${free}`;
   }
 }

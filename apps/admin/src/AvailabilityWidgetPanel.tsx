@@ -84,6 +84,7 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
           levels: value.levels,
           legend: value.legend,
           style: value.style,
+          inquiryUrl: value.inquiryUrl,
           allowedDomains: value.allowedDomains,
         });
         setLoading(false);
@@ -129,6 +130,11 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
     ? WIDGET_LEVELS.filter((level) => !draft.levels[level].label.trim())
     : [];
 
+  // AVAIL-06: the server refuses anything but https.
+  const badInquiryUrl = Boolean(
+    draft?.inquiryUrl && !/^https:\/\/[^\s<>"']+$/.test(draft.inquiryUrl),
+  );
+
   // C033.1: the Code area (FORM-05a pattern). Unconfigured deployment
   // addresses stay visible example.invalid placeholders until the operator
   // sets them; the key comes from the revocable widget identifier.
@@ -147,7 +153,7 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft || emptyLabels.length > 0) return;
+    if (!draft || emptyLabels.length > 0 || badInquiryUrl) return;
     setBusy(true);
     setMessage('');
     setError(false);
@@ -375,6 +381,20 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
 
               <h3 className="widget-section">Einbettung</h3>
               <TextField
+                label="Adresse der Anfrageseite"
+                value={draft.inquiryUrl}
+                maxLength={500}
+                hint="Ein gewählter Tag führt dorthin und füllt das Datum im Kontaktformular vor. Leer zeigt keinen Link."
+                onChange={(inquiryUrl) =>
+                  update({ inquiryUrl: inquiryUrl.trim() })
+                }
+              />
+              {badInquiryUrl && (
+                <p className="field-hint widget-error" role="alert">
+                  Die Adresse muss mit https:// beginnen.
+                </p>
+              )}
+              <TextField
                 label="Erlaubte Domains"
                 value={domainsText}
                 maxLength={2000}
@@ -493,7 +513,7 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
               <button
                 className="primary-action"
                 type="submit"
-                disabled={emptyLabels.length > 0}
+                disabled={emptyLabels.length > 0 || badInquiryUrl}
               >
                 Speichern
               </button>
