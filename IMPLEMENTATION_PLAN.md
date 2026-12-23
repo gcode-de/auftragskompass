@@ -14,7 +14,7 @@ dort; ein Ticket ist ein Slice.
 
 - [x] **OPS-UPD-01 — `main` in den Auslieferungszweig zusammenführen**
 - [x] **OPS-UPD-02 — `feat: check image space before an update`**
-- [ ] **AVAIL-01 — `fix: ship the availability widget script`**
+- [x] **AVAIL-01 — `fix: ship the availability widget script`**
 - [ ] **AVAIL-02 — `feat: serve the widget settings through the gateway`**
 - [ ] **AVAIL-03 — `fix: mark availability as stale when the core is silent`**
 - [ ] **AVAIL-04 — `fix: count booked events without a photo box`**

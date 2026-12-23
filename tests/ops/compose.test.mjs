@@ -110,6 +110,7 @@ test(
       for (const [path, mime] of [
         ['/inquiry-widget/inquiry-widget.js', 'javascript'],
         ['/inquiry-widget/inquiry-widget.css', 'text/css'],
+        ['/availability-widget/availability-widget.js', 'javascript'],
       ]) {
         const asset = await fetch(`http://${adminAddress}${path}`);
         assert.equal(asset.status, 200);

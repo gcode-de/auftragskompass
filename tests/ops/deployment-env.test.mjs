@@ -53,3 +53,23 @@ test('API and worker share the document storage in every deployment template', a
     assert.match(quadlet, /^Environment=AK_DOCUMENT_STORAGE=\/data$/m, name);
   }
 });
+
+// AVAIL-01: a widget that is missing in the image answers with the admin's
+// index.html, so every embeddable script needs its copy and its CORS entry.
+test('the admin image ships every embeddable widget script', async () => {
+  const dockerfile = await readFile('infrastructure/Dockerfile', 'utf8');
+  const nginx = await readFile('infrastructure/nginx.conf', 'utf8');
+  const admin = dockerfile.slice(dockerfile.indexOf(' AS admin'));
+  for (const [app, path] of [
+    ['widget', 'inquiry-widget'],
+    ['availability-widget', 'availability-widget'],
+  ]) {
+    assert.ok(
+      admin.includes(
+        `COPY --from=build /app/apps/${app}/dist /usr/share/nginx/html/${path}`,
+      ),
+      path,
+    );
+    assert.ok(nginx.includes(`    /${path}/${path}.js "*";`), path);
+  }
+});
