@@ -156,7 +156,7 @@ test('the gateway accepts a signed availability push and serves the snapshot rea
   // The public route serves exactly the snapshot shape the widget reads.
   const served = await serve();
   expect(served.statusCode).toBe(200);
-  expect(served.json()).toEqual(snap);
+  expect(served.json()).toEqual({ ...snap, ageSeconds: 0 });
   // WK-17: the row is stored only for the retention window (24 h here).
   const [row] = await stored();
   expect(row!.sequence).toBe(1);
@@ -285,7 +285,7 @@ test('the newest snapshot wins in push order', async () => {
   expect(
     (await signedPush({ sequence: 2, snapshot: second }).post()).statusCode,
   ).toBe(200);
-  expect((await serve()).json()).toEqual(second);
+  expect((await serve()).json()).toEqual({ ...second, ageSeconds: 0 });
   const [row] = await stored();
   expect(row!.sequence).toBe(2);
 });
@@ -307,9 +307,17 @@ test('a late older sequence never rolls the snapshot back', async () => {
     requestId: late.messageId,
     sequence: 1,
   });
-  expect((await serve()).json()).toEqual(newer);
+  expect((await serve()).json()).toEqual({ ...newer, ageSeconds: 0 });
   const [row] = await stored();
   expect(row!.sequence).toBe(2);
+});
+
+test('the answer tells how long the core has been silent', async () => {
+  await signedPush({ sequence: 1, snapshot: snapshot() }).post();
+  await pool.query(
+    "UPDATE ak_gateway_availability SET received_at = received_at - interval '20 minutes'",
+  );
+  expect((await serve()).json()).toMatchObject({ ageSeconds: 1200 });
 });
 
 test('an expired snapshot is not served and the next push replaces it', async () => {

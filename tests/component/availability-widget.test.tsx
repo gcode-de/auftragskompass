@@ -442,6 +442,60 @@ test('marks the shown stand as possibly stale once refreshes miss it', async () 
   }
 });
 
+test('marks the stand when the gateway answers but the core is silent', async () => {
+  vi.useFakeTimers();
+  try {
+    let ageSeconds = 90;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ ...snapshot(), ageSeconds })),
+    );
+    const element = document.createElement('ak-availability-calendar');
+    element.setAttribute('data-endpoint', ENDPOINT);
+    document.body.append(element);
+    await vi.advanceTimersByTimeAsync(0);
+    const root = element.shadowRoot!;
+    expect(root.querySelector('.ak-stale')).toBeNull();
+    ageSeconds = 20 * 3600;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(root.querySelector('.ak-stale')).not.toBeNull();
+    expect(root.querySelectorAll('.ak-day')).toHaveLength(31);
+    // Once the core is back, the mark goes without a reload.
+    ageSeconds = 5;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(root.querySelector('.ak-stale')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('a confirmation of the same days keeps the keyboard focus', async () => {
+  vi.useFakeTimers();
+  try {
+    let minute = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          ...snapshot(),
+          generatedAt: `2026-12-01T09:0${minute++}:00.000Z`,
+        }),
+      ),
+    );
+    const element = document.createElement('ak-availability-calendar');
+    element.setAttribute('data-endpoint', ENDPOINT);
+    document.body.append(element);
+    await vi.advanceTimersByTimeAsync(0);
+    const root = element.shadowRoot!;
+    const day = root.querySelector<HTMLButtonElement>('.ak-day')!;
+    day.focus();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(root.activeElement).toBe(day);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test('refuses a late snapshot that rolls the version back and adopts a newer one', async () => {
   vi.useFakeTimers();
   try {

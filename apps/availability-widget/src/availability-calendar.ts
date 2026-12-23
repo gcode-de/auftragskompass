@@ -36,6 +36,9 @@ const ARROW_DELTAS: Record<string, number> = {
 // gateway decision: Aktualisierung binnen 60 Sekunden, sonst veraltet).
 const REFRESH_INTERVAL_MS = 30_000;
 const STALE_AFTER_MS = 60_000;
+// AVAIL-03: the core confirms an unchanged stand every two minutes. After ten
+// silent minutes the stand is marked even though the gateway still answers.
+const CORE_SILENT_AFTER_MS = 600_000;
 
 type Status = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -62,6 +65,8 @@ export class AvailabilityCalendar extends HTMLElement {
   #timer: ReturnType<typeof setTimeout> | null = null;
   #lastSuccessAt: number | null = null;
   #lastGeneratedMs: number | null = null;
+  // AVAIL-03: when the core last confirmed the stand, in this page's clock.
+  #confirmedAt = 0;
   // The stale mark as the DOM last showed it; the refresh skip logic
   // compares against this, not against the load start.
   #renderedStale: boolean | null = null;
@@ -139,6 +144,7 @@ export class AvailabilityCalendar extends HTMLElement {
       if (!snapshot) throw new Error('shape');
       adopted = this.#adopt(snapshot);
       this.#lastSuccessAt = Date.now();
+      this.#confirmedAt = this.#lastSuccessAt - snapshot.ageSeconds * 1000;
       this.#status = 'ready';
     } catch {
       // C036.1/WK-16: a failed refresh keeps the last stand; only the first
@@ -170,11 +176,13 @@ export class AvailabilityCalendar extends HTMLElement {
       generated < this.#lastGeneratedMs
     )
       return false;
-    const first = this.#snapshot === null;
+    // A confirmation of the same days must not redraw the calendar: that
+    // would take the focus away from a visitor using the keyboard.
+    const changed =
+      JSON.stringify(this.#snapshot?.days) !== JSON.stringify(snapshot.days);
     this.#snapshot = snapshot;
     if (!Number.isNaN(generated)) this.#lastGeneratedMs = generated;
-    if (first) this.#monthIndex = 0;
-    return true;
+    return changed;
   }
 
   /** C036.1: the shown stand is possibly stale once refreshes miss the 60 s
@@ -183,7 +191,8 @@ export class AvailabilityCalendar extends HTMLElement {
     return (
       this.#snapshot !== null &&
       this.#lastSuccessAt !== null &&
-      Date.now() - this.#lastSuccessAt >= STALE_AFTER_MS
+      (Date.now() - this.#lastSuccessAt >= STALE_AFTER_MS ||
+        Date.now() - this.#confirmedAt >= CORE_SILENT_AFTER_MS)
     );
   }
 

@@ -17,6 +17,8 @@ export type AvailabilitySnapshot = {
   timeZone: string;
   horizonDays: number;
   days: AvailabilityDay[];
+  /** AVAIL-03: seconds since the core last confirmed this stand. */
+  ageSeconds: number;
 };
 
 /** Default display labels per level (WK-05); C032.1 makes them configurable. */
@@ -65,6 +67,10 @@ export function parseSnapshot(value: unknown): AvailabilitySnapshot | null {
         ? candidate.horizonDays
         : days.length,
     days,
+    ageSeconds:
+      typeof candidate.ageSeconds === 'number' && candidate.ageSeconds > 0
+        ? candidate.ageSeconds
+        : 0,
   };
 }
 

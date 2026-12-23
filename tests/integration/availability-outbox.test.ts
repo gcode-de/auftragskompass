@@ -84,16 +84,18 @@ afterAll(async () => {
 afterEach(async () => {
   vi.unstubAllGlobals();
   await pool.query('TRUNCATE availability_push_outbox');
+  await gatewayPool.query('TRUNCATE ak_gateway_availability');
 });
 
 const snapshot = (
   generatedAt = '2026-12-22T10:00:00.000Z',
+  freeUnits = 3,
 ): AvailabilitySnapshot => ({
   generatedAt,
   timeZone: 'Europe/Berlin',
   horizonDays: 30,
   days: [
-    { date: '2026-12-23', freeUnits: 3, level: 'available' },
+    { date: '2026-12-23', freeUnits, level: 'available' },
     { date: '2026-12-24', freeUnits: 0, level: 'booked' },
   ],
 });
@@ -172,6 +174,13 @@ test('the first snapshot becomes one push; identical content is not queued twice
       tenantId,
       snapshot('2026-12-22T12:00:00.000Z'),
     ),
+  ).toBeNull();
+  expect(
+    await enqueueAvailabilityPush(
+      pool,
+      tenantId,
+      snapshot('2026-12-22T12:00:00.000Z', 2),
+    ),
   ).toBe(2);
   // While that push is pending, further changes wait for the delivery.
   expect(
@@ -181,6 +190,44 @@ test('the first snapshot becomes one push; identical content is not queued twice
       snapshot('2026-12-22T13:00:00.000Z'),
     ),
   ).toBeNull();
+});
+
+test('an unchanged stand is confirmed again, so a quiet week never expires', async () => {
+  gatewayFetch();
+  await enqueueAvailabilityPush(pool, tenantId, snapshot());
+  await deliverAvailabilityPush(pool, tenantId, sync());
+  // Almost a day without any change: the gateway's copy is about to expire.
+  await gatewayPool.query(
+    `UPDATE ak_gateway_availability SET received_at = now() - interval '23 hours',
+            expires_at = now() + interval '1 hour'`,
+  );
+  await pool.query(
+    "UPDATE availability_push_outbox SET delivered_at = now() - interval '3 minutes'",
+  );
+  expect(await enqueueAvailabilityPush(pool, tenantId, snapshot())).toBe(2);
+  await deliverAvailabilityPush(pool, tenantId, sync());
+  const served = (
+    await gatewayApp.inject({ url: '/api/v1/public/availability' })
+  ).json() as { ageSeconds: number };
+  expect(served.ageSeconds).toBeLessThan(60);
+  const { rows: kept } = await gatewayPool.query<{ hours: number }>(
+    `SELECT extract(epoch FROM expires_at - now())::int / 3600 AS hours
+       FROM ak_gateway_availability`,
+  );
+  expect(kept[0]!.hours).toBeGreaterThanOrEqual(23);
+});
+
+test('finished pushes are pruned while the newest stay for diagnosis', async () => {
+  await pool.query(
+    `INSERT INTO availability_push_outbox (tenant_id, sequence, snapshot, state, delivered_at)
+     SELECT $1, n, $2::jsonb, 'delivered', now() - interval '1 hour'
+       FROM generate_series(1, 200) n`,
+    [tenantId, JSON.stringify(snapshot())],
+  );
+  expect(await enqueueAvailabilityPush(pool, tenantId, snapshot())).toBe(201);
+  const left = (await rows()).map((row) => row.sequence);
+  expect(left[0]).toBe(181);
+  expect(left).toHaveLength(21);
 });
 
 test('delivery marks the row delivered and the gateway serves the snapshot', async () => {
@@ -199,7 +246,7 @@ test('delivery marks the row delivered and the gateway serves the snapshot', asy
     url: '/api/v1/public/availability',
   });
   expect(served.statusCode).toBe(200);
-  expect(served.json()).toEqual(snap);
+  expect(served.json()).toEqual({ ...snap, ageSeconds: expect.any(Number) });
 });
 
 test('a network failure backs off the push with a visible error', async () => {
@@ -216,14 +263,13 @@ test('a network failure backs off the push with a visible error', async () => {
   expect(row!.state).toBe('pending');
   expect(row!.attempts).toBe(1);
   expect(row!.errorCode).toBe('delivery');
-  // The retry waits the same spacing as the mail queue: 15 s doubling,
-  // six hour ceiling.
+  // The retry waits 15 s doubling with a two minute ceiling (AVAIL-03).
   expect(row!.nextAttempt).toEqual(
     new Date(fixed.getTime() + availabilityPushRetryDelaySeconds(1) * 1000),
   );
   expect(availabilityPushRetryDelaySeconds(1)).toBe(15);
   expect(availabilityPushRetryDelaySeconds(4)).toBe(120);
-  expect(availabilityPushRetryDelaySeconds(50)).toBe(21600);
+  expect(availabilityPushRetryDelaySeconds(50)).toBe(120);
 });
 
 test('a retry after the failure delivers the push', async () => {
@@ -316,7 +362,7 @@ test('a receipt that does not match never marks the row delivered', async () => 
 test('pushes reach the gateway in queue order', async () => {
   gatewayFetch();
   const first = snapshot('2026-12-22T09:00:00.000Z'),
-    second = snapshot('2026-12-22T10:00:00.000Z');
+    second = snapshot('2026-12-22T10:00:00.000Z', 1);
   await enqueueAvailabilityPush(pool, tenantId, first);
   expect(await deliverAvailabilityPush(pool, tenantId, sync())).toEqual({
     delivered: 1,
@@ -334,5 +380,5 @@ test('pushes reach the gateway in queue order', async () => {
   const served = await gatewayApp.inject({
     url: '/api/v1/public/availability',
   });
-  expect(served.json()).toEqual(second);
+  expect(served.json()).toEqual({ ...second, ageSeconds: expect.any(Number) });
 });

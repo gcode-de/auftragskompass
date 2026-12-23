@@ -30,21 +30,17 @@ async function query<T>(
   return result.rows;
 }
 
-/** Same spacing as the mail queue: 15 s doubling, six hour ceiling; the
- *  first retry waits 15 s so a short outage recovers within NF-19. */
+/** AVAIL-03: an unchanged stand is confirmed again after this time, so the
+ *  gateway can tell a quiet calendar from a silent core. */
+export const availabilityHeartbeatSeconds = 120;
+/** Finished pushes kept for diagnosis; older ones go with the next push. */
+const keptPushes = 20;
+
+/** 15 s doubling with a two minute ceiling: unlike a mail, a late stand is
+ *  worthless, so a recovered gateway hears from the core within minutes. */
 export function availabilityPushRetryDelaySeconds(attempts: number): number {
   const bounded = Math.max(1, Math.min(Math.trunc(attempts), 12));
-  return Math.min(21600, 15 * 2 ** (bounded - 1));
-}
-
-/** What makes a snapshot a new push: the displayed content, not the
- *  generation timestamp. */
-function meaningful(snapshot: AvailabilitySnapshot) {
-  return JSON.stringify({
-    timeZone: snapshot.timeZone,
-    horizonDays: snapshot.horizonDays,
-    days: snapshot.days,
-  });
+  return Math.min(120, 15 * 2 ** (bounded - 1));
 }
 
 async function insertPush(
@@ -58,14 +54,22 @@ async function insertPush(
     sql`INSERT INTO availability_push_outbox (tenant_id, sequence, snapshot)
           VALUES (${tenantId}, ${sequence}, ${JSON.stringify(snapshot)}::jsonb)`,
   );
+  await query(
+    tx,
+    sql`DELETE FROM availability_push_outbox
+         WHERE tenant_id = ${tenantId} AND state IN ('delivered', 'failed')
+           AND sequence < ${sequence - keptPushes}`,
+  );
   return sequence;
 }
 
 /** Queues the snapshot as the tenant's next push. One undelivered push is
  *  enough while the network is down - the change waits for the delivery -
- *  and a final ('failed') row never blocks a recovery push. Identical
- *  content against a delivered row changes nothing. Returns the sequence or
- *  null when nothing was queued. */
+ *  and a final ('failed') row never blocks a recovery push. Against a
+ *  delivered row only a real change or a due confirmation (AVAIL-03) queues
+ *  another push. PostgreSQL compares the contents, because jsonb does not keep
+ *  the key order a text comparison would need. Returns the sequence or null
+ *  when nothing was queued. */
 export async function enqueueAvailabilityPush(
   pool: Pool,
   tenantId: string,
@@ -75,21 +79,23 @@ export async function enqueueAvailabilityPush(
     const [latest] = await query<{
       sequence: number;
       state: string;
-      snapshot: AvailabilitySnapshot;
+      settled: boolean;
     }>(
       tx,
-      sql`SELECT sequence, state, snapshot
+      sql`SELECT sequence, state,
+                 snapshot - 'generatedAt'
+                   = ${JSON.stringify(snapshot)}::jsonb - 'generatedAt'
+                 AND delivered_at > now()
+                   - make_interval(secs => ${availabilityHeartbeatSeconds})
+                 AS settled
             FROM availability_push_outbox
            WHERE tenant_id = ${tenantId}
         ORDER BY sequence DESC LIMIT 1`,
     );
     if (!latest) return insertPush(tx, tenantId, 1, snapshot);
     if (latest.state === 'pending' || latest.state === 'sending') return null;
-    if (latest.state === 'failed')
-      return insertPush(tx, tenantId, latest.sequence + 1, snapshot);
-    return meaningful(latest.snapshot) === meaningful(snapshot)
-      ? null
-      : insertPush(tx, tenantId, latest.sequence + 1, snapshot);
+    if (latest.state === 'delivered' && latest.settled) return null;
+    return insertPush(tx, tenantId, latest.sequence + 1, snapshot);
   });
 }
 

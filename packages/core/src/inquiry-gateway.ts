@@ -672,14 +672,26 @@ export async function createInquiryGateway(options: Options) {
   // C030.1: the read-only snapshot for the widget. Only data still inside
   // the retention window is served; WK-15 keeps this fully outgoing and
   // the projection anonymized (WK-06).
+  // AVAIL-03: ageSeconds is how long the core has been silent, measured by this
+  // clock alone, so a visitor's wrong clock cannot hide or invent an outage.
   app.get('/api/v1/public/availability', async (_request, reply) => {
-    const { rows } = await pool.query<{ snapshot: AvailabilitySnapshot }>(
-      `SELECT snapshot FROM ak_gateway_availability
+    const { rows } = await pool.query<{
+      snapshot: AvailabilitySnapshot;
+      received_at: Date;
+    }>(
+      `SELECT snapshot, received_at FROM ak_gateway_availability
         WHERE tenant_id = $1 AND expires_at > now()`,
       [tenantId],
     );
-    if (!rows.length) return reply.code(404).send({ error: 'not_found' });
-    return rows[0]!.snapshot;
+    const [row] = rows;
+    if (!row) return reply.code(404).send({ error: 'not_found' });
+    return {
+      ...row.snapshot,
+      ageSeconds: Math.max(
+        0,
+        Math.floor((now().getTime() - row.received_at.getTime()) / 1000),
+      ),
+    };
   });
   // PORTAL-01: customer links published by the core.
   registerPortalGateway(app, {
