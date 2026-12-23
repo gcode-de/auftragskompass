@@ -13,7 +13,7 @@ Verbindlicher Umfang, Befunde und Abnahmen je Ticket:
 dort; ein Ticket ist ein Slice.
 
 - [x] **OPS-UPD-01 — `main` in den Auslieferungszweig zusammenführen**
-- [ ] **OPS-UPD-02 — `feat: check image space before an update`**
+- [x] **OPS-UPD-02 — `feat: check image space before an update`**
 - [ ] **AVAIL-01 — `fix: ship the availability widget script`**
 - [ ] **AVAIL-02 — `feat: serve the widget settings through the gateway`**
 - [ ] **AVAIL-03 — `fix: mark availability as stale when the core is silent`**
