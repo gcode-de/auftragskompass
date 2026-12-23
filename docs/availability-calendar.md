@@ -50,3 +50,15 @@ Feld `widget`; Kennung und Domains bleiben am Gateway.
 Damit wirkt eine gespeicherte Änderung ohne neuen Einbettcode. Ein
 `data-settings`-Attribut kann eine einzelne Einbindung weiterhin überschreiben.
 Pushes ohne `widget` aus einer älteren Kernversion nimmt das Gateway an.
+
+## Was als belegt zählt (AVAIL-04)
+
+- Aktive Reservierungen der eingestellten Fotobox-Kategorien, samt Puffer und
+  nach den Statusregeln. Zubehör entscheidet nie über die Fotoboxen.
+- Ein gebuchtes Event ohne aktive Reservierung belegt eine Fotobox. Welche es
+  wird, ist offen; deshalb gilt der größte Puffer der Kategorie.
+- Anfragen und Optionen ohne jede Reservierung zählen ebenso, sofern ihr Status
+  mindert. Eine abgelaufene oder freigegebene Option gibt ihre Box zurück.
+- „Nicht verfügbar“ und „Annulliert“ geben ihre Reservierungen frei (RE-10) und
+  belegen ohne Reservierung nichts.
+- Inaktive und archivierte Fotoboxen gehören nicht zum Bestand.

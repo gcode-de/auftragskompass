@@ -17,7 +17,7 @@ dort; ein Ticket ist ein Slice.
 - [x] **AVAIL-01 — `fix: ship the availability widget script`**
 - [x] **AVAIL-02 — `feat: serve the widget settings through the gateway`**
 - [x] **AVAIL-03 — `fix: mark availability as stale when the core is silent`**
-- [ ] **AVAIL-04 — `fix: count booked events without a photo box`**
+- [x] **AVAIL-04 — `fix: count booked events without a photo box`**
 - [ ] **AVAIL-05 — `feat: enforce the embed key and the allowed domains`**
 - [ ] **AVAIL-06 — `feat: lead from a calendar day to the inquiry`**
 - [ ] **AVAIL-07 — `feat: show a full year of availability by default`**

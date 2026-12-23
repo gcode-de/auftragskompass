@@ -322,3 +322,90 @@ test('the projection stays anonymized and follows the status rules', async () =>
     level: 'booked',
   });
 });
+
+test('booked events without a resource and retired boxes are counted honestly', async () => {
+  const at = async (date: string) =>
+    (
+      await availabilitySnapshot(pool, tenantId, { now: () => fixedNow })
+    ).days.find((day) => day.date === date)!.freeUnits;
+  const event = async (
+    status: string,
+    date: string,
+    options: { times?: [string, string]; removed?: boolean } = {},
+  ) => {
+    const id = randomUUID();
+    await pool.query(
+      `INSERT INTO events(tenant_id,id,name,status,source,event_date,starts_at,ends_at,time_zone,description,notes_html,deleted_at,deleted_by)
+       VALUES ($1,$2,'Fictional event',$3,'synthetic',$4,$5,$6,'Europe/Berlin','','',$7,
+               CASE WHEN $7::timestamptz IS NULL THEN NULL ELSE (SELECT id FROM users LIMIT 1) END)`,
+      [
+        tenantId,
+        id,
+        status,
+        date,
+        options.times?.[0] ?? null,
+        options.times?.[1] ?? null,
+        options.removed ? new Date() : null,
+      ],
+    );
+    return id;
+  };
+  await pool.query(
+    "UPDATE resources SET before_days = 0, after_days = 0 WHERE tenant_id = $1 AND code = 'FB1'",
+    [tenantId],
+  );
+  await pool.query(
+    "UPDATE resources SET before_days = 1, after_days = 0 WHERE tenant_id = $1 AND code = 'FB2'",
+    [tenantId],
+  );
+  // A whole-day booking takes one box, with the longest buffer of the boxes.
+  const wholeDay = await event('booked', '2027-01-10');
+  expect(await at('2027-01-10')).toBe(1);
+  expect(await at('2027-01-09')).toBe(1);
+  expect(await at('2027-01-08')).toBe(2);
+  expect(await at('2027-01-11')).toBe(2);
+  await event('booked', '2027-01-10', {
+    times: ['2027-01-10T18:00:00+01:00', '2027-01-11T01:00:00+01:00'],
+  });
+  expect(await at('2027-01-10')).toBe(0);
+  expect(await at('2027-01-11')).toBe(1);
+  // Removed, declined and cancelled events take nothing.
+  await event('booked', '2027-01-20', { removed: true });
+  await event('unavailable', '2027-01-20');
+  await event('cancelled', '2027-01-20');
+  expect(await at('2027-01-20')).toBe(2);
+  // Assigning the box later never counts the event twice.
+  const { rows } = await pool.query<{ id: string }>(
+    `SELECT u.id FROM resource_units u JOIN resources r ON r.id = u.resource_id
+      WHERE u.tenant_id = $1 AND r.code = 'FB1'`,
+    [tenantId],
+  );
+  const reserve = (eventId: string, state: string, date: string) =>
+    pool.query(
+      `INSERT INTO reservations(tenant_id,id,request_id,request_hash,event_id,unit_id,state,period_source,base_start,base_end,time_zone,before_days,after_days,starts_at,ends_at)
+       VALUES ($1,$2,$2,$3,$4,$5,$6,'event',$7,$8,'Europe/Berlin',0,0,$7,$8)`,
+      [
+        tenantId,
+        randomUUID(),
+        syntheticHash,
+        eventId,
+        rows[0]!.id,
+        state,
+        `${date}T08:00:00+01:00`,
+        `${date}T22:00:00+01:00`,
+      ],
+    );
+  await reserve(wholeDay, 'booked', '2027-01-10');
+  expect(await at('2027-01-10')).toBe(0);
+  // An option whose hold was released gives its box back.
+  const option = await event('option', '2027-01-25');
+  expect(await at('2027-01-25')).toBe(1);
+  await reserve(option, 'released', '2027-01-25');
+  expect(await at('2027-01-25')).toBe(2);
+  // A box that is no longer in use cannot be promised.
+  await pool.query(
+    "UPDATE resources SET state = 'archived' WHERE tenant_id = $1 AND code = 'FB2'",
+    [tenantId],
+  );
+  expect(await at('2027-01-25')).toBe(1);
+});

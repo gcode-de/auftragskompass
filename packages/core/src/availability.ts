@@ -12,6 +12,7 @@ import { sql } from 'drizzle-orm';
 import { database, type Connection } from './database.js';
 import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
+import { bufferedPeriod, eventBasePeriod } from './reservation-rules.js';
 
 export const availabilityRules = [
   'inquiry',
@@ -65,6 +66,12 @@ export type AvailabilityReservationRow = {
   startsAt: string;
   endsAt: string;
 };
+/** AVAIL-04: an event that takes place but has no resource assigned yet. */
+export type AvailabilityUnassignedRow = {
+  eventStatus: string;
+  startsAt: string;
+  endsAt: string;
+};
 
 const ACTIVE = new Set(['hold', 'booked', 'blocked']);
 const CONFIRMED_STATE = new Set(['booked', 'blocked']);
@@ -76,16 +83,22 @@ export function projectAvailability(input: {
   from: string;
   resources: AvailabilityResourceRow[];
   reservations: AvailabilityReservationRow[];
+  unassigned?: AvailabilityUnassignedRow[];
   settings: AvailabilitySettings;
   now?: Date;
 }): AvailabilitySnapshot {
   const { timeZone, from, resources, reservations, settings } = input;
+  const unassigned = input.unassigned ?? [];
   const reducing = new Set<string>(settings.reducingStatuses);
   const categories = new Set(settings.boxCategories);
   const boxes = resources.filter((resource) =>
     categories.has(resource.category),
   );
-  const active = reservations.filter((row) => ACTIVE.has(row.state));
+  const boxIds = new Set(boxes.map((box) => box.id));
+  // Accessories never decide about the photo boxes.
+  const active = reservations.filter(
+    (row) => ACTIVE.has(row.state) && boxIds.has(row.resourceId),
+  );
   const start = Temporal.PlainDate.from(from);
   const days: AvailabilityDay[] = [];
   for (let index = 0; index < settings.horizonDays; index++) {
@@ -96,12 +109,10 @@ export function projectAvailability(input: {
     const dayEnd = date
       .add({ days: 1 })
       .toZonedDateTime(timeZone).epochMilliseconds;
+    const covers = (row: { startsAt: string; endsAt: string }) =>
+      Date.parse(row.startsAt) < dayEnd && Date.parse(row.endsAt) > dayStart;
     const occupants = active.filter((row) => {
-      if (
-        Date.parse(row.startsAt) >= dayEnd ||
-        Date.parse(row.endsAt) <= dayStart
-      )
-        return false;
+      if (!covers(row)) return false;
       if (row.state === 'blocked') return reducing.has('blocked');
       // An eventless hold or block still reduces: safety before data bugs.
       return row.eventStatus === null || reducing.has(row.eventStatus);
@@ -117,13 +128,19 @@ export function projectAvailability(input: {
       ).size;
       freeUnits += Math.max(0, capacity - occupied);
     }
+    // AVAIL-04: each event without a resource will still take one box.
+    const waiting = unassigned.filter(
+      (row) => reducing.has(row.eventStatus) && covers(row),
+    );
+    freeUnits = Math.max(0, freeUnits - waiting.length);
     // A day with only soft occupants (options, holds) stays open for
     // inquiries; any confirmed occupant makes it ausgebucht (WK-05).
-    const confirmed = occupants.some(
-      (row) =>
-        CONFIRMED_STATE.has(row.state) ||
-        (row.eventStatus !== null && CONFIRMED_STATUS.has(row.eventStatus)),
-    );
+    const confirmed =
+      occupants.some(
+        (row) =>
+          CONFIRMED_STATE.has(row.state) ||
+          (row.eventStatus !== null && CONFIRMED_STATUS.has(row.eventStatus)),
+      ) || waiting.some((row) => CONFIRMED_STATUS.has(row.eventStatus));
     days.push({
       date: date.toString(),
       freeUnits,
@@ -308,10 +325,15 @@ export async function availabilitySnapshot(
     );
     if (!tenant) throw new AvailabilitySettingsError('tenant_missing');
     const settings = await availabilitySettings(tx, tenantId);
-    const resources = await query<AvailabilityResourceRow>(
+    // AVAIL-04: an archived or inactive box cannot be rented out any more.
+    const resources = await query<
+      AvailabilityResourceRow & { beforeDays: number; afterDays: number }
+    >(
       tx,
-      sql`SELECT id, category, quantity, blocked
-            FROM resources WHERE tenant_id = ${tenantId}`,
+      sql`SELECT id, category, quantity, blocked,
+                 before_days AS "beforeDays", after_days AS "afterDays"
+            FROM resources
+           WHERE tenant_id = ${tenantId} AND state = 'active'`,
     );
     const reservations = await query<{
       resourceId: string;
@@ -331,7 +353,59 @@ export async function availabilitySnapshot(
              WHERE res.tenant_id = ${tenantId}
                AND res.state IN ('hold', 'booked', 'blocked')`,
     );
+    // Unavailable and cancelled events release their boxes (RE-10), so without
+    // a reservation they never take one, whatever the status rules say. The
+    // same goes for an option whose hold expired or was released.
+    const waiting = await query<{
+      status: string;
+      eventDate: string;
+      startsAt: Date | string | null;
+      endsAt: Date | string | null;
+      timeZone: string;
+    }>(
+      tx,
+      sql`SELECT e.status, e.event_date::text AS "eventDate",
+                 e.starts_at AS "startsAt", e.ends_at AS "endsAt",
+                 e.time_zone AS "timeZone"
+            FROM events e
+           WHERE e.tenant_id = ${tenantId} AND e.deleted_at IS NULL
+             AND e.status IN ('inquiry', 'option', 'booked')
+             AND e.event_date >= ${now().toISOString()}::timestamptz::date - 400
+             AND NOT EXISTS (
+               SELECT 1 FROM reservations r
+                WHERE r.tenant_id = e.tenant_id AND r.event_id = e.id
+                  AND (e.status <> 'booked'
+                       OR r.state IN ('hold', 'booked', 'blocked')))`,
+    );
+    // Which box it will be is open, so the longest buffer applies.
+    const boxes = resources.filter((row) =>
+        settings.boxCategories.includes(row.category),
+      ),
+      beforeDays = Math.max(0, ...boxes.map((row) => row.beforeDays)),
+      afterDays = Math.max(0, ...boxes.map((row) => row.afterDays));
+    const date = (value: Date | string | null) => value && new Date(value);
+    const unassigned = waiting.map((row) => {
+      const [start, end] = eventBasePeriod({
+        eventDate: row.eventDate,
+        startsAt: date(row.startsAt) || null,
+        endsAt: date(row.endsAt) || null,
+        timeZone: row.timeZone,
+      });
+      const period = bufferedPeriod(
+        start,
+        end,
+        row.timeZone,
+        beforeDays,
+        afterDays,
+      );
+      return {
+        eventStatus: row.status,
+        startsAt: period.startsAt.toISOString(),
+        endsAt: period.endsAt.toISOString(),
+      };
+    });
     return projectAvailability({
+      unassigned,
       timeZone: tenant.timezone,
       from: Temporal.Instant.from(now().toISOString())
         .toZonedDateTimeISO(tenant.timezone)

@@ -289,6 +289,69 @@ describe('the availability projection', () => {
     ).toBe('booked');
   });
 
+  test('an event without a resource still takes one box', () => {
+    const waiting = (eventStatus: string) => ({
+      eventStatus,
+      startsAt: '2026-12-22T00:00:00.000Z',
+      endsAt: '2026-12-22T22:00:00.000Z',
+    });
+    const levels = (
+      statuses: string[],
+      reservations: AvailabilityReservationRow[] = [],
+    ) => {
+      const entry = day(
+        projectAvailability({
+          timeZone: TZ,
+          from: '2026-12-20',
+          resources: [box('fb1'), box('fb2')],
+          reservations,
+          unassigned: statuses.map(waiting),
+          settings: availabilitySettingsDrafts,
+        }),
+        '2026-12-22',
+      );
+      return [entry.freeUnits, entry.level];
+    };
+    expect(levels(['booked'])).toEqual([1, 'one_left']);
+    expect(levels(['booked', 'booked'])).toEqual([0, 'booked']);
+    expect(levels(['booked', 'booked', 'booked'])).toEqual([0, 'booked']);
+    expect(levels(['option', 'option'])).toEqual([0, 'on_request']);
+    // The status rules apply as for assigned events.
+    expect(levels(['inquiry', 'inquiry'])).toEqual([2, 'available']);
+    expect(
+      levels(
+        ['booked'],
+        [
+          reservation(
+            'fb1',
+            'u1',
+            '2026-12-22T00:00:00.000Z',
+            '2026-12-22T22:00:00.000Z',
+          ),
+        ],
+      ),
+    ).toEqual([0, 'booked']);
+  });
+
+  test('a booked accessory never turns soft occupants into booked', () => {
+    const at = [
+      '2026-12-22T00:00:00.000Z',
+      '2026-12-23T00:00:00.000Z',
+    ] as const;
+    const snapshot = project(
+      [
+        reservation('fb1', 'u1', ...at, 'hold', 'option'),
+        reservation('zub1', 'z1', ...at),
+      ],
+      {},
+      [
+        box('fb1'),
+        { id: 'zub1', category: 'Zubehör', quantity: 1, blocked: false },
+      ],
+    );
+    expect(day(snapshot, '2026-12-22').level).toBe('on_request');
+  });
+
   test('released and expired reservations never reduce', () => {
     const snapshot = project([
       reservation(
