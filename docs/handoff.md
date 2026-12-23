@@ -81,6 +81,13 @@ Stand: 22.12.2026. Ältere Chronik: `docs/changelog.md`.
   nach `codex/kompass-vereinfachen` ausgeliefert. Dazu `dd389c8`:
   pnpm-Override `domutils ^4.1.0` gegen GHSA-42h4-gpjh-8xhf in der
   Mail-Parse-Kette (Audit-Gate war rot; kein Slice-Code).
+- **Steuer-Follow-up DOC-PRODUCT-01.5 abgeschlossen (23.12.2026):** Die
+  Steuerberatung hat die umgesetzte QW7-Semantik (anteilige
+  Entgeltminderung je Steuersatz nach Bruttoanteil, inklusive der
+  Netto-Variante DOC-DISCOUNT-NET-01) und den PDF-Ausweis bestätigt
+  (Betreiber-Auskunft 23.12.2026). Die Sperre „keine echten Rechnungen
+  mit Gesamtrabatt" ist aufgehoben; die Funktion ist freigegeben.
+  Ergebnis im Plan-Eintrag und in `docs/documents.md` nachgetragen.
 - **WK-12-Follow-up (offen):** Die durchsetzende Prüfung von Embed-Key und
   Domain-Sperre an der öffentlichen Gateway-Route wurde in C030.1 bewusst
   zurückgestellt (nicht Teil der Abnahme); ein kleines Ticket wartet auf
@@ -91,7 +98,11 @@ Stand: 22.12.2026. Ältere Chronik: `docs/changelog.md`.
 ## Betrieb
 
 - Stage-Deployment läuft automatisch auf dem Host (Updater auf grüne
-  `main`-Stände); keine manuelle Stage-Auslieferung.
+  Stände); keine manuelle Stage-Auslieferung. Die Images-Allowliste
+  (`quality.yml` images-Job und `scripts/auto_update.py` BRANCHES)
+  umfasst `main`, `codex/local-runtime-ci`, `codex/ux-event-simplification`
+  und seit 23.12.2026 den Auslieferungszweig `codex/kompass-vereinfachen`;
+  die Host-Konfiguration wählt den Zweig separat.
 - `main` muss jederzeit releasbar und grün sein; Arbeitszweige tragen
   ihre Umbauten, bis sie gemerged sind (zuletzt PR #273).
 
@@ -100,20 +111,12 @@ Stand: 22.12.2026. Ältere Chronik: `docs/changelog.md`.
 - **Nr. 41 (beschlossen 19.12.2026):** Logistik standardmäßig aus,
   Drucklayout-Freigaben, Galerie-Link und Website-Anfragen an; die
   Umsetzung fällt mit dem zuständigen Ticket.
-- **Steuer-Follow-up DOC-PRODUCT-01.5 (offen):** Die anteilige
-  QW7-Verteilung des Gesamtrabatts ist implementiert; Betreiber-Auskunft
-  steht aus, ob eine Steuerberater-Bestätigung eingeholt wird bzw. nötig
-  ist und ob die Sperre „keine echten Rechnungen mit Gesamtrabatt"
-  aufgehoben wird. Das Ergebnis gehört in den Plan-Eintrag.
 
 ## Nächste Schritte
 
 1. **WK-12-Follow-up entscheiden:** Embed-Key- und Domain-Durchsetzung an
    der öffentlichen Gateway-Route als kleines Ticket registrieren oder in
    einen späteren Paritäts-Slice einziehen (Offen aus C030.1).
-2. **Steuer-Follow-up DOC-PRODUCT-01.5:** Betreiber-Auskunft zur
-   Steuerberater-Bestätigung und Aufhebung der Gesamtrabatt-Sperre
-   einholen und im Plan-Eintrag nachtragen.
 
 ## Arbeitshinweise
 

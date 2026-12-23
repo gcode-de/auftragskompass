@@ -1014,7 +1014,9 @@ Die gespeicherten `netMinor`/`taxMinor`/`grossMinor` bleiben die
 Positionssummen; der Zahlbetrag (`gross − Rabatt`) und alle daraus
 abgeleiteten Forderungen sind unverändert. Fertige Belege bleiben, wie sie
 gedruckt wurden. Betreiberentscheidung vom 25.11.2026 („Anteilig je
-Steuersatz“); eine Bestätigung durch die Steuerberatung bleibt empfohlen.
+Steuersatz“); die Steuerberatung hat Semantik und Ausweis am 23.12.2026
+bestätigt (Betreiber-Auskunft) — die Funktion ist freigegeben, echte
+Belege mit Gesamtrabatt sind zulässig.
 
 ### Euro-Rabatt auf Nettopreise (DOC-DISCOUNT-NET-01, 07.12.2026)
 
