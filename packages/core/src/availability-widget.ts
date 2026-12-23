@@ -10,6 +10,7 @@
 // the deployment environment and ride along with every settings answer.
 import type { Pool } from 'pg';
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import AjvCompiler from '@fastify/ajv-compiler';
 import { sql } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import { database, type Connection } from './database.js';
@@ -252,6 +253,64 @@ export async function availabilityWidgetSettings(
       : null,
     version: row.version,
   };
+}
+
+/** AVAIL-02: what the gateway needs beside the snapshot: the look for every
+ *  visitor, and the key and domains it checks itself. */
+export type AvailabilityWidgetPublication = {
+  /** The valid identifier; null while none exists or it is revoked. */
+  embedKey: string | null;
+  allowedDomains: string[];
+  settings: Omit<AvailabilityWidgetSettings, 'allowedDomains'>;
+};
+
+export async function availabilityWidgetPublication(
+  connection: Connection,
+  tenantId: string,
+): Promise<AvailabilityWidgetPublication> {
+  const row = await availabilityWidgetSettings(connection, tenantId);
+  const { allowedDomains, ...settings } = documentOf(row);
+  return {
+    embedKey: row.embedKeyRevokedAt ? null : row.embedKey || null,
+    allowedDomains,
+    settings,
+  };
+}
+
+const { allowedDomains: domainsSchema, ...lookSchema } =
+  settingsSchema.properties;
+const validPublication = AjvCompiler()(
+  {},
+  {
+    customOptions: {
+      coerceTypes: false,
+      removeAdditional: false,
+      useDefaults: false,
+      allowUnionTypes: true,
+    },
+  },
+)({
+  schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['embedKey', 'allowedDomains', 'settings'],
+    properties: {
+      embedKey: { type: ['string', 'null'], pattern: '^akw_[a-z0-9]{16}$' },
+      allowedDomains: domainsSchema,
+      settings: {
+        type: 'object',
+        additionalProperties: false,
+        required: Object.keys(lookSchema),
+        properties: lookSchema,
+      },
+    },
+  },
+});
+/** The gateway checks the document again before it stores it. */
+export function isAvailabilityWidgetPublication(
+  value: unknown,
+): value is AvailabilityWidgetPublication {
+  return validPublication(value) === true;
 }
 
 /** The pure settings document, for storage: the key lifecycle fields stay in

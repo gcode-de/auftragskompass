@@ -238,9 +238,9 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
     >
       <h2>Verfügbarkeits-Widget</h2>
       <p>
-        Passe Aussehen und Texte des öffentlichen Kalenders an, ohne dass das
-        Widget neu gebaut werden muss. Beschriftung und Farbe gelten je
-        Anzeigestufe; die erlaubten Domains begrenzen, wo der Kalender läuft.
+        Aussehen und Texte des öffentlichen Kalenders. Gespeicherte Änderungen
+        erscheinen innerhalb weniger Minuten auf der Website, ohne den
+        Einbettcode zu ändern.
       </p>
       <StatusLine message={message} error={error} />
       {loading && <p>Widget-Einstellungen werden geladen …</p>}

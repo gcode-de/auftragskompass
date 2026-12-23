@@ -12,6 +12,7 @@ import { migrateGateway } from '../../packages/core/src/gateway-operations.js';
 import { createInquiryGateway } from '../../packages/core/src/inquiry-gateway.js';
 import type { GatewayKey } from '../../packages/core/src/gateway-message.js';
 import type { AvailabilitySnapshot } from '../../packages/core/src/availability.js';
+import { availabilityWidgetPublication } from '../../packages/core/src/availability-widget.js';
 import {
   availabilityPushRetryDelaySeconds,
   deliverAvailabilityPush,
@@ -215,6 +216,58 @@ test('an unchanged stand is confirmed again, so a quiet week never expires', asy
        FROM ak_gateway_availability`,
   );
   expect(kept[0]!.hours).toBeGreaterThanOrEqual(23);
+});
+
+test('saved widget settings reach the public answer as their own push', async () => {
+  gatewayFetch();
+  const publish = async () => {
+    const queued = await enqueueAvailabilityPush(
+      pool,
+      tenantId,
+      snapshot(),
+      await availabilityWidgetPublication(pool, tenantId),
+    );
+    await deliverAvailabilityPush(pool, tenantId, sync());
+    return queued;
+  };
+  const served = async () =>
+    (
+      await gatewayApp.inject({ url: '/api/v1/public/availability' })
+    ).json() as { widget: { levels: { available: { label: string } } } };
+  // Without saved settings the defaults travel, never the key or the domains.
+  expect(await publish()).toBe(1);
+  expect((await served()).widget.levels.available.label).toBe('Verfügbar');
+  expect(await publish()).toBeNull();
+  const { settings, allowedDomains } = await availabilityWidgetPublication(
+    pool,
+    tenantId,
+  );
+  settings.levels.available = { label: 'Frei', color: '#166534' };
+  await pool.query(
+    `INSERT INTO availability_widget_settings (tenant_id, settings, embed_key)
+     VALUES ($1, $2::jsonb, 'akw_0123456789abcdef')`,
+    [
+      tenantId,
+      JSON.stringify({
+        ...settings,
+        allowedDomains: [...allowedDomains, 'fotobox-beispiel.invalid'],
+      }),
+    ],
+  );
+  try {
+    expect(await publish()).toBe(2);
+    expect((await served()).widget.levels.available.label).toBe('Frei');
+    expect(JSON.stringify(await served())).not.toMatch(/akw_|fotobox-beispiel/);
+    // A revoked key never leaves the core as a valid one.
+    await pool.query(
+      'UPDATE availability_widget_settings SET embed_key_revoked_at = now()',
+    );
+    expect(
+      (await availabilityWidgetPublication(pool, tenantId)).embedKey,
+    ).toBeNull();
+  } finally {
+    await pool.query('TRUNCATE availability_widget_settings');
+  }
 });
 
 test('finished pushes are pruned while the newest stay for diagnosis', async () => {

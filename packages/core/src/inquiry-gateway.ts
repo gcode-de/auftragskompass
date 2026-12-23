@@ -35,6 +35,10 @@ import { gatewayAvailability, gatewayForms } from './gateway-schema.js';
 import { lte, sql } from 'drizzle-orm';
 import type { AvailabilitySnapshot } from './availability.js';
 import {
+  isAvailabilityWidgetPublication,
+  type AvailabilityWidgetPublication,
+} from './availability-widget.js';
+import {
   inquiryFormSettingsSchema,
   isInquiryFormSettings,
   type InquiryFormSettings,
@@ -626,16 +630,25 @@ export async function createInquiryGateway(options: Options) {
       };
       const message = verifyGatewayMessage(request.body, context);
       if (!message) throw new GatewayOperationError('unauthorized');
+      // AVAIL-02: a push queued before the widget settings has two fields.
+      const hasWidget = 'widget' in message.payload;
       if (
-        Object.keys(message.payload).length !== 2 ||
+        Object.keys(message.payload).length !== (hasWidget ? 3 : 2) ||
+        (hasWidget &&
+          !isAvailabilityWidgetPublication(message.payload.widget)) ||
         !Number.isSafeInteger(message.payload.sequence) ||
         (message.payload.sequence as number) < 0 ||
         !isAvailabilitySnapshot(message.payload.snapshot)
       )
         return reply.code(400).send({ error: 'invalid_request' });
-      const { sequence, snapshot } = message.payload as {
+      const {
+        sequence,
+        snapshot,
+        widget = null,
+      } = message.payload as {
         sequence: number;
         snapshot: AvailabilitySnapshot;
+        widget?: AvailabilityWidgetPublication;
       };
       const expiresAt = new Date(
         at.getTime() + options.storage.retentionHours * 3600 * 1000,
@@ -649,10 +662,17 @@ export async function createInquiryGateway(options: Options) {
           .where(lte(gatewayAvailability.expiresAt, at));
         const stored = await db
           .insert(gatewayAvailability)
-          .values({ tenantId, sequence, snapshot, receivedAt: at, expiresAt })
+          .values({
+            tenantId,
+            sequence,
+            snapshot,
+            widget,
+            receivedAt: at,
+            expiresAt,
+          })
           .onConflictDoUpdate({
             target: gatewayAvailability.tenantId,
-            set: { sequence, snapshot, receivedAt: at, expiresAt },
+            set: { sequence, snapshot, widget, receivedAt: at, expiresAt },
             // C036.1: pushes may cross on the wire; an older sequence is
             // confirmed but never rolls the served snapshot back.
             setWhere: sql`${gatewayAvailability.sequence} < ${sequence}`,
@@ -677,9 +697,10 @@ export async function createInquiryGateway(options: Options) {
   app.get('/api/v1/public/availability', async (_request, reply) => {
     const { rows } = await pool.query<{
       snapshot: AvailabilitySnapshot;
+      widget: AvailabilityWidgetPublication | null;
       received_at: Date;
     }>(
-      `SELECT snapshot, received_at FROM ak_gateway_availability
+      `SELECT snapshot, widget, received_at FROM ak_gateway_availability
         WHERE tenant_id = $1 AND expires_at > now()`,
       [tenantId],
     );
@@ -691,6 +712,7 @@ export async function createInquiryGateway(options: Options) {
         0,
         Math.floor((now().getTime() - row.received_at.getTime()) / 1000),
       ),
+      ...(row.widget ? { widget: row.widget.settings } : {}),
     };
   });
   // PORTAL-01: customer links published by the core.

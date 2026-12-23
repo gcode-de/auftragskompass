@@ -60,6 +60,7 @@ export class AvailabilityCalendar extends HTMLElement {
   #widget: HTMLDivElement | null = null;
   #dateId = `ak-date-${(instances += 1)}`;
   #settings: WidgetSettings = DEFAULT_WIDGET_SETTINGS;
+  #served: WidgetSettings = DEFAULT_WIDGET_SETTINGS;
   // C036.1: refresh timer, the last successful pull and the generation time
   // of the shown stand (the version the widget never rolls back below).
   #timer: ReturnType<typeof setTimeout> | null = null;
@@ -94,10 +95,11 @@ export class AvailabilityCalendar extends HTMLElement {
     else if (name !== 'theme') this.#render();
   }
 
-  /** C032.1: the settings blob from the data-settings attribute, or defaults. */
+  /** AVAIL-02: the operator's settings as the gateway served them. A
+   * data-settings attribute on a single embed still wins (C032.1). */
   #readSettings(): WidgetSettings {
     const raw = this.getAttribute('data-settings');
-    if (!raw) return DEFAULT_WIDGET_SETTINGS;
+    if (!raw) return this.#served;
     try {
       return parseWidgetSettings(JSON.parse(raw));
     } catch {
@@ -140,9 +142,13 @@ export class AvailabilityCalendar extends HTMLElement {
         headers: { accept: 'application/json' },
       });
       if (!response.ok) throw new Error('load');
-      const snapshot = parseSnapshot(await response.json());
+      const body: unknown = await response.json();
+      const snapshot = parseSnapshot(body);
       if (!snapshot) throw new Error('shape');
-      adopted = this.#adopt(snapshot);
+      adopted = this.#adopt(
+        snapshot,
+        parseWidgetSettings((body as { widget?: unknown }).widget),
+      );
       this.#lastSuccessAt = Date.now();
       this.#confirmedAt = this.#lastSuccessAt - snapshot.ageSeconds * 1000;
       this.#status = 'ready';
@@ -168,7 +174,7 @@ export class AvailabilityCalendar extends HTMLElement {
    * refused while the shown stand stays (gateway decision on version
    * order). An unparseable generation time cannot be compared, so it is
    * adopted without setting the floor. */
-  #adopt(snapshot: AvailabilitySnapshot): boolean {
+  #adopt(snapshot: AvailabilitySnapshot, served: WidgetSettings): boolean {
     const generated = Date.parse(snapshot.generatedAt);
     if (
       this.#lastGeneratedMs !== null &&
@@ -176,11 +182,14 @@ export class AvailabilityCalendar extends HTMLElement {
       generated < this.#lastGeneratedMs
     )
       return false;
-    // A confirmation of the same days must not redraw the calendar: that
+    // A confirmation of the same stand must not redraw the calendar: that
     // would take the focus away from a visitor using the keyboard.
     const changed =
-      JSON.stringify(this.#snapshot?.days) !== JSON.stringify(snapshot.days);
+      JSON.stringify([this.#snapshot?.days, this.#served]) !==
+      JSON.stringify([snapshot.days, served]);
     this.#snapshot = snapshot;
+    this.#served = served;
+    this.#settings = this.#readSettings();
     if (!Number.isNaN(generated)) this.#lastGeneratedMs = generated;
     return changed;
   }
@@ -273,6 +282,8 @@ export class AvailabilityCalendar extends HTMLElement {
   #applyStyle(): void {
     const widget = this.#widget;
     if (!widget) return;
+    // A colour the operator cleared must fall back to the theme.
+    widget.removeAttribute('style');
     for (const [name, value] of Object.entries(styleProperties(this.#settings)))
       widget.style.setProperty(name, value);
   }

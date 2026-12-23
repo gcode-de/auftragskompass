@@ -16,6 +16,7 @@ import {
   type InquirySyncOptions,
 } from './website-inquiry-http.js';
 import type { AvailabilitySnapshot } from './availability.js';
+import type { AvailabilityWidgetPublication } from './availability-widget.js';
 
 type ReviewedSql = {
   execute: (query: ReturnType<typeof sql>) => Promise<unknown>;
@@ -48,11 +49,13 @@ async function insertPush(
   tenantId: string,
   sequence: number,
   snapshot: AvailabilitySnapshot,
+  widget: string | null,
 ) {
   await query(
     tx,
-    sql`INSERT INTO availability_push_outbox (tenant_id, sequence, snapshot)
-          VALUES (${tenantId}, ${sequence}, ${JSON.stringify(snapshot)}::jsonb)`,
+    sql`INSERT INTO availability_push_outbox (tenant_id, sequence, snapshot, widget)
+          VALUES (${tenantId}, ${sequence}, ${JSON.stringify(snapshot)}::jsonb,
+                  ${widget}::jsonb)`,
   );
   await query(
     tx,
@@ -74,7 +77,9 @@ export async function enqueueAvailabilityPush(
   pool: Pool,
   tenantId: string,
   snapshot: AvailabilitySnapshot,
+  publication: AvailabilityWidgetPublication | null = null,
 ): Promise<number | null> {
+  const widget = publication && JSON.stringify(publication);
   return database(pool).transaction(async (tx) => {
     const [latest] = await query<{
       sequence: number;
@@ -85,6 +90,7 @@ export async function enqueueAvailabilityPush(
       sql`SELECT sequence, state,
                  snapshot - 'generatedAt'
                    = ${JSON.stringify(snapshot)}::jsonb - 'generatedAt'
+                 AND widget IS NOT DISTINCT FROM ${widget}::jsonb
                  AND delivered_at > now()
                    - make_interval(secs => ${availabilityHeartbeatSeconds})
                  AS settled
@@ -92,10 +98,10 @@ export async function enqueueAvailabilityPush(
            WHERE tenant_id = ${tenantId}
         ORDER BY sequence DESC LIMIT 1`,
     );
-    if (!latest) return insertPush(tx, tenantId, 1, snapshot);
+    if (!latest) return insertPush(tx, tenantId, 1, snapshot, widget);
     if (latest.state === 'pending' || latest.state === 'sending') return null;
     if (latest.state === 'delivered' && latest.settled) return null;
-    return insertPush(tx, tenantId, latest.sequence + 1, snapshot);
+    return insertPush(tx, tenantId, latest.sequence + 1, snapshot, widget);
   });
 }
 
@@ -118,6 +124,7 @@ export async function deliverAvailabilityPush(
       sequence: number;
       attempts: number;
       snapshot: AvailabilitySnapshot;
+      widget: AvailabilityWidgetPublication | null;
     }>(
       tx,
       sql`WITH picked AS (
@@ -134,7 +141,7 @@ export async function deliverAvailabilityPush(
               FROM picked p
              WHERE o.id = p.id
            RETURNING o.id, o.operation_id AS "operationId", o.sequence,
-                     o.attempts, o.snapshot`,
+                     o.attempts, o.snapshot, o.widget`,
     );
     return row;
   });
@@ -153,7 +160,11 @@ export async function deliverAvailabilityPush(
           operationId: claimed.operationId,
           issuedAt: Math.floor(at.getTime() / 1000),
           kind: 'availability.push',
-          payload: { sequence: claimed.sequence, snapshot: claimed.snapshot },
+          payload: {
+            sequence: claimed.sequence,
+            snapshot: claimed.snapshot,
+            ...(claimed.widget ? { widget: claimed.widget } : {}),
+          },
         },
         config.requestKey,
       ),

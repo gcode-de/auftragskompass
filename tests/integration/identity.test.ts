@@ -118,7 +118,8 @@ test('migrations serialize, restart safely and detect changed history', async ()
   // existing contract changes.
   // C030.1 (0142) adds the additive availability_push_outbox table beside
   // it; no existing contract changes.
-  expect(applied.at(-1)!.name).toBe('0142_availability_push_outbox.sql');
+  // AVAIL-02 (0143) adds one nullable column to that outbox.
+  expect(applied.at(-1)!.name).toBe('0143_availability_push_widget.sql');
   expect(
     (
       await pool.query<{ column_name: string; is_nullable: string }>(

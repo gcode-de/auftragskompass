@@ -38,3 +38,15 @@ Im Podman-Betrieb gehören sie wie `AK_INQUIRY_WIDGET_URL` in ein Drop-in unter
   der des Gateways liegen. Der Kalender gilt dann als veraltet, bis die
   Aufbewahrung (24 Stunden) abläuft oder die Zeile in
   `ak_gateway_availability` entfernt wird.
+
+## Einstellungen und Übertragung (AVAIL-02)
+
+Jeder Push `availability.push` enthält neben `sequence` und `snapshot` das
+Dokument `widget` mit `settings`, der gültigen `embedKey` (oder `null`) und
+`allowedDomains`. Das Gateway prüft es erneut gegen das Schema. Öffentlich
+antwortet `GET /api/v1/public/availability` nur mit `widget.settings`-Inhalt im
+Feld `widget`; Kennung und Domains bleiben am Gateway.
+
+Damit wirkt eine gespeicherte Änderung ohne neuen Einbettcode. Ein
+`data-settings`-Attribut kann eine einzelne Einbindung weiterhin überschreiben.
+Pushes ohne `widget` aus einer älteren Kernversion nimmt das Gateway an.

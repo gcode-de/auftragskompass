@@ -6,6 +6,7 @@ import { deliverInquiryForms } from './inquiry-form-delivery.js';
 import { deliverPortals } from './portal-delivery.js';
 import { collectPortalUploads } from './portal-uploads.js';
 import { availabilitySnapshot } from './availability.js';
+import { availabilityWidgetPublication } from './availability-widget.js';
 import {
   deliverAvailabilityPush,
   enqueueAvailabilityPush,
@@ -51,7 +52,12 @@ export function startWebsiteInquirySync(
       // cycle: one push per change, delivered with a verified receipt.
       .then(async () => {
         const snapshot = await availabilitySnapshot(pool, config.tenantId);
-        await enqueueAvailabilityPush(pool, config.tenantId, snapshot);
+        await enqueueAvailabilityPush(
+          pool,
+          config.tenantId,
+          snapshot,
+          await availabilityWidgetPublication(pool, config.tenantId),
+        );
         return deliverAvailabilityPush(pool, config.tenantId, options);
       })
       // PORTAL-02: customer uploads are fetched before the links are

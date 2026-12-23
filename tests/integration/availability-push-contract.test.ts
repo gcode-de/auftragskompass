@@ -221,6 +221,13 @@ test('tampered, misaddressed or wrongly typed messages are rejected', async () =
     { sequence: 1, snapshot: { generatedAt: 'nope' } },
     { sequence: -1, snapshot: snapshot() },
     { sequence: 1 },
+    { sequence: 1, snapshot: snapshot(), extra: true },
+    { sequence: 1, snapshot: snapshot(), widget: null },
+    {
+      sequence: 1,
+      snapshot: snapshot(),
+      widget: { embedKey: null, allowedDomains: [], settings: { mode: 'x' } },
+    },
     {
       sequence: 1,
       snapshot: {

@@ -277,6 +277,42 @@ test('the data-settings attribute applies the level labels and colours', async (
   expect(widget.style.getPropertyValue('--ak-booked')).toBe('#b3261e');
 });
 
+test('the settings served by the gateway apply without any attribute', async () => {
+  vi.useFakeTimers();
+  try {
+    let widget: unknown = SETTINGS;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ ...snapshot(), widget })),
+    );
+    const element = document.createElement('ak-availability-calendar');
+    element.setAttribute('data-endpoint', ENDPOINT);
+    document.body.append(element);
+    await vi.advanceTimersByTimeAsync(0);
+    const root = element.shadowRoot!;
+    expect(root.querySelector('.ak-legend')!.textContent).toContain('Voll');
+    expect(
+      root
+        .querySelector<HTMLElement>('.ak-widget')!
+        .style.getPropertyValue('--ak-booked'),
+    ).toBe('#b3261e');
+    // A change in the app shows with the next pull, on an open page too.
+    widget = { ...SETTINGS, mode: 'compact', levels: {} };
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(root.querySelector('input[type="date"]')).toBeTruthy();
+    expect(
+      root
+        .querySelector<HTMLElement>('.ak-widget')!
+        .style.getPropertyValue('--ak-booked'),
+    ).toBe('');
+    // A single embed can still override them.
+    element.setAttribute('data-settings', JSON.stringify(SETTINGS));
+    expect(root.querySelector('.ak-month')).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test('the data-settings attribute chooses the presentation variant', async () => {
   stubFetch();
   const compact = await mount({

@@ -79,6 +79,7 @@ export const gatewayAvailability = pgTable(
     tenantId: uuid('tenant_id').notNull(),
     sequence: integer('sequence').notNull(),
     snapshot: jsonb('snapshot').notNull(),
+    widget: jsonb('widget'),
     receivedAt: timestamp('received_at', { withTimezone: true }).notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   },

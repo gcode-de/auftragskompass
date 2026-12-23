@@ -478,10 +478,13 @@ export {
   availabilityWidgetSettings,
   availabilityWidgetSettingsDrafts,
   availabilityWidgetEmbedFromEnv,
+  availabilityWidgetPublication,
+  isAvailabilityWidgetPublication,
   registerAvailabilityWidgetRoutes,
   AvailabilityWidgetSettingsError,
   type AvailabilityWidgetEmbed,
   type AvailabilityWidgetLevel,
+  type AvailabilityWidgetPublication,
   type AvailabilityWidgetSettings,
   type AvailabilityWidgetSettingsRow,
 } from './availability-widget.js';

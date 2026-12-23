@@ -1,6 +1,6 @@
 // C032.1: the widget's configurable branding and labels (Lastenheft 6.21,
-// WK-02, WK-05, WK-13). The settings arrive as the data-settings attribute or
-// (once the gateway serves them, C030.1) from the availability endpoint; the
+// WK-02, WK-05, WK-13). The settings arrive from the availability endpoint
+// (AVAIL-02) or, for a single embed, as the data-settings attribute; the
 // bundle itself never needs a rebuild for a change. Every field is validated
 // and falls back to the built-in default, so a malformed blob cannot distort
 // the calendar. Empty colours keep the widget's theme colours.
