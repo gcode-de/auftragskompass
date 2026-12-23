@@ -66,7 +66,7 @@ jobs:
     # One place to change; pull requests never publish and arbitrary branches never match.
     if: >-
       github.event_name == 'push' &&
-      contains(fromJSON('["refs/heads/main","refs/heads/codex/local-runtime-ci","refs/heads/codex/ux-event-simplification"]'), github.ref)
+      contains(fromJSON('["refs/heads/main","refs/heads/codex/local-runtime-ci","refs/heads/codex/ux-event-simplification","refs/heads/codex/kompass-vereinfachen"]'), github.ref)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:

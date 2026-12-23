@@ -16,7 +16,8 @@ import urllib.request
 REPO = 'gcode-de/auftragskompass'
 DEFAULT_BRANCH = 'codex/local-runtime-ci'
 # Hard publication allowlist; a configuration can only select one of these exact refs.
-BRANCHES = frozenset({'main', 'codex/local-runtime-ci', 'codex/ux-event-simplification'})
+BRANCHES = frozenset({'main', 'codex/local-runtime-ci', 'codex/ux-event-simplification',
+                      'codex/kompass-vereinfachen'})
 CONFIG_KEYS = frozenset({'container', 'image', 'state_dir', 'branch'})
 # The public gateway runs the runtime image too; it follows the core but may lag one manual rollout.
 NAMES = ['api', 'worker', 'admin', 'gateway']

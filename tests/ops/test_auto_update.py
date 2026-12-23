@@ -244,6 +244,20 @@ class AutoUpdateTests(unittest.TestCase):
         self.assertEqual(self.paths[0], 'git/ref/heads/main')
         self.assertTrue(any('branch=main' in path for path in self.paths))
 
+    def test_delivery_branch_configuration_is_allowed(self):
+        # The availability milestone delivers through codex/kompass-vereinfachen;
+        # the host updater may select exactly this branch (image allowlist).
+        self.run_branch = 'codex/kompass-vereinfachen'
+        with patch.object(self.module, 'github', side_effect=self.api), \
+                patch.object(self.module, 'remote', side_effect=self.remote), \
+                patch.object(self.module, 'copy_backup'):
+            self.assertEqual(
+                self.module.update(self.configured('codex/kompass-vereinfachen')),
+                'updated')
+        self.assertEqual(self.paths[0], 'git/ref/heads/codex/kompass-vereinfachen')
+        self.assertTrue(any('branch=codex%2Fkompass-vereinfachen' in path
+                            for path in self.paths))
+
     def test_lagging_gateway_is_brought_forward_with_a_current_core(self):
         self.gateway = 'd' * 40
         self.old = self.new

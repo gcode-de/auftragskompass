@@ -38,6 +38,7 @@ test('image publication allowlist is exactly the reviewed branch refs in one pla
     'refs/heads/main',
     'refs/heads/codex/local-runtime-ci',
     'refs/heads/codex/ux-event-simplification',
+    'refs/heads/codex/kompass-vereinfachen',
   ]);
   const condition = publish.split('\n    runs-on:')[0];
   assert.ok(!condition.includes('always()'));
