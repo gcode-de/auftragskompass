@@ -6,6 +6,24 @@
 
 **Neue Session:** Zuerst die [Projektübergabe mit Funktionsstand und Skill-Vorgaben](docs/handoff.md) lesen und den tatsächlichen Repository-/Betriebsstand verifizieren.
 
+## Nutzertrag 23.12.2026 (Kalender reparieren, vereinfachen, E-Rechnung)
+
+Verbindlicher Umfang, Befunde und Abnahmen je Ticket:
+[Arbeitsauftrag vom 23.12.2026](docs/auftrag-2026-12-23.md). Reihenfolge wie
+dort; ein Ticket ist ein Slice.
+
+- [x] **OPS-UPD-01 — `main` in den Auslieferungszweig zusammenführen**
+- [ ] **OPS-UPD-02 — `feat: check image space before an update`**
+- [ ] **AVAIL-01 — `fix: ship the availability widget script`**
+- [ ] **AVAIL-02 — `feat: serve the widget settings through the gateway`**
+- [ ] **AVAIL-03 — `fix: mark availability as stale when the core is silent`**
+- [ ] **AVAIL-04 — `fix: count booked events without a photo box`**
+- [ ] **AVAIL-05 — `feat: enforce the embed key and the allowed domains`**
+- [ ] **AVAIL-06 — `feat: lead from a calendar day to the inquiry`**
+- [ ] **AVAIL-07 — `feat: show a full year of availability by default`**
+- [ ] **DESIGN-98 bis DESIGN-103 — Oberfläche vereinfachen** (DESIGN-98 erst nach Mockup-Freigabe)
+- [ ] **ERE-01 bis ERE-07 — ZUGFeRD und XRechnung** (Freigaben laut Auftrag)
+
 ## Nutzertrag 22.12.2026 (Öffentlicher Verfügbarkeitskalender: C029–C033, C036)
 
 Betreiberwunsch 22.12.2026: den öffentlichen Verfügbarkeitskalender
