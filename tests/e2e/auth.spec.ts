@@ -995,7 +995,7 @@ async function signInScenario(
         await filesThemeToggle.click();
     };
     const compactAccess = page.getByRole('button', {
-      name: /^Filter, \d+ aktive Kriterien$/,
+      name: /^Filter(, \d+ aktive Kriterien)?$/,
     });
     if (filesAudit) {
       for (const [width, height] of [
@@ -1209,10 +1209,8 @@ async function signInScenario(
       .getByRole('button', { name: 'Angebot Entwurf finalisieren' })
       .click();
     await expect(page.getByText(/Finalisiert als/)).toBeVisible();
-    // Finalization and the business status stay two separate facts.
-    await expect(
-      eventOffers.getByText('Finalisiert', { exact: true }),
-    ).toBeVisible();
+    // DESIGN-102: the badge names what is still to happen.
+    await expect(eventOffers.getByText('Offen', { exact: true })).toBeVisible();
     await expect(
       eventOffers.getByText('Noch nicht versendet', { exact: true }),
     ).toBeVisible();

@@ -25,7 +25,7 @@ dort; ein Ticket ist ein Slice.
 - [x] **DESIGN-99 — `feat: show reload actions and hints only when they help`**
 - [x] **DESIGN-100 — `feat: group the calendar settings`**
 - [x] **DESIGN-101 — `feat: reduce the event filters`**
-- [ ] **DESIGN-102 — `feat: list documents by what they need`**
+- [x] **DESIGN-102 — `feat: list documents by what they need`**
 - [ ] **DESIGN-103 — `feat: calm the mail composer`**
 - [ ] **ERE-01 bis ERE-07 — ZUGFeRD und XRechnung** (Freigaben laut Auftrag)
 

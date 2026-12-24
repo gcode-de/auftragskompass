@@ -314,7 +314,7 @@ test('document rows stay readable without horizontal scrolling from 320 to 1440p
       documents.locator('.numeric').first(),
       documents.getByText('RE-2031-0001', { exact: true }),
       documents.locator('tbody time').first(),
-      documents.locator('.document-overdue').last(),
+      documents.locator('.files-state[data-tone="late"]').last(),
     ]) {
       expect(
         await lineCount(locator),

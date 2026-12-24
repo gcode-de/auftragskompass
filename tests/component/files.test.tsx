@@ -842,7 +842,11 @@ test('a row shows its due day, the payment state and a late badge only when late
   const partial = rowOf('Rechnung RE-2031-0002');
   expect(within(partial).getByText('Teilweise bezahlt')).toBeTruthy();
   expect(within(partial).getByText('Überfällig')).toBeTruthy();
-  expect(within(partial).getByText('Überfällig').tagName).toBe('STRONG');
+  expect(
+    within(partial).getByText('Überfällig').getAttribute('data-tone'),
+  ).toBe('late');
+  // The day only says since when; "Fällig" does not repeat the state.
+  expect(within(partial).queryByText(/Fällig/)).toBeNull();
   const paid = rowOf('Rechnung RE-2031-0003');
   expect(within(paid).getByText('Bezahlt')).toBeTruthy();
   expect(within(paid).queryByText('Überfällig')).toBeNull();
@@ -852,7 +856,7 @@ test('a row shows its due day, the payment state and a late badge only when late
   expect(within(offer).getByText('Keine Frist')).toBeTruthy();
   // Exactly one late badge in the whole table.
   expect(
-    screen.getAllByText('Überfällig', { selector: 'strong' }),
+    screen.getAllByText('Überfällig', { selector: '.files-state' }),
   ).toHaveLength(1);
 });
 
@@ -1015,6 +1019,15 @@ test('an applied payment filter unfolds the quiet group instead of hiding it', a
   ).toBe('partial');
 });
 
+test('the narrow access names no count without a filter', async () => {
+  mobileLayout();
+  vi.stubGlobal('fetch', pageFetcher({ '*': [draft] }));
+  render(<FilesPanel />);
+  const trigger = await screen.findByRole('button', { name: 'Filter' });
+  expect(trigger.textContent).toBe('Filter');
+  expect(screen.queryByTestId('file-filter-count')).toBeNull();
+});
+
 test('the narrow frame offers one compact access and one draft sheet', async () => {
   mobileLayout();
   shimDialog();
@@ -1120,7 +1133,6 @@ test('the table reads in the observed column order', async () => {
     'Betrag',
     'Frist',
     'Event',
-    'Zahlung',
     'Aktionen',
   ]);
   // The state leads the row, the document name follows it.
@@ -1128,7 +1140,7 @@ test('the table reads in the observed column order', async () => {
     .getByRole('rowheader', { name: 'Rechnung RE-2031-0001' })
     .closest('tr')!;
   const cells = within(row).getAllByRole('cell');
-  expect(cells[0]!.textContent).toBe('Finalisiert');
+  expect(cells[0]!.textContent).toBe('Offen');
 });
 
 // QW4: the receivables line sums what is still owed and leads into the open
@@ -1231,5 +1243,6 @@ test('the document index displays dispatch as additional information', async () 
   render(<FilesPanel />);
   const row = await screen.findByRole('row', { name: /RE-2031-0001/ });
   expect(within(row).getByText('Versendet')).toBeTruthy();
-  expect(within(row).getByText('Finalisiert')).toBeTruthy();
+  expect(within(row).getByText('Offen')).toBeTruthy();
+  expect(within(row).queryByText('Finalisiert')).toBeNull();
 });

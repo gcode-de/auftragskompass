@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAutoRefresh } from './auto-refresh.js';
+import { documentStanding } from './document-standing.js';
 import { isOpenClaim, ReceivablesWork } from './ReceivablesWork.js';
 import {
   eventTargetHref,
@@ -64,11 +65,6 @@ const kindList: readonly string[] = fileKinds
     .filter(Boolean);
 // A row answers one of the three derived states; `open` is a filter only.
 const rowPaymentStates: readonly string[] = ['none', 'partial', 'paid'];
-// The same labels the event file uses, so one document never appears under two
-// different names in two places.
-const paymentStateLabels: Record<string, string> = Object.fromEntries(
-  filePayments.filter(([value]) => value),
-);
 function knownKind(value: unknown): value is string {
   return typeof value === 'string' && kindList.includes(value);
 }
@@ -351,7 +347,8 @@ function deadline(
     };
   if (row.dueDate)
     return {
-      text: 'Fällig',
+      // The state already says "Überfällig"; the day only says since when.
+      text: row.overdue ? 'Seit' : 'Fällig',
       day: row.dueDate,
       tone: row.paymentState === 'paid' ? 'ok' : row.overdue ? 'late' : 'open',
     };
@@ -748,7 +745,11 @@ export function FilesPanel({
                 aria-haspopup="dialog"
                 aria-expanded={open}
                 aria-controls="file-filter-panel"
-                aria-label={`Filter, ${criteria} aktive Kriterien`}
+                aria-label={
+                  criteria > 0
+                    ? `Filter, ${criteria} aktive Kriterien`
+                    : 'Filter'
+                }
                 onClick={() => openFilters()}
               >
                 <svg
@@ -762,10 +763,18 @@ export function FilesPanel({
                 >
                   <path d="M4 5h16l-6 7v6l-4 2v-8Z" />
                 </svg>
-                Filter{' '}
-                <span className="event-count" data-testid="file-filter-count">
-                  {criteria}
-                </span>
+                Filter
+                {criteria > 0 && (
+                  <>
+                    {' '}
+                    <span
+                      className="event-count"
+                      data-testid="file-filter-count"
+                    >
+                      {criteria}
+                    </span>
+                  </>
+                )}
               </button>
               {criteria > 0 && (
                 <button
@@ -929,7 +938,7 @@ export function FilesPanel({
               <table className="files-table">
                 <caption className="sr-only">
                   Geschäftsdokumente mit Status, Art, Kunde, Datum, Betrag,
-                  Fälligkeit, Event und Zahlungsstand
+                  Frist und Event
                 </caption>
                 <thead>
                   <tr>
@@ -940,7 +949,6 @@ export function FilesPanel({
                     <th scope="col">Betrag</th>
                     <th scope="col">Frist</th>
                     <th scope="col">Event</th>
-                    <th scope="col">Zahlung</th>
                     <th scope="col">
                       <span className="sr-only">Aktionen</span>
                     </th>
@@ -950,6 +958,7 @@ export function FilesPanel({
                   {rows.map((row) => {
                     const href = eventHref(row.eventId),
                       due = deadline(row),
+                      standing = documentStanding(row),
                       title = row.number ? (
                         <>
                           {kindLabels[row.kind]}{' '}
@@ -961,25 +970,29 @@ export function FilesPanel({
                     return (
                       <tr key={row.id} id={'file-' + row.id}>
                         <td>
-                          <span className="files-state">
-                            {stateLabels[row.state]}
-                          </span>
-                          {row.mailSentAt && (
-                            <>
-                              {' '}
-                              <span className="files-state">Versendet</span>
-                            </>
-                          )}
-                          {/* DOCS-01: Bookitup's "Akzeptiert" as a label. */}
-                          {row.kind === 'offer' &&
-                            row.offerStatus === 'accepted' && (
-                              <>
-                                {' '}
-                                <span className="files-state" data-tone="ok">
-                                  Angenommen
-                                </span>
-                              </>
+                          {/* DESIGN-102: what the document still needs leads;
+                              "Finalisiert" says nothing to act on. */}
+                          <span className="files-states">
+                            {standing && (
+                              <span
+                                className="files-state"
+                                data-tone={standing.tone}
+                              >
+                                {standing.label}
+                              </span>
                             )}
+                            {row.paymentState === 'partial' && (
+                              <span className="files-state">
+                                Teilweise bezahlt
+                              </span>
+                            )}
+                            {row.mailSentAt && (
+                              <span className="files-state">Versendet</span>
+                            )}
+                            {!standing && !row.mailSentAt && (
+                              <span className="muted">—</span>
+                            )}
+                          </span>
                         </td>
                         {/* UI-BKP-10: like Bookitup the document opens in
                             its event's "Dateien" - a draft in its editor. */}
@@ -1039,29 +1052,6 @@ export function FilesPanel({
                             </a>
                           ) : (
                             <span className="muted">Kein Event</span>
-                          )}
-                        </td>
-                        {/* The derived payment state and its own late badge,
-                            exactly like the event file: "offen" and
-                            "überfällig" are two axes, so neither replaces the
-                            other. */}
-                        <td className="files-payment-cell">
-                          {row.paymentState ? (
-                            <>
-                              <span>
-                                {paymentStateLabels[row.paymentState]}
-                              </span>
-                              {row.overdue === true && (
-                                <>
-                                  {' · '}
-                                  <strong className="document-overdue">
-                                    Überfällig
-                                  </strong>
-                                </>
-                              )}
-                            </>
-                          ) : (
-                            <span className="muted">—</span>
                           )}
                         </td>
                         {/* UI-BKP-05: the row actions behind Bookitup's ⋯ menu,

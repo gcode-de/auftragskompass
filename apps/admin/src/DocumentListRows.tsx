@@ -6,6 +6,7 @@ import type { DocumentPaymentFormProps } from './DocumentPaymentForm.js';
 import { DocumentPaymentForm } from './DocumentPaymentForm.js';
 import type { DocumentMailSendDialogProps } from './DocumentMailDialogs.js';
 import { DocumentMailSendDialog } from './DocumentMailDialogs.js';
+import { documentStanding } from './document-standing.js';
 import { date, plainDate, stamp } from './event-document-format.js';
 import { exactMinorUnits } from './FilesPanel.js';
 import {
@@ -16,7 +17,6 @@ import {
   kindName,
   offerStatusLabels,
   paymentStateLabels,
-  stateLabels,
   statusChangeMessage,
 } from './event-documents-support.js';
 import type {
@@ -116,6 +116,9 @@ export type DocumentListRowsProps = {
   mailDialog: Omit<DocumentMailSendDialogProps, 'entry'>;
 };
 
+function offerDecided(entry: DocumentRow) {
+  return entry.offerStatus === 'accepted' || entry.offerStatus === 'withdrawn';
+}
 export function DocumentListRows({
   entries,
   documents,
@@ -582,466 +585,437 @@ export function DocumentListRows({
   }
   return (
     <ul className="document-list">
-      {entries.map((entry) => (
-        <li
-          key={entry.id}
-          id={'document-row-' + entry.id}
-          tabIndex={-1}
-          data-opened={entry.id === openDocumentId ? 'true' : undefined}
-        >
-          <div className="document-row">
-            <strong>{entry.number ?? 'Entwurf'}</strong>
-            <span className="document-state" data-state={entry.state}>
-              {stateLabels[entry.state]}
-            </span>
-          </div>
-          <p className="document-meta">
-            {entry.state === 'final' && entry.finalizedAt
-              ? 'Finalisiert am '
-              : 'Angelegt am '}
-            <time
-              dateTime={(entry.finalizedAt ?? entry.issuedAt).split('T')[0]}
-            >
-              {date(entry.finalizedAt ?? entry.issuedAt, timeZone)}
-            </time>
-            {' · '}
-            {exactMinorUnits(entry.grossMinor) ?? '—'} €
-          </p>
-          {/* BKP019.b: a confirmation names the offer it was copied from.
+      {entries.map((entry) => {
+        const standing = documentStanding(entry);
+        return (
+          <li
+            key={entry.id}
+            id={'document-row-' + entry.id}
+            tabIndex={-1}
+            data-opened={entry.id === openDocumentId ? 'true' : undefined}
+          >
+            <div className="document-row">
+              <strong>{entry.number ?? 'Entwurf'}</strong>
+              {/* DESIGN-102: the state to act on, not "Finalisiert". */}
+              {standing && (
+                <span className="document-state" data-tone={standing.tone}>
+                  {standing.label}
+                </span>
+              )}
+            </div>
+            <p className="document-meta">
+              {entry.state === 'final' && entry.finalizedAt
+                ? 'Vom '
+                : 'Angelegt am '}
+              <time
+                dateTime={(entry.finalizedAt ?? entry.issuedAt).split('T')[0]}
+              >
+                {date(entry.finalizedAt ?? entry.issuedAt, timeZone)}
+              </time>
+              {' · '}
+              {exactMinorUnits(entry.grossMinor) ?? '—'} €
+            </p>
+            {/* BKP019.b: a confirmation names the offer it was copied from.
                 BKP019.c1: an invoice names the confirmation in the same way.
                 BKP019.c3.1: a deposit names the same confirmation, because that
                 is what the advance was agreed on.
                 BKP019.c2: a correction names the document it corrects, whose kind
                 the projection deliberately does not carry - the wording stays
                 neutral ("Korrektur zu"). The link opens that source PDF. */}
-          {(entry.kind === 'order_confirmation' ||
-            entry.kind === 'deposit_invoice' ||
-            entry.kind === 'invoice' ||
-            entry.kind === 'correction') &&
-            entry.sourceNumber && (
-              <p className="document-meta">
-                <span>
-                  {(entry.kind === 'invoice' &&
-                    !eventOfferIds.has(entry.sourceDocumentId ?? '')) ||
-                  entry.kind === 'deposit_invoice'
-                    ? 'Aus Auftragsbestätigung '
-                    : entry.kind === 'correction'
-                      ? 'Korrektur zu '
-                      : 'Aus Angebot '}
-                </span>
-                {entry.sourceDocumentId ? (
-                  <a
-                    href={
-                      '/api/v1/documents/' + entry.sourceDocumentId + '/pdf'
-                    }
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={
-                      ((entry.kind === 'invoice' &&
-                        !eventOfferIds.has(entry.sourceDocumentId ?? '')) ||
-                      entry.kind === 'deposit_invoice'
-                        ? 'Auftragsbestätigung '
-                        : entry.kind === 'correction'
-                          ? 'Beleg '
-                          : 'Angebot ') +
-                      entry.sourceNumber +
-                      ' als PDF öffnen'
-                    }
-                  >
-                    {entry.sourceNumber}
-                  </a>
-                ) : (
-                  <span>{entry.sourceNumber}</span>
-                )}
-              </p>
-            )}
-          {revisionOrigin(entry)}
-          {followUpLinks(entry)}
-
-          {/* RG-07: the two dates of an invoice family document. The due day
-                only exists once it is final - a draft names the agreed term and
-                leaves the day to the finalization. Both are shown only when
-                they are set, never as an empty placeholder. */}
-          {(entry.kind === 'invoice' ||
-            entry.kind === 'deposit_invoice' ||
-            entry.kind === 'correction') &&
-            (entry.serviceDate ||
-              typeof entry.paymentTermDays === 'number') && (
-              <p className="document-meta document-invoice-dates">
-                {entry.serviceDate && (
+            {(entry.kind === 'order_confirmation' ||
+              entry.kind === 'deposit_invoice' ||
+              entry.kind === 'invoice' ||
+              entry.kind === 'correction') &&
+              entry.sourceNumber && (
+                <p className="document-meta">
                   <span>
-                    {'Leistungsdatum '}
-                    <time dateTime={entry.serviceDate}>
-                      {plainDate(entry.serviceDate)}
-                    </time>
+                    {(entry.kind === 'invoice' &&
+                      !eventOfferIds.has(entry.sourceDocumentId ?? '')) ||
+                    entry.kind === 'deposit_invoice'
+                      ? 'Aus Auftragsbestätigung '
+                      : entry.kind === 'correction'
+                        ? 'Korrektur zu '
+                        : 'Aus Angebot '}
                   </span>
-                )}
-                {typeof entry.paymentTermDays === 'number' && (
-                  <span>
-                    {entry.serviceDate ? ' · ' : ''}
-                    {'Zahlungsziel ' + entry.paymentTermDays + ' Tage'}
-                    {entry.dueDate ? ', fällig ' : ''}
-                    {entry.dueDate && (
-                      <time dateTime={entry.dueDate}>
-                        {plainDate(entry.dueDate)}
-                      </time>
-                    )}
-                  </span>
-                )}
-              </p>
-            )}
-          {/* BKP019.c3.2: the role of this invoice and what it settles. A
-                draft is not frozen yet, so it names the rule instead of an
-                amount; a finalized one shows the frozen deduction and the money
-                that arrived on the settled advances (a display value). The claim
-                itself is the "Offener Betrag" below. */}
-          {entry.kind === 'invoice' && entry.invoiceRole === 'final' && (
-            <p className="document-meta document-invoice-role">
-              <strong>Schlussrechnung</strong>
-              {entry.state === 'final' ? (
-                <>
-                  <span>
-                    {' · Anzahlungen verrechnet: ' +
-                      (exactMinorUnits(entry.depositAppliedMinor ?? 0) ?? '—') +
-                      ' €'}
-                  </span>
-                  <span>
-                    {' · davon geleistet: ' +
-                      (exactMinorUnits(entry.depositPaidMinor ?? 0) ?? '—') +
-                      ' €'}
-                  </span>
-                </>
-              ) : (
-                <span>
-                  {
-                    ' · Die bereits gestellten Anzahlungen werden beim Finalisieren brutto verrechnet.'
-                  }
-                </span>
-              )}
-            </p>
-          )}
-          {/* BKP019.c2: the cancellation state is derived, not stored - the
-                invoice keeps its number, its state and its bytes. */}
-          {entry.kind === 'invoice' &&
-            entry.state === 'final' &&
-            entry.correctionState && (
-              <p className="document-meta document-correction-state">
-                <span>{correctionStateLabels[entry.correctionState]}</span>
-                {typeof entry.remainingCredit === 'number' &&
-                  Number.isSafeInteger(entry.remainingCredit) && (
-                    <span>
-                      {' · Noch kreditierbar: ' +
-                        (exactMinorUnits(entry.remainingCredit) ?? '—') +
-                        ' €'}
-                    </span>
-                  )}
-              </p>
-            )}
-          {/* BKP019.d: what arrived and what is still open on this invoice.
-                Both are derived from the recorded payments - the invoice keeps
-                its number, its state and its bytes.
-                BKP019.c3.1: a finalized deposit is a claim of its own and shows
-                the same two derived values.
-                RG-08: the lateness is its own derived fact and therefore its own
-                element next to the payment state - "offen" and "überfällig" are
-                two axes, so neither replaces the other. */}
-          {(entry.kind === 'invoice' || entry.kind === 'deposit_invoice') &&
-            entry.state === 'final' &&
-            entry.paymentState && (
-              <p className="document-meta document-payment-state">
-                <span>{paymentStateLabels[entry.paymentState]}</span>
-                <span>
-                  {' · Offener Betrag: ' +
-                    (exactMinorUnits(entry.openMinor ?? 0) ?? '—') +
-                    ' €'}
-                </span>
-                {entry.overdue === true && (
-                  <>
-                    {' · '}
-                    <strong className="document-overdue">Überfällig</strong>
-                  </>
-                )}
-              </p>
-            )}
-          {entry.mailSentAt && entry.offerStatus !== 'sent' && (
-            <p className="document-meta">
-              Versendet am{' '}
-              <time dateTime={entry.mailSentAt}>
-                {stamp(entry.mailSentAt, timeZone)}
-              </time>
-            </p>
-          )}
-          {entry.kind === 'offer' && entry.state === 'final' && (
-            <p className="document-offer-status">
-              <span
-                title={
-                  entry.offerStatus === 'sent' && entry.mailSentAt
-                    ? stamp(entry.mailSentAt, timeZone)
-                    : undefined
-                }
-              >
-                {offerStatusLabels[entry.offerStatus ?? 'unset']}
-              </span>
-              {entry.validUntil && (
-                <>
-                  {' · Gültig bis '}
-                  <time dateTime={entry.validUntil}>
-                    {plainDate(entry.validUntil)}
-                  </time>
-                </>
-              )}
-              {entry.offerExpired && (
-                <>
-                  {' · '}
-                  <strong className="document-offer-expired">Abgelaufen</strong>
-                </>
-              )}
-            </p>
-          )}
-          {/* BKP019.a: the recorded acceptance stays readable, also after a
-                withdrawal - only the archived attachment loses its link. */}
-          {entry.kind === 'offer' && entry.acceptedAt && (
-            <p className="document-meta">
-              <span>Angenommen am </span>
-              <time dateTime={entry.acceptedAt}>
-                {stamp(entry.acceptedAt, timeZone)}
-              </time>
-              {entry.acceptanceChannel && (
-                <span>
-                  {' · '}
-                  {acceptanceChannelLabels[entry.acceptanceChannel]}
-                </span>
-              )}
-              {entry.acceptanceNote && (
-                <span>{' · ' + entry.acceptanceNote}</span>
-              )}
-              {entry.acceptanceFileId && (
-                <>
-                  {' · Anhang: '}
-                  {entry.acceptanceFileState === 'available' ? (
+                  {entry.sourceDocumentId ? (
                     <a
                       href={
-                        '/api/v1/library-files/' +
-                        entry.acceptanceFileId +
-                        '/content'
+                        '/api/v1/documents/' + entry.sourceDocumentId + '/pdf'
                       }
                       target="_blank"
                       rel="noreferrer"
                       aria-label={
-                        'Anhang ' +
-                        (entry.acceptanceFileName ?? 'Datei') +
-                        ' öffnen'
+                        ((entry.kind === 'invoice' &&
+                          !eventOfferIds.has(entry.sourceDocumentId ?? '')) ||
+                        entry.kind === 'deposit_invoice'
+                          ? 'Auftragsbestätigung '
+                          : entry.kind === 'correction'
+                            ? 'Beleg '
+                            : 'Angebot ') +
+                        entry.sourceNumber +
+                        ' als PDF öffnen'
                       }
                     >
-                      {entry.acceptanceFileName ?? 'Datei'}
+                      {entry.sourceNumber}
                     </a>
                   ) : (
+                    <span>{entry.sourceNumber}</span>
+                  )}
+                </p>
+              )}
+            {revisionOrigin(entry)}
+            {followUpLinks(entry)}
+
+            {/* RG-07: the two dates of an invoice family document. The due day
+                only exists once it is final - a draft names the agreed term and
+                leaves the day to the finalization. Both are shown only when
+                they are set, never as an empty placeholder. */}
+            {(entry.kind === 'invoice' ||
+              entry.kind === 'deposit_invoice' ||
+              entry.kind === 'correction') &&
+              (entry.serviceDate ||
+                typeof entry.paymentTermDays === 'number') && (
+                <p className="document-meta document-invoice-dates">
+                  {entry.serviceDate && (
                     <span>
-                      {(entry.acceptanceFileName ?? 'Datei') +
-                        ' (nicht mehr verfügbar)'}
+                      {'Leistungsdatum '}
+                      <time dateTime={entry.serviceDate}>
+                        {plainDate(entry.serviceDate)}
+                      </time>
                     </span>
                   )}
-                </>
+                  {typeof entry.paymentTermDays === 'number' && (
+                    <span>
+                      {entry.serviceDate ? ' · ' : ''}
+                      {'Zahlungsziel ' + entry.paymentTermDays + ' Tage'}
+                      {entry.dueDate ? ', fällig ' : ''}
+                      {entry.dueDate && (
+                        <time dateTime={entry.dueDate}>
+                          {plainDate(entry.dueDate)}
+                        </time>
+                      )}
+                    </span>
+                  )}
+                </p>
               )}
-            </p>
-          )}
-          {/* DOC-ACCEPT-FIX-01: the record above is corrected only by this
-                explicit act - a repeat of the acceptance stays a 409. */}
-          {entry.kind === 'offer' && entry.acceptedAt && (
-            <div className="document-actions">
-              <button
-                id={'correct-acceptance-' + entry.id}
-                type="button"
-                className="secondary-action"
-                disabled={busy !== '' || recordRemoving}
-                aria-label={
-                  kindName(entry) +
-                  ' ' +
-                  (entry.number ?? '') +
-                  ' Annahmedaten korrigieren'
-                }
-                aria-expanded={correctingAcceptance(entry)}
-                onClick={(event) => {
-                  acceptanceCorrectionTrigger.current = event.currentTarget.id;
-                  openAcceptanceCorrection(entry);
-                }}
-              >
-                Annahmedaten korrigieren
-              </button>
-            </div>
-          )}
-          <div className="document-actions">
-            {entry.state === 'draft' && (
-              <>
-                {editableDraftKinds.has(entry.kind) && (
-                  <button
-                    id={'edit-document-' + entry.id}
-                    type="button"
-                    className="secondary-action"
-                    disabled={
-                      busy !== '' ||
-                      editorBusy ||
-                      editorId !== '' ||
-                      recordRemoving
+            {/* BKP019.c3.2: the role of this invoice and what it settles. A
+                draft is not frozen yet, so it names the rule instead of an
+                amount; a finalized one shows the frozen deduction and the money
+                that arrived on the settled advances (a display value). The claim
+                itself is the "Offener Betrag" below. */}
+            {entry.kind === 'invoice' && entry.invoiceRole === 'final' && (
+              <p className="document-meta document-invoice-role">
+                <strong>Schlussrechnung</strong>
+                {entry.state === 'final' ? (
+                  <>
+                    <span>
+                      {' · Anzahlungen verrechnet: ' +
+                        (exactMinorUnits(entry.depositAppliedMinor ?? 0) ??
+                          '—') +
+                        ' €'}
+                    </span>
+                    <span>
+                      {' · davon geleistet: ' +
+                        (exactMinorUnits(entry.depositPaidMinor ?? 0) ?? '—') +
+                        ' €'}
+                    </span>
+                  </>
+                ) : (
+                  <span>
+                    {
+                      ' · Die bereits gestellten Anzahlungen werden beim Finalisieren brutto verrechnet.'
                     }
-                    aria-label={
-                      kindName(entry) +
-                      ' ' +
-                      (entry.number ?? 'Entwurf') +
-                      ' bearbeiten'
-                    }
-                    onClick={(event) => {
-                      if (recordRemoving) return;
-                      editorTrigger.current = event.currentTarget.id;
-                      setEditorDirty(false);
-                      setEditorId(entry.id);
-                    }}
-                  >
-                    Bearbeiten
-                  </button>
+                  </span>
                 )}
-                <FinalizeAction
-                  entry={entry}
-                  busy={busy}
-                  editorBusy={editorBusy}
-                  editorDirty={editorDirty}
-                  editorId={editorId}
-                  editingRevision={editingRevision}
-                  finalize={finalize}
-                />
-              </>
+              </p>
             )}
-            {/* UI-PARITY-03: Bookitup's "Dokument bereitstellen" - the
-                  preview beside every way to hand the final document out. */}
-            {entry.state === 'final' && (
-              <button
-                id={'delivery-document-' + entry.id}
-                type="button"
-                className="secondary-action"
-                disabled={busy !== '' || recordRemoving}
-                aria-haspopup="dialog"
-                aria-label={
-                  kindName(entry) +
-                  ' ' +
-                  (entry.number ?? '') +
-                  ' bereitstellen'
-                }
-                onClick={(event) => {
-                  setMessage('');
-                  deliverTrigger.current = event.currentTarget;
-                  setDeliverId(entry.id);
-                }}
-              >
-                Bereitstellen
-              </button>
+            {/* BKP019.c2: the cancellation state is derived, not stored - the
+                invoice keeps its number, its state and its bytes. */}
+            {entry.kind === 'invoice' &&
+              entry.state === 'final' &&
+              entry.correctionState && (
+                <p className="document-meta document-correction-state">
+                  <span>{correctionStateLabels[entry.correctionState]}</span>
+                  {typeof entry.remainingCredit === 'number' &&
+                    Number.isSafeInteger(entry.remainingCredit) && (
+                      <span>
+                        {' · Noch kreditierbar: ' +
+                          (exactMinorUnits(entry.remainingCredit) ?? '—') +
+                          ' €'}
+                      </span>
+                    )}
+                </p>
+              )}
+            {/* BKP019.d: what arrived and what is still open on this invoice.
+                Both are derived from the recorded payments - the invoice keeps
+                its number, its state and its bytes.
+                BKP019.c3.1: a finalized deposit is a claim of its own and shows
+                the same two derived values.
+                The lateness is the state badge above (DESIGN-102). */}
+            {(entry.kind === 'invoice' || entry.kind === 'deposit_invoice') &&
+              entry.state === 'final' &&
+              entry.paymentState && (
+                <p className="document-meta document-payment-state">
+                  {entry.paymentState === 'partial' && (
+                    <>
+                      <span>{paymentStateLabels.partial}</span>
+                      {' · '}
+                    </>
+                  )}
+                  <span>
+                    {'Offener Betrag: ' +
+                      (exactMinorUnits(entry.openMinor ?? 0) ?? '—') +
+                      ' €'}
+                  </span>
+                </p>
+              )}
+            {entry.mailSentAt && entry.offerStatus !== 'sent' && (
+              <p className="document-meta">
+                Versendet am{' '}
+                <time dateTime={entry.mailSentAt}>
+                  {stamp(entry.mailSentAt, timeZone)}
+                </time>
+              </p>
             )}
-            {/* DOC-REV-02: every finalized document except a correction is
-                  revised under its number; a withdrawn offer stays closed. */}
-            {entry.state === 'final' &&
-              entry.number &&
-              entry.kind !== 'correction' &&
-              entry.offerStatus !== 'withdrawn' &&
-              revisionAction(entry)}
-            {/* BKP019.c2: only a finalized claim is corrected, and only as an
-                  explicit step - the correction starts as a draft with its own
-                  number. DOC-CREATE-02-Rest: the row action opens the same
-                  creation dialog as every other source-bound kind, with this
-                  claim and the direction preselected. */}
-            {correctionSources.some((source) => source.id === entry.id) && (
-              <button
-                id={'correct-document-' + entry.id}
-                type="button"
-                className="secondary-action"
-                disabled={
-                  busy !== '' ||
-                  createUncertain ||
-                  reloadWarning ||
-                  initialLoadFailed
-                }
-                aria-haspopup="dialog"
-                aria-label={
-                  kindName(entry) + ' ' + (entry.number ?? '') + ' korrigieren'
-                }
-                onClick={(event) => {
-                  setMessage('');
-                  setCreateKind('correction');
-                  // The credit note stays the default direction; a fully
-                  // credited source warns instead of hiding its one refusal.
-                  setCorrectionDirection('credit');
-                  setCorrectionSourceId(entry.id);
-                  createDialogTrigger.current = event.currentTarget;
-                  setCreateDialogOpen(true);
-                }}
-              >
-                Korrigieren
-              </button>
+            {/* Accepted, withdrawn and lapsed are the state badge above; this line
+                adds only what it does not say. */}
+            {entry.kind === 'offer' &&
+              entry.state === 'final' &&
+              (!offerDecided(entry) || entry.validUntil) && (
+                <p className="document-offer-status">
+                  {!offerDecided(entry) && (
+                    <span
+                      title={
+                        entry.offerStatus === 'sent' && entry.mailSentAt
+                          ? stamp(entry.mailSentAt, timeZone)
+                          : undefined
+                      }
+                    >
+                      {offerStatusLabels[entry.offerStatus ?? 'unset']}
+                    </span>
+                  )}
+                  {entry.validUntil && (
+                    <>
+                      {(offerDecided(entry) ? '' : ' · ') + 'Gültig bis '}
+                      <time dateTime={entry.validUntil}>
+                        {plainDate(entry.validUntil)}
+                      </time>
+                    </>
+                  )}
+                </p>
+              )}
+            {/* BKP019.a: the recorded acceptance stays readable, also after a
+                withdrawal - only the archived attachment loses its link. */}
+            {entry.kind === 'offer' && entry.acceptedAt && (
+              <p className="document-meta">
+                <span>Angenommen am </span>
+                <time dateTime={entry.acceptedAt}>
+                  {stamp(entry.acceptedAt, timeZone)}
+                </time>
+                {entry.acceptanceChannel && (
+                  <span>
+                    {' · '}
+                    {acceptanceChannelLabels[entry.acceptanceChannel]}
+                  </span>
+                )}
+                {entry.acceptanceNote && (
+                  <span>{' · ' + entry.acceptanceNote}</span>
+                )}
+                {entry.acceptanceFileId && (
+                  <>
+                    {' · Anhang: '}
+                    {entry.acceptanceFileState === 'available' ? (
+                      <a
+                        href={
+                          '/api/v1/library-files/' +
+                          entry.acceptanceFileId +
+                          '/content'
+                        }
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={
+                          'Anhang ' +
+                          (entry.acceptanceFileName ?? 'Datei') +
+                          ' öffnen'
+                        }
+                      >
+                        {entry.acceptanceFileName ?? 'Datei'}
+                      </a>
+                    ) : (
+                      <span>
+                        {(entry.acceptanceFileName ?? 'Datei') +
+                          ' (nicht mehr verfügbar)'}
+                      </span>
+                    )}
+                  </>
+                )}
+              </p>
             )}
-            {/* BKP019.d: a finalized invoice accepts incoming money as an
-                  explicit record. Manual only - no bank, card or PSP connection.
-                  BKP019.c3.1: an advance payment is paid the same way. */}
-            {entry.state === 'final' &&
-              (entry.kind === 'invoice' ||
-                entry.kind === 'deposit_invoice') && (
+            {/* DOC-ACCEPT-FIX-01: the record above is corrected only by this
+                explicit act - a repeat of the acceptance stays a 409. */}
+            {entry.kind === 'offer' && entry.acceptedAt && (
+              <div className="document-actions">
                 <button
-                  id={'payment-document-' + entry.id}
+                  id={'correct-acceptance-' + entry.id}
                   type="button"
                   className="secondary-action"
-                  disabled={busy !== '' || !!paymentRequest}
+                  disabled={busy !== '' || recordRemoving}
                   aria-label={
                     kindName(entry) +
                     ' ' +
                     (entry.number ?? '') +
-                    ' Zahlung erfassen'
+                    ' Annahmedaten korrigieren'
                   }
-                  aria-expanded={paymentId === entry.id}
-                  onClick={() => openPayments(entry)}
+                  aria-expanded={correctingAcceptance(entry)}
+                  onClick={(event) => {
+                    acceptanceCorrectionTrigger.current =
+                      event.currentTarget.id;
+                    openAcceptanceCorrection(entry);
+                  }}
                 >
-                  Zahlung erfassen
+                  Annahmedaten korrigieren
+                </button>
+              </div>
+            )}
+            <div className="document-actions">
+              {entry.state === 'draft' && (
+                <>
+                  {editableDraftKinds.has(entry.kind) && (
+                    <button
+                      id={'edit-document-' + entry.id}
+                      type="button"
+                      className="secondary-action"
+                      disabled={
+                        busy !== '' ||
+                        editorBusy ||
+                        editorId !== '' ||
+                        recordRemoving
+                      }
+                      aria-label={
+                        kindName(entry) +
+                        ' ' +
+                        (entry.number ?? 'Entwurf') +
+                        ' bearbeiten'
+                      }
+                      onClick={(event) => {
+                        if (recordRemoving) return;
+                        editorTrigger.current = event.currentTarget.id;
+                        setEditorDirty(false);
+                        setEditorId(entry.id);
+                      }}
+                    >
+                      Bearbeiten
+                    </button>
+                  )}
+                  <FinalizeAction
+                    entry={entry}
+                    busy={busy}
+                    editorBusy={editorBusy}
+                    editorDirty={editorDirty}
+                    editorId={editorId}
+                    editingRevision={editingRevision}
+                    finalize={finalize}
+                  />
+                </>
+              )}
+              {/* UI-PARITY-03: Bookitup's "Dokument bereitstellen" - the
+                  preview beside every way to hand the final document out. */}
+              {entry.state === 'final' && (
+                <button
+                  id={'delivery-document-' + entry.id}
+                  type="button"
+                  className="secondary-action"
+                  disabled={busy !== '' || recordRemoving}
+                  aria-haspopup="dialog"
+                  aria-label={
+                    kindName(entry) +
+                    ' ' +
+                    (entry.number ?? '') +
+                    ' bereitstellen'
+                  }
+                  onClick={(event) => {
+                    setMessage('');
+                    deliverTrigger.current = event.currentTarget;
+                    setDeliverId(entry.id);
+                  }}
+                >
+                  Bereitstellen
                 </button>
               )}
-            {/* Only a legal next step is offered: no button invents a jump
+              {/* DOC-REV-02: every finalized document except a correction is
+                  revised under its number; a withdrawn offer stays closed. */}
+              {entry.state === 'final' &&
+                entry.number &&
+                entry.kind !== 'correction' &&
+                entry.offerStatus !== 'withdrawn' &&
+                revisionAction(entry)}
+              {/* BKP019.c2: only a finalized claim is corrected, and only as an
+                  explicit step - the correction starts as a draft with its own
+                  number. DOC-CREATE-02-Rest: the row action opens the same
+                  creation dialog as every other source-bound kind, with this
+                  claim and the direction preselected. */}
+              {correctionSources.some((source) => source.id === entry.id) && (
+                <button
+                  id={'correct-document-' + entry.id}
+                  type="button"
+                  className="secondary-action"
+                  disabled={
+                    busy !== '' ||
+                    createUncertain ||
+                    reloadWarning ||
+                    initialLoadFailed
+                  }
+                  aria-haspopup="dialog"
+                  aria-label={
+                    kindName(entry) +
+                    ' ' +
+                    (entry.number ?? '') +
+                    ' korrigieren'
+                  }
+                  onClick={(event) => {
+                    setMessage('');
+                    setCreateKind('correction');
+                    // The credit note stays the default direction; a fully
+                    // credited source warns instead of hiding its one refusal.
+                    setCorrectionDirection('credit');
+                    setCorrectionSourceId(entry.id);
+                    createDialogTrigger.current = event.currentTarget;
+                    setCreateDialogOpen(true);
+                  }}
+                >
+                  Korrigieren
+                </button>
+              )}
+              {/* BKP019.d: a finalized invoice accepts incoming money as an
+                  explicit record. Manual only - no bank, card or PSP connection.
+                  BKP019.c3.1: an advance payment is paid the same way. */}
+              {entry.state === 'final' &&
+                (entry.kind === 'invoice' ||
+                  entry.kind === 'deposit_invoice') && (
+                  <button
+                    id={'payment-document-' + entry.id}
+                    type="button"
+                    className="secondary-action"
+                    disabled={busy !== '' || !!paymentRequest}
+                    aria-label={
+                      kindName(entry) +
+                      ' ' +
+                      (entry.number ?? '') +
+                      ' Zahlung erfassen'
+                    }
+                    aria-expanded={paymentId === entry.id}
+                    onClick={() => openPayments(entry)}
+                  >
+                    Zahlung erfassen
+                  </button>
+                )}
+              {/* Only a legal next step is offered: no button invents a jump
                   such as final → accepted or a reopened withdrawn offer. */}
-            {entry.state === 'final' &&
-              entry.kind === 'offer' &&
-              entry.offerStatus !== 'withdrawn' && (
-                <>
-                  {(entry.offerStatus ?? null) === null && (
-                    <button
-                      type="button"
-                      className="secondary-action"
-                      disabled={busy !== ''}
-                      aria-label={
-                        kindName(entry) +
-                        ' ' +
-                        (entry.number ?? '') +
-                        ' versendet markieren'
-                      }
-                      onClick={() =>
-                        void changeStatus(entry.id, 'sent', entry.version)
-                      }
-                    >
-                      Versendet markieren
-                    </button>
-                  )}
-                  {entry.offerStatus === 'sent' && (
-                    <button
-                      type="button"
-                      className="secondary-action"
-                      disabled={busy !== ''}
-                      aria-label={
-                        kindName(entry) +
-                        ' ' +
-                        (entry.number ?? '') +
-                        ' annehmen'
-                      }
-                      aria-expanded={acceptanceId === entry.id}
-                      onClick={() => openAcceptance(entry.id)}
-                    >
-                      Angenommen
-                    </button>
-                  )}
-                  {confirmWithdrawId === entry.id ? (
-                    <>
+              {entry.state === 'final' &&
+                entry.kind === 'offer' &&
+                entry.offerStatus !== 'withdrawn' && (
+                  <>
+                    {(entry.offerStatus ?? null) === null && (
                       <button
                         type="button"
                         className="secondary-action"
@@ -1050,422 +1024,463 @@ export function DocumentListRows({
                           kindName(entry) +
                           ' ' +
                           (entry.number ?? '') +
-                          ' Rückzug bestätigen'
+                          ' versendet markieren'
                         }
                         onClick={() =>
-                          void changeStatus(
-                            entry.id,
-                            'withdrawn',
-                            entry.version,
-                          )
+                          void changeStatus(entry.id, 'sent', entry.version)
                         }
                       >
-                        Ja, zurückziehen
+                        Versendet markieren
                       </button>
+                    )}
+                    {entry.offerStatus === 'sent' && (
                       <button
                         type="button"
-                        className="tertiary-action"
+                        className="secondary-action"
                         disabled={busy !== ''}
                         aria-label={
                           kindName(entry) +
                           ' ' +
                           (entry.number ?? '') +
-                          ' Rückzug abbrechen'
+                          ' annehmen'
                         }
-                        onClick={() => setConfirmWithdrawId('')}
+                        aria-expanded={acceptanceId === entry.id}
+                        onClick={() => openAcceptance(entry.id)}
                       >
-                        Abbrechen
+                        Angenommen
                       </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      className="secondary-action"
-                      disabled={busy !== ''}
-                      aria-label={
-                        kindName(entry) +
-                        ' ' +
-                        (entry.number ?? '') +
-                        ' zurückziehen'
-                      }
-                      onClick={() => setConfirmWithdrawId(entry.id)}
-                    >
-                      Zurückziehen
-                    </button>
-                  )}
-                </>
-              )}
-            {/* BKP019.b: only an accepted offer can be confirmed, and only as
+                    )}
+                    {confirmWithdrawId === entry.id ? (
+                      <>
+                        <button
+                          type="button"
+                          className="secondary-action"
+                          disabled={busy !== ''}
+                          aria-label={
+                            kindName(entry) +
+                            ' ' +
+                            (entry.number ?? '') +
+                            ' Rückzug bestätigen'
+                          }
+                          onClick={() =>
+                            void changeStatus(
+                              entry.id,
+                              'withdrawn',
+                              entry.version,
+                            )
+                          }
+                        >
+                          Ja, zurückziehen
+                        </button>
+                        <button
+                          type="button"
+                          className="tertiary-action"
+                          disabled={busy !== ''}
+                          aria-label={
+                            kindName(entry) +
+                            ' ' +
+                            (entry.number ?? '') +
+                            ' Rückzug abbrechen'
+                          }
+                          onClick={() => setConfirmWithdrawId('')}
+                        >
+                          Abbrechen
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="secondary-action"
+                        disabled={busy !== ''}
+                        aria-label={
+                          kindName(entry) +
+                          ' ' +
+                          (entry.number ?? '') +
+                          ' zurückziehen'
+                        }
+                        onClick={() => setConfirmWithdrawId(entry.id)}
+                      >
+                        Zurückziehen
+                      </button>
+                    )}
+                  </>
+                )}
+              {/* BKP019.b: only an accepted offer can be confirmed, and only as
                   an explicit step - the confirmation starts as a draft. */}
-            {entry.kind === 'offer' &&
-              confirmationSources.some((source) => source.id === entry.id) && (
+              {entry.kind === 'offer' &&
+                confirmationSources.some(
+                  (source) => source.id === entry.id,
+                ) && (
+                  <button
+                    type="button"
+                    className="secondary-action"
+                    disabled={busy !== '' || createUncertain}
+                    aria-haspopup="dialog"
+                    aria-label={
+                      kindName(entry) +
+                      ' ' +
+                      (entry.number ?? '') +
+                      ' Auftragsbestätigung erstellen'
+                    }
+                    onClick={(event) => {
+                      setMessage('');
+                      setCreateKind('order_confirmation');
+                      setConfirmationSourceId(entry.id);
+                      createDialogTrigger.current = event.currentTarget;
+                      setCreateDialogOpen(true);
+                    }}
+                  >
+                    Auftragsbestätigung erstellen
+                  </button>
+                )}
+              {standardInvoiceSources.some(
+                (source) => source.id === entry.id,
+              ) && (
                 <button
                   type="button"
                   className="secondary-action"
-                  disabled={busy !== '' || createUncertain}
+                  disabled={
+                    busy !== '' ||
+                    createUncertain ||
+                    reloadWarning ||
+                    initialLoadFailed
+                  }
                   aria-haspopup="dialog"
                   aria-label={
                     kindName(entry) +
                     ' ' +
                     (entry.number ?? '') +
-                    ' Auftragsbestätigung erstellen'
+                    ' Rechnung erstellen'
                   }
                   onClick={(event) => {
                     setMessage('');
-                    setCreateKind('order_confirmation');
-                    setConfirmationSourceId(entry.id);
+                    setCreateKind('invoice');
+                    setDepositSourceId(entry.id);
                     createDialogTrigger.current = event.currentTarget;
                     setCreateDialogOpen(true);
                   }}
                 >
-                  Auftragsbestätigung erstellen
+                  Rechnung erstellen
                 </button>
               )}
-            {standardInvoiceSources.some(
-              (source) => source.id === entry.id,
-            ) && (
-              <button
-                type="button"
-                className="secondary-action"
-                disabled={
-                  busy !== '' ||
-                  createUncertain ||
-                  reloadWarning ||
-                  initialLoadFailed
-                }
-                aria-haspopup="dialog"
-                aria-label={
-                  kindName(entry) +
-                  ' ' +
-                  (entry.number ?? '') +
-                  ' Rechnung erstellen'
-                }
-                onClick={(event) => {
-                  setMessage('');
-                  setCreateKind('invoice');
-                  setDepositSourceId(entry.id);
-                  createDialogTrigger.current = event.currentTarget;
-                  setCreateDialogOpen(true);
-                }}
-              >
-                Rechnung erstellen
-              </button>
-            )}
-            {/* Multiple advances per order are valid; this action always opens
+              {/* Multiple advances per order are valid; this action always opens
                   the shared picker and never suggests an existing one is deduped. */}
-            {depositSources.some((source) => source.id === entry.id) && (
-              <button
-                type="button"
-                className="secondary-action"
-                disabled={
-                  busy !== '' ||
-                  createUncertain ||
-                  reloadWarning ||
-                  initialLoadFailed
-                }
-                aria-haspopup="dialog"
-                aria-label={
-                  kindName(entry) +
-                  ' ' +
-                  (entry.number ?? '') +
-                  ' Anzahlung erstellen'
-                }
-                onClick={(event) => {
-                  setMessage('');
-                  setCreateKind('deposit_invoice');
-                  setDepositSourceId(entry.id);
-                  createDialogTrigger.current = event.currentTarget;
-                  setCreateDialogOpen(true);
-                }}
-              >
-                Anzahlung erstellen
-              </button>
-            )}
-            {/* BKP019.c3.2: the same finalized confirmation can be billed as
+              {depositSources.some((source) => source.id === entry.id) && (
+                <button
+                  type="button"
+                  className="secondary-action"
+                  disabled={
+                    busy !== '' ||
+                    createUncertain ||
+                    reloadWarning ||
+                    initialLoadFailed
+                  }
+                  aria-haspopup="dialog"
+                  aria-label={
+                    kindName(entry) +
+                    ' ' +
+                    (entry.number ?? '') +
+                    ' Anzahlung erstellen'
+                  }
+                  onClick={(event) => {
+                    setMessage('');
+                    setCreateKind('deposit_invoice');
+                    setDepositSourceId(entry.id);
+                    createDialogTrigger.current = event.currentTarget;
+                    setCreateDialogOpen(true);
+                  }}
+                >
+                  Anzahlung erstellen
+                </button>
+              )}
+              {/* BKP019.c3.2: the same finalized confirmation can be billed as
                   the final invoice, which settles the advances already billed on
                   it. A third explicit step, offered only while the confirmation
                   carries no invoice at all - the two invoice roles are
                   alternatives, not a sequence. DOC-CREATE-02-Rest: the row action
                   opens the shared creation dialog with this confirmation
                   preselected, exactly like the standard invoice. */}
-            {invoiceSources.some((source) => source.id === entry.id) && (
-              <button
-                type="button"
-                className="secondary-action"
-                disabled={
-                  busy !== '' ||
-                  createUncertain ||
-                  reloadWarning ||
-                  initialLoadFailed
-                }
-                aria-haspopup="dialog"
-                aria-label={
-                  kindName(entry) +
-                  ' ' +
-                  (entry.number ?? '') +
-                  ' Schlussrechnung erstellen'
-                }
-                onClick={(event) => {
-                  setMessage('');
-                  setCreateKind('final_invoice');
-                  setDepositSourceId(entry.id);
-                  createDialogTrigger.current = event.currentTarget;
-                  setCreateDialogOpen(true);
-                }}
-              >
-                Schlussrechnung erstellen
-              </button>
-            )}
-          </div>
-          {/* BKP019.c3.2b: the same honesty one step earlier. The advances can
+              {invoiceSources.some((source) => source.id === entry.id) && (
+                <button
+                  type="button"
+                  className="secondary-action"
+                  disabled={
+                    busy !== '' ||
+                    createUncertain ||
+                    reloadWarning ||
+                    initialLoadFailed
+                  }
+                  aria-haspopup="dialog"
+                  aria-label={
+                    kindName(entry) +
+                    ' ' +
+                    (entry.number ?? '') +
+                    ' Schlussrechnung erstellen'
+                  }
+                  onClick={(event) => {
+                    setMessage('');
+                    setCreateKind('final_invoice');
+                    setDepositSourceId(entry.id);
+                    createDialogTrigger.current = event.currentTarget;
+                    setCreateDialogOpen(true);
+                  }}
+                >
+                  Schlussrechnung erstellen
+                </button>
+              )}
+            </div>
+            {/* BKP019.c3.2b: the same honesty one step earlier. The advances can
                 already exceed the order before the final invoice exists; the
                 finalization would be refused, so the row says it before the
                 operator clicks - and never hides the step itself. */}
-          {entry.state === 'final' &&
-            entry.kind === 'order_confirmation' &&
-            !invoicedConfirmations.has(entry.id) &&
-            depositOvershootMinor(entry) > 0 &&
-            depositExceededHint(entry)}
-          {(entry.kind === 'invoice' || entry.kind === 'deposit_invoice') &&
-            entry.state === 'final' &&
-            paymentId === entry.id && (
-              <DocumentPaymentForm entry={entry} {...paymentForm} />
-            )}
-          {entry.kind === 'offer' &&
-            entry.state === 'final' &&
-            ((entry.offerStatus === 'sent' && acceptanceId === entry.id) ||
-              correctingAcceptance(entry)) && (
-              <form
-                className="offer-draft-editor"
-                aria-label={
-                  correctingAcceptance(entry)
-                    ? 'Annahmedaten korrigieren'
-                    : 'Annahme erfassen'
-                }
-                onKeyDown={(event) => {
-                  // Escape closes without a write; the stored record stays.
-                  if (event.key !== 'Escape') return;
-                  event.preventDefault();
-                  closeAcceptanceCorrection();
-                }}
-                onSubmit={(event) =>
-                  correctingAcceptance(entry)
-                    ? void correctAcceptance(event, entry.id, entry.version)
-                    : void accept(event, entry.id, entry.version)
-                }
-              >
-                <fieldset disabled={busy !== ''}>
-                  <legend>
-                    {correctingAcceptance(entry)
+            {entry.state === 'final' &&
+              entry.kind === 'order_confirmation' &&
+              !invoicedConfirmations.has(entry.id) &&
+              depositOvershootMinor(entry) > 0 &&
+              depositExceededHint(entry)}
+            {(entry.kind === 'invoice' || entry.kind === 'deposit_invoice') &&
+              entry.state === 'final' &&
+              paymentId === entry.id && (
+                <DocumentPaymentForm entry={entry} {...paymentForm} />
+              )}
+            {entry.kind === 'offer' &&
+              entry.state === 'final' &&
+              ((entry.offerStatus === 'sent' && acceptanceId === entry.id) ||
+                correctingAcceptance(entry)) && (
+                <form
+                  className="offer-draft-editor"
+                  aria-label={
+                    correctingAcceptance(entry)
                       ? 'Annahmedaten korrigieren'
-                      : 'Annahme erfassen'}
-                  </legend>
-                  <p className="document-hint">
-                    {correctingAcceptance(entry)
-                      ? 'Ersetzt die gespeicherten Annahmedaten. Dokument, Nummer und PDF bleiben unverändert.'
-                      : 'Wie hat der Kunde zugesagt? Pflicht ist nur der Kanal; Zeitpunkt, Notiz und Anhang sind freiwillig.'}
-                  </p>
-                  <div className="offer-draft-fields">
-                    <label>
-                      Kanal
-                      <select
-                        value={acceptanceChannel}
-                        onChange={(event) =>
-                          setAcceptanceChannel(
-                            event.target.value as '' | AcceptanceChannel,
-                          )
-                        }
-                      >
-                        <option value="">Bitte wählen</option>
-                        {acceptanceChannels.map((channel) => (
-                          <option key={channel} value={channel}>
-                            {acceptanceChannelLabels[channel]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Zeitpunkt (optional)
-                      <input
-                        type="datetime-local"
-                        value={acceptanceTime}
-                        onChange={(event) =>
-                          setAcceptanceTime(event.target.value)
-                        }
-                      />
-                    </label>
-                    <label>
-                      Notiz (optional)
-                      <textarea
-                        rows={2}
-                        maxLength={2000}
-                        value={acceptanceNoteText}
-                        onChange={(event) =>
-                          setAcceptanceNoteText(event.target.value)
-                        }
-                      />
-                    </label>
-                    <label>
-                      Anhang (optional)
-                      <select
-                        value={acceptanceFileId}
-                        onChange={(event) =>
-                          setAcceptanceFileId(event.target.value)
-                        }
-                      >
-                        <option value="">Kein Anhang</option>
-                        {correctingAcceptance(entry) &&
-                          acceptanceFileId &&
-                          !libraryFiles.some(
-                            (file) =>
-                              file.id === acceptanceFileId &&
-                              file.state === 'available',
-                          ) && (
-                            <option value={acceptanceFileId}>
-                              Bisheriger Anhang (nicht auswählbar)
-                            </option>
-                          )}
-                        {libraryFiles
-                          .filter((file) => file.state === 'available')
-                          .map((file) => (
-                            <option key={file.id} value={file.id}>
-                              {file.displayName}
+                      : 'Annahme erfassen'
+                  }
+                  onKeyDown={(event) => {
+                    // Escape closes without a write; the stored record stays.
+                    if (event.key !== 'Escape') return;
+                    event.preventDefault();
+                    closeAcceptanceCorrection();
+                  }}
+                  onSubmit={(event) =>
+                    correctingAcceptance(entry)
+                      ? void correctAcceptance(event, entry.id, entry.version)
+                      : void accept(event, entry.id, entry.version)
+                  }
+                >
+                  <fieldset disabled={busy !== ''}>
+                    <legend>
+                      {correctingAcceptance(entry)
+                        ? 'Annahmedaten korrigieren'
+                        : 'Annahme erfassen'}
+                    </legend>
+                    <p className="document-hint">
+                      {correctingAcceptance(entry)
+                        ? 'Ersetzt die gespeicherten Annahmedaten. Dokument, Nummer und PDF bleiben unverändert.'
+                        : 'Wie hat der Kunde zugesagt? Pflicht ist nur der Kanal; Zeitpunkt, Notiz und Anhang sind freiwillig.'}
+                    </p>
+                    <div className="offer-draft-fields">
+                      <label>
+                        Kanal
+                        <select
+                          value={acceptanceChannel}
+                          onChange={(event) =>
+                            setAcceptanceChannel(
+                              event.target.value as '' | AcceptanceChannel,
+                            )
+                          }
+                        >
+                          <option value="">Bitte wählen</option>
+                          {acceptanceChannels.map((channel) => (
+                            <option key={channel} value={channel}>
+                              {acceptanceChannelLabels[channel]}
                             </option>
                           ))}
-                      </select>
-                    </label>
-                  </div>
-                  {libraryState === 'loading' && (
-                    <p role="status">Anhänge werden geladen …</p>
-                  )}
-                  {libraryState === 'failed' && (
-                    <p role="alert">
-                      Anhänge konnten nicht geladen werden. Die Annahme ist auch
-                      ohne Anhang möglich; Eingaben bleiben erhalten.
+                        </select>
+                      </label>
+                      <label>
+                        Zeitpunkt (optional)
+                        <input
+                          type="datetime-local"
+                          value={acceptanceTime}
+                          onChange={(event) =>
+                            setAcceptanceTime(event.target.value)
+                          }
+                        />
+                      </label>
+                      <label>
+                        Notiz (optional)
+                        <textarea
+                          rows={2}
+                          maxLength={2000}
+                          value={acceptanceNoteText}
+                          onChange={(event) =>
+                            setAcceptanceNoteText(event.target.value)
+                          }
+                        />
+                      </label>
+                      <label>
+                        Anhang (optional)
+                        <select
+                          value={acceptanceFileId}
+                          onChange={(event) =>
+                            setAcceptanceFileId(event.target.value)
+                          }
+                        >
+                          <option value="">Kein Anhang</option>
+                          {correctingAcceptance(entry) &&
+                            acceptanceFileId &&
+                            !libraryFiles.some(
+                              (file) =>
+                                file.id === acceptanceFileId &&
+                                file.state === 'available',
+                            ) && (
+                              <option value={acceptanceFileId}>
+                                Bisheriger Anhang (nicht auswählbar)
+                              </option>
+                            )}
+                          {libraryFiles
+                            .filter((file) => file.state === 'available')
+                            .map((file) => (
+                              <option key={file.id} value={file.id}>
+                                {file.displayName}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                    </div>
+                    {libraryState === 'loading' && (
+                      <p role="status">Anhänge werden geladen …</p>
+                    )}
+                    {libraryState === 'failed' && (
+                      <p role="alert">
+                        Anhänge konnten nicht geladen werden. Die Annahme ist
+                        auch ohne Anhang möglich; Eingaben bleiben erhalten.
+                      </p>
+                    )}
+                    <p className="document-hint">
+                      Bibliotheksdateien sind hochgeladen und unverprüft: es
+                      findet keine Prüfung auf Schadsoftware statt.
                     </p>
-                  )}
-                  <p className="document-hint">
-                    Bibliotheksdateien sind hochgeladen und unverprüft: es
-                    findet keine Prüfung auf Schadsoftware statt.
-                  </p>
-                  <div className="document-actions">
-                    <button className="primary-action" disabled={busy !== ''}>
-                      {correctingAcceptance(entry)
-                        ? 'Korrektur speichern'
-                        : 'Annahme speichern'}
-                    </button>
-                    <button
-                      type="button"
-                      className="tertiary-action"
-                      disabled={busy !== ''}
-                      onClick={
-                        correctingAcceptance(entry)
-                          ? closeAcceptanceCorrection
-                          : closeAcceptance
-                      }
-                    >
-                      Abbrechen
-                    </button>
-                  </div>
-                </fieldset>
-              </form>
-            )}
-          {deliverId === entry.id && (
-            <ModalDialog
-              className="form-dialog document-deliver-dialog"
-              aria-labelledby={'deliver-heading-' + entry.id}
-              dismissOnBackdrop
-              onDismiss={closeDelivery}
-            >
-              <h4 id={'deliver-heading-' + entry.id}>Dokument bereitstellen</h4>
-              <p>
-                {kindName(entry)} {entry.number}
-              </p>
-              {/* nginx lets the admin frame only this PDF route, so the
+                    <div className="document-actions">
+                      <button className="primary-action" disabled={busy !== ''}>
+                        {correctingAcceptance(entry)
+                          ? 'Korrektur speichern'
+                          : 'Annahme speichern'}
+                      </button>
+                      <button
+                        type="button"
+                        className="tertiary-action"
+                        disabled={busy !== ''}
+                        onClick={
+                          correctingAcceptance(entry)
+                            ? closeAcceptanceCorrection
+                            : closeAcceptance
+                        }
+                      >
+                        Abbrechen
+                      </button>
+                    </div>
+                  </fieldset>
+                </form>
+              )}
+            {deliverId === entry.id && (
+              <ModalDialog
+                className="form-dialog document-deliver-dialog"
+                aria-labelledby={'deliver-heading-' + entry.id}
+                dismissOnBackdrop
+                onDismiss={closeDelivery}
+              >
+                <h4 id={'deliver-heading-' + entry.id}>
+                  Dokument bereitstellen
+                </h4>
+                <p>
+                  {kindName(entry)} {entry.number}
+                </p>
+                {/* nginx lets the admin frame only this PDF route, so the
                     frozen document shows beside its actions. The new tab
                     stays for printing and for browsers without a viewer. */}
-              <div className="document-deliver-layout">
-                <iframe
-                  className="document-deliver-preview"
-                  title={'Vorschau ' + kindName(entry) + ' ' + entry.number}
-                  src={'/api/v1/documents/' + entry.id + '/pdf'}
-                />
-                <ul className="document-deliver-actions">
-                  <li>
-                    <a
-                      className="secondary-action"
-                      href={'/api/v1/documents/' + entry.id + '/pdf'}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      In neuem Tab öffnen
-                    </a>
-                    <span className="document-card-hint">
-                      Dort lässt sich das PDF auch drucken.
-                    </span>
-                  </li>
-                  <li>
-                    <button
-                      type="button"
-                      className="secondary-action"
-                      disabled={mailUnavailable || !accountingRecipient}
-                      onClick={() => openMailSend(entry, accountingRecipient)}
-                    >
-                      An Buchhaltung senden
-                    </button>
-                    {!accountingRecipient && (
+                <div className="document-deliver-layout">
+                  <iframe
+                    className="document-deliver-preview"
+                    title={'Vorschau ' + kindName(entry) + ' ' + entry.number}
+                    src={'/api/v1/documents/' + entry.id + '/pdf'}
+                  />
+                  <ul className="document-deliver-actions">
+                    <li>
+                      <a
+                        className="secondary-action"
+                        href={'/api/v1/documents/' + entry.id + '/pdf'}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        In neuem Tab öffnen
+                      </a>
                       <span className="document-card-hint">
-                        Unter Einstellungen → E-Mail eine Buchhaltungs-Mail
-                        hinterlegen.
+                        Dort lässt sich das PDF auch drucken.
                       </span>
-                    )}
-                  </li>
-                  <li>
-                    <button
-                      type="button"
-                      className="secondary-action"
-                      disabled={mailUnavailable}
-                      onClick={() => openMailSend(entry)}
-                    >
-                      E-Mail an Kunden
-                    </button>
-                  </li>
-                  <li>
-                    <a
-                      className="secondary-action"
-                      href={'/api/v1/documents/' + entry.id + '/pdf'}
-                      download
-                    >
-                      Herunterladen
-                    </a>
-                  </li>
-                  <li>
-                    <span className="document-card-hint">
-                      Online freigeben gibt es noch nicht: das Kundenportal ist
-                      bewusst zurückgestellt.
-                    </span>
-                  </li>
-                </ul>
-              </div>
-              <div className="document-actions">
-                <button
-                  type="button"
-                  className="tertiary-action"
-                  onClick={closeDelivery}
-                >
-                  Schließen
-                </button>
-              </div>
-            </ModalDialog>
-          )}
-          {/* MAIL-DOC-01: the compact dialog of exactly one finalized document.
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        className="secondary-action"
+                        disabled={mailUnavailable || !accountingRecipient}
+                        onClick={() => openMailSend(entry, accountingRecipient)}
+                      >
+                        An Buchhaltung senden
+                      </button>
+                      {!accountingRecipient && (
+                        <span className="document-card-hint">
+                          Unter Einstellungen → E-Mail eine Buchhaltungs-Mail
+                          hinterlegen.
+                        </span>
+                      )}
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        className="secondary-action"
+                        disabled={mailUnavailable}
+                        onClick={() => openMailSend(entry)}
+                      >
+                        E-Mail an Kunden
+                      </button>
+                    </li>
+                    <li>
+                      <a
+                        className="secondary-action"
+                        href={'/api/v1/documents/' + entry.id + '/pdf'}
+                        download
+                      >
+                        Herunterladen
+                      </a>
+                    </li>
+                    <li>
+                      <span className="document-card-hint">
+                        Online freigeben gibt es noch nicht: das Kundenportal
+                        ist bewusst zurückgestellt.
+                      </span>
+                    </li>
+                  </ul>
+                </div>
+                <div className="document-actions">
+                  <button
+                    type="button"
+                    className="tertiary-action"
+                    onClick={closeDelivery}
+                  >
+                    Schließen
+                  </button>
+                </div>
+              </ModalDialog>
+            )}
+            {/* MAIL-DOC-01: the compact dialog of exactly one finalized document.
                 It carries a recipient, an optional cover text and the frozen PDF
                 it names - no attachment picker and no second order per click. */}
-          {mailSendId === entry.id && (
-            <DocumentMailSendDialog entry={entry} {...mailDialog} />
-          )}
-        </li>
-      ))}
+            {mailSendId === entry.id && (
+              <DocumentMailSendDialog entry={entry} {...mailDialog} />
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

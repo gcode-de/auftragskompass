@@ -192,7 +192,7 @@ for (const theme of ['light', 'dark'] as const) {
       }
     }
 
-    const trigger = documents.getByRole('button', { name: /^Filter,/ });
+    const trigger = documents.getByRole('button', { name: /^Filter/ });
     const dialog = documents.getByRole('dialog', { name: 'Dokumentfilter' });
     await trigger.focus();
     const scrollRegion = documents.getByRole('region', {
