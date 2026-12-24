@@ -396,7 +396,7 @@ export async function createInquiryGateway(options: Options) {
     if (request.routeOptions.url?.startsWith('/sync/v1/')) {
       if (origin !== undefined)
         return reply.code(403).send({ error: 'forbidden' });
-    } else if (request.routeOptions.url === '/api/v1/public/availability') {
+    } else if (request.routeOptions.url === '/public/v1/availability') {
       // AVAIL-05: the route itself checks the published key and domains and
       // only then allows the embedding origin to read the answer.
     } else if (origin !== undefined) {
@@ -706,7 +706,7 @@ export async function createInquiryGateway(options: Options) {
   // showing the calendar. Neither is a secret: the projection stays anonymized
   // because it is public (WK-06).
   app.get<{ Querystring: { key?: string } }>(
-    '/api/v1/public/availability',
+    '/public/v1/availability',
     {
       schema: {
         querystring: {

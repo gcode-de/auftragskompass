@@ -147,7 +147,7 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
   const script =
     meta.embed.scriptUrl ??
     'https://www.example.invalid/availability-widget/availability-widget.js';
-  const endpoint = `${gateway}/api/v1/public/availability`;
+  const endpoint = `${gateway}/public/v1/availability`;
   const shortcode = `[ak_availability_calendar script="${script}" endpoint="${endpoint}" key="${meta.embedKey}"]`;
   const htmlBlock = [
     '<ak-availability-calendar',

@@ -44,7 +44,7 @@ Im Podman-Betrieb gehören sie wie `AK_INQUIRY_WIDGET_URL` in ein Drop-in unter
 Jeder Push `availability.push` enthält neben `sequence` und `snapshot` das
 Dokument `widget` mit `settings`, der gültigen `embedKey` (oder `null`) und
 `allowedDomains`. Das Gateway prüft es erneut gegen das Schema. Öffentlich
-antwortet `GET /api/v1/public/availability` nur mit `widget.settings`-Inhalt im
+antwortet `GET /public/v1/availability` nur mit `widget.settings`-Inhalt im
 Feld `widget`; Kennung und Domains bleiben am Gateway.
 
 Damit wirkt eine gespeicherte Änderung ohne neuen Einbettcode. Ein
@@ -65,7 +65,11 @@ Pushes ohne `widget` aus einer älteren Kernversion nimmt das Gateway an.
 
 ## Kennung und Domains (AVAIL-05)
 
-`GET /api/v1/public/availability?key=…` prüft am Gateway:
+Die Route liegt wie die Formulare unter `/public/v1/`. Nur diesen Pfad leitet
+der öffentliche Proxy an das Gateway weiter; jede andere Adresse landet bei der
+Admin-App und antwortet mit 401.
+
+`GET /public/v1/availability?key=…` prüft am Gateway:
 
 | Fall                                               | Antwort                 |
 | -------------------------------------------------- | ----------------------- |

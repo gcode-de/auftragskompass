@@ -275,14 +275,14 @@ test('the code area shows shortcode and HTML block with placeholders', async () 
   expect(
     (screen.getByLabelText('WordPress-Shortcode') as HTMLTextAreaElement).value,
   ).toBe(
-    '[ak_availability_calendar script="https://www.example.invalid/availability-widget/availability-widget.js" endpoint="https://gateway.example.invalid/api/v1/public/availability" key=""]',
+    '[ak_availability_calendar script="https://www.example.invalid/availability-widget/availability-widget.js" endpoint="https://gateway.example.invalid/public/v1/availability" key=""]',
   );
   expect(
     (screen.getByLabelText('HTML-/Script-Block') as HTMLTextAreaElement).value,
   ).toBe(
     [
       '<ak-availability-calendar',
-      '  data-endpoint="https://gateway.example.invalid/api/v1/public/availability"></ak-availability-calendar>',
+      '  data-endpoint="https://gateway.example.invalid/public/v1/availability"></ak-availability-calendar>',
       '<script type="module" src="https://www.example.invalid/availability-widget/availability-widget.js"></script>',
     ].join('\n'),
   );
@@ -308,7 +308,7 @@ test('configured addresses and a fresh key fill the embed code', async () => {
   expect(
     (screen.getByLabelText('WordPress-Shortcode') as HTMLTextAreaElement).value,
   ).toBe(
-    '[ak_availability_calendar script="https://cdn.example.invalid/widget.js" endpoint="https://gateway.example.invalid/api/v1/public/availability" key="akw_0123456789abcdef"]',
+    '[ak_availability_calendar script="https://cdn.example.invalid/widget.js" endpoint="https://gateway.example.invalid/public/v1/availability" key="akw_0123456789abcdef"]',
   );
   const html = (
     screen.getByLabelText('HTML-/Script-Block') as HTMLTextAreaElement
