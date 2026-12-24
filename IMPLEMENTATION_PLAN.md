@@ -26,7 +26,7 @@ dort; ein Ticket ist ein Slice.
 - [x] **DESIGN-100 — `feat: group the calendar settings`**
 - [x] **DESIGN-101 — `feat: reduce the event filters`**
 - [x] **DESIGN-102 — `feat: list documents by what they need`**
-- [ ] **DESIGN-103 — `feat: calm the mail composer`**
+- [x] **DESIGN-103 — `feat: calm the mail composer`**
 - [ ] **ERE-01 bis ERE-07 — ZUGFeRD und XRechnung** (Freigaben laut Auftrag)
 
 ## Nutzertrag 22.12.2026 (Öffentlicher Verfügbarkeitskalender: C029–C033, C036)

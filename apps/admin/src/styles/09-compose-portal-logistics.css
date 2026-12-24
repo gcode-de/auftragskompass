@@ -850,6 +850,18 @@
   max-width: 100%;
 }
 
+.mail-options {
+  border-block: 1px solid var(--border);
+}
+.mail-options > summary {
+  padding-block: 0.7rem;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.mail-options[open] {
+  padding-bottom: 0.75rem;
+}
 .mail-send-summary {
   border: 1px solid var(--quiet-action-border);
   border-radius: 0.5rem;
@@ -860,6 +872,8 @@
 .mail-send-summary dl {
   margin: 0.4rem 0 0;
   display: grid;
+  /* Inside the event record its two-column facts would squeeze addresses. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
 }
 .mail-send-summary dl > div {

@@ -6821,9 +6821,24 @@ test('a free mail can be planned for later', async () => {
   const dialog = await screen.findByRole('dialog', {
     name: 'Neue Mail schreiben',
   });
+  // DESIGN-103: template before text, the rare choices folded behind it.
+  const position = (element: Element, other: Element) =>
+    element.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING;
+  expect(
+    position(
+      within(dialog).getByLabelText('Aus Vorlage'),
+      dialog.querySelector('.mail-editor-field')!,
+    ),
+  ).toBeTruthy();
+  const options = within(dialog)
+    .getByText('Weitere Optionen')
+    .closest('details')!;
+  expect(options.open).toBe(false);
   fireEvent.change(within(dialog).getByLabelText('Senden am (optional)'), {
     target: { value: '2031-01-15T09:30' },
   });
+  // A set time stays visible.
+  expect(options.open).toBe(true);
   fireEvent.click(
     within(dialog).getByRole('button', { name: 'Senden planen' }),
   );
