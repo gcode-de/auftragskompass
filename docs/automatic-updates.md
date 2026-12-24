@@ -148,9 +148,9 @@ Die Buildfreigabe nutzt die dokumentierte [GitHub-Workflow-Run-API](https://docs
 
 ## Zielbranch des Testbetriebs
 
-Der Testbetrieb folgt nach Betreiberangabe vom 23.12.2026 der Branch
-`codex/kompass-vereinfachen`. Maßgeblich ist der `branch`-Wert der
-Betreiberkonfiguration; er wurde für diesen Nachtrag nicht auf dem Host geprüft.
+Der Betrieb folgt `main`; die Betreiberkonfiguration wurde am 24.12.2026 auf dem
+Host ausgelesen, der Lauf meldete `current`. Eine getrennte Stage gibt es nicht:
+Arbeitszweige erreichen den Betrieb erst mit dem Merge nach `main`.
 Ohne `branch`-Schlüssel bleibt `codex/local-runtime-ci` der Code-Standard. Jeder
 gepushte Head der Zielbranch wird erst nach vollständig grünem `quality`-Lauf und
 beiden veröffentlichten Images automatisch übernommen; vorher bleibt der laufende
