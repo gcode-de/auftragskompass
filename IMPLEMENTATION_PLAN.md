@@ -21,7 +21,12 @@ dort; ein Ticket ist ein Slice.
 - [x] **AVAIL-05 — `feat: enforce the embed key and the allowed domains`**
 - [x] **AVAIL-06 — `feat: lead from a calendar day to the inquiry`**
 - [x] **AVAIL-07 — `feat: show a full year of availability by default`**
-- [ ] **DESIGN-98 bis DESIGN-103 — Oberfläche vereinfachen** (DESIGN-98 erst nach Mockup-Freigabe)
+- [ ] **DESIGN-98 — Eventakte: jede Angabe nur einmal** (erst nach Mockup-Freigabe)
+- [x] **DESIGN-99 — `feat: show reload actions and hints only when they help`**
+- [ ] **DESIGN-100 — `feat: group the calendar settings`**
+- [ ] **DESIGN-101 — `feat: reduce the event filters`**
+- [ ] **DESIGN-102 — `feat: list documents by what they need`**
+- [ ] **DESIGN-103 — `feat: calm the mail composer`**
 - [ ] **ERE-01 bis ERE-07 — ZUGFeRD und XRechnung** (Freigaben laut Auftrag)
 
 ## Nutzertrag 22.12.2026 (Öffentlicher Verfügbarkeitskalender: C029–C033, C036)

@@ -157,7 +157,9 @@ export function ResourceBlocks({ csrfToken }: { csrfToken: string }) {
     [loading, setLoading] = useState(true),
     [errorsByField, setErrorsByField] = useState<Record<string, string>>({}),
     [reloadWarning, setReloadWarning] = useState(false),
-    [message, setMessage] = useState('');
+    [message, setMessage] = useState(''),
+    // DESIGN-99: only an unread or uncertain list offers a manual reload.
+    [stale, setStale] = useState(false);
   // A stored instant keeps its exact instant (offset, seconds, milliseconds)
   // only while the field still shows that very wall clock; EventTimeField owns
   // that comparison and clears it on any edit. The instants come exclusively
@@ -194,6 +196,10 @@ export function ResourceBlocks({ csrfToken }: { csrfToken: string }) {
       ?.focus({ preventScroll: true });
   }, [open, draftKey]);
 
+  function loadFailed() {
+    setStale(true);
+    setMessage('Sperren konnten nicht geladen werden.');
+  }
   async function refresh() {
     const response = await fetch('/api/v1/resource-blocks');
     if (!response.ok) throw Error('load');
@@ -201,10 +207,11 @@ export function ResourceBlocks({ csrfToken }: { csrfToken: string }) {
     if (!Array.isArray(result.units) || !Array.isArray(result.blocks))
       throw Error('load');
     setData(result);
+    setStale(false);
   }
   useEffect(() => {
     void refresh()
-      .catch(() => setMessage('Sperren konnten nicht geladen werden.'))
+      .catch(loadFailed)
       .finally(() => setLoading(false));
   }, []);
   // DESIGN-63 (Nr. 28): the calendar hands unit and day through the pending
@@ -406,6 +413,7 @@ export function ResourceBlocks({ csrfToken }: { csrfToken: string }) {
       });
       if (!response.ok) {
         const error = (await response.json()) as { error: string };
+        setStale(['not_found', 'idempotency_conflict'].includes(error.error));
         setMessage(
           errors[error.error] ??
             'Sperre konnte nicht gespeichert werden. Eingaben und Anmeldung prüfen.',
@@ -429,6 +437,7 @@ export function ResourceBlocks({ csrfToken }: { csrfToken: string }) {
         setReloadWarning(true);
       }
     } catch {
+      setStale(true);
       setMessage(
         'Verbindung fehlgeschlagen. Vor erneutem Speichern den aktuellen Stand prüfen.',
       );
@@ -446,6 +455,7 @@ export function ResourceBlocks({ csrfToken }: { csrfToken: string }) {
       );
       if (!response.ok) {
         const error = (await response.json()) as { error: string };
+        setStale(['not_found', 'idempotency_conflict'].includes(error.error));
         setMessage(
           errors[error.error] ??
             'Sperre konnte nicht freigegeben werden. Anmeldung prüfen.',
@@ -455,6 +465,7 @@ export function ResourceBlocks({ csrfToken }: { csrfToken: string }) {
       await refresh();
       setMessage('Sperre freigegeben.');
     } catch {
+      setStale(true);
       setMessage(
         'Verbindung fehlgeschlagen. Den aktuellen Stand vor einer Wiederholung laden.',
       );
@@ -466,7 +477,7 @@ export function ResourceBlocks({ csrfToken }: { csrfToken: string }) {
     setLoading(true);
     setReloadWarning(false);
     void refresh()
-      .catch(() => setMessage('Sperren konnten nicht geladen werden.'))
+      .catch(loadFailed)
       .finally(() => setLoading(false));
   }
   function time(value: string, zone: string) {
@@ -522,22 +533,24 @@ export function ResourceBlocks({ csrfToken }: { csrfToken: string }) {
           </button>
         </div>
       )}
-      <button
-        type="button"
-        className="tertiary-action"
-        disabled={busy || loading}
-        onClick={() => {
-          setLoading(true);
-          void refresh()
-            .catch(() => setMessage('Sperren konnten nicht geladen werden.'))
-            .finally(() => setLoading(false));
-        }}
-      >
-        Sperren aktualisieren
-      </button>
+      {stale && (
+        <button
+          type="button"
+          className="tertiary-action"
+          disabled={busy || loading}
+          onClick={() => {
+            setLoading(true);
+            void refresh()
+              .catch(loadFailed)
+              .finally(() => setLoading(false));
+          }}
+        >
+          Sperren aktualisieren
+        </button>
+      )}
       {loading && <p>Sperren werden geladen …</p>}
       {/* Without a loaded overview there is nothing to disclose: the error and
-          the refresh control above stay the only offered next steps. */}
+          the reload control above stay the only offered next steps. */}
       {data && (
         <details className="resource-blocks" open={open} ref={details}>
           <summary

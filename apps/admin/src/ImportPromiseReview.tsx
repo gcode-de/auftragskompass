@@ -24,11 +24,13 @@ export function ImportPromiseReview({
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false),
     [exclude, setExclude] = useState(false),
+    [failed, setFailed] = useState(false),
     [revision, setRevision] = useState(0);
   const path = '/api/v1/imports/bookitup/promises/' + id;
   useEffect(() => {
     let active = true;
     setDetail(null);
+    setFailed(false);
     setMessage('Bestandszusage wird geladen …');
     setExclude(false);
     void fetch(path)
@@ -43,10 +45,11 @@ export function ImportPromiseReview({
         }
       })
       .catch(() => {
-        if (active)
-          setMessage(
-            'Bestandszusage konnte nicht geladen werden. Bitte erneut aktualisieren.',
-          );
+        if (!active) return;
+        setFailed(true);
+        setMessage(
+          'Bestandszusage konnte nicht geladen werden. Bitte erneut aktualisieren.',
+        );
       });
     return () => {
       active = false;
@@ -68,6 +71,7 @@ export function ImportPromiseReview({
       await onReviewed();
       setRevision((value) => value + 1);
     } catch {
+      setFailed(true);
       setMessage(
         'Ausschluss fehlgeschlagen. Aktuellen Stand vor einem erneuten Versuch aktualisieren.',
       );
@@ -81,14 +85,16 @@ export function ImportPromiseReview({
       <button className="tertiary-action" disabled={busy} onClick={onClose}>
         Prüfung schließen
       </button>
-      <button
-        className="tertiary-action"
-        disabled={busy}
-        onClick={() => setRevision((value) => value + 1)}
-      >
-        Bestandszusage aktualisieren
-      </button>
       <StatusLine message={message} />
+      {failed && (
+        <button
+          className="tertiary-action"
+          disabled={busy}
+          onClick={() => setRevision((value) => value + 1)}
+        >
+          Bestandszusage aktualisieren
+        </button>
+      )}
       {detail &&
         (detail.reviewAction ? (
           <p>

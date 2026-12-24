@@ -655,7 +655,7 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
       "UPDATE mail_messages SET send_state='failed' WHERE tenant_id=$1",
       [tenantId],
     );
-    await mails.getByRole('button', { name: 'Mails aktualisieren' }).click();
+    // DESIGN-99: the open list follows a mail under way by itself.
     await expect(mailRow.getByText('Nicht gesendet')).toBeVisible();
     await expect(
       mailRow.getByText('Ein Anhang war beim Versand nicht lesbar', {

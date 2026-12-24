@@ -60,11 +60,13 @@ export function ImportOverview({
 }) {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [message, setMessage] = useState('');
+  const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     setOverview(null);
+    setFailed(false);
     setMessage('Importbestand wird geladen …');
     void fetch('/api/v1/imports/bookitup')
       .then(async (response) => {
@@ -82,10 +84,11 @@ export function ImportOverview({
         }
       })
       .catch(() => {
-        if (active)
-          setMessage(
-            'Importbestand konnte nicht geladen werden. Bitte erneut aktualisieren.',
-          );
+        if (!active) return;
+        setFailed(true);
+        setMessage(
+          'Importbestand konnte nicht geladen werden. Bitte erneut aktualisieren.',
+        );
       });
     return () => {
       active = false;
@@ -110,13 +113,15 @@ export function ImportOverview({
       tabIndex={-1}
     >
       <h3>Importbestand und Ressourcen-Prüfliste</h3>
-      <button
-        className="tertiary-action"
-        onClick={() => setRefresh((value) => value + 1)}
-      >
-        Importbestand aktualisieren
-      </button>
       <StatusLine message={message} />
+      {failed && (
+        <button
+          className="tertiary-action"
+          onClick={() => setRefresh((value) => value + 1)}
+        >
+          Importbestand aktualisieren
+        </button>
+      )}
       {overview && (
         <>
           <p>

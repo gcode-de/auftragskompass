@@ -686,7 +686,7 @@ test('a confirmed block stays saved when only the reload fails and keeps the dra
 test('a background list refresh keeps an unsaved block draft and the saved preselection', async () => {
   let resolveReload: ((value: Response) => void) | undefined;
   const fetcher = vi.fn(async (_url: string, options?: RequestInit) => {
-    if (options) return Response.json(block, { status: 201 });
+    if (options) throw Error('offline');
     if (fetcher.mock.calls.filter(([, o]) => !o).length === 1)
       return Response.json({
         timeZone: 'Europe/Berlin',
@@ -703,8 +703,10 @@ test('a background list refresh keeps an unsaved block draft and the saved prese
   fireEvent.change(screen.getByLabelText('Sperrgrund'), {
     target: { value: 'Unsaved fictional draft' },
   });
+  // An uncertain release is what offers the reload (DESIGN-99).
+  fireEvent.click(screen.getByRole('button', { name: /^Sperre freigeben/ }));
   fireEvent.click(
-    screen.getByRole('button', { name: 'Sperren aktualisieren' }),
+    await screen.findByRole('button', { name: 'Sperren aktualisieren' }),
   );
   await waitFor(() => expect(resolveReload).toBeDefined());
   resolveReload!(
@@ -968,12 +970,13 @@ test('the block management opens deliberately and keeps the existing overview re
   const region = await screen.findByRole('region', {
     name: 'Zeitweise Ressourcensperren',
   });
-  // The heading, the status line and the refresh control stay outside the
-  // disclosure, so the area keeps its name and its error path without a click.
+  // The heading and the status line stay outside the disclosure, so the area
+  // keeps its name and its error path without a click. DESIGN-99: a healthy
+  // list offers no manual reload.
   expect(within(region).getByText('Zeitweise Ressourcensperren')).toBeTruthy();
   expect(
-    screen.getByRole('button', { name: 'Sperren aktualisieren' }),
-  ).toBeTruthy();
+    screen.queryByRole('button', { name: 'Sperren aktualisieren' }),
+  ).toBeNull();
   await screen.findByText(/^Sperrverwaltung öffnen$/);
   const summary = blockSummary();
   expect(summary.localName).toBe('summary');
@@ -1206,16 +1209,12 @@ test('opening the management does not steal focus', async () => {
     vi.fn(async () => Response.json({ ...overview, blocks: [] })),
   );
   render(<ResourceBlocks csrfToken="csrf" />);
-  const refresh = screen.getByRole('button', { name: 'Sperren aktualisieren' });
-  // The refresh control is disabled while the list loads; focus it once the
-  // initial read has settled, then open the management from the keyboard state.
-  await waitFor(() =>
-    expect((refresh as HTMLButtonElement).disabled).toBe(false),
-  );
-  refresh.focus();
+  await screen.findByText(/^Sperrverwaltung öffnen$/);
+  const summary = blockSummary() as HTMLElement;
+  summary.focus();
   openBlocks();
   await screen.findByLabelText('Sperrgrund');
-  expect(document.activeElement).toBe(refresh);
+  expect(document.activeElement).toBe(summary);
 });
 
 test('opening and closing the management never reloads the list', async () => {

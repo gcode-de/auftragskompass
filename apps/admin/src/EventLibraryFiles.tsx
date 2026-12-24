@@ -369,23 +369,25 @@ export function EventLibraryFiles({
           onClick={() => void change(selected, true)}
         >
           Datei zuordnen
-        </button>{' '}
-        <button
-          type="button"
-          className="tertiary-action"
-          disabled={loading || busy}
-          onClick={() => void load()}
-        >
-          Dateien aktualisieren
         </button>
       </details>
       {loading && <p role="status">Dateien werden geladen …</p>}
       {message && <StatusLine message={message} />}
       {failed && (
-        <p role="alert">
-          Dateiliste konnte nicht aktualisiert werden. Der letzte Stand bleibt
-          sichtbar.
-        </p>
+        <div className="reload-warning">
+          <p role="alert">
+            Dateiliste konnte nicht aktualisiert werden. Der letzte Stand bleibt
+            sichtbar.
+          </p>
+          <button
+            type="button"
+            className="tertiary-action"
+            disabled={loading || busy}
+            onClick={() => void load()}
+          >
+            Dateien aktualisieren
+          </button>
+        </div>
       )}
       {!loading && !failed && !linked.length && (
         <p>Keine Dateien zugeordnet.</p>

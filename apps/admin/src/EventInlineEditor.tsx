@@ -1195,9 +1195,12 @@ export const EventInlineEditor = forwardRef<
               dirtyCallback.current(true);
             }}
           />
-          <p className="event-panel-hint">
-            Für eine Tagesbuchung Beginn und Ende frei lassen.
-          </p>
+          {/* DESIGN-99: a hint appears where it applies, not permanently. */}
+          {!schedule.startsAt && !schedule.endsAt && (
+            <p className="event-panel-hint">
+              Ohne Beginn und Ende gilt der ganze Tag.
+            </p>
+          )}
           {previewBusy && <p role="status">Ressourcen werden geprüft …</p>}
           {preview && proposedSchedule && (
             <section
@@ -1445,6 +1448,11 @@ export const EventInlineEditor = forwardRef<
           <InlineSaveState
             state={save.fieldStatus(['venue', 'venueOverride'])}
           />
+          {save.values.locationId && !save.values.venueOverride && (
+            <p className="event-panel-hint">
+              Folgt dem gespeicherten Ort, bis du sie änderst.
+            </p>
+          )}
         </div>
         <div className="inline-field">
           <label>
@@ -1458,10 +1466,6 @@ export const EventInlineEditor = forwardRef<
           <InlineSaveState state={save.fieldStatus(['description'])} />
         </div>
       </fieldset>
-      <p>
-        Eine unveränderte Anschrift folgt dem gespeicherten Ort. Beim Bearbeiten
-        wird sie als individuelle Anschrift gespeichert.
-      </p>
       {invalid && <p role="alert">Bitte das markierte Feld prüfen.</p>}
       <p role="status">
         {save.status === 'saving'

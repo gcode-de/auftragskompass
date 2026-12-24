@@ -34,7 +34,9 @@ export function MasterDataPanel({
   const [editing, setEditing] = useState<Entry | null>(null);
   const [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false),
-    [reloadFailed, setReloadFailed] = useState(false);
+    [reloadFailed, setReloadFailed] = useState(false),
+    // DESIGN-99: only an outdated or missing list offers a manual reload.
+    [stale, setStale] = useState(false);
   const baseline = editing ?? empty;
   const dirty =
     draft.name !== baseline.name ||
@@ -47,11 +49,13 @@ export function MasterDataPanel({
     if (!response.ok) throw new Error('load');
     setRows((await response.json()) as Entry[]);
     setReloadFailed(false);
+    setStale(false);
   }
   useEffect(() => {
-    void refresh().catch(() =>
-      setMessage('Liste konnte nicht geladen werden.'),
-    );
+    void refresh().catch(() => {
+      setStale(true);
+      setMessage('Liste konnte nicht geladen werden.');
+    });
   }, [kind]);
   async function save() {
     if (saving.current || reloadFailed) return;
@@ -72,6 +76,7 @@ export function MasterDataPanel({
       });
       if (!response.ok) {
         const result = (await response.json()) as { error: string };
+        if (result.error === 'conflict') setStale(true);
         setMessage(
           result.error === 'conflict'
             ? 'Inzwischen geändert. Liste aktualisieren und erneut bearbeiten.'
@@ -87,6 +92,7 @@ export function MasterDataPanel({
       } catch {
         refreshed = false;
         setReloadFailed(true);
+        setStale(true);
       }
       setEditing(null);
       setDraft(empty);
@@ -110,18 +116,20 @@ export function MasterDataPanel({
   return (
     <section aria-label={title}>
       <h2>{title}</h2>
-      <button
-        className="tertiary-action"
-        disabled={busy}
-        onClick={() =>
-          void refresh()
-            .then(() => setMessage('Liste aktualisiert.'))
-            .catch(() => setMessage('Liste konnte nicht geladen werden.'))
-        }
-      >
-        Liste aktualisieren
-      </button>
       <StatusLine message={message} />
+      {stale && (
+        <button
+          className="tertiary-action"
+          disabled={busy}
+          onClick={() =>
+            void refresh()
+              .then(() => setMessage('Liste aktualisiert.'))
+              .catch(() => setMessage('Liste konnte nicht geladen werden.'))
+          }
+        >
+          Liste aktualisieren
+        </button>
+      )}
       <ul className="master-data-list">
         {rows.map((row) => (
           <li key={row.id}>

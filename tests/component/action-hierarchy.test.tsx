@@ -327,9 +327,10 @@ test('settings lists render one primary action and name every other tier', async
   expect(tier(within(master).getByRole('button', { name: 'Speichern' }))).toBe(
     'primary-action',
   );
+  // DESIGN-99: a healthy list offers no manual reload.
   expect(
-    tier(within(master).getByRole('button', { name: 'Liste aktualisieren' })),
-  ).toBe('tertiary-action');
+    within(master).queryByRole('button', { name: 'Liste aktualisieren' }),
+  ).toBeNull();
   expect(
     tier(
       within(master).getByRole('button', {
@@ -1130,12 +1131,10 @@ test('password, import, template and number panels name a tier for every action'
   ).toEqual([]);
   expectAtMostOnePrimary(overview, 'Importbestand');
   expect(
-    tier(
-      within(overview).getByRole('button', {
-        name: 'Importbestand aktualisieren',
-      }),
-    ),
-  ).toBe('tertiary-action');
+    within(overview).queryByRole('button', {
+      name: 'Importbestand aktualisieren',
+    }),
+  ).toBeNull();
   expect(
     tier(
       within(overview).getByRole('button', {
