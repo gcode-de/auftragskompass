@@ -36,7 +36,7 @@ function snapshot(): Snapshot {
   };
 }
 
-const ENDPOINT = 'https://gateway.example.invalid/api/v1/public/availability';
+const ENDPOINT = 'https://gateway.example.invalid/public/v1/availability';
 
 afterEach(() => {
   vi.unstubAllGlobals();

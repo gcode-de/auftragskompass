@@ -8,7 +8,7 @@ import { readFile } from 'node:fs/promises';
 // personal-data sentinels the widget must never show (WK-06).
 const origin = 'https://fictional-site.example.invalid';
 const availabilityOrigin = 'https://fictional-gateway.example.invalid';
-const endpoint = availabilityOrigin + '/api/v1/public/availability';
+const endpoint = availabilityOrigin + '/public/v1/availability';
 
 type Level = 'available' | 'one_left' | 'on_request' | 'booked';
 const CYCLE: Level[] = ['available', 'one_left', 'on_request', 'booked'];

@@ -111,7 +111,7 @@ const publication = () => {
 };
 const serve = () =>
   gatewayApp.inject({
-    url: '/api/v1/public/availability?key=' + embedKey,
+    url: '/public/v1/availability?key=' + embedKey,
   });
 
 const sync = () => ({

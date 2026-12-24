@@ -152,14 +152,14 @@ test('a booking reaches the website and a chosen day reaches the inquiry', async
     if (path === '/')
       return html(
         `<ak-availability-calendar data-embed-key="${embedKey}" ` +
-          `data-endpoint="${gatewayOrigin}/api/v1/public/availability"></ak-availability-calendar>` +
+          `data-endpoint="${gatewayOrigin}/public/v1/availability"></ak-availability-calendar>` +
           '<script type="module" src="/availability-widget.js"></script>',
       );
     // AVAIL-08: calendar and form together, under any address.
     if (path === '/hochzeit')
       return html(
         `<ak-availability-calendar data-embed-key="${embedKey}" ` +
-          `data-endpoint="${gatewayOrigin}/api/v1/public/availability"></ak-availability-calendar>` +
+          `data-endpoint="${gatewayOrigin}/public/v1/availability"></ak-availability-calendar>` +
           '<script type="module" src="/availability-widget.js"></script>' +
           '<div style="height:1500px"></div>' +
           '<div id="formular"></div><script type="module">' +

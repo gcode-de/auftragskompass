@@ -144,7 +144,7 @@ const receipt = (body: unknown) =>
     now: epoch,
   }) as GatewayMessage | null;
 const serve = (headers: Record<string, string> = {}, key = embedKey) =>
-  app.inject({ url: '/api/v1/public/availability?key=' + key, headers });
+  app.inject({ url: '/public/v1/availability?key=' + key, headers });
 const stored = async () =>
   (
     await pool.query(
@@ -192,7 +192,7 @@ test('only the valid embed key opens the calendar', async () => {
   for (const key of ['', 'akw_ffffffffffffffff', 'x'.repeat(65)])
     expect((await serve({}, key)).statusCode).toBeGreaterThanOrEqual(400);
   expect(
-    (await app.inject({ url: '/api/v1/public/availability' })).statusCode,
+    (await app.inject({ url: '/public/v1/availability' })).statusCode,
   ).toBe(403);
   // Revoked, never created, or a core that did not send any widget document.
   for (const [sequence, extra] of [
