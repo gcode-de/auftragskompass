@@ -23,6 +23,7 @@ dort; ein Ticket ist ein Slice.
 - [x] **AVAIL-07 — `feat: show a full year of availability by default`**
 - [x] **AVAIL-08 — `feat: jump from a chosen day to the form on the page`**
 - [x] **AVAIL-09 — `fix: serve the calendar on the public gateway path`**
+- [x] **DESIGN-106 — `fix: keep the view switch below the top bar`**
 - [x] **DESIGN-105 — `fix: return to the opened hit at its old place`**
 - [x] **DESIGN-104 — `feat: offer real calendar designs and arrow styles`**
 - [x] **DESIGN-98 — `feat: show every event fact once`** (Mockup freigegeben 24.12.2026)

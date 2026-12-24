@@ -195,7 +195,9 @@ section {
 nav {
   position: sticky;
   top: 0.5rem;
-  z-index: 5;
+  /* Below the sticky top bar (--layer-sticky): inside flex and grid parents
+     this layer counts even for a nav that is static again. */
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
