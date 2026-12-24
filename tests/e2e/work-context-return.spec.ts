@@ -122,6 +122,7 @@ test('the event hit returns with filter, position and focus by keyboard and brow
   // The target sits outside the first screen on this long, filtered list.
   await hit.scrollIntoViewIfNeeded();
   await hit.focus();
+  const place = (await hit.boundingBox())!.y;
   await page.keyboard.press('Enter');
   await expect(
     page.getByRole('navigation', { name: 'Bereiche des Events' }),
@@ -136,6 +137,7 @@ test('the event hit returns with filter, position and focus by keyboard and brow
   ).toHaveCount(0);
   // The hit keeps its place and the keyboard focus.
   await expect(hit).toBeInViewport();
+  expect((await hit.boundingBox())!.y).toBeCloseTo(place, 0);
   await expect(hit).toBeFocused();
 });
 

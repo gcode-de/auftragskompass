@@ -18,6 +18,7 @@ import {
   emptyEventFilters,
 } from './url-state.js';
 import { useEffect, useState, useRef, type FormEvent } from 'react';
+import { rememberHit, returnToHit, type OpenedHit } from './return-to-hit.js';
 import { localDateTime, resolveEventTime } from './event-time.js';
 import {
   calendarDayNumber,
@@ -305,7 +306,7 @@ export function EventPanel({
   // UX-Prüfung Nr. 35 (DESIGN-70): the browser back must hand the keyboard
   // focus back to the hit that opened the record, like the panel's own
   // "Zurück" action already does.
-  const detailReturnFocus = useRef<HTMLElement | null>(null);
+  const openedHit = useRef<OpenedHit | null>(null);
   const openGroup = useRef<{ id: string; eventDate: string | null } | null>(
     null,
   );
@@ -630,12 +631,8 @@ export function EventPanel({
       if (!id.startsWith('event-')) {
         setDetailId(null);
         // DESIGN-70: the list route returns the focus to the opened hit.
-        const target = detailReturnFocus.current;
-        detailReturnFocus.current = null;
-        if (target)
-          requestAnimationFrame(() => {
-            if (target.isConnected) target.focus({ preventScroll: true });
-          });
+        returnToHit(openedHit.current);
+        openedHit.current = null;
         return;
       }
       if (
@@ -652,10 +649,11 @@ export function EventPanel({
         setOpenArea(null);
         // DESIGN-70: remember the hit link so the browser back can return
         // the focus to it once the row is shown again.
-        detailReturnFocus.current =
+        openedHit.current = rememberHit(
           document
             .getElementById('event-row-' + id.slice(6))
-            ?.querySelector('.event-summary') ?? null;
+            ?.querySelector<HTMLElement>('.event-summary'),
+        );
         setDetailId(id.slice(6));
       } else {
         setDetailId(null);

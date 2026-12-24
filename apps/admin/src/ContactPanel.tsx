@@ -1,5 +1,6 @@
 import { Snackbar } from './Snackbar.js';
 import { useEffect, useRef, useState } from 'react';
+import { rememberHit, returnToHit, type OpenedHit } from './return-to-hit.js';
 import { ContactDetails, type ContactRecord } from './ContactDetails.js';
 import { ContactDialog } from './ContactDialog.js';
 import { PositionRemoveDialog } from './PositionRemoveDialog.js';
@@ -31,7 +32,7 @@ export function ContactPanel({
   const returnFocus = useRef<HTMLElement | null>(null);
   // UX-Prüfung Nr. 35 (DESIGN-70): the browser back hands the keyboard focus
   // back to the hit that opened the record.
-  const detailReturnFocus = useRef<HTMLElement | null>(null);
+  const openedHit = useRef<OpenedHit | null>(null);
   const query = new URLSearchParams(window.location.search).get('q') ?? '';
   const appliedSearch = useRef(query);
   const [rows, setRows] = useState<Contact[]>([]),
@@ -116,19 +117,17 @@ export function ContactPanel({
         scrolledDetail.current = null;
         setDetailId(null);
         // DESIGN-70: the list route returns the focus to the opened hit.
-        const target = detailReturnFocus.current;
-        detailReturnFocus.current = null;
-        if (target)
-          requestAnimationFrame(() => {
-            if (target.isConnected) target.focus({ preventScroll: true });
-          });
+        returnToHit(openedHit.current);
+        openedHit.current = null;
         return;
       }
       if (rows.some((row) => 'contact-' + row.id === id)) {
         // DESIGN-70: remember the hit link for the browser back.
-        detailReturnFocus.current =
-          document.getElementById(id)?.querySelector('.contact-name-link') ??
-          null;
+        openedHit.current = rememberHit(
+          document
+            .getElementById(id)
+            ?.querySelector<HTMLElement>('.contact-name-link'),
+        );
         setDetailId(id.slice('contact-'.length));
         if (scrolledDetail.current !== id) {
           scrolledDetail.current = id;
