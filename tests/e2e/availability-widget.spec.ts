@@ -200,8 +200,8 @@ test('the compact mode answers a chosen date and flags unknown days', async ({
 // colour via color-mix, so this test proves the derivation actually renders.
 const STYLED_SETTINGS = {
   mode: 'month',
-  size: 'medium',
-  navigation: 'none',
+  design: 'tiles',
+  arrows: { shape: 'triangle', frame: 'circle' },
   levels: {
     available: { label: 'Frei', color: '#166534' },
     one_left: { label: 'Kaum noch frei', color: '#b45309' },
@@ -234,9 +234,9 @@ test('the data-settings attribute configures labels, colours and presentation', 
     'aria-label',
     /Frei/,
   );
-  // The configured navigation hides both arrows, the title stays.
-  await expect(page.locator('.ak-prev')).toHaveCount(0);
-  await expect(page.locator('.ak-next')).toHaveCount(0);
+  // DESIGN-104: both arrows always show; the settings change their look.
+  await expect(page.locator('.ak-prev')).toBeVisible();
+  await expect(page.locator('.ak-next')).toHaveCSS('border-radius', '50%');
   await expect(page.getByText('Dezember 2026')).toBeVisible();
   // The legend sits above the grid.
   const order = await page
@@ -275,6 +275,41 @@ test('the data-settings attribute configures labels, colours and presentation', 
     animations: 'disabled',
   });
   expect(errors).toEqual([]);
+});
+
+test('every day design stays readable and accessible', async ({ page }) => {
+  for (const [design, frame] of [
+    ['tiles', 'none'],
+    ['solid', 'box'],
+    ['dots', 'circle'],
+  ] as const)
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await openPage(page, null, {
+        design,
+        arrows: { shape: 'arrow', frame },
+      });
+      const day = page.locator('.ak-day').nth(3);
+      await expect(day).toBeVisible();
+      expect((await day.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      // A chosen day stands out in every design.
+      await day.click();
+      const [chosen, other] = await Promise.all(
+        [day, page.locator('.ak-day').nth(4)].map((item) =>
+          item.evaluate((element) => getComputedStyle(element).borderColor),
+        ),
+      );
+      expect(chosen).not.toBe(other);
+      const axe = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze();
+      expect(axe.violations).toEqual([]);
+      await page.screenshot({
+        path: `tests/test-results/availability-design-${design}-${scheme}.png`,
+        fullPage: true,
+        animations: 'disabled',
+      });
+    }
 });
 
 test('the data-settings attribute chooses the compact mode and survives junk', async ({

@@ -26,6 +26,28 @@ function sampleMonth() {
   return { title: 'Dezember 2026', leading, days };
 }
 
+// The same three outlines the widget draws; "next" is mirrored in the CSS.
+const ARROW_PATHS: Record<WidgetSettings['arrows']['shape'], string> = {
+  chevron: 'M15 5l-7 7 7 7',
+  arrow: 'M20 12H5M11 5l-7 7 7 7',
+  triangle: 'M16 5v14L6 12z',
+};
+function Arrow({
+  className,
+  shape,
+}: {
+  className: string;
+  shape: WidgetSettings['arrows']['shape'];
+}) {
+  return (
+    <span className={'akw-nav ' + className} aria-hidden="true">
+      <svg viewBox="0 0 24 24" data-shape={shape}>
+        <path d={ARROW_PATHS[shape]} />
+      </svg>
+    </span>
+  );
+}
+
 export function AvailabilityWidgetPreview({
   settings,
 }: {
@@ -53,7 +75,12 @@ export function AvailabilityWidgetPreview({
         So erscheint der Kalender mit den aktuellen Einstellungen. Die Vorschau
         zeigt Beispieldaten und sendet nichts.
       </p>
-      <div className="akw-widget" style={widgetStyle(settings)}>
+      <div
+        className="akw-widget"
+        data-design={settings.design}
+        data-arrows={settings.arrows.frame}
+        style={widgetStyle(settings)}
+      >
         {settings.mode === 'compact' ? (
           <div className="akw-compact">
             <label className="akw-compact-label" htmlFor={id + '-date'}>
@@ -73,19 +100,9 @@ export function AvailabilityWidgetPreview({
         ) : (
           <div className="akw-month">
             <div className="akw-month-head">
-              {(settings.navigation === 'prev' ||
-                settings.navigation === 'both') && (
-                <span className="akw-nav" aria-hidden="true">
-                  ‹
-                </span>
-              )}
+              <Arrow className="akw-prev" shape={settings.arrows.shape} />
               <div className="akw-month-title">{month.title}</div>
-              {(settings.navigation === 'next' ||
-                settings.navigation === 'both') && (
-                <span className="akw-nav" aria-hidden="true">
-                  ›
-                </span>
-              )}
+              <Arrow className="akw-next" shape={settings.arrows.shape} />
             </div>
             <div className="akw-weekdays">
               {WEEKDAYS.map((day) => (

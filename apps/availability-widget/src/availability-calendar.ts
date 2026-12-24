@@ -40,6 +40,14 @@ const STALE_AFTER_MS = 60_000;
 // silent minutes the stand is marked even though the gateway still answers.
 const CORE_SILENT_AFTER_MS = 600_000;
 
+const SVG = 'http://www.w3.org/2000/svg';
+/** "Next" is the same outline, mirrored in the styles. */
+const ARROW_PATHS: Record<WidgetSettings['arrows']['shape'], string> = {
+  chevron: 'M15 5l-7 7 7 7',
+  arrow: 'M20 12H5M11 5l-7 7 7 7',
+  triangle: 'M16 5v14L6 12z',
+};
+
 type Status = 'idle' | 'loading' | 'ready' | 'error';
 
 let instances = 0;
@@ -80,12 +88,14 @@ export class AvailabilityCalendar extends HTMLElement {
     if (!this.shadowRoot) this.attachShadow({ mode: 'open' });
     this.#settings = this.#readSettings();
     this.#renderShell();
+    document.addEventListener('ak-inquiry-form', this.#formReady);
     void this.#load();
   }
 
   disconnectedCallback(): void {
     // C036.1: a removed widget must not keep polling in the background.
     this.#clearTimer();
+    document.removeEventListener('ak-inquiry-form', this.#formReady);
   }
 
   attributeChangedCallback(name: string): void {
@@ -310,6 +320,8 @@ export class AvailabilityCalendar extends HTMLElement {
     if (!widget) return;
     // A colour the operator cleared must fall back to the theme.
     widget.removeAttribute('style');
+    widget.dataset.design = this.#settings.design;
+    widget.dataset.arrows = this.#settings.arrows.frame;
     for (const [name, value] of Object.entries(styleProperties(this.#settings)))
       widget.style.setProperty(name, value);
   }
@@ -342,13 +354,54 @@ export class AvailabilityCalendar extends HTMLElement {
 
   #appendInquiryLink(widget: HTMLElement): void {
     const url = this.#inquiryAddress();
-    if (!url) return;
+    if (!url && !this.#inquiryForm()) return;
     const link = document.createElement('a');
     link.className = 'ak-inquiry';
     link.textContent = 'Anfrage stellen';
-    link.href = url;
+    link.href = url || '#';
+    link.addEventListener('click', (event) => this.#jump(event));
     this.#inquiry = link;
     widget.append(link);
+  }
+
+  /** AVAIL-08: the inquiry form on this very page. Every form the app mounts
+   * marks its host, so one embed code works on any page that has both; the
+   * form below the calendar wins over one above it. */
+  #inquiryForm(): HTMLElement | null {
+    if (this.hasAttribute('inquiry-url')) return null;
+    const forms = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-ak-inquiry-form]'),
+    );
+    return (
+      forms.find(
+        (form) =>
+          this.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ) ??
+      forms[0] ??
+      null
+    );
+  }
+
+  // The form may mount after the calendar; its link must not come too late.
+  #formReady = (): void => {
+    if (!this.#inquiry) this.#render();
+  };
+
+  /** Hands the chosen day to the form on this page and goes there. */
+  #jump(event: MouseEvent): void {
+    const form = this.#inquiryForm();
+    if (!form || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    const day = this.#snapshot?.days.some((item) => item.date === this.#chosen);
+    if (day)
+      form.dispatchEvent(
+        new CustomEvent('ak-inquiry-date', { detail: { date: this.#chosen } }),
+      );
+    const calm = window.matchMedia?.(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    form.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    form.focus({ preventScroll: true });
   }
 
   /** The inquiry page; the form there reads the day from `eventDate`. */
@@ -391,7 +444,7 @@ export class AvailabilityCalendar extends HTMLElement {
       }
     }
     if (this.#inquiry) {
-      this.#inquiry.href = this.#inquiryAddress(day?.date);
+      this.#inquiry.href = this.#inquiryAddress(day?.date) || '#';
       this.#inquiry.textContent = !day
         ? 'Anfrage stellen'
         : day.freeUnits > 0
@@ -430,12 +483,7 @@ export class AvailabilityCalendar extends HTMLElement {
 
     const head = document.createElement('div');
     head.className = 'ak-month-head';
-    const previous = this.#navButton(
-      'ak-prev',
-      'Voriger Monat',
-      '‹',
-      index > 0,
-    );
+    const previous = this.#navButton('ak-prev', 'Voriger Monat', index > 0);
     previous.addEventListener('click', () => {
       this.#monthIndex = Math.max(0, this.#monthIndex - 1);
       this.#chosen = '';
@@ -447,7 +495,6 @@ export class AvailabilityCalendar extends HTMLElement {
     const next = this.#navButton(
       'ak-next',
       'Nächster Monat',
-      '›',
       index < monthKeys.length - 1,
     );
     next.addEventListener('click', () => {
@@ -455,11 +502,7 @@ export class AvailabilityCalendar extends HTMLElement {
       this.#chosen = '';
       this.#render();
     });
-    // C032.1: the configured navigation decides which arrows show.
-    const navigation = this.#settings.navigation;
-    if (navigation === 'prev' || navigation === 'both') head.append(previous);
-    head.append(title);
-    if (navigation === 'next' || navigation === 'both') head.append(next);
+    head.append(previous, title, next);
     container.append(head);
 
     const weekdays = document.createElement('div');
@@ -509,14 +552,20 @@ export class AvailabilityCalendar extends HTMLElement {
   #navButton(
     className: string,
     label: string,
-    glyph: string,
     enabled: boolean,
   ): HTMLButtonElement {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = `ak-nav ${className}`;
     button.setAttribute('aria-label', label);
-    button.textContent = glyph;
+    const svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.dataset.shape = this.#settings.arrows.shape;
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', ARROW_PATHS[this.#settings.arrows.shape]);
+    svg.append(path);
+    button.append(svg);
     button.disabled = !enabled;
     return button;
   }

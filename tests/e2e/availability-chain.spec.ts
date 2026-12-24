@@ -155,6 +155,18 @@ test('a booking reaches the website and a chosen day reaches the inquiry', async
           `data-endpoint="${gatewayOrigin}/api/v1/public/availability"></ak-availability-calendar>` +
           '<script type="module" src="/availability-widget.js"></script>',
       );
+    // AVAIL-08: calendar and form together, under any address.
+    if (path === '/hochzeit')
+      return html(
+        `<ak-availability-calendar data-embed-key="${embedKey}" ` +
+          `data-endpoint="${gatewayOrigin}/api/v1/public/availability"></ak-availability-calendar>` +
+          '<script type="module" src="/availability-widget.js"></script>' +
+          '<div style="height:1500px"></div>' +
+          '<div id="formular"></div><script type="module">' +
+          'import { mountInquiryForm } from "/inquiry-widget.js";' +
+          `mountInquiryForm(document.getElementById("formular"), { gatewayOrigin: "${gatewayOrigin}" });` +
+          '</script>',
+      );
     if (path === '/anfrage')
       return html(
         '<div id="formular"></div><script type="module">' +
@@ -221,6 +233,16 @@ test('a booking reaches the website and a chosen day reaches the inquiry', async
   await page.getByRole('link', { name: 'Für diesen Tag anfragen' }).click();
   await expect(page).toHaveURL(`${site}/anfrage?eventDate=${wanted}#formular`);
   await expect(page.locator('input[name="eventDate"]')).toHaveValue(wanted);
+
+  // The same embed code jumps to the form when the page has one.
+  await page.goto(site + '/hochzeit');
+  await expect(page.locator('input[name="eventDate"]')).toBeAttached();
+  await page.locator('.ak-next').click();
+  await page.locator('.ak-day[data-level="available"]').last().click();
+  await page.getByRole('link', { name: 'Für diesen Tag anfragen' }).click();
+  await expect(page).toHaveURL(site + '/hochzeit');
+  await expect(page.locator('input[name="eventDate"]')).toHaveValue(wanted);
+  await expect(page.locator('#formular')).toBeInViewport();
 
   // Revoking the key closes the calendar for every embedding.
   await core.query(

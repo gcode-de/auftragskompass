@@ -259,6 +259,38 @@ test('choosing a day says what it means and leads to its inquiry', async () => {
   );
 });
 
+// AVAIL-08: one embed code for every page that also has an inquiry form.
+test('a form on the same page takes the chosen day, also when it comes later', async () => {
+  stubFetch();
+  const element = await mount({ 'data-endpoint': ENDPOINT });
+  const root = element.shadowRoot!;
+  expect(root.querySelector('.ak-inquiry')).toBeNull();
+  const above = document.createElement('div'),
+    below = document.createElement('div');
+  above.dataset.akInquiryForm = below.dataset.akInquiryForm = 'fictional-form';
+  below.tabIndex = -1;
+  below.scrollIntoView = vi.fn();
+  const received: unknown[] = [];
+  below.addEventListener('ak-inquiry-date', (event) =>
+    received.push((event as CustomEvent).detail),
+  );
+  element.before(above);
+  element.after(below);
+  document.dispatchEvent(new CustomEvent('ak-inquiry-form'));
+  const link = () => root.querySelector<HTMLAnchorElement>('.ak-inquiry')!;
+  // Without a day it only leads there.
+  link().click();
+  expect(below.scrollIntoView).toHaveBeenCalledTimes(1);
+  expect(received).toEqual([]);
+  const day = root.querySelector<HTMLButtonElement>('.ak-day')!;
+  day.click();
+  link().click();
+  expect(received).toEqual([{ date: day.dataset.date }]);
+  expect(document.activeElement).toBe(below);
+  above.remove();
+  below.remove();
+});
+
 test('an unsafe inquiry address from the gateway shows no link', async () => {
   vi.stubGlobal(
     'fetch',
@@ -352,8 +384,8 @@ test('the widget without an endpoint explains that no data is available', () => 
 // attribute. Everything stays synthetic.
 const SETTINGS = {
   mode: 'month',
-  size: 'medium',
-  navigation: 'both',
+  design: 'tiles',
+  arrows: { shape: 'chevron', frame: 'none' },
   levels: {
     available: { label: 'Frei', color: '#166534' },
     one_left: { label: 'Kaum noch frei', color: '#b45309' },
@@ -447,21 +479,28 @@ test('the data-settings attribute chooses the presentation variant', async () =>
   expect(both.shadowRoot!.querySelector('.ak-month')).toBeTruthy();
 });
 
-test('the data-settings attribute configures navigation and the legend', async () => {
+test('the data-settings attribute configures arrows, days and the legend', async () => {
   stubFetch();
-  const none = await mount({
+  const styled = await mount({
     'data-endpoint': ENDPOINT,
-    'data-settings': JSON.stringify({ ...SETTINGS, navigation: 'none' }),
+    'data-settings': JSON.stringify({
+      ...SETTINGS,
+      design: 'solid',
+      arrows: { shape: 'arrow', frame: 'box' },
+      // A document from before DESIGN-104 may still carry these.
+      navigation: 'none',
+      size: 'large',
+    }),
   });
-  expect(none.shadowRoot!.querySelector('.ak-prev')).toBeNull();
-  expect(none.shadowRoot!.querySelector('.ak-next')).toBeNull();
-  expect(none.shadowRoot!.querySelector('.ak-month-title')).toBeTruthy();
-  const prev = await mount({
-    'data-endpoint': ENDPOINT,
-    'data-settings': JSON.stringify({ ...SETTINGS, navigation: 'prev' }),
+  const root = styled.shadowRoot!;
+  expect(root.querySelector('.ak-prev svg')!.getAttribute('data-shape')).toBe(
+    'arrow',
+  );
+  expect(root.querySelector('.ak-next')).toBeTruthy();
+  expect(root.querySelector<HTMLElement>('.ak-widget')!.dataset).toMatchObject({
+    design: 'solid',
+    arrows: 'box',
   });
-  expect(prev.shadowRoot!.querySelector('.ak-prev')).toBeTruthy();
-  expect(prev.shadowRoot!.querySelector('.ak-next')).toBeNull();
   // The legend can be hidden or moved above the grid.
   const hidden = await mount({
     'data-endpoint': ENDPOINT,
@@ -483,13 +522,12 @@ test('the data-settings attribute configures navigation and the legend', async (
   expect(order.indexOf('ak-legend')).toBeLessThan(order.indexOf('ak-grid'));
 });
 
-test('the data-settings attribute applies size and base style', async () => {
+test('the data-settings attribute applies the base style', async () => {
   stubFetch();
   const element = await mount({
     'data-endpoint': ENDPOINT,
     'data-settings': JSON.stringify({
       ...SETTINGS,
-      size: 'large',
       style: {
         ...SETTINGS.style,
         radius: 20,
@@ -504,7 +542,6 @@ test('the data-settings attribute applies size and base style', async () => {
   expect(widget.style.getPropertyValue('--ak-padding')).toBe('24px');
   expect(widget.style.getPropertyValue('--ak-font-size')).toBe('17px');
   expect(widget.style.getPropertyValue('--ak-bg')).toBe('#f0f0f0');
-  expect(widget.style.getPropertyValue('--ak-day-size')).toBe('56px');
 });
 
 test('invalid data-settings fall back to the built-in defaults', async () => {

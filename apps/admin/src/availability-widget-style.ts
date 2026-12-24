@@ -13,8 +13,11 @@ export type WidgetLevel = (typeof WIDGET_LEVELS)[number];
 
 export type WidgetSettings = {
   mode: 'month' | 'compact';
-  size: 'small' | 'medium' | 'large';
-  navigation: 'none' | 'prev' | 'next' | 'both';
+  design: 'tiles' | 'solid' | 'dots';
+  arrows: {
+    shape: 'chevron' | 'arrow' | 'triangle';
+    frame: 'none' | 'box' | 'circle';
+  };
   levels: Record<WidgetLevel, { label: string; color: string }>;
   legend: { visible: boolean; placement: 'above' | 'below' };
   style: {
@@ -31,17 +34,11 @@ export type WidgetSettings = {
   allowedDomains: string[];
 };
 
-const DAY_SIZES: Record<WidgetSettings['size'], string> = {
-  small: '36px',
-  medium: '44px',
-  large: '56px',
-};
-
 /** The built-in look, so the form starts from the widget's defaults. */
 export const defaultWidgetSettings: WidgetSettings = {
   mode: 'month',
-  size: 'medium',
-  navigation: 'both',
+  design: 'tiles',
+  arrows: { shape: 'chevron', frame: 'none' },
   levels: {
     available: { label: 'Verfügbar', color: '' },
     one_left: { label: 'Nur noch eine Fotobox verfügbar', color: '' },
@@ -70,7 +67,6 @@ export function widgetStyle(settings: WidgetSettings): CSSProperties {
     '--akw-radius': style.radius + 'px',
     '--akw-padding': style.padding + 'px',
     '--akw-font-size': style.fontSize + 'px',
-    '--akw-day-size': DAY_SIZES[settings.size],
   };
   // Empty values keep the preview's theme colours, like the widget.
   if (style.background) vars['--akw-bg'] = style.background;

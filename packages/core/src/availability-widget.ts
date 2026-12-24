@@ -28,10 +28,13 @@ export type AvailabilityWidgetLevel = (typeof availabilityWidgetLevels)[number];
 export type AvailabilityWidgetSettings = {
   /** Presentation variant (WK-13): month calendar or compact date check. */
   mode: 'month' | 'compact';
-  /** Calendar size: the day cells grow or shrink. */
-  size: 'small' | 'medium' | 'large';
-  /** Which month navigation arrows the calendar shows. */
-  navigation: 'none' | 'prev' | 'next' | 'both';
+  /** How the days show their level: framed tiles, full areas or a dot. */
+  design: 'tiles' | 'solid' | 'dots';
+  /** DESIGN-104: both arrows always show; only their look is a choice. */
+  arrows: {
+    shape: 'chevron' | 'arrow' | 'triangle';
+    frame: 'none' | 'box' | 'circle';
+  };
   /** Label and colour of each display level (WK-05); empty colour = theme. */
   levels: Record<AvailabilityWidgetLevel, { label: string; color: string }>;
   /** Legend design: whether it shows and where it sits. */
@@ -56,8 +59,8 @@ export type AvailabilityWidgetSettings = {
 /** Defaults: the month calendar with the built-in labels and theme colours. */
 export const availabilityWidgetSettingsDrafts: AvailabilityWidgetSettings = {
   mode: 'month',
-  size: 'medium',
-  navigation: 'both',
+  design: 'tiles',
+  arrows: { shape: 'chevron', frame: 'none' },
   levels: {
     available: { label: 'Verfügbar', color: '' },
     one_left: { label: 'Nur noch eine Fotobox verfügbar', color: '' },
@@ -105,8 +108,8 @@ const settingsSchema = {
   additionalProperties: false,
   required: [
     'mode',
-    'size',
-    'navigation',
+    'design',
+    'arrows',
     'levels',
     'legend',
     'style',
@@ -115,8 +118,16 @@ const settingsSchema = {
   ],
   properties: {
     mode: { type: 'string', enum: ['month', 'compact'] },
-    size: { type: 'string', enum: ['small', 'medium', 'large'] },
-    navigation: { type: 'string', enum: ['none', 'prev', 'next', 'both'] },
+    design: { type: 'string', enum: ['tiles', 'solid', 'dots'] },
+    arrows: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['shape', 'frame'],
+      properties: {
+        shape: { type: 'string', enum: ['chevron', 'arrow', 'triangle'] },
+        frame: { type: 'string', enum: ['none', 'box', 'circle'] },
+      },
+    },
     levels: {
       type: 'object',
       additionalProperties: false,
@@ -332,8 +343,8 @@ function documentOf(
 ): AvailabilityWidgetSettings {
   return {
     mode: settings.mode,
-    size: settings.size,
-    navigation: settings.navigation,
+    design: settings.design,
+    arrows: settings.arrows,
     levels: settings.levels,
     legend: settings.legend,
     style: settings.style,

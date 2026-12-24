@@ -9,7 +9,7 @@ import {
 
 // C032.1: the availability widget's branding and labels (Lastenheft 6.21,
 // WK-02, WK-05, WK-12, WK-13). Everything is configured here - presentation
-// variant, size, navigation, the four level labels and colours, the legend,
+// variant, day design, arrows, the four level labels and colours, the legend,
 // the base style and the allowed embed domains - with a live preview. The
 // widget identifier is a revocable, public marker, never a secret.
 type WidgetMeta = {
@@ -24,16 +24,21 @@ const MODES: Array<[WidgetSettings['mode'], string]> = [
   ['month', 'Monatsansicht'],
   ['compact', 'Kompakte Datumsprüfung'],
 ];
-const SIZES: Array<[WidgetSettings['size'], string]> = [
-  ['small', 'Klein'],
-  ['medium', 'Mittel'],
-  ['large', 'Groß'],
+// DESIGN-104: three clearly different looks instead of three cell heights.
+const DESIGNS: Array<[WidgetSettings['design'], string]> = [
+  ['tiles', 'Kacheln mit Rahmen'],
+  ['solid', 'Farbige Flächen'],
+  ['dots', 'Schlicht mit Farbpunkt'],
 ];
-const NAVIGATIONS: Array<[WidgetSettings['navigation'], string]> = [
-  ['none', 'Keine'],
-  ['prev', 'Nur zurück'],
-  ['next', 'Nur vor'],
-  ['both', 'Zurück und vor'],
+const ARROW_SHAPES: Array<[WidgetSettings['arrows']['shape'], string]> = [
+  ['chevron', 'Winkel'],
+  ['arrow', 'Pfeil'],
+  ['triangle', 'Dreieck'],
+];
+const ARROW_FRAMES: Array<[WidgetSettings['arrows']['frame'], string]> = [
+  ['none', 'Ohne Hintergrund'],
+  ['box', 'Kästchen'],
+  ['circle', 'Kreis'],
 ];
 const PLACEMENTS: Array<[WidgetSettings['legend']['placement'], string]> = [
   ['below', 'Unter dem Kalender'],
@@ -79,8 +84,8 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
         setDomainsText(value.allowedDomains.join(', '));
         setDraft({
           mode: value.mode,
-          size: value.size,
-          navigation: value.navigation,
+          design: value.design,
+          arrows: value.arrows,
           levels: value.levels,
           legend: value.legend,
           style: value.style,
@@ -272,18 +277,33 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
                   options={MODES}
                   onChange={(mode) => update({ mode })}
                 />
-                <Select
-                  label="Kalendergröße"
-                  value={draft.size}
-                  options={SIZES}
-                  onChange={(size) => update({ size })}
-                />
-                <Select
-                  label="Monat-Navigation"
-                  value={draft.navigation}
-                  options={NAVIGATIONS}
-                  onChange={(navigation) => update({ navigation })}
-                />
+                {/* The date check has neither days nor arrows. */}
+                {draft.mode === 'month' && (
+                  <>
+                    <Select
+                      label="Design der Tage"
+                      value={draft.design}
+                      options={DESIGNS}
+                      onChange={(design) => update({ design })}
+                    />
+                    <Select
+                      label="Pfeile zum Blättern"
+                      value={draft.arrows.shape}
+                      options={ARROW_SHAPES}
+                      onChange={(shape) =>
+                        update({ arrows: { ...draft.arrows, shape } })
+                      }
+                    />
+                    <Select
+                      label="Hintergrund der Pfeile"
+                      value={draft.arrows.frame}
+                      options={ARROW_FRAMES}
+                      onChange={(frame) =>
+                        update({ arrows: { ...draft.arrows, frame } })
+                      }
+                    />
+                  </>
+                )}
 
                 <h3 className="widget-section">Anzeigestufen</h3>
                 {WIDGET_LEVELS.map((level) => (
@@ -385,10 +405,10 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
 
               <h3 className="widget-section">Einbetten</h3>
               <TextField
-                label="Adresse der Anfrageseite"
+                label="Anfrageseite (optional)"
                 value={draft.inquiryUrl}
                 maxLength={500}
-                hint="Ein gewählter Tag führt dorthin und füllt das Datum im Kontaktformular vor. Leer zeigt keinen Link."
+                hint="Steht auf derselben Seite ein Kontaktformular aus der App, springt der Kalender von selbst dorthin. Diese Adresse gilt nur für Seiten ohne Formular."
                 onChange={(inquiryUrl) =>
                   update({ inquiryUrl: inquiryUrl.trim() })
                 }

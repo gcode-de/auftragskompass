@@ -13,8 +13,8 @@ afterEach(() => {
 
 const defaults = {
   mode: 'month',
-  size: 'medium',
-  navigation: 'both',
+  design: 'tiles',
+  arrows: { shape: 'chevron', frame: 'none' },
   levels: {
     available: { label: 'Verfügbar', color: '' },
     one_left: { label: 'Nur noch eine Fotobox verfügbar', color: '' },
@@ -135,7 +135,7 @@ test('saving sends the edited label with the version and updates the preview', a
   expect(body.version).toBe(defaults.version);
 });
 
-test('the preview follows the presentation, size and legend settings', async () => {
+test('the preview follows the presentation, design and legend settings', async () => {
   stubFetcher();
   render(<AvailabilityWidgetPanel csrfToken="csrf-1" />);
   await screen.findByLabelText('Darstellungsart');
@@ -145,18 +145,23 @@ test('the preview follows the presentation, size and legend settings', async () 
   });
   expect(document.querySelector('.akw-date')).toBeTruthy();
   expect(document.querySelector('.akw-month')).toBeNull();
-  // Month mode with a large size sets the day-cell custom property.
+  // DESIGN-104: the date check has neither days nor arrows to style.
+  expect(screen.queryByLabelText('Design der Tage')).toBeNull();
   fireEvent.change(screen.getByLabelText('Darstellungsart'), {
     target: { value: 'month' },
   });
-  fireEvent.change(screen.getByLabelText('Kalendergröße'), {
-    target: { value: 'large' },
+  fireEvent.change(screen.getByLabelText('Design der Tage'), {
+    target: { value: 'dots' },
   });
-  expect(
-    (
-      document.querySelector('.akw-widget') as HTMLElement
-    ).style.getPropertyValue('--akw-day-size'),
-  ).toBe('56px');
+  fireEvent.change(screen.getByLabelText('Pfeile zum Blättern'), {
+    target: { value: 'triangle' },
+  });
+  fireEvent.change(screen.getByLabelText('Hintergrund der Pfeile'), {
+    target: { value: 'circle' },
+  });
+  const widget = document.querySelector<HTMLElement>('.akw-widget')!;
+  expect(widget.dataset).toMatchObject({ design: 'dots', arrows: 'circle' });
+  expect(widget.querySelectorAll('svg[data-shape="triangle"]')).toHaveLength(2);
   // Hiding the legend removes it from the preview.
   fireEvent.click(screen.getByRole('checkbox', { name: 'Legende anzeigen' }));
   expect(document.querySelector('.akw-legend')).toBeNull();
@@ -230,7 +235,7 @@ test('the domain field saves as a list', async () => {
 test('the inquiry page is saved and must be an https address', async () => {
   const fetcher = stubFetcher();
   render(<AvailabilityWidgetPanel csrfToken="csrf-1" />);
-  const field = await screen.findByLabelText('Adresse der Anfrageseite');
+  const field = await screen.findByLabelText('Anfrageseite (optional)');
   fireEvent.change(field, { target: { value: 'fotobox-beispiel.invalid' } });
   expect(screen.getByRole('alert').textContent).toContain('https://');
   expect(

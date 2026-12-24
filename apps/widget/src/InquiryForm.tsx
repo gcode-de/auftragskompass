@@ -143,10 +143,13 @@ export function InquiryForm({
   gatewayOrigin,
   formId = inquiryFormV1.id,
   settings,
+  eventDate = '',
 }: {
   gatewayOrigin: string;
   formId?: string;
   settings?: InquiryFormSettings | undefined;
+  /** A day the calendar handed over before the form was ready. */
+  eventDate?: string;
 }) {
   const look = settings
     ? (inquiryFormStyle(settings.style) as CSSProperties)
@@ -155,7 +158,11 @@ export function InquiryForm({
   // neither shown nor sent.
   const layout = settings?.layout ?? defaultInquiryFormLayout;
   // FORM-05c: prefilled values and the own answers conditions wait for.
-  const [prefill] = useState(() => readPrefill(layout, search()));
+  const [prefill] = useState(() => {
+    const values = readPrefill(layout, search());
+    if (eventDate) values.eventDate = eventDate;
+    return values;
+  });
   const [answers, setAnswers] = useState<Answers>(() =>
     Object.fromEntries(
       layout.flatMap((item) =>

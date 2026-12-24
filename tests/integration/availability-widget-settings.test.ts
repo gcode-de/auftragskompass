@@ -72,8 +72,8 @@ async function signedIn() {
 /** The document defaults (C032.1): empty colours keep the widget's theme. */
 const defaults = {
   mode: 'month',
-  size: 'medium',
-  navigation: 'both',
+  design: 'tiles',
+  arrows: { shape: 'chevron', frame: 'none' },
   levels: {
     available: { label: 'Verfügbar', color: '' },
     one_left: { label: 'Nur noch eine Fotobox verfügbar', color: '' },
@@ -130,8 +130,8 @@ test('widget settings need a session and CSRF, start from the defaults and save 
   const configured = {
     ...defaults,
     mode: 'compact' as const,
-    size: 'large' as const,
-    navigation: 'next' as const,
+    design: 'dots' as const,
+    arrows: { shape: 'arrow' as const, frame: 'circle' as const },
     levels: {
       ...defaults.levels,
       available: { label: 'Frei', color: '#166534' },
@@ -228,8 +228,9 @@ test('unsafe CSS, HTML and domain values are refused before anything is stored',
     { ...base, style: { ...base.style, fontFamily: 'Arial; color: red' } },
     // Closed enums for the presentation variants.
     { ...base, mode: 'year' },
-    { ...base, size: 'huge' },
-    { ...base, navigation: 'sideways' },
+    { ...base, design: 'huge' },
+    { ...base, arrows: { shape: 'sideways', frame: 'none' } },
+    { ...base, arrows: { shape: 'arrow', frame: 'star' } },
     { ...base, legend: { visible: true, placement: 'middle' } },
     // Ranges for the pixel values.
     { ...base, style: { ...base.style, fontSize: 11 } },
@@ -366,7 +367,7 @@ test('a foreign tenant keeps its own row and non-administrators are refused', as
         method: 'PUT',
         url: '/api/v1/settings/availability-widget',
         headers: { ...headers, ...csrf },
-        payload: { ...defaults, navigation: 'prev', version: current.version },
+        payload: { ...defaults, design: 'solid', version: current.version },
       })
     ).statusCode,
   ).toBe(200);
@@ -469,7 +470,7 @@ test('the embed addresses answer from the deployment configuration', async () =>
     method: 'PUT',
     url: '/api/v1/settings/availability-widget',
     headers: { ...headers, ...csrf },
-    payload: { ...defaults, navigation: 'prev', version: current.version },
+    payload: { ...defaults, design: 'solid', version: current.version },
   });
   expect(saved.statusCode).toBe(200);
   expect(saved.json()).toMatchObject({ embed });

@@ -11,9 +11,9 @@ Anfrage-Widget darf jede Website diese eine Datei ohne Zugangsdaten laden.
 Der Einbettcode in den Einstellungen braucht zwei öffentliche Adressen im
 **API-Container** (`ak-test-api`), beide nur mit `https`:
 
-| Variable | Wert |
-| --- | --- |
-| `AK_GATEWAY_ORIGIN` | Origin des öffentlichen Gateways, wie beim Worker |
+| Variable                     | Wert                                                                  |
+| ---------------------------- | --------------------------------------------------------------------- |
+| `AK_GATEWAY_ORIGIN`          | Origin des öffentlichen Gateways, wie beim Worker                     |
 | `AK_AVAILABILITY_WIDGET_URL` | Adresse der Admin-App + `/availability-widget/availability-widget.js` |
 
 Im Podman-Betrieb gehören sie wie `AK_INQUIRY_WIDGET_URL` in ein Drop-in unter
@@ -67,26 +67,42 @@ Pushes ohne `widget` aus einer älteren Kernversion nimmt das Gateway an.
 
 `GET /api/v1/public/availability?key=…` prüft am Gateway:
 
-| Fall | Antwort |
-| --- | --- |
-| gültige Kennung, Domain erlaubt oder Liste leer | 200 |
-| Kennung fehlt, falsch, widerrufen oder nie erzeugt | 403 |
-| Website nicht in der Domainliste | 403, ohne CORS-Freigabe |
-| noch kein oder ein abgelaufener Stand | 404 |
+| Fall                                               | Antwort                 |
+| -------------------------------------------------- | ----------------------- |
+| gültige Kennung, Domain erlaubt oder Liste leer    | 200                     |
+| Kennung fehlt, falsch, widerrufen oder nie erzeugt | 403                     |
+| Website nicht in der Domainliste                   | 403, ohne CORS-Freigabe |
+| noch kein oder ein abgelaufener Stand              | 404                     |
 
 Verglichen wird der genaue Hostname; `www` ist ein eigener Eintrag. Die
 Domainliste begrenzt Einbindungen im Browser. Geheim sind weder Kennung noch
 Verfügbarkeit: Direkte Abrufe ohne `Origin` brauchen nur die Kennung.
 Ein Widerruf wirkt mit dem nächsten Push, in der Regel nach 30 Sekunden.
 
-## Vom Tag zur Anfrage (AVAIL-06)
+## Vom Tag zur Anfrage (AVAIL-06, AVAIL-08)
 
-Ein gewählter Tag nennt Datum, Stufe und freie Fotoboxen im Klartext. Ist in den
-Einstellungen eine „Adresse der Anfrageseite“ (nur `https`) hinterlegt, führt der
-Link dorthin und hängt `eventDate=JJJJ-MM-TT` an. Das Anfrage-Widget füllt damit
-sein Datumsfeld (FORM-05c). Kalender und Formular dürfen auf derselben Seite
-stehen; ein Anker wie `#anfrage` bleibt erhalten. Auch ausgebuchte Tage bieten
-eine Rückfrage an. Ohne Adresse zeigt der Tag nur die Auskunft.
+Ein gewählter Tag nennt Datum, Stufe und freie Fotoboxen im Klartext. Der Link
+darunter sucht sein Ziel in dieser Reihenfolge:
+
+1. **Formular auf derselben Seite.** Jedes Anfrageformular der App markiert sein
+   Element beim Einbinden mit `data-ak-inquiry-form`. Der Kalender springt
+   dorthin und trägt den Tag ein, unabhängig von der Adresse der Seite. Stehen
+   mehrere Formulare auf der Seite, gewinnt das nächste unterhalb des Kalenders.
+   Ein Einbettcode genügt daher für alle Unterseiten.
+2. **Anfrageseite aus den Einstellungen** (optional, nur `https`), für Seiten
+   ohne Formular. Der Link hängt `eventDate=JJJJ-MM-TT` an; ein Anker wie
+   `#kontakt` bleibt erhalten. Das Formular dort füllt damit sein Datumsfeld.
+
+Ein `inquiry-url`-Attribut an einer einzelnen Einbindung geht beidem vor. Ohne
+Ziel zeigt der Tag nur die Auskunft. Auch ausgebuchte Tage bieten eine Rückfrage
+an.
+
+## Aussehen (DESIGN-104)
+
+Die Tage gibt es als Kacheln mit Rahmen, als farbige Flächen oder schlicht mit
+Farbpunkt. Die Pfeile zum Blättern sind immer da; wählbar sind Form (Winkel,
+Pfeil, Dreieck) und Hintergrund (ohne, Kästchen, Kreis). Gespeicherte Werte der
+früheren Felder Größe und Navigation werden ignoriert.
 
 ## Zeitraum (AVAIL-07)
 

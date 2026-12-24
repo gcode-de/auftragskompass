@@ -9,10 +9,13 @@ import { LEVEL_LABELS, LEVELS, type AvailabilityLevel } from './snapshot.js';
 export type WidgetSettings = {
   /** Presentation variant (WK-13): month calendar or compact date check. */
   mode: 'month' | 'compact';
-  /** Calendar size: the day cells grow or shrink. */
-  size: 'small' | 'medium' | 'large';
-  /** Which month navigation arrows the calendar shows. */
-  navigation: 'none' | 'prev' | 'next' | 'both';
+  /** How the days show their level: framed tiles, full areas or a dot. */
+  design: 'tiles' | 'solid' | 'dots';
+  /** DESIGN-104: both arrows always show; only their look is a choice. */
+  arrows: {
+    shape: 'chevron' | 'arrow' | 'triangle';
+    frame: 'none' | 'box' | 'circle';
+  };
   /** Label and colour of each display level (WK-05). */
   levels: Record<AvailabilityLevel, { label: string; color: string }>;
   /** Legend design: whether it shows and where it sits. */
@@ -28,21 +31,16 @@ export type WidgetSettings = {
     radius: number;
     padding: number;
   };
-  /** AVAIL-06: the page with the inquiry form; empty shows no link. */
+  /** AVAIL-06: where the inquiry form lives when the calendar's own page has
+   *  none; empty shows no link there. */
   inquiryUrl: string;
-};
-
-const DAY_SIZES: Record<WidgetSettings['size'], string> = {
-  small: '36px',
-  medium: '44px',
-  large: '56px',
 };
 
 /** The built-in look: the month calendar with the default labels (WK-05). */
 export const DEFAULT_WIDGET_SETTINGS: WidgetSettings = {
   mode: 'month',
-  size: 'medium',
-  navigation: 'both',
+  design: 'tiles',
+  arrows: { shape: 'chevron', frame: 'none' },
   levels: {
     available: { label: LEVEL_LABELS.available, color: '' },
     one_left: { label: LEVEL_LABELS.one_left, color: '' },
@@ -62,11 +60,6 @@ export const DEFAULT_WIDGET_SETTINGS: WidgetSettings = {
   },
   inquiryUrl: '',
 };
-
-/** The day cell height for a configured size. */
-export function daySize(size: WidgetSettings['size']): string {
-  return DAY_SIZES[size];
-}
 
 const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 const FONT_PATTERN = /^[A-Za-z0-9 ,'"-]*$/;
@@ -118,6 +111,7 @@ function object(value: unknown): Record<string, unknown> {
 export function parseWidgetSettings(value: unknown): WidgetSettings {
   const source = object(value);
   const levels = object(source.levels);
+  const arrows = object(source.arrows);
   const legend = object(source.legend);
   const style = object(source.style);
   const level = (name: AvailabilityLevel) => {
@@ -129,12 +123,15 @@ export function parseWidgetSettings(value: unknown): WidgetSettings {
   };
   return {
     mode: pick(source.mode, ['month', 'compact'] as const, 'month'),
-    size: pick(source.size, ['small', 'medium', 'large'] as const, 'medium'),
-    navigation: pick(
-      source.navigation,
-      ['none', 'prev', 'next', 'both'] as const,
-      'both',
-    ),
+    design: pick(source.design, ['tiles', 'solid', 'dots'] as const, 'tiles'),
+    arrows: {
+      shape: pick(
+        arrows.shape,
+        ['chevron', 'arrow', 'triangle'] as const,
+        'chevron',
+      ),
+      frame: pick(arrows.frame, ['none', 'box', 'circle'] as const, 'none'),
+    },
     levels: {
       available: level('available'),
       one_left: level('one_left'),
@@ -171,7 +168,6 @@ export function styleProperties(
     '--ak-radius': settings.style.radius + 'px',
     '--ak-padding': settings.style.padding + 'px',
     '--ak-font-size': settings.style.fontSize + 'px',
-    '--ak-day-size': daySize(settings.size),
   };
   // Empty values keep the theme tokens from the stylesheet.
   if (settings.style.background) vars['--ak-bg'] = settings.style.background;

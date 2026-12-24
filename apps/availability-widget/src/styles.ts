@@ -78,18 +78,37 @@ export const WIDGET_STYLES = `
   font-weight: 700;
 }
 .ak-nav {
-  min-width: 40px;
-  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
   padding: 0;
-  border: 1px solid var(--ak-border);
+  border: 1px solid transparent;
   border-radius: var(--ak-radius, 8px);
-  background: var(--ak-surface);
+  background: transparent;
   color: var(--ak-ink);
-  font: inherit;
-  font-size: 1.1rem;
-  line-height: 1;
   cursor: pointer;
 }
+.ak-nav svg {
+  width: 1.375rem;
+  height: 1.375rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ak-nav svg[data-shape='triangle'] { fill: currentColor; }
+.ak-next svg { transform: scaleX(-1); }
+.ak-widget:not([data-arrows='none']) .ak-nav {
+  border-color: var(--ak-border);
+  background: var(--ak-surface);
+}
+.ak-widget[data-arrows='circle'] .ak-nav { border-radius: 50%; }
+.ak-nav:hover:not(:disabled) { background: var(--ak-surface); }
+.ak-nav:focus-visible { outline: 2px solid var(--ak-on-request); outline-offset: 1px; }
 .ak-nav:disabled { opacity: 0.4; cursor: default; }
 .ak-weekdays {
   display: grid;
@@ -109,12 +128,12 @@ export const WIDGET_STYLES = `
   grid-template-columns: repeat(7, 1fr);
   gap: 2px;
 }
-.ak-blank { min-height: var(--ak-day-size, 44px); }
+.ak-blank { min-height: 44px; }
 .ak-day {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: var(--ak-day-size, 44px);
+  min-height: 44px;
   padding: 0.25rem;
   border: 1px solid var(--ak-border);
   border-radius: var(--ak-radius, 8px);
@@ -133,6 +152,40 @@ export const WIDGET_STYLES = `
 .ak-day[data-level='one_left'] { background: var(--ak-one-left-bg); border-color: var(--ak-one-left); }
 .ak-day[data-level='on_request'] { background: var(--ak-on-request-bg); border-color: var(--ak-on-request); }
 .ak-day[data-level='booked'] { background: var(--ak-booked-bg); border-color: var(--ak-booked); }
+/* DESIGN-104: full areas - the level fills the day, without a frame. */
+.ak-widget[data-design='solid'] .ak-day { border-color: transparent; }
+.ak-widget[data-design='solid'] .ak-day[data-level='available'] {
+  background: color-mix(in srgb, var(--ak-available) 36%, var(--ak-bg));
+}
+.ak-widget[data-design='solid'] .ak-day[data-level='one_left'] {
+  background: color-mix(in srgb, var(--ak-one-left) 36%, var(--ak-bg));
+}
+.ak-widget[data-design='solid'] .ak-day[data-level='on_request'] {
+  background: color-mix(in srgb, var(--ak-on-request) 36%, var(--ak-bg));
+}
+.ak-widget[data-design='solid'] .ak-day[data-level='booked'] {
+  background: color-mix(in srgb, var(--ak-booked) 36%, var(--ak-bg));
+}
+/* DESIGN-104: plain numbers with one dot in the level colour. */
+.ak-widget[data-design='dots'] .ak-day {
+  flex-direction: column;
+  gap: 0.2rem;
+  border-color: transparent;
+  background: transparent;
+}
+.ak-widget[data-design='dots'] .ak-day::after {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--ak-border);
+}
+.ak-widget[data-design='dots'] .ak-day[data-level='available']::after { background: var(--ak-available); }
+.ak-widget[data-design='dots'] .ak-day[data-level='one_left']::after { background: var(--ak-one-left); }
+.ak-widget[data-design='dots'] .ak-day[data-level='on_request']::after { background: var(--ak-on-request); }
+.ak-widget[data-design='dots'] .ak-day[data-level='booked']::after { background: var(--ak-booked); }
+.ak-widget[data-design] .ak-day:hover { border-color: var(--ak-muted); }
+.ak-widget[data-design] .ak-day[aria-pressed='true'] { border-color: var(--ak-ink); }
 .ak-day:focus-visible { outline: 2px solid var(--ak-on-request); outline-offset: 1px; }
 .ak-legend {
   display: flex;
@@ -192,7 +245,7 @@ export const WIDGET_STYLES = `
 }
 @media (max-width: 360px) {
   .ak-widget { padding: var(--ak-padding, 0.6rem); }
-  .ak-day { min-height: var(--ak-day-size, 40px); }
+  .ak-day { min-height: 40px; }
   .ak-legend-item { font-size: 0.75rem; }
 }
 `;
