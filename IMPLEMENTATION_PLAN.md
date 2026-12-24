@@ -23,7 +23,7 @@ dort; ein Ticket ist ein Slice.
 - [x] **AVAIL-07 — `feat: show a full year of availability by default`**
 - [ ] **DESIGN-98 — Eventakte: jede Angabe nur einmal** (erst nach Mockup-Freigabe)
 - [x] **DESIGN-99 — `feat: show reload actions and hints only when they help`**
-- [ ] **DESIGN-100 — `feat: group the calendar settings`**
+- [x] **DESIGN-100 — `feat: group the calendar settings`**
 - [ ] **DESIGN-101 — `feat: reduce the event filters`**
 - [ ] **DESIGN-102 — `feat: list documents by what they need`**
 - [ ] **DESIGN-103 — `feat: calm the mail composer`**

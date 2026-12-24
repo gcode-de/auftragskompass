@@ -239,7 +239,7 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
       aria-label="Verfügbarkeits-Widget"
       aria-busy={busy}
     >
-      <h2>Verfügbarkeits-Widget</h2>
+      <h2>Kalender auf der Website</h2>
       <p>
         Aussehen und Texte des öffentlichen Kalenders. Gespeicherte Änderungen
         erscheinen innerhalb weniger Minuten auf der Website, ohne den
@@ -262,124 +262,128 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
             <fieldset disabled={busy}>
               <legend className="sr-only">Widget-Einstellungen</legend>
 
-              <h3 className="widget-section">Darstellung</h3>
-              <Select
-                label="Darstellungsart"
-                value={draft.mode}
-                options={MODES}
-                onChange={(mode) => update({ mode })}
-              />
-              <Select
-                label="Kalendergröße"
-                value={draft.size}
-                options={SIZES}
-                onChange={(size) => update({ size })}
-              />
-              <Select
-                label="Monat-Navigation"
-                value={draft.navigation}
-                options={NAVIGATIONS}
-                onChange={(navigation) => update({ navigation })}
-              />
+              {/* DESIGN-100: the look is set once, so it stays folded. */}
+              <details className="widget-appearance">
+                <summary>Aussehen</summary>
+                <h3 className="widget-section">Darstellung</h3>
+                <Select
+                  label="Darstellungsart"
+                  value={draft.mode}
+                  options={MODES}
+                  onChange={(mode) => update({ mode })}
+                />
+                <Select
+                  label="Kalendergröße"
+                  value={draft.size}
+                  options={SIZES}
+                  onChange={(size) => update({ size })}
+                />
+                <Select
+                  label="Monat-Navigation"
+                  value={draft.navigation}
+                  options={NAVIGATIONS}
+                  onChange={(navigation) => update({ navigation })}
+                />
 
-              <h3 className="widget-section">Anzeigestufen</h3>
-              {WIDGET_LEVELS.map((level) => (
-                <div className="widget-level-row" key={level}>
-                  <TextField
-                    label={'Text: ' + LEVEL_NAMES[level]}
-                    value={draft.levels[level].label}
-                    maxLength={60}
-                    onChange={(label) => updateLevel(level, { label })}
-                  />
-                  <ColorField
-                    label={'Farbe: ' + LEVEL_NAMES[level]}
-                    value={draft.levels[level].color}
-                    onChange={(color) => updateLevel(level, { color })}
-                  />
-                </div>
-              ))}
-              {emptyLabels.length > 0 && (
-                <p className="field-hint widget-error" role="alert">
-                  Jede Anzeigestufe braucht einen Text.
-                </p>
-              )}
+                <h3 className="widget-section">Anzeigestufen</h3>
+                {WIDGET_LEVELS.map((level) => (
+                  <div className="widget-level-row" key={level}>
+                    <TextField
+                      label={'Text: ' + LEVEL_NAMES[level]}
+                      value={draft.levels[level].label}
+                      maxLength={60}
+                      onChange={(label) => updateLevel(level, { label })}
+                    />
+                    <ColorField
+                      label={'Farbe: ' + LEVEL_NAMES[level]}
+                      value={draft.levels[level].color}
+                      onChange={(color) => updateLevel(level, { color })}
+                    />
+                  </div>
+                ))}
+                {emptyLabels.length > 0 && (
+                  <p className="field-hint widget-error" role="alert">
+                    Jede Anzeigestufe braucht einen Text.
+                  </p>
+                )}
 
-              <h3 className="widget-section">Legende</h3>
-              <label className="field widget-check">
-                <input
-                  type="checkbox"
-                  checked={draft.legend.visible}
-                  onChange={(event) =>
-                    update({
-                      legend: {
-                        ...draft.legend,
-                        visible: event.currentTarget.checked,
-                      },
-                    })
+                <h3 className="widget-section">Legende</h3>
+                <label className="field widget-check">
+                  <input
+                    type="checkbox"
+                    checked={draft.legend.visible}
+                    onChange={(event) =>
+                      update({
+                        legend: {
+                          ...draft.legend,
+                          visible: event.currentTarget.checked,
+                        },
+                      })
+                    }
+                  />
+                  <span>Legende anzeigen</span>
+                </label>
+                <Select
+                  label="Legenden-Position"
+                  value={draft.legend.placement}
+                  options={PLACEMENTS}
+                  onChange={(placement) =>
+                    update({ legend: { ...draft.legend, placement } })
                   }
                 />
-                <span>Legende anzeigen</span>
-              </label>
-              <Select
-                label="Legenden-Position"
-                value={draft.legend.placement}
-                options={PLACEMENTS}
-                onChange={(placement) =>
-                  update({ legend: { ...draft.legend, placement } })
-                }
-              />
 
-              <h3 className="widget-section">Stil</h3>
-              <ColorField
-                label="Hintergrund"
-                value={draft.style.background}
-                onChange={(background) => updateStyle({ background })}
-              />
-              <ColorField
-                label="Text"
-                value={draft.style.ink}
-                onChange={(ink) => updateStyle({ ink })}
-              />
-              <ColorField
-                label="Flächen"
-                value={draft.style.surface}
-                onChange={(surface) => updateStyle({ surface })}
-              />
-              <ColorField
-                label="Rahmen"
-                value={draft.style.border}
-                onChange={(border) => updateStyle({ border })}
-              />
-              <TextField
-                label="Schriftart"
-                value={draft.style.fontFamily}
-                maxLength={200}
-                hint="Leer nutzt die Systemschrift."
-                onChange={(fontFamily) => updateStyle({ fontFamily })}
-              />
-              <Pixels
-                label="Schriftgröße"
-                value={draft.style.fontSize}
-                min={12}
-                max={24}
-                onChange={(fontSize) => updateStyle({ fontSize })}
-              />
-              <Pixels
-                label="Rundung"
-                value={draft.style.radius}
-                min={0}
-                max={40}
-                onChange={(radius) => updateStyle({ radius })}
-              />
-              <Pixels
-                label="Abstand"
-                value={draft.style.padding}
-                min={0}
-                max={64}
-                onChange={(padding) => updateStyle({ padding })}
-              />
+                <h3 className="widget-section">Stil</h3>
+                <ColorField
+                  label="Hintergrund"
+                  value={draft.style.background}
+                  onChange={(background) => updateStyle({ background })}
+                />
+                <ColorField
+                  label="Text"
+                  value={draft.style.ink}
+                  onChange={(ink) => updateStyle({ ink })}
+                />
+                <ColorField
+                  label="Flächen"
+                  value={draft.style.surface}
+                  onChange={(surface) => updateStyle({ surface })}
+                />
+                <ColorField
+                  label="Rahmen"
+                  value={draft.style.border}
+                  onChange={(border) => updateStyle({ border })}
+                />
+                <TextField
+                  label="Schriftart"
+                  value={draft.style.fontFamily}
+                  maxLength={200}
+                  hint="Leer nutzt die Systemschrift."
+                  onChange={(fontFamily) => updateStyle({ fontFamily })}
+                />
+                <Pixels
+                  label="Schriftgröße"
+                  value={draft.style.fontSize}
+                  min={12}
+                  max={24}
+                  onChange={(fontSize) => updateStyle({ fontSize })}
+                />
+                <Pixels
+                  label="Rundung"
+                  value={draft.style.radius}
+                  min={0}
+                  max={40}
+                  onChange={(radius) => updateStyle({ radius })}
+                />
+                <Pixels
+                  label="Abstand"
+                  value={draft.style.padding}
+                  min={0}
+                  max={64}
+                  onChange={(padding) => updateStyle({ padding })}
+                />
+              </details>
 
-              <h3 className="widget-section">Einbettung</h3>
+              <h3 className="widget-section">Einbetten</h3>
               <TextField
                 label="Adresse der Anfrageseite"
                 value={draft.inquiryUrl}
@@ -439,13 +443,19 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
                 </span>
               </div>
 
+              <button
+                className="primary-action"
+                type="submit"
+                disabled={emptyLabels.length > 0 || badInquiryUrl}
+              >
+                Speichern
+              </button>
+
               <h3 className="widget-section">Einbettcode</h3>
               <p>
-                Füge diesen Code auf Deiner Webseite ein, wo der Kalender
-                erscheinen soll. In WordPress kommt der Shortcode in einen
-                Beitrag oder einen HTML-Block und lädt das Widget-Skript mit
-                Cache-Versionierung; der HTML-Block bindet dasselbe Widget
-                direkt ein.
+                Füge einen der beiden Codes dort ein, wo der Kalender erscheinen
+                soll. Der Shortcode braucht das WordPress-Plugin, der HTML-Block
+                läuft überall.
               </p>
               {(!meta.embed.gatewayOrigin || !meta.embed.scriptUrl) && (
                 <p className="field-hint widget-embed-note">
@@ -509,14 +519,6 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
                 </button>
               </div>
               <p role="status">{copied}</p>
-
-              <button
-                className="primary-action"
-                type="submit"
-                disabled={emptyLabels.length > 0 || badInquiryUrl}
-              >
-                Speichern
-              </button>
             </fieldset>
           </form>
           <AvailabilityWidgetPreview settings={draft} />

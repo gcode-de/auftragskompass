@@ -1296,6 +1296,11 @@ time {
   .availability-widget-layout {
     grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
   }
+  /* DESIGN-100: the preview answers every change while the form scrolls. */
+  .availability-widget-layout > .availability-widget-preview {
+    position: sticky;
+    top: 1rem;
+  }
 }
 .availability-widget-panel .widget-section {
   margin: 1.1rem 0 0.5rem;
@@ -1340,6 +1345,16 @@ time {
 .widget-pixels > input {
   inline-size: 5rem;
 }
+.widget-appearance {
+  border-block: 1px solid var(--border);
+}
+.widget-appearance > summary {
+  padding: 0.75rem 0.25rem;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.settings-check,
 .widget-check {
   display: flex;
   align-items: center;

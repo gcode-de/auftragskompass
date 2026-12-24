@@ -68,6 +68,13 @@ test('the availability panel loads the rules and saves them with the version', a
   expect(
     (screen.getByLabelText('Zeitraum in Tagen') as HTMLInputElement).value,
   ).toBe('90');
+  // DESIGN-100: released states offer no choice, and the box leads its text.
+  for (const name of ['Nicht verfügbar', 'Annulliert', 'Annullierung'])
+    expect(screen.queryByRole('checkbox', { name })).toBeNull();
+  expect(
+    screen.getByRole('checkbox', { name: 'Gebucht' }).nextElementSibling
+      ?.textContent,
+  ).toBe('Gebucht');
   // C029.2: the stored category is offered as a pressed chip.
   expect(
     (await screen.findByRole('button', { name: 'Fotobox' })).getAttribute(

@@ -12,10 +12,11 @@ const RULES: ReadonlyArray<{ key: string; label: string }> = [
   { key: 'inquiry', label: 'Anfrage' },
   { key: 'option', label: 'Option' },
   { key: 'booked', label: 'Gebucht' },
-  { key: 'unavailable', label: 'Nicht verfügbar' },
-  { key: 'cancelled', label: 'Annullierung' },
-  { key: 'blocked', label: 'Blockierung' },
+  { key: 'blocked', label: 'Gesperrte Fotobox' },
 ];
+// DESIGN-100: "Nicht verfügbar" and "Annulliert" release their photo box
+// (RE-10), so a choice for them would promise an effect that does not exist.
+// Stored values stay untouched.
 type Draft = {
   reducingStatuses: string[];
   boxCategories: string[];
@@ -144,13 +145,10 @@ export function AvailabilitySettingsPanel({
 
   return (
     <section aria-label="Verfügbarkeit" aria-busy={busy}>
-      <h2>Verfügbarkeit</h2>
+      <h2>Regeln</h2>
       <p>
-        Der öffentliche Kalender zählt die freien Fotoboxen pro Tag. Lege fest,
-        welche Status die Verfügbarkeit mindern, welche Ressourcengruppen als
-        Fotoboxen zählen (per Klick aus den angelegten Kategorien) und wie viele
-        Tage in die Zukunft er reicht. Der Kalender veröffentlicht nur Zahlen –
-        keine Kundendaten, Orte oder Buchungsdetails.
+        Der öffentliche Kalender zählt die freien Fotoboxen pro Tag. Er
+        veröffentlicht nur Zahlen, keine Kundendaten, Orte oder Buchungsdetails.
       </p>
       <StatusLine message={message} error={error} />
       {loading && <p>Verfügbarkeit wird geladen …</p>}
@@ -166,10 +164,9 @@ export function AvailabilitySettingsPanel({
       ) : draft ? (
         <form onSubmit={(event) => void submit(event)}>
           <fieldset disabled={busy}>
-            <legend>Mindernde Status</legend>
+            <legend>Was eine Fotobox belegt</legend>
             {RULES.map(({ key, label }) => (
-              <label key={key}>
-                {label}
+              <label key={key} className="settings-check">
                 <input
                   type="checkbox"
                   name={key}
@@ -191,6 +188,7 @@ export function AvailabilitySettingsPanel({
                     );
                   }}
                 />
+                <span>{label}</span>
               </label>
             ))}
             <label htmlFor={id + 'horizon'}>Zeitraum in Tagen</label>

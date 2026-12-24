@@ -145,7 +145,10 @@ test('widget settings are edited, saved and keyed in Chromium', async ({
 
     // The panel loads the defaults and previews the synthetic sample month.
     const panel = page.getByRole('region', { name: 'Verfügbarkeits-Widget' });
-    await expect(panel.getByText('Verfügbarkeits-Widget')).toBeVisible();
+    await expect(panel.getByText('Kalender auf der Website')).toBeVisible();
+    // DESIGN-100: the look is folded until it is wanted.
+    await expect(panel.getByLabel('Darstellungsart')).toBeHidden();
+    await panel.getByText('Aussehen', { exact: true }).click();
     await expect(panel.getByLabel('Darstellungsart')).toHaveValue('month');
     await expect(panel.getByLabel('Text: verfügbar')).toHaveValue('Verfügbar');
     await expect(panel.locator('.akw-month-title')).toHaveText('Dezember 2026');
