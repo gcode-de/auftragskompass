@@ -333,13 +333,16 @@ test('desktop filters keep keyboard focus and restore applied fields from histor
   await expect(page).toHaveURL(/q=Fiktive\+Hochzeit/);
   await reset.press('Enter');
   await expect(search).toHaveValue('');
-  await expect(reset).toBeFocused();
+  // The reset leaves with the last filter (DESIGN-101).
+  await expect(reset).toHaveCount(0);
+  await expect(search).toBeFocused();
   await page.goBack();
   await expect(search).toHaveValue('Fiktive Hochzeit');
   const next = filters.getByRole('button', { name: 'Nächster Monat' });
   await next.press('Space');
   await expect(next).toHaveAttribute('aria-pressed', 'true');
   await expect(next).toBeFocused();
+  await filters.getByText('Mehr Filter', { exact: true }).click();
   const chronological = filters.getByRole('radio', { name: 'Chronologisch' });
   await chronological.press('ArrowDown');
   const undated = filters.getByRole('radio', { name: /Ohne Datum/ });
@@ -482,6 +485,7 @@ test('mobile agenda combines inquiry and upcoming views without opening filters'
   }
   await bar.getByRole('button', { name: /^Filter/ }).click();
   const dialog = page.getByRole('dialog');
+  await dialog.getByText('Mehr Filter', { exact: true }).click();
   await dialog.getByRole('button', { name: /^Anfragen/ }).click();
   await page.keyboard.press('Escape');
   await expect(inquiry).toHaveAttribute('aria-pressed', 'true');

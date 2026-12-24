@@ -100,6 +100,8 @@ Stand: 23.12.2026. Ältere Chronik: `docs/changelog.md`.
 
 ## Betrieb
 
+- Produktion folgt `main`, die getrennte Stage dem Auslieferungszweig
+  (Betreiberangabe 24.12.2026).
 - Stage-Deployment läuft automatisch auf dem Host (Updater auf grüne
   Stände); keine manuelle Stage-Auslieferung. Die Images-Allowliste
   (`quality.yml` images-Job und `scripts/auto_update.py` BRANCHES)

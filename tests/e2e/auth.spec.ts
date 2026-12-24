@@ -5846,6 +5846,7 @@ async function signInScenario(
           events.getByLabel('Events suchen', { exact: true }),
         ).toBeVisible();
         // Every preset and sort row keeps a 44px target.
+        await openMoreFilters(filterContext);
         for (const target of await filterContext
           .locator(
             '.date-presets button, .event-sorting label, .event-quick-filters button',
@@ -5881,6 +5882,7 @@ async function signInScenario(
         expect(
           await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
         ).toBe(true);
+        await openMoreFilters(sheet);
         for (const target of await sheet
           .locator(
             '.date-presets button, .event-sorting label, .event-quick-filters button',
@@ -5975,6 +5977,7 @@ async function signInScenario(
           .getByLabel('Events suchen')
           .fill('Synthetic dark draft');
         await darkSheet.getByRole('button', { name: 'Nächster Monat' }).click();
+        await openMoreFilters(darkSheet);
         await darkSheet.getByRole('radio', { name: /^Ohne Datum/ }).check();
         await expect(darkSheet.getByLabel('Events suchen')).toHaveValue(
           'Synthetic dark draft',
@@ -6009,6 +6012,7 @@ async function signInScenario(
     const draftSheet = events.getByRole('dialog', { name: 'Eventfilter' });
     await draftSheet.getByLabel('Events suchen').fill('Synthetic mixed draft');
     await draftSheet.getByRole('button', { name: 'Dieser Monat' }).click();
+    await openMoreFilters(draftSheet);
     await draftSheet.getByRole('radio', { name: /^Ohne Datum/ }).check();
     // Neither the preset nor the sort resets the typed search, and the sheet
     // still mirrors the draft.
@@ -6039,6 +6043,7 @@ async function signInScenario(
     page.on('request', watchMixed);
     await draftSheet.getByLabel('Events suchen').fill('Synthetic mixed draft');
     await draftSheet.getByRole('button', { name: 'Dieser Monat' }).click();
+    await openMoreFilters(draftSheet);
     await draftSheet.getByRole('radio', { name: /^Ohne Datum/ }).check();
     await draftSheet
       .getByRole('button', { name: 'Ergebnisse anzeigen' })
@@ -6088,6 +6093,7 @@ async function signInScenario(
       '2026-10-16',
     );
     // The undated sort replaces the old checkbox and keeps `undated=true`.
+    await openMoreFilters(events);
     await events.getByRole('radio', { name: /^Ohne Datum/ }).check();
     await expect(page).toHaveURL(/undated=true/);
     await expect(page).not.toHaveURL(/from=/);
@@ -6149,6 +6155,7 @@ async function signInScenario(
     await expect(
       contacts.getByText('Synthetic browser contact', { exact: true }),
     ).toBeVisible();
+    await openMoreFilters(events);
     await events.getByRole('radio', { name: /^Ohne Datum/ }).check();
     await expect(events.getByText('Keine Events gefunden.')).toBeVisible();
     await contacts
@@ -7522,6 +7529,13 @@ for (const mode of ['google', 'password'] as const) {
   test(`HTTPS browser signs in with ${mode}, receives HttpOnly cookie and signs out`, async ({
     browser,
   }) => signInScenario(browser, mode));
+}
+
+// DESIGN-101: sort, quick filter and event type live under "Mehr Filter".
+async function openMoreFilters(scope: Locator) {
+  const more = scope.locator('details.more-filters');
+  if (!(await more.evaluate((el) => (el as HTMLDetailsElement).open)))
+    await more.locator('summary').click();
 }
 
 test('Dateien responsive accessibility with password authentication', async ({

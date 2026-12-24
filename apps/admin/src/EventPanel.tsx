@@ -235,6 +235,7 @@ export function EventPanel({
     rangeDetails = useRef<HTMLDetailsElement>(null);
   currentSearch.current = urlSearch;
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
   // BKP007.3: the sheet's own filter copy. `null` means "no sheet open"; it is
   // taken from the applied URL on open and thrown away on close.
   const [filterDraft, setFilterDraft] = useState<FilterValues | null>(null);
@@ -1078,6 +1079,12 @@ export function EventPanel({
           'Nicht verfügbar'),
       clear: { eventTypeId: '' },
     });
+  const moreFilters = filterDraft ?? appliedFilterValues(urlSearch),
+    moreFiltersActive =
+      moreFilters.undated === 'true' || Boolean(moreFilters.eventTypeId);
+  useEffect(() => {
+    if (moreFiltersActive) setMoreFiltersOpen(true);
+  }, [moreFiltersActive]);
   function removeActiveFilter(index: number, clear: Partial<FilterValues>) {
     updateUrlSearch(clear);
     requestAnimationFrame(() => {
@@ -1227,75 +1234,6 @@ export function EventPanel({
               }
             />
           </label>
-          <fieldset className="event-sorting">
-            <legend>Sortieren</legend>
-            {[
-              { undated: false, label: 'Chronologisch', count: null },
-              { undated: true, label: 'Ohne Datum', count: counts.undated },
-            ].map((choice) => {
-              const selected = choice.undated === undatedChoice;
-              return (
-                <label
-                  key={choice.label}
-                  className={
-                    selected ? 'sort-choice sort-choice-active' : 'sort-choice'
-                  }
-                >
-                  <input
-                    type="radio"
-                    name="sort"
-                    checked={selected}
-                    onChange={() => chooseSort(choice.undated)}
-                  />
-                  {choice.label}
-                  {choice.count === null ? null : (
-                    <span className="event-count" data-testid="undated-count">
-                      {choice.count}
-                    </span>
-                  )}
-                </label>
-              );
-            })}
-          </fieldset>
-          {/* „Anfragen“ is the existing status filter, not a sort: it only
-              sets `status` and keeps date range, search and event type. It
-              belongs beside the sort choice but stays outside that group. */}
-          {(() => {
-            const codes = statuses.map((entry) => entry.code),
-              current = selectedStatuses(
-                '?' + new URLSearchParams(values).toString(),
-                codes,
-              ),
-              selected = current.size === 1 && current.has('inquiry');
-            return (
-              <div
-                className="event-quick-filters"
-                role="group"
-                aria-label="Schnellfilter"
-              >
-                <button
-                  type="button"
-                  className={
-                    selected
-                      ? 'secondary-action quick-filter quick-filter-active'
-                      : 'secondary-action quick-filter'
-                  }
-                  aria-pressed={selected}
-                  onClick={() =>
-                    choose({
-                      status: '',
-                      statuses: selected ? '' : 'inquiry',
-                    })
-                  }
-                >
-                  Anfragen
-                  <span className="event-count" data-testid="inquiry-count">
-                    {counts.inquiries}
-                  </span>
-                </button>
-              </div>
-            );
-          })()}
           <div className="date-presets" role="group" aria-label="Zeitraum">
             {(datePresets as { id: PresetId; label: string }[]).map(
               (choice) => {
@@ -1402,28 +1340,108 @@ export function EventPanel({
               </div>
             );
           })()}
-          <label>
-            Nach Eventart filtern
-            {/* DESIGN-91 (UX-Review Nr. 43): the type filters immediately like
+          {/* DESIGN-101: search, period and status answer most questions; the
+              rest folds away and opens by itself while it filters. */}
+          <details
+            className="custom-range more-filters"
+            open={moreFiltersOpen}
+            onToggle={(event) => setMoreFiltersOpen(event.currentTarget.open)}
+          >
+            <summary>Mehr Filter</summary>
+            <fieldset className="event-sorting">
+              <legend>Sortieren</legend>
+              {[
+                { undated: false, label: 'Chronologisch', count: null },
+                { undated: true, label: 'Ohne Datum', count: counts.undated },
+              ].map((choice) => {
+                const selected = choice.undated === undatedChoice;
+                return (
+                  <label
+                    key={choice.label}
+                    className={
+                      selected
+                        ? 'sort-choice sort-choice-active'
+                        : 'sort-choice'
+                    }
+                  >
+                    <input
+                      type="radio"
+                      name="sort"
+                      checked={selected}
+                      onChange={() => chooseSort(choice.undated)}
+                    />
+                    {choice.label}
+                    {choice.count === null ? null : (
+                      <span className="event-count" data-testid="undated-count">
+                        {choice.count}
+                      </span>
+                    )}
+                  </label>
+                );
+              })}
+            </fieldset>
+            {/* „Anfragen“ is the existing status filter, not a sort: it only
+              sets `status` and keeps date range, search and event type. It
+              belongs beside the sort choice but stays outside that group. */}
+            {(() => {
+              const codes = statuses.map((entry) => entry.code),
+                current = selectedStatuses(
+                  '?' + new URLSearchParams(values).toString(),
+                  codes,
+                ),
+                selected = current.size === 1 && current.has('inquiry');
+              return (
+                <div
+                  className="event-quick-filters"
+                  role="group"
+                  aria-label="Schnellfilter"
+                >
+                  <button
+                    type="button"
+                    className={
+                      selected
+                        ? 'secondary-action quick-filter quick-filter-active'
+                        : 'secondary-action quick-filter'
+                    }
+                    aria-pressed={selected}
+                    onClick={() =>
+                      choose({
+                        status: '',
+                        statuses: selected ? '' : 'inquiry',
+                      })
+                    }
+                  >
+                    Anfragen
+                    <span className="event-count" data-testid="inquiry-count">
+                      {counts.inquiries}
+                    </span>
+                  </button>
+                </div>
+              );
+            })()}
+            <label>
+              Nach Eventart filtern
+              {/* DESIGN-91 (UX-Review Nr. 43): the type filters immediately like
                 the status chips - in the column it writes the URL, in the
                 sheet it joins the one draft. A stable key keeps the choice
                 from remounting and dropping the keyboard focus. */}
-            <select
-              key="event-filter-type"
-              name="eventTypeId"
-              value={values.eventTypeId}
-              onChange={(event) =>
-                choose({ eventTypeId: event.currentTarget.value })
-              }
-            >
-              <option value="">Alle Eventarten</option>
-              {types.map((type) => (
-                <option key={type.id} value={type.id}>
-                  {type.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              <select
+                key="event-filter-type"
+                name="eventTypeId"
+                value={values.eventTypeId}
+                onChange={(event) =>
+                  choose({ eventTypeId: event.currentTarget.value })
+                }
+              >
+                <option value="">Alle Eventarten</option>
+                {types.map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </details>
           <div className="event-filter-actions">
             {/* DESIGN-91 (UX-Review Nr. 43): the column has no submit button -
                 its choices act immediately. Only the sheet still commits its
@@ -1433,17 +1451,21 @@ export function EventPanel({
             {mobile && (
               <button className="secondary-action">Ergebnisse anzeigen</button>
             )}
-            <button
-              type="button"
-              className="tertiary-action"
-              onClick={() =>
-                mobile
-                  ? setFilterDraft({ ...emptyEventFilters })
-                  : updateUrlSearch(emptyEventFilters)
-              }
-            >
-              Eventfilter zurücksetzen
-            </button>
+            {Object.values(values).some(Boolean) && (
+              <button
+                type="button"
+                className="tertiary-action"
+                onClick={() => {
+                  if (mobile) setFilterDraft({ ...emptyEventFilters });
+                  else updateUrlSearch(emptyEventFilters);
+                  // The button leaves with the last filter; keep the keyboard
+                  // in the form.
+                  requestAnimationFrame(() => filterSearch.current?.focus());
+                }}
+              >
+                Eventfilter zurücksetzen
+              </button>
+            )}
           </div>
         </fieldset>
       </form>

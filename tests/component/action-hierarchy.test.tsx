@@ -686,6 +686,12 @@ test('event list, editor and filter block share one primary action', async () =>
     ),
   ).toBe('tertiary-action');
   const filters = document.querySelector('.event-filters')!;
+  // The reset appears with the first active filter (DESIGN-101).
+  fireEvent.click(
+    within(filters as HTMLElement).getByRole('button', {
+      name: 'Dieser Monat',
+    }),
+  );
   expect(
     tier(
       within(filters as HTMLElement).getByRole('button', {

@@ -148,9 +148,15 @@ Die Buildfreigabe nutzt die dokumentierte [GitHub-Workflow-Run-API](https://docs
 
 ## Zielbranch des Testbetriebs
 
-Der Betrieb folgt `main`; die Betreiberkonfiguration wurde am 24.12.2026 auf dem
-Host ausgelesen, der Lauf meldete `current`. Eine getrennte Stage gibt es nicht:
-Arbeitszweige erreichen den Betrieb erst mit dem Merge nach `main`.
+Nach Betreiberangabe vom 24.12.2026 gibt es zwei getrennte Systeme mit je einem
+eigenen Updater:
+
+- **Produktion** folgt `main`; diese Betreiberkonfiguration wurde am 24.12.2026
+  auf dem Host ausgelesen, der Lauf meldete `current`.
+- **Stage** folgt dem aktuellen Auslieferungszweig, derzeit
+  `codex/kompass-vereinfachen`. Ihre Konfiguration wurde nicht ausgelesen.
+  Andere Arbeitszweige veröffentlichen keine Images und erreichen sie nicht.
+
 Ohne `branch`-Schlüssel bleibt `codex/local-runtime-ci` der Code-Standard. Jeder
 gepushte Head der Zielbranch wird erst nach vollständig grünem `quality`-Lauf und
 beiden veröffentlichten Images automatisch übernommen; vorher bleibt der laufende
