@@ -626,31 +626,6 @@
   min-height: 5rem;
 }
 
-.event-next-action {
-  display: grid;
-  gap: 0.25rem;
-  font-size: 0.875rem;
-}
-.event-next-primary,
-.event-next-action li {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.5rem;
-}
-.event-next-action small,
-.event-next-action summary {
-  color: var(--muted);
-}
-.event-next-action summary {
-  cursor: pointer;
-  width: fit-content;
-}
-.event-next-action ul {
-  margin: 0.25rem 0;
-  padding-inline-start: 1.25rem;
-}
-
 .contact-picker-selected {
   display: grid;
   gap: 0.25rem;

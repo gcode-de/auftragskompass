@@ -25,7 +25,8 @@ type EventRecordAsideProps = {
   data: Detail;
   csrfToken: string;
   wideRecord: boolean;
-  eventAside: RefObject<HTMLDetailsElement | null>;
+  eventAside: RefObject<HTMLElement | null>;
+  place: string;
   phase: EventPhase;
   features: FeatureFlags;
   dispatchRevision: number;
@@ -40,6 +41,48 @@ type EventRecordAsideProps = {
   setContactFieldsTarget: Dispatch<SetStateAction<HTMLDivElement | null>>;
 };
 
+// DESIGN-98: on the road calling and writing are the point, so a phone gets two
+// real buttons and the plain values below them.
+function ContactLinks({
+  person,
+  wide,
+}: {
+  person: Detail['contacts'][number];
+  wide: boolean;
+}) {
+  const numbers = [person.phone, person.mobile].filter(Boolean),
+    call = (number: string) => 'tel:' + number.replace(/[^+0-9]/g, ''),
+    mail = 'mailto:' + encodeURIComponent(person.email);
+  if (wide)
+    return (
+      <>
+        {numbers.map((number, index) => (
+          <a key={index} href={call(number)}>
+            {number}
+          </a>
+        ))}
+        {person.email && <a href={mail}>{person.email}</a>}
+      </>
+    );
+  if (!numbers.length && !person.email) return null;
+  return (
+    <div className="event-contact-actions">
+      {numbers.map((number, index) => (
+        <a key={index} href={call(number)}>
+          Anrufen
+          <small>{number}</small>
+        </a>
+      ))}
+      {person.email && (
+        <a href={mail}>
+          Mail schreiben
+          <small>{person.email}</small>
+        </a>
+      )}
+    </div>
+  );
+}
+
 // DESIGN-95 (UX-Review Nr. 47): the record's Seitenleiste (aside) - the
 // contact and location sections plus the folder, print layout and portal
 // cards. The per-contact ⋯ menu and its edit dialog belong to this aside
@@ -50,6 +93,7 @@ export function EventRecordAside({
   csrfToken,
   wideRecord,
   eventAside,
+  place,
   phase,
   features,
   dispatchRevision,
@@ -85,9 +129,8 @@ export function EventRecordAside({
     contactTrigger.current?.focus();
   }
   return (
-    <aside className="event-detail-aside">
-      <details className="event-aside" open={wideRecord} ref={eventAside}>
-        <summary>Kontakt und Ort</summary>
+    <aside className="event-detail-aside" ref={eventAside}>
+      <div className="event-aside">
         {/* DESIGN-88: after the event the folder leads, because
             its photos and the guest gallery are what counts now. */}
         {phase === 'past' && (
@@ -107,11 +150,14 @@ export function EventRecordAside({
           <ul>
             {data.contacts.map((person) => (
               <li key={person.id}>
-                <small>
-                  {person.role === 'primary'
-                    ? 'Hauptkontakt'
-                    : 'Weiterer Kontakt'}
-                </small>
+                {/* A single contact needs no role beside its heading. */}
+                {(data.contacts.length > 1 || person.role !== 'primary') && (
+                  <small>
+                    {person.role === 'primary'
+                      ? 'Hauptkontakt'
+                      : 'Weiterer Kontakt'}
+                  </small>
+                )}
                 {!person.removed && (
                   <span className="row-menu event-contact-menu">
                     <button
@@ -195,21 +241,7 @@ export function EventRecordAside({
                 {person.detailsUnavailable && (
                   <p>Kontaktdaten noch nicht geladen.</p>
                 )}
-                {person.email && (
-                  <a href={'mailto:' + encodeURIComponent(person.email)}>
-                    {person.email}
-                  </a>
-                )}{' '}
-                {[person.phone, person.mobile]
-                  .filter(Boolean)
-                  .map((number, index) => (
-                    <a
-                      key={index}
-                      href={'tel:' + number.replace(/[^+0-9]/g, '')}
-                    >
-                      {number}{' '}
-                    </a>
-                  ))}
+                <ContactLinks person={person} wide={wideRecord} />
               </li>
             ))}
           </ul>
@@ -224,7 +256,7 @@ export function EventRecordAside({
           aria-labelledby="event-location-heading"
         >
           <div className="card-head">
-            <h4 id="event-location-heading">Ort / Adresse</h4>
+            <h4 id="event-location-heading">Ort</h4>
             <button
               type="button"
               className="icon-action tier-quiet-icon"
@@ -254,16 +286,17 @@ export function EventRecordAside({
             )
           ) : data.location ? (
             <>
-              <p>{data.location.name}</p>
-              <p>
+              <p className="event-location-name">{data.location.name}</p>
+              <p className="event-venue">
                 {[
                   data.location.street,
-                  data.location.postalCode,
-                  data.location.city,
+                  [data.location.postalCode, data.location.city]
+                    .filter(Boolean)
+                    .join(' '),
                   data.location.country,
                 ]
                   .filter(Boolean)
-                  .join(', ')}
+                  .join('\n')}
               </p>
               {data.location.addressAttribution && (
                 <small>{data.location.addressAttribution}</small>
@@ -272,7 +305,25 @@ export function EventRecordAside({
           ) : (
             <p>Ort offen.</p>
           )}
+          {place && (
+            <a
+              className="event-navigation"
+              href={
+                'https://www.google.com/maps/search/?api=1&query=' +
+                encodeURIComponent(place)
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Navigation starten
+            </a>
+          )}
         </section>
+      </div>
+      {/* DESIGN-98: contact and place are always in view; on a phone the rest
+          stays one tap away. */}
+      <details className="event-aside event-aside-rest" open={wideRecord}>
+        <summary>Mappe und Portal</summary>
         {/* DESIGN-88: print layout and folder rest in every phase
             and hide themselves while they hold no content, so a
             card with content or an open problem stays visible and

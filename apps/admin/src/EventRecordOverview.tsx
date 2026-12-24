@@ -2,9 +2,11 @@ import {
   useRef,
   useState,
   type Dispatch,
+  type ReactNode,
   type RefObject,
   type SetStateAction,
 } from 'react';
+import { plainDateText } from './calendar-range.js';
 import { InlineSaveState } from './InlineSaveState.js';
 import { ModalDialog } from './ModalDialog.js';
 import {
@@ -20,13 +22,11 @@ import {
   type EventInlineHandle,
 } from './EventInlineEditor.js';
 import { EventCustomFields } from './EventFields.js';
-import { EventNotes } from './EventNotes.js';
 import { legacyPlaceText, type VenueChoice } from './venue.js';
 import { activeState, type EventState } from './EventStatesPanel.js';
-import type { TaskCreateRequest } from './Tasks.js';
 import type { ContactHit } from './ContactPicker.js';
 import type { EventRow } from './EventPanel.js';
-import type { Area, Detail } from './event-record-types.js';
+import type { Detail } from './event-record-types.js';
 
 type StatusChoice = {
   code: string;
@@ -43,11 +43,9 @@ type EventRecordOverviewProps = {
   states: EventState[];
   csrfToken: string;
   hasRecordChanges: () => boolean;
-  onEdit: (event: EventRow) => void;
   openOverviewField: (
     resolve: (root: HTMLElement) => HTMLElement | null,
   ) => void;
-  detailsPanel: RefObject<HTMLDivElement | null>;
   primaryColumn: RefObject<HTMLDivElement | null>;
   inline: RefObject<EventInlineHandle | null>;
   detailsFormOpen: boolean;
@@ -83,30 +81,40 @@ type EventRecordOverviewProps = {
   statusResourceCorrection: boolean;
   discardStatusDraftAndCorrectResources: () => void;
   metadataChanged: (value: boolean) => void;
+  /** DESIGN-98: next step and open amount, placed by the frame. */
+  attention: ReactNode;
+  wideRecord: boolean;
   applyConfirmed: (
     row: EventRow,
     contact?: ContactHit,
     details?: ConfirmedContact[],
     known?: ContactHit[],
   ) => void;
-  taskRequestFocus: RefObject<boolean>;
-  setTaskCreateRequest: Dispatch<SetStateAction<TaskCreateRequest | null>>;
-  setTaskFocus: Dispatch<
-    SetStateAction<{ id: string; request: number } | null>
-  >;
-  noteTaskLinks: Record<string, string>;
-  setArea: (area: Area) => void;
 };
 
 // DESIGN-85 (UX-Review Nr. 37): the overview names the appointment in the
 // operator locale and timezone, like the rest of the administration.
 function overviewScheduleText(event: Detail['event']) {
-  if (!event.startsAt) return event.eventDate || 'Noch offen';
-  return new Intl.DateTimeFormat('de-DE', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: event.timeZone,
-  }).format(new Date(event.startsAt));
+  if (!event.startsAt)
+    return event.eventDate ? plainDateText(event.eventDate) : 'Noch offen';
+  const text = (instant: string, options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('de-DE', {
+      ...options,
+      timeZone: event.timeZone,
+    }).format(new Date(instant));
+  const full = { dateStyle: 'medium', timeStyle: 'short' } as const;
+  if (!event.endsAt) return text(event.startsAt, full);
+  // A party past midnight keeps the short form; only a longer booking names
+  // its last day.
+  const short =
+    Date.parse(event.endsAt) - Date.parse(event.startsAt) < 86_400_000;
+  return (
+    text(event.startsAt, full) +
+    // The times stay together; a narrow column breaks after the date.
+    '\u2060–\u2060' +
+    text(event.endsAt, short ? { timeStyle: 'short' } : full) +
+    '\u00a0Uhr'
+  );
 }
 function focusFieldByLabel(root: HTMLElement, label: string) {
   for (const field of Array.from(
@@ -122,7 +130,7 @@ function focusFieldByLabel(root: HTMLElement, label: string) {
 }
 
 // DESIGN-95 (UX-Review Nr. 47): the record's Überblick (overview column) -
-// the "Allgemein" card, the overview values, the status menu and the
+// the overview values, the status menu and the
 // logbook. The inquiry-save state and the note-task sequence counter are used
 // here only and moved with the region; the status save handlers and the
 // editor refs stay with EventDetails and arrive as props.
@@ -135,9 +143,7 @@ export function EventRecordOverview({
   states,
   csrfToken,
   hasRecordChanges,
-  onEdit,
   openOverviewField,
-  detailsPanel,
   primaryColumn,
   inline,
   detailsFormOpen,
@@ -170,17 +176,12 @@ export function EventRecordOverview({
   discardStatusDraftAndCorrectResources,
   metadataChanged,
   applyConfirmed,
-  taskRequestFocus,
-  setTaskCreateRequest,
-  setTaskFocus,
-  noteTaskLinks,
-  setArea,
+  attention,
+  wideRecord,
 }: EventRecordOverviewProps) {
   const [inquirySave, setInquirySave] = useState<
     'saving' | 'saved' | 'error' | undefined
   >();
-  const sourceSequence = useRef(0);
-  const activityPanel = useRef<HTMLDivElement>(null);
   // DESIGN-97: the overview's status menu - one quiet value opens every
   // choice; the toggle keeps focus when the menu closes on Escape.
   const statusToggleRef = useRef<HTMLButtonElement>(null);
@@ -213,53 +214,30 @@ export function EventRecordOverview({
       : choice.code === data.event.status;
   const currentStatusLabel =
     statusChoices.find(isCurrentChoice)?.label ?? data.event.status;
-  function time(value: string | null) {
-    return value
-      ? new Intl.DateTimeFormat('de-DE', {
-          dateStyle: 'medium',
-          timeStyle: 'short',
-          timeZone: data.event.timeZone,
-        }).format(new Date(value))
-      : 'Noch offen';
-  }
   return (
     <div className="event-detail-main">
       <div className="event-detail-overview">
         <div className="card-head">
-          <h4>Allgemein</h4>
+          <h4>Überblick</h4>
+          {/* DESIGN-98: one edit action; it opens every field at once. */}
           <button
             type="button"
-            className="icon-action tier-quiet-icon"
-            aria-label={`Stammdaten bearbeiten: ${data.event.name}`}
-            title="Event bearbeiten"
-            disabled={busy || loading}
-            onClick={() => {
-              if (
-                hasRecordChanges() &&
-                !window.confirm(
-                  'Bereich trotz ungespeicherter Eingaben verlassen? Laufende Speicherungen werden fortgesetzt.',
-                )
-              )
-                return;
-              onEdit(data.event);
-            }}
+            className="secondary-action"
+            aria-label={
+              detailsFormOpen
+                ? 'Alle Angaben schließen'
+                : 'Alle Angaben bearbeiten'
+            }
+            aria-expanded={detailsFormOpen}
+            onClick={() => setDetailsFormOpen((open) => !open)}
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
+            {detailsFormOpen ? 'Schließen' : 'Bearbeiten'}
           </button>
         </div>
         {/* DESIGN-85 (UX-Review Nr. 37): der Überblick zeigt die
            wesentlichen Werte; jeder Wert öffnet sein eigenes Feld. */}
         <section className="event-overview" aria-label="Überblick">
+          {wideRecord && attention}
           <dl>
             <div>
               <dt>Termin</dt>
@@ -368,84 +346,6 @@ export function EventRecordOverview({
               </dd>
             </div>
             <div>
-              <dt>Kunde</dt>
-              <dd>
-                {(() => {
-                  const contact = data.contacts.find(
-                    (item) => item.id === data.event.primaryContactId,
-                  );
-                  if (!contact) return 'Noch offen';
-                  const phone = contact.mobile || contact.phone;
-                  return (
-                    <>
-                      <button
-                        type="button"
-                        className="tertiary-action overview-value"
-                        onClick={() =>
-                          // The contact fields live in the aside
-                          // portal, always in reach; the click
-                          // focuses the primary contact search.
-                          (
-                            detailsPanel.current?.querySelector(
-                              'fieldset[aria-label="Hauptkontakt"] input',
-                            ) as HTMLElement | null
-                          )?.focus()
-                        }
-                      >
-                        {contact.name}
-                      </button>
-                      {phone && (
-                        <a href={`tel:${phone.replaceAll(/\s/g, '')}`}>
-                          {phone}
-                        </a>
-                      )}
-                      {contact.email && (
-                        <a href={`mailto:${contact.email}`}>{contact.email}</a>
-                      )}
-                    </>
-                  );
-                })()}
-              </dd>
-            </div>
-            <div>
-              <dt>Ort</dt>
-              <dd>
-                {(() => {
-                  // BKP013.1: the overview names the effective
-                  // place; a stored name behind an override never
-                  // surfaces here.
-                  const place = data.event.venueOverride
-                    ? (data.event.venue ?? '').trim()
-                    : (data.location?.name ?? '');
-                  if (!place) return 'Noch offen';
-                  return (
-                    <>
-                      <button
-                        type="button"
-                        className="tertiary-action overview-value"
-                        onClick={() =>
-                          openOverviewField((root) =>
-                            focusFieldByLabel(root, 'Gespeicherter Ort'),
-                          )
-                        }
-                      >
-                        {place}
-                      </button>
-                      <a
-                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                          place,
-                        )}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Navigation
-                      </a>
-                    </>
-                  );
-                })()}
-              </dd>
-            </div>
-            <div>
               <dt>Paket</dt>
               <dd>
                 <button
@@ -461,17 +361,24 @@ export function EventRecordOverview({
                 </button>
               </dd>
             </div>
+            <div>
+              <dt>Eventart</dt>
+              <dd>
+                <button
+                  type="button"
+                  className="tertiary-action overview-value"
+                  onClick={() =>
+                    openOverviewField((root) =>
+                      focusFieldByLabel(root, 'Eventart'),
+                    )
+                  }
+                >
+                  {data.eventType?.name ?? 'Noch offen'}
+                </button>
+              </dd>
+            </div>
           </dl>
-          <button
-            type="button"
-            className="secondary-action"
-            aria-expanded={detailsFormOpen}
-            onClick={() => setDetailsFormOpen((open) => !open)}
-          >
-            {detailsFormOpen
-              ? 'Alle Angaben schließen'
-              : 'Alle Angaben bearbeiten'}
-          </button>
+          {!wideRecord && attention}
         </section>
         {data.websiteInquiryAvailable && (
           <WebsiteInquiry
@@ -635,60 +542,6 @@ export function EventRecordOverview({
           onConfirmed={applyConfirmed}
         />
         <EventCustomFields eventId={data.event.id} csrfToken={csrfToken} />
-      </div>
-      <div className="event-detail-stack">
-        {/* UI-PARITY-02/04, QW3: dated notes and the logbook belong to
-    the details main column, like Bookitup's Notizen and Logbuch. */}
-        <EventNotes
-          eventId={data.event.id}
-          csrfToken={csrfToken}
-          onCreateTask={(request) => {
-            // DESIGN-58: the prefilled form lives in the task area.
-            taskRequestFocus.current = true;
-            setTaskCreateRequest({ id: Date.now(), ...request });
-            setArea('tasks');
-          }}
-          taskLinks={noteTaskLinks}
-          onOpenTask={(taskId) => {
-            taskRequestFocus.current = true;
-            setArea('tasks');
-            setTaskFocus({
-              id: taskId,
-              request: ++sourceSequence.current,
-            });
-          }}
-        />
-        <div
-          className="event-detail-section"
-          role="region"
-          aria-labelledby="event-panel-activity"
-          tabIndex={-1}
-          ref={activityPanel}
-        >
-          <h4 id="event-panel-activity">Logbuch</h4>
-          {!data.activities.length && <p>Noch keine Aktivitäten.</p>}
-          {/* UI-PARITY-05: a timeline like Bookitup's logbook - the
-          newest entry first, what happened above when it did. */}
-          <ol className="event-logbook">
-            {[...data.activities].reverse().map((activity) => (
-              <li
-                key={activity.id}
-                data-kind={activity.kind}
-                data-status={activity.nextStatus ?? undefined}
-              >
-                <span>
-                  {activity.description}
-                  {activity.eventVersion === null
-                    ? ' (Historischer Eintrag; frühere Details unbekannt)'
-                    : ''}
-                </span>
-                <time dateTime={activity.occurredAt}>
-                  {time(activity.occurredAt)}
-                </time>
-              </li>
-            ))}
-          </ol>
-        </div>
       </div>
     </div>
   );

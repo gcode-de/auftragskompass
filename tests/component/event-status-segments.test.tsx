@@ -87,7 +87,6 @@ test('a consequence-free change saves with one click and no save button', async 
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -109,7 +108,6 @@ test('a consequential change confirms and cancelling keeps the old status', asyn
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -181,7 +179,6 @@ test('an event without its own state marks the first state of its base', async (
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -208,7 +205,6 @@ test('the saved state shows at the field', async () => {
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -231,7 +227,6 @@ test('Escape closes the status menu and refocuses the toggle', async () => {
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );

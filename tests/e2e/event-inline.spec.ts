@@ -3,11 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { openEventForm } from '../helpers/open-event-form.js';
 
 async function openContactEditor(page: Page) {
-  const aside = page.locator('.event-aside');
-  await expect(aside).toBeAttached();
-  const toggle = aside.locator(':scope > summary');
-  if (await toggle.isVisible()) await toggle.click();
-  const contact = aside.locator('.event-aside-contact');
+  const contact = page.locator('.event-aside-contact');
   await contact.getByText('Kontakte bearbeiten', { exact: true }).click();
   return contact;
 }

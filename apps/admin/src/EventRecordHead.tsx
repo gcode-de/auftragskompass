@@ -6,7 +6,6 @@ import {
   menuRendered,
   menuToggleProps,
 } from './popover-menu.js';
-import { eventOpenPoints, type OpenPoint } from './event-next-action.js';
 import { stateLabel, type EventState } from './EventStatesPanel.js';
 import type { EventRow } from './EventPanel.js';
 import type { Area, Detail } from './event-record-types.js';
@@ -14,14 +13,12 @@ import type { Area, Detail } from './event-record-types.js';
 type EventRecordHeadProps = {
   data: Detail;
   schedule: string;
-  place: string;
   cancellationReason: string | undefined;
   statuses: { code: string; label: string }[];
   states: EventState[];
   visibleAreas: { value: Area; label: string; icon: string }[];
   area: Area;
   setArea: (area: Area) => void;
-  openPoint: (point: OpenPoint) => void;
   onDuplicate: ((event: EventRow) => void) | undefined;
   hasRecordChanges: () => boolean;
   busy: boolean;
@@ -37,14 +34,12 @@ type EventRecordHeadProps = {
 export function EventRecordHead({
   data,
   schedule,
-  place,
   cancellationReason,
   statuses,
   states,
   visibleAreas,
   area,
   setArea,
-  openPoint,
   onDuplicate,
   hasRecordChanges,
   busy,
@@ -53,7 +48,6 @@ export function EventRecordHead({
   removeEvent,
 }: EventRecordHeadProps) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const [priority, setPriority] = useState<string | null>(null);
   // DESIGN-64 (Nr. 29): the removal confirmation is a dialog of its own that
   // names the affected event before anything is deleted.
   const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
@@ -97,76 +91,15 @@ export function EventRecordHead({
                 ?.label ??
               data.event.status}
           </span>
-          {data.eventType && (
-            <span className="event-record-type">{data.eventType.name}</span>
-          )}
           {cancellationReason && (
             <span className="event-record-reason">
               Grund: {cancellationReason}
             </span>
           )}
-          <span className="event-record-place">{place || 'Ort offen'}</span>
           {(data.event.source ?? '').startsWith('Website:') && (
             <span className="event-source-quiet">Website</span>
           )}
         </p>
-        {(() => {
-          const points = eventOpenPoints(data.event, data.openTasks);
-          if (!points.length)
-            return data.event.resources?.conflict ? (
-              <p role="status">
-                Ressourcenkonflikt erfasst. Bitte Ressourcen prüfen.
-              </p>
-            ) : null;
-          // Conflicts remain first even when a different point is preferred.
-          const preferred = points.find((point) => point.key === priority);
-          const first =
-            points[0]!.key === 'conflict'
-              ? points[0]!
-              : (preferred ?? points[0]!);
-          return (
-            <div className="event-next-action">
-              <div className="event-next-primary">
-                <button
-                  type="button"
-                  className="secondary-action"
-                  onClick={() => openPoint(first)}
-                >
-                  {first.label}
-                </button>
-                <small>{first.reason}</small>
-              </div>
-              {points.length > 1 && (
-                <details>
-                  <summary>Offene Punkte ({points.length})</summary>
-                  <ul>
-                    {points.map((point) => (
-                      <li key={point.key}>
-                        <button
-                          type="button"
-                          className="tertiary-action"
-                          onClick={() => openPoint(point)}
-                        >
-                          {point.label}
-                        </button>
-                        <small>{point.reason}</small>
-                        {point.key !== 'conflict' && point.key !== priority && (
-                          <button
-                            type="button"
-                            className="tertiary-action"
-                            onClick={() => setPriority(point.key)}
-                          >
-                            Priorisieren
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-            </div>
-          );
-        })()}
       </header>
       <nav className="record-navigation" aria-label="Bereiche des Events">
         {visibleAreas.map((entry) => (

@@ -773,7 +773,6 @@ test('event details keep status save primary and quiet the rest', async () => {
       id="synthetic"
       csrfToken="csrf"
       onChanged={vi.fn()}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );

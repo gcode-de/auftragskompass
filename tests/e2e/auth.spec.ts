@@ -5069,11 +5069,12 @@ async function signInScenario(
       });
       await expect(areaBar.getByRole('button')).toHaveCount(6);
       expect((await areaBar.boundingBox())!.height).toBeLessThan(100);
-      const aside = narrowRecord.locator('details.event-aside');
-      await expect(aside).not.toHaveAttribute('open', '');
-      await aside.locator(':scope > summary').click();
+      // DESIGN-98: contact and place need no disclosure; the rest folds.
       await expect(
-        aside.getByRole('heading', { name: 'Ort / Adresse' }),
+        narrowRecord.locator('details.event-aside-rest'),
+      ).not.toHaveAttribute('open', '');
+      await expect(
+        narrowRecord.getByRole('heading', { name: 'Ort', exact: true }),
       ).toBeVisible();
       await narrowRecord
         .getByRole('button', { name: 'Dateien', exact: true })
@@ -5136,7 +5137,10 @@ async function signInScenario(
       )
     ).rows[0]!;
     expect(storedEvent.contactId).toBeTruthy();
-    const locationCard = record.getByRole('region', { name: 'Ort / Adresse' });
+    const locationCard = record.getByRole('region', {
+      name: 'Ort',
+      exact: true,
+    });
     await locationCard
       .getByRole('button', { name: 'Location anlegen' })
       .click();
@@ -6355,9 +6359,9 @@ async function signInScenario(
         .click();
       await expect(dispositionStart).toHaveValue('option');
       // BKP013.1: the documents sit in Dateien, the head stays visible there,
-      // and the narrow frame keeps contact and place behind one disclosure.
+      // and the narrow frame keeps the rarer cards behind one disclosure.
       await expect(
-        currentRecord.locator('details.event-aside'),
+        currentRecord.locator('details.event-aside-rest'),
       ).not.toHaveAttribute('open', '');
       await currentRecord
         .getByRole('button', { name: 'Dateien', exact: true })
@@ -7209,9 +7213,14 @@ async function signInScenario(
         [config.tenantId, recovered.eventId],
       )
     ).rows[0]!;
-    await websiteRecord
+    // DESIGN-98: the full editor opens from the row, not from the record.
+    await websiteRecord.getByRole('button', { name: 'Zurück' }).click();
+    await page
+      .getByLabel('Weitere Aktionen: Fictional Website Browser')
+      .click();
+    await page
       .getByRole('button', {
-        name: 'Stammdaten bearbeiten: Fictional Website Browser',
+        name: 'Event bearbeiten: Fictional Website Browser',
       })
       .click();
     // BKP012.2: the main contact is picked through the same search the create

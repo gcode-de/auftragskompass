@@ -2432,28 +2432,6 @@ export function EventPanel({
                               deferRecordList();
                             }}
                             onDuplicate={duplicateEvent}
-                            onEdit={(event) => {
-                              setCreating(false);
-                              setCreateInitial(null);
-                              // A new editing context always starts on the event.
-                              setView('event');
-                              setVenue(
-                                initialVenueText(
-                                  event,
-                                  locations.find(
-                                    (choice) => choice.id === event.locationId,
-                                  ),
-                                ),
-                              );
-                              setVenueEdited(false);
-                              setDraft(event);
-                              setEditing(true);
-                              detailIdRef.current = null;
-                              openGroup.current = null;
-                              setDetailId(null);
-                              window.history.replaceState(null, '', '#events');
-                              flushRecordList();
-                            }}
                             onClose={() => {
                               detailIdRef.current = null;
                               openGroup.current = null;

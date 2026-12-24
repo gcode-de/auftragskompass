@@ -180,7 +180,7 @@ test('the sidebar names the active file, its pending release and the history', a
 
   // A narrow width keeps the trail reachable without sideways scrolling.
   await page.setViewportSize({ width: 390, height: 844 });
-  const aside = page.locator('.event-aside');
+  const aside = page.locator('.event-aside-rest');
   const toggle = aside.locator(':scope > summary');
   if (await toggle.isVisible()) await toggle.click();
   await expect(section.getByText('Version 2')).toBeVisible();

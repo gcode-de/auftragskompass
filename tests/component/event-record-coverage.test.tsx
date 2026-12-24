@@ -87,7 +87,6 @@ function renderDetails(extra?: Record<string, unknown>) {
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn().mockResolvedValue(undefined)}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
       {...extra}
     />,
@@ -159,34 +158,9 @@ test('the aside shows an address attribution below the location', async () => {
   ).toBeTruthy();
 });
 
-// The overview edit button guards unsaved input with a confirmation; declining
-// keeps the draft and the operator in the record, confirming hands the row to
-// the editor.
-test('the overview edit button keeps unsaved input until leaving is confirmed', async () => {
-  stubDetail({});
-  const onEdit = vi.fn();
-  renderDetails({ onEdit });
-  await screen.findByRole('heading', { name: 'Synthetic coverage event' });
-  fireEvent.change(screen.getByLabelText('Eventname'), {
-    target: { value: 'Fictional draft' },
-  });
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-  const editButton = screen.getByRole('button', {
-    name: 'Stammdaten bearbeiten: Synthetic coverage event',
-  });
-  fireEvent.click(editButton);
-  expect(onEdit).not.toHaveBeenCalled();
-  confirm.mockReturnValue(true);
-  fireEvent.click(editButton);
-  expect(onEdit).toHaveBeenCalledOnce();
-  expect(onEdit).toHaveBeenCalledWith(
-    expect.objectContaining({ id: 'synthetic-event', status: 'inquiry' }),
-  );
-});
-
-// An override that cleared the venue leaves the overview place open instead of
+// An override that cleared the venue leaves the place open instead of
 // showing the stored location name behind it.
-test('the overview place stays open when an override cleared the venue', async () => {
+test('the place stays open when an override cleared the venue', async () => {
   stubDetail({
     event: {
       ...event,
@@ -197,9 +171,11 @@ test('the overview place stays open when an override cleared the venue', async (
   });
   renderDetails();
   await screen.findByRole('heading', { name: 'Synthetic coverage event' });
-  const place = screen.getByText('Ort', { selector: 'dt' }).closest('div')!;
-  expect(within(place).getByText('Noch offen')).toBeTruthy();
-  expect(within(place).queryByRole('link', { name: 'Navigation' })).toBeNull();
+  const place = screen.getByRole('region', { name: 'Ort' });
+  expect(
+    within(place).getByText('Kein Veranstaltungsort hinterlegt.'),
+  ).toBeTruthy();
+  expect(within(place).queryByRole('link')).toBeNull();
 });
 
 const inquiry = {

@@ -124,8 +124,8 @@ Stand: 23.12.2026. Ältere Chronik: `docs/changelog.md`.
 2. **Betreiber, Phase 2:** `AK_AVAILABILITY_WIDGET_URL` am API-Container setzen,
    Kennung, Domains und Anfrageseite speichern, auf einer Testseite prüfen,
    dann einbinden.
-3. **Phase 3:** DESIGN-99 bis 103 sind umgesetzt. DESIGN-98 (Eventakte) wartet
-   auf die Freigabe des Mockups und wird vorher nicht gebaut. **Phase 4** (E-Rechnung) folgt mit den Freigaben laut Auftrag.
+3. **Phase 3** ist umgesetzt, einschließlich der Eventakte nach dem
+   freigegebenen Mockup (DESIGN-98). **Phase 4** (E-Rechnung) folgt mit den Freigaben laut Auftrag.
 
 ## Arbeitshinweise
 
