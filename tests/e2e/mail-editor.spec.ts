@@ -66,7 +66,8 @@ async function checkWritingSpace(dialog: import('@playwright/test').Locator) {
   const tools = (await dialog.getByLabel('Aus Vorlage').boundingBox())!;
   expect(body.y + 150).toBeLessThanOrEqual(area.y + area.height);
   expect(body.height).toBeGreaterThanOrEqual(150);
-  expect(tools.y).toBeGreaterThanOrEqual(body.y + body.height);
+  // DESIGN-103: the template fills the text, so it comes first.
+  expect(tools.y + tools.height).toBeLessThanOrEqual(body.y);
 }
 
 test('the document mail is composed, previewed and ordered in Chromium', async ({
@@ -585,6 +586,7 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
     );
 
     // QW5: a send time turns the action into planning; clearing it sends now.
+    await dialog.getByText('Weitere Optionen', { exact: true }).click();
     const sendAt = dialog.getByLabel('Senden am (optional)');
     await sendAt.fill('2031-01-15T09:30');
     await expect(
@@ -597,6 +599,9 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
     await dialog.screenshot({
       path: 'tests/test-results/mail-send-later-1280-light.png',
     });
+    // DESIGN-103: an address stays on one line where there is room for it.
+    const recipient = dialog.locator('.mail-send-summary dd').first();
+    expect((await recipient.boundingBox())!.height).toBeLessThan(32);
     await sendAt.fill('');
     // Send: one durable order, resolved and sanitized on the server.
     await dialog.getByRole('button', { name: 'Senden' }).click();
@@ -655,7 +660,7 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
       "UPDATE mail_messages SET send_state='failed' WHERE tenant_id=$1",
       [tenantId],
     );
-    await mails.getByRole('button', { name: 'Mails aktualisieren' }).click();
+    // DESIGN-99: the open list follows a mail under way by itself.
     await expect(mailRow.getByText('Nicht gesendet')).toBeVisible();
     await expect(
       mailRow.getByText('Ein Anhang war beim Versand nicht lesbar', {

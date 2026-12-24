@@ -24,7 +24,7 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: `pnpm --filter @auftragskompass/widget build && pnpm --filter @auftragskompass/admin build && pnpm --filter @auftragskompass/admin preview --host 127.0.0.1 --port ${e2ePort} --strictPort`,
+    command: `pnpm --filter @auftragskompass/widget build && pnpm --filter @auftragskompass/availability-widget build && pnpm --filter @auftragskompass/admin build && pnpm --filter @auftragskompass/admin preview --host 127.0.0.1 --port ${e2ePort} --strictPort`,
     url: e2eOrigin,
     reuseExistingServer: false,
   },

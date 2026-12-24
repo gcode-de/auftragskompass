@@ -453,3 +453,38 @@ export {
   FeatureSettingsError,
   type FeatureSettings,
 } from './feature-settings.js';
+export {
+  availabilityRules,
+  availabilitySettings,
+  availabilitySettingsDrafts,
+  availabilitySnapshot,
+  projectAvailability,
+  registerAvailabilityRoutes,
+  AvailabilitySettingsError,
+  type AvailabilityLevel,
+  type AvailabilityReservationRow,
+  type AvailabilityResourceRow,
+  type AvailabilityRule,
+  type AvailabilitySettings,
+  type AvailabilitySnapshot,
+} from './availability.js';
+export {
+  availabilityPushRetryDelaySeconds,
+  deliverAvailabilityPush,
+  enqueueAvailabilityPush,
+} from './availability-outbox.js';
+export {
+  availabilityWidgetLevels,
+  availabilityWidgetSettings,
+  availabilityWidgetSettingsDrafts,
+  availabilityWidgetEmbedFromEnv,
+  availabilityWidgetPublication,
+  isAvailabilityWidgetPublication,
+  registerAvailabilityWidgetRoutes,
+  AvailabilityWidgetSettingsError,
+  type AvailabilityWidgetEmbed,
+  type AvailabilityWidgetLevel,
+  type AvailabilityWidgetPublication,
+  type AvailabilityWidgetSettings,
+  type AvailabilityWidgetSettingsRow,
+} from './availability-widget.js';

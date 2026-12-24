@@ -230,7 +230,7 @@ Ein eigener Anwendungskopf mit Marken-Hero existiert nicht mehr; die Seitenleist
 
 **Mailformatierung (DESIGN-18)** Bis 30 rem Fensterbreite bleiben Fett, Kursiv, Unterstreichen und „Weitere Formatierungen“ in einer Zeile. Weitere Werkzeuge lassen sich einblenden. Escape schließt zuerst das Platzhaltermenü, dann die erweiterten Werkzeuge. Der Fokus kehrt zur jeweiligen Schaltfläche zurück. Oberhalb von 30 rem sind alle Werkzeuge direkt sichtbar.
 
-**Kontakt und Ort (DESIGN-19)** Unter 64 rem springt eine Aktion neben „Zurück“ direkt zur geöffneten Kontaktgruppe der Eventdetails. Der Fokus liegt auf der Überschrift zum Ein- und Ausklappen, direkt unter der Kopfleiste. Telefon, E-Mail und Anschrift bleiben in der vorhandenen Akte. Der Sprung verändert weder den URL-Verlauf noch den aktiven Bereich.
+**Eventakte (DESIGN-98)** Jede Angabe steht einmal: Der Überblick nennt Termin, Status, Paket und Eventart, Kontakt und Ort haben eigene Karten. Eine Aktion „Bearbeiten“ öffnet alle Felder an Ort und Stelle. Nächster Schritt und offener Betrag stehen ab 64 rem als zwei flache Kästen über den Angaben, darunter als eine schmale Zeile unter ihnen. Unter 64 rem folgen auf den Überblick Kontakt (mit „Anrufen“ und „Mail schreiben“) und Ort (mit „Navigation starten“) ohne Aufklappen; nur Drucklayout, Mappe und Portal liegen hinter „Mappe und Portal“. Diese Regel geht älteren Beschreibungen der Eventdetails in diesem Dokument vor.
 
 **Entwurf per Tastatur (DESIGN-20)** In den Formularfeldern speichert Strg+S oder ⌘S gültige Änderungen. Die Speichertasten geben den Kurzbefehl als Titel und über aria-keyshortcuts an. Eine kurze Bestätigung erscheint auch mitten in langen Entwürfen. Wenn die Eingabe während des Speicherns den Fokus verliert, erhält sie ihn ohne Scrollen zurück, sofern der Nutzer kein anderes Element gewählt hat.
 
@@ -1338,3 +1338,15 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   Empfänger, Betreff, Inhalt und Anhänge. Bei unklarer Zustellung führt
   „In Gesendet prüfen“ zum Gesendet-Ordner. Empfänger, Betreff und Zeitpunkt
   sind im Mailprogramm abzugleichen. Die Prüfung löst keinen Versand aus.
+
+- **DESIGN-58 · Widget-Einstellungen (C032.1):** Unter `#settings-availability`
+  folgen die Widget-Einstellungen den Verfügbarkeitsregeln als eigener
+  Abschnitt mit Live-Vorschau. Das Formular bleibt einspaltig; ab 60 rem steht
+  die Vorschau daneben. Die Vorschau spiegelt bewusst die Token des
+  Widget-Bundles - eigene Hell-/Dunkel-Paare, die 13%-Farbmischung je
+  Anzeigestufe, 4px-Swatch-Radius und 0.9375rem-Grundschrift -, weil sie den
+  Kalender auf der Website zeigt und nicht in der Verwaltung; diese Werte sind
+  eine dokumentierte Ausnahme und keine drift. Die Widget-Kennung ist
+  öffentlich und widerrufbar; die „Keine“-Schalter heben eine Konfigurationsfarbe
+  wieder auf die Theme-Farben zurück. Jede Anzeigestufe braucht einen Text,
+  erst dann steht Speichern zur Verfügung.

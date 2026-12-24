@@ -677,12 +677,15 @@ test('opening, closing and editing a record returns to the correct list and edit
   await vi.waitFor(() => expect(document.activeElement).toBe(open));
   fireEvent.click(open);
   await screen.findByRole('heading', { name: 'Synthetic event' });
-  const detailEdit = screen.getByRole('button', {
-    name: 'Stammdaten bearbeiten: Synthetic event',
-  });
-  expect(detailEdit.getAttribute('title')).toBe('Event bearbeiten');
-  expect(detailEdit.textContent).toBe('');
-  fireEvent.click(detailEdit);
+  // DESIGN-98: the record edits in place; the full editor opens from the row.
+  expect(
+    screen.queryByRole('button', { name: /Stammdaten bearbeiten/ }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
+  await openRowMenu('Synthetic event');
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Event bearbeiten: Synthetic event' }),
+  );
   expect(screen.queryByRole('heading', { name: 'Synthetic event' })).toBeNull();
   expect(screen.getByLabelText('Eventname').closest('details')!.open).toBe(
     true,
@@ -2871,9 +2874,11 @@ test('the event list carries website options with a quiet origin label and no ex
   ).toBeTruthy();
   expect(within(card).getByText('Kontakt noch offen.')).toBeTruthy();
   // Later assignment is the normal deliberate edit and keeps status/version.
+  fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
+  await openRowMenu('Fictional website option');
   fireEvent.click(
-    within(card).getByRole('button', {
-      name: 'Stammdaten bearbeiten: Fictional website option',
+    screen.getByRole('button', {
+      name: 'Event bearbeiten: Fictional website option',
     }),
   );
   // BKP012.2: the later assignment is a deliberate search, not a list choice.

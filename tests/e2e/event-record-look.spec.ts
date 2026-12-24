@@ -258,15 +258,12 @@ test('the event record reads like Bookitup in both themes', async ({
   await expect(
     record.getByRole('button', { name: /Status des Events/ }),
   ).toBeVisible();
+  // DESIGN-98: notes and logbook follow the facts in the same column.
   const notes = (await record.locator('.event-detail-stack').boundingBox())!;
-  expect(notes.x).toBeCloseTo(aside!.x, 0);
-  expect(notes.y).toBeGreaterThanOrEqual(aside!.y + aside!.height);
-  expect(notes.y).toBeLessThan(fields!.y + fields!.height);
+  expect(notes.x).toBeCloseTo(fields!.x, 0);
+  expect(notes.y).toBeGreaterThanOrEqual(fields!.y + fields!.height);
   const contact = record.locator('.event-aside-contact');
-  expect(
-    await contact.evaluate((el) => getComputedStyle(el).boxShadow),
-  ).not.toBe('none');
-  await expect(record.getByText('Kontakt und Ort')).toBeHidden();
+  await expect(record.getByText('Mappe und Portal')).toBeHidden();
   // Logbook markers: creation in the accent, a change to booked in green.
   const marker = (index: number) =>
     record
@@ -362,8 +359,7 @@ test('the location dialog is keyboard-accessible in both themes and widths', asy
   await openRecord(page);
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    const aside = page.locator('details.event-aside');
-    if (width === 390) await aside.locator(':scope > summary').click();
+    const aside = page.locator('.event-detail-aside');
     for (const theme of ['light', 'dark']) {
       if ((await page.locator('html').getAttribute('data-theme')) !== theme)
         await page.getByRole('button', { name: /modus aktivieren/i }).click();
@@ -496,8 +492,7 @@ test('company and location suggestions prefill editable addresses in Chromium', 
   );
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    const aside = page.locator('details.event-aside');
-    if (width === 390) await aside.locator(':scope > summary').click();
+    const aside = page.locator('.event-detail-aside');
     for (const theme of ['light', 'dark']) {
       if ((await page.locator('html').getAttribute('data-theme')) !== theme)
         await page.getByRole('button', { name: /modus aktivieren/i }).click();
@@ -603,8 +598,7 @@ test.describe('mobile event record with touch input', () => {
     await page.route('**/api/v1/address-suggestions', (route) =>
       route.fulfill({ json: [suggestion] }),
     );
-    const aside = page.locator('details.event-aside');
-    await aside.locator(':scope > summary').tap();
+    const aside = page.locator('.event-detail-aside');
     await aside.getByRole('button', { name: 'Location anlegen' }).tap();
     const location = page.getByRole('dialog', { name: 'Location anlegen' });
     const name = location.getByLabel('Name', { exact: true });
@@ -722,7 +716,7 @@ test('the list clears old deep links and opens the top of a simpler mobile event
     ).toBeVisible();
     const overview = record.locator('.event-detail-overview');
     for (const action of await overview
-      .locator('button:not(.overview-value):not(.event-status-toggle)')
+      .locator('button:not(.overview-value):not(.event-status-toggle):visible')
       .all()) {
       const box = (await action.boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(44);
@@ -787,8 +781,7 @@ test('the list clears old deep links and opens the top of a simpler mobile event
   );
   await page.keyboard.press('Escape');
 
-  const aside = record.locator('details.event-aside');
-  await aside.locator(':scope > summary').click();
+  const aside = record.locator('.event-detail-aside');
   await aside.getByText('Kontakte bearbeiten', { exact: true }).click();
   await expect(aside.getByLabel('Hauptkontakt suchen')).toBeVisible();
   await expect(aside.getByLabel('Weitere Kontakte suchen')).toBeVisible();
@@ -1048,55 +1041,64 @@ test('mobile event fields stay clear of both fixed bars when tabbing', async ({
   }
 });
 
-test('mobile contact shortcut opens the existing panel and puts the phone in reach', async ({
+test('a phone reads facts, contact and place first and covers no action', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 700 });
+  await page.setViewportSize({ width: 390, height: 844 });
   await openRecord(page);
   const record = page.getByRole('region', { name: 'Event-Details' });
-  const shortcut = record.getByRole('button', {
-    name: 'Kontakt und Ort anzeigen',
-  });
-  const section = record.locator('details.event-aside');
-  const summary = section.locator(':scope > summary');
-  const phone = section.getByRole('link', { name: '+49 30 000000' });
-  const url = page.url();
+  const phone = record.getByRole('link', { name: /Anrufen/ });
+  const navigation = record.getByRole('link', { name: 'Navigation starten' });
+  const dock = record.locator('.record-navigation');
   for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 700 });
+    await page.setViewportSize({ width, height: 844 });
     if (width === 320)
       await page
         .getByRole('button', { name: 'Dunkelmodus aktivieren' })
         .click();
     await page.evaluate(() => window.scrollTo(0, 0));
-    await expect(summary).not.toBeInViewport();
-    await page.screenshot({
-      path: test.info().outputPath(`contact-start-${width}.png`),
-    });
-    await expect(shortcut).toBeInViewport({ ratio: 1, timeout: 1400 });
-    expect((await shortcut.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await shortcut.press('Enter');
-    await expect(summary).toBeFocused();
-    const bar = (await page.locator('.workspace-toolbar').boundingBox())!;
-    const start = (await summary.boundingBox())!.y;
-    expect(start).toBeGreaterThanOrEqual(bar.y + bar.height);
-    expect(start).toBeLessThanOrEqual(bar.y + bar.height + 32);
+    const tops = [];
+    for (const selector of [
+      '.event-detail-overview',
+      '.event-aside-contact',
+      '.event-aside-location',
+      '.event-detail-stack',
+    ])
+      tops.push((await record.locator(selector).boundingBox())!.y);
+    expect(tops).toEqual([...tops].sort((a, b) => a - b));
+    // The call button is in reach without scrolling, clear of the bottom bar.
     await expect(phone).toHaveAttribute('href', 'tel:+4930000000');
-    await expect(phone).toBeInViewport({ ratio: 1 });
-    await expect(page).toHaveURL(url);
-    const dock = record.locator('.record-navigation');
-    const box = (await phone.boundingBox())!;
-    expect(box.y + box.height).toBeLessThanOrEqual(
+    const call = (await phone.boundingBox())!;
+    expect(call.height).toBeGreaterThanOrEqual(44);
+    if (width === 390)
+      expect(call.y + call.height).toBeLessThanOrEqual(
+        (await dock.boundingBox())!.y,
+      );
+    await navigation.scrollIntoViewIfNeeded();
+    expect((await navigation.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // At the very end the last action still stands above the bar.
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const last = (await record
+      .locator('.event-record-menu .row-menu-toggle')
+      .boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual(
       (await dock.boundingBox())!.y,
     );
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+          .analyze()
+      ).violations,
+    ).toEqual([]);
     await page.screenshot({
-      path: test.info().outputPath(`contact-open-${width}.png`),
+      path: test.info().outputPath(`record-phone-${width}.png`),
+      fullPage: true,
     });
-    await summary.press('Enter');
-    await expect(phone).toBeHidden();
   }
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(shortcut).toBeHidden();
-  await expect(phone).toBeVisible();
 });
 
 test('website inquiry and booking controls share the full working width', async ({

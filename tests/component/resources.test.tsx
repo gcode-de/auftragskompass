@@ -176,8 +176,8 @@ test('the resource page starts with the compact toolbar and the list, without an
     within(blocks).queryByRole('button', { name: 'Zeitraum sperren' }),
   ).toBeNull();
   expect(
-    within(blocks).getByRole('button', { name: 'Sperren aktualisieren' }),
-  ).toBeTruthy();
+    within(blocks).queryByRole('button', { name: 'Sperren aktualisieren' }),
+  ).toBeNull();
 });
 
 test('mobile filters disclose without losing selected criteria', async () => {

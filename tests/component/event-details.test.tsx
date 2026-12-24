@@ -153,7 +153,6 @@ test('keeps a removed historical contact readable without a dead record link', a
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn().mockResolvedValue(undefined)}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -201,7 +200,6 @@ test('the event contact shows (Du) or (Sie) after its name', async () => {
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn().mockResolvedValue(undefined)}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -265,7 +263,6 @@ test('an event contact is edited from its menu and the file reloads after saving
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn().mockResolvedValue(undefined)}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -340,7 +337,6 @@ test('cancelling an event saves the chosen reason and shows it in the head', asy
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn().mockResolvedValue(undefined)}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -424,7 +420,6 @@ test('a stored archived reason stays selectable and an unknown list reads as non
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn()}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -465,7 +460,6 @@ test('a stored archived reason stays selectable and an unknown list reads as non
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn()}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -488,7 +482,6 @@ test('a stored archived reason stays selectable and an unknown list reads as non
 test('event details collect contacts, venue, notes and activities and save status with current version', async () => {
   const freshDetail = structuredClone(detail);
   const changed = vi.fn().mockResolvedValue(undefined),
-    edit = vi.fn(),
     close = vi.fn();
   const fetcher = vi.fn(async (_url: string, options?: RequestInit) => {
     if (options) {
@@ -505,7 +498,6 @@ test('event details collect contacts, venue, notes and activities and save statu
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={changed}
-      onEdit={edit}
       onClose={close}
     />,
   );
@@ -548,13 +540,16 @@ test('event details collect contacts, venue, notes and activities and save statu
       String(fetcher.mock.calls.find(([, options]) => options)?.[1]?.body),
     ),
   ).toMatchObject({ status: 'booked', version: 1 });
+  // DESIGN-98: one edit action that opens the fields in place.
   const editButton = screen.getByRole('button', {
-    name: 'Stammdaten bearbeiten: Synthetic detail event',
+    name: 'Alle Angaben bearbeiten',
   });
-  expect(editButton.getAttribute('title')).toBe('Event bearbeiten');
-  expect(editButton.textContent).toBe('');
+  expect(editButton.textContent).toBe('Bearbeiten');
+  expect(
+    screen.queryByRole('button', { name: /Stammdaten bearbeiten/ }),
+  ).toBeNull();
   fireEvent.click(editButton);
-  expect(edit).toHaveBeenCalledWith(expect.objectContaining({ version: 2 }));
+  expect(editButton.textContent).toBe('Schließen');
   fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
   expect(close).toHaveBeenCalledOnce();
 });
@@ -581,7 +576,6 @@ test('a resource rejection keeps a status draft retryable without a server reloa
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -669,7 +663,6 @@ test('a rejected booking can discard only its status draft, correct resources, a
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
       onRecordDirtyChange={dirty}
     />,
@@ -759,7 +752,6 @@ test('event detail errors preserve loaded data and allow retries', async () => {
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -804,7 +796,6 @@ test('event detail errors preserve loaded data and allow retries', async () => {
       id="missing"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -840,7 +831,6 @@ test.each([
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -907,7 +897,6 @@ test('a confirmed status save is reported even when the reload fails and can be 
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={changed}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -1009,7 +998,6 @@ test('a retry keeps a dirty status selection until discarding it is confirmed', 
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={changed}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -1179,7 +1167,6 @@ test('a failed background detail load keeps the prior data and retries without a
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -1239,7 +1226,6 @@ test('dirty resource assignment values survive the automatic background refresh'
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -1337,7 +1323,6 @@ test('home links ask before discarding a dirty event detail and cancel keeps rou
         id="synthetic-event"
         csrfToken="csrf"
         onChanged={vi.fn()}
-        onEdit={vi.fn()}
         onClose={vi.fn()}
       />
     </>,
@@ -1391,7 +1376,6 @@ test('global search asks before leaving a dirty event detail', async () => {
         id="synthetic-event"
         csrfToken="csrf"
         onChanged={vi.fn()}
-        onEdit={vi.fn()}
         onClose={vi.fn()}
       />
     </>,
@@ -1457,20 +1441,23 @@ test('the details show only the effective place and keep it on a status save', a
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn()}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
   await screen.findByRole('heading', { name: 'Synthetic detail event' });
-  expect(screen.getByRole('heading', { name: 'Ort / Adresse' })).toBeTruthy();
-  // BKP013.1: the effective place is named in the Ort block and in the record
-  // head; the stored location name behind the override still never appears.
+  expect(screen.getByRole('heading', { name: 'Ort' })).toBeTruthy();
+  // BKP013.1: the effective place is named once, in the Ort card (DESIGN-98);
+  // the stored location name behind the override still never appears.
   expect(
     screen.getByText(/Fictional Terrace/, { selector: '.event-venue' }),
   ).toBeTruthy();
   expect(
-    screen.getByText(/Fictional Terrace/, { selector: '.event-record-place' }),
-  ).toBeTruthy();
+    decodeURIComponent(
+      screen
+        .getByRole('link', { name: 'Navigation starten' })
+        .getAttribute('href')!,
+    ),
+  ).toContain('Fictional Terrace, Nebeneingang');
   expect(screen.queryByText('Fictional venue')).toBeNull();
   // DESIGN-86: the segment saves on the click; the status choice carries
   // the stored venue override unchanged.
@@ -1505,7 +1492,6 @@ test('a deliberate clear shows no place at all in the details', async () => {
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn()}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -1529,7 +1515,6 @@ test('details name a date-only booking instead of inventing a start time', async
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -1545,7 +1530,6 @@ test('details name a date-only booking instead of inventing a start time', async
 });
 
 test('a contactless website option shows an open contact and its original request as escaped text', async () => {
-  const edit = vi.fn();
   const websiteOriginal = {
     formId: 'fotobox-bw-main',
     formVersion: 1,
@@ -1589,7 +1573,6 @@ test('a contactless website option shows an open contact and its original reques
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn()}
-      onEdit={edit}
       onClose={vi.fn()}
     />,
   );
@@ -1607,22 +1590,8 @@ test('a contactless website option shows an open contact and its original reques
   expect(fetcher).toHaveBeenCalledWith(
     '/api/v1/events/synthetic-event/website-inquiry',
   );
-  // Later assignment stays the normal, deliberate event edit.
-  fireEvent.click(
-    screen.getByRole('button', {
-      name: 'Stammdaten bearbeiten: Synthetic detail event',
-    }),
-  );
-  expect(edit).toHaveBeenCalledWith(
-    expect.objectContaining({
-      id: 'synthetic-event',
-      // The shared fixture keeps the version of its last confirmed save; the
-      // point here is that editing starts from the stored status and version.
-      version: contactless.event.version,
-      status: 'option',
-      primaryContactId: null,
-    }),
-  );
+  // Later assignment stays a deliberate step in the contact card.
+  expect(screen.getByText('Kontakte bearbeiten')).toBeTruthy();
 });
 
 test('metadata and status edits lock each other and adopt the confirmed version without a reload', async () => {
@@ -1640,7 +1609,6 @@ test('metadata and status edits lock each other and adopt the confirmed version 
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn()}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -1684,7 +1652,6 @@ test('an active schedule draft blocks status and resource mutations', async () =
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn()}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -1753,7 +1720,6 @@ test('resource draft locks metadata, and a confirmed resource version survives f
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn()}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -1810,7 +1776,6 @@ test.each(['malformed', 'conflict'])(
         id="synthetic-event"
         csrfToken="csrf"
         onChanged={async () => {}}
-        onEdit={() => {}}
         onClose={() => {}}
       />,
     );
@@ -1855,7 +1820,6 @@ test('status reconciliation keeps the lock when the returned server version is s
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -1899,7 +1863,6 @@ test('resource conflict reconciliation adopts the new version before another boo
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={changed}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -1959,7 +1922,6 @@ test.each([
         id="synthetic-event"
         csrfToken="csrf"
         onChanged={async () => {}}
-        onEdit={() => {}}
         onClose={() => {}}
       />,
     );
@@ -1998,7 +1960,6 @@ test('status reconciliation resets a draft even when the server version is uncha
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -2058,7 +2019,6 @@ test('resource reconciliation resets the selection when the server version is un
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -2107,7 +2067,6 @@ test('a failed generic reload cannot release an unresolved status conflict', asy
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -2151,7 +2110,6 @@ test('a failed generic reload cannot release an unresolved resource conflict', a
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -2197,7 +2155,6 @@ test('generic reload with a newer version preserves access to resource reconcili
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -2263,7 +2220,6 @@ test('a confirmed primary contact change updates the contact overview without a 
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -2336,7 +2292,6 @@ test('contact reconciliation displays the actual details from the adopted server
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={async () => {}}
-      onEdit={() => {}}
       onClose={() => {}}
     />,
   );
@@ -2382,7 +2337,6 @@ test('event actions stay compact and available in each section', async () => {
       csrfToken="synthetic"
       statuses={statuses}
       onChanged={async () => {}}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -2418,7 +2372,6 @@ test('the head names the event only and hides an empty event type', async () => 
       csrfToken="synthetic"
       statuses={statuses}
       onChanged={async () => {}}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -2438,7 +2391,6 @@ test('the head names the event only and hides an empty event type', async () => 
       csrfToken="synthetic"
       statuses={statuses}
       onChanged={async () => {}}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -2464,7 +2416,6 @@ test('duplicate and delete are only reachable through the record menu', async ()
       csrfToken="synthetic"
       statuses={statuses}
       onChanged={async () => {}}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
       onDuplicate={vi.fn()}
     />,
@@ -2500,7 +2451,6 @@ test('the record menu closes on Escape and on focus leaving', async () => {
       csrfToken="synthetic"
       statuses={statuses}
       onChanged={async () => {}}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
       onDuplicate={vi.fn()}
     />,
@@ -2537,7 +2487,6 @@ test('event area buttons use decorative icons without changing their names', asy
       csrfToken="synthetic"
       statuses={statuses}
       onChanged={async () => {}}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -2580,7 +2529,6 @@ test('event removal is confirmed, versioned and refuses unsaved drafts', async (
         csrfToken="synthetic-csrf"
         statuses={statuses}
         onChanged={async () => {}}
-        onEdit={vi.fn()}
         onClose={vi.fn()}
         onRemoved={onRemoved}
       />,
@@ -2645,7 +2593,6 @@ test('a missing event after a removal attempt keeps the record open for reconcil
       csrfToken="synthetic-csrf"
       statuses={statuses}
       onChanged={async () => {}}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
       onRemoved={onRemoved}
     />,
@@ -2686,7 +2633,6 @@ test.each(['server', 'malformed', 'offline'])(
         csrfToken="synthetic"
         statuses={statuses}
         onChanged={async () => {}}
-        onEdit={vi.fn()}
         onClose={vi.fn()}
         onRemoved={onRemoved}
       />,
@@ -2730,7 +2676,6 @@ test('the removal dialog names the event and its consequences before deleting', 
       csrfToken="synthetic-csrf"
       statuses={statuses}
       onChanged={async () => {}}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
       onRemoved={onRemoved}
     />,
@@ -2818,7 +2763,6 @@ test('the logbook shows the newest entry first with its date below', async () =>
       id="synthetic-event"
       csrfToken="synthetic"
       onChanged={vi.fn()}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -2895,7 +2839,6 @@ test('an own status is chosen by name, sends its base and shows with its emoji',
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn().mockResolvedValue(undefined)}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -2980,7 +2923,6 @@ for (const outcome of ['saved', 'conflict', 'dirty'] as const) {
         id={row.id}
         csrfToken="csrf"
         onChanged={vi.fn().mockResolvedValue(undefined)}
-        onEdit={vi.fn()}
         onClose={vi.fn()}
       />,
     );
@@ -3034,7 +2976,6 @@ test('shows one suggestion, prioritizes manually and opens the concrete contact 
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn().mockResolvedValue(undefined)}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -3075,7 +3016,6 @@ test('does not suggest actions for cancelled records', async () => {
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn().mockResolvedValue(undefined)}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -3154,7 +3094,8 @@ for (const outcome of ['success', 'failure'] as const) {
         /Offene Aufgaben konnten nicht aktualisiert werden/,
       );
       expect(
-        screen.getByRole('button', { name: 'Fiktive Rückfrage' }),
+        // The overview rests behind the task area.
+        screen.getByRole('button', { name: 'Fiktive Rückfrage', hidden: true }),
       ).toBeTruthy();
     }
     expect(primary).toBeNull();
@@ -3424,7 +3365,6 @@ test('returns from a receivable to the filtered document workspace', async () =>
         id="synthetic-event"
         csrfToken="csrf"
         onChanged={vi.fn().mockResolvedValue(undefined)}
-        onEdit={vi.fn()}
         onClose={vi.fn()}
       />,
     );
@@ -3773,7 +3713,6 @@ async function renderRecord() {
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn().mockResolvedValue(undefined)}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -3831,7 +3770,7 @@ test('DESIGN-88: a past booked event shows its folder with photos first', async 
   });
   await renderRecord();
   await waitCardHeadings('Auftragsordner', 'Kundenportal', 'Drucklayout');
-  const aside = document.querySelector('details.event-aside')!;
+  const aside = document.querySelector('.event-detail-aside')!;
   const headings = Array.from(aside.querySelectorAll('h4')).map((heading) =>
     heading.textContent?.trim(),
   );
@@ -3892,7 +3831,6 @@ async function renderRecordWithFeatures(features: Record<string, unknown>) {
         id="synthetic-event"
         csrfToken="csrf"
         onChanged={vi.fn().mockResolvedValue(undefined)}
-        onEdit={vi.fn()}
         onClose={vi.fn()}
       />
     </FeatureSettingsProvider>,

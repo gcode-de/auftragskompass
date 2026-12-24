@@ -22,6 +22,27 @@ export function mountInquiryForm(
     container = document.createElement('div'),
     sourceUrl = import.meta.url;
   let root: Root | undefined;
+  // AVAIL-08: the availability calendar finds the form by this mark, hands it
+  // the chosen day and scrolls here, whatever page both are embedded in.
+  let eventDate = '';
+  const takeDate = (event: Event) => {
+    const date: unknown = (event as CustomEvent<{ date?: unknown } | null>)
+      .detail?.date;
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    eventDate = date;
+    const field = container.querySelector<HTMLInputElement>(
+      'input[name="eventDate"]',
+    );
+    if (!field || field.readOnly) return;
+    field.value = date;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  host.addEventListener('ak-inquiry-date', takeDate);
+  host.dataset.akInquiryForm = formId;
+  if (!host.hasAttribute('tabindex')) host.tabIndex = -1;
+  // Room for a fixed page header above the form.
+  host.style.scrollMarginTop ||= '6rem';
   link.rel = 'stylesheet';
   link.href = new URL('inquiry-widget.css', sourceUrl).href;
   fallback.setAttribute('role', 'status');
@@ -47,6 +68,7 @@ export function mountInquiryForm(
           gatewayOrigin={gatewayOrigin}
           formId={formId}
           settings={settings}
+          eventDate={eventDate}
         />,
       );
     });
@@ -57,12 +79,15 @@ export function mountInquiryForm(
       'Das Formular konnte nicht geladen werden. Bitte öffnen Sie die Seite erneut.';
   };
   shadowRoot.append(link, fallback, container);
+  document.dispatchEvent(new CustomEvent('ak-inquiry-form'));
   return {
     unmount() {
       mounted = false;
       link.onload = null;
       link.onerror = null;
       root?.unmount();
+      host.removeEventListener('ak-inquiry-date', takeDate);
+      delete host.dataset.akInquiryForm;
       shadowRoot.replaceChildren();
     },
   };

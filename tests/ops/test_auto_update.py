@@ -30,6 +30,7 @@ class AutoUpdateTests(unittest.TestCase):
         self.paths = []
         self.run_branch = 'codex/local-runtime-ci'
         self.gateway = None
+        self.free = str(self.module.MINIMUM_FREE_BYTES)
 
     def api(self, path):
         self.paths.append(path)
@@ -89,6 +90,8 @@ class AutoUpdateTests(unittest.TestCase):
             return '\n'.join([core + ' healthy'] * 3 + [gateway + ' healthy'])
         if args[:3] == ['podman', 'image', 'inspect']:
             return 'sha256:' + 'c' * 64 + ' ' + self.new
+        if args[0] == 'df':
+            return 'Avail\n' + self.free
         if args[0] == 'cat':
             return 'Image=docker.io/fictional/old\nEnvironment=AK_BUILD_REVISION=' + self.old + '\n'
         return ''
@@ -114,6 +117,32 @@ class AutoUpdateTests(unittest.TestCase):
         self.assertTrue(any('update_checkpoint.py' in ' '.join(args) for args in self.events[:copy]))
         self.assertFalse((self.root / 'needs-attention').exists())
         self.assertEqual(json.loads((self.root / 'last-success.json').read_text())['revision'], self.new)
+
+    def test_low_or_unreadable_space_stops_before_the_first_pull(self):
+        for free, error in [(str(self.module.MINIMUM_FREE_BYTES - 1), self.module.InsufficientImageSpace),
+                            ('-', ValueError)]:
+            self.free = free
+            self.events.clear()
+            with self.subTest(free=free), self.assertRaises(error):
+                self.execute()
+            self.assertEqual([args[:2] for args in self.events],
+                             [['podman', 'inspect'], ['df', '--output=avail']])
+            self.assertFalse((self.root / 'needs-attention').exists())
+
+    def test_low_space_reports_its_own_safe_code(self):
+        config_file = self.root / 'operator.json'
+        config_file.write_text(json.dumps(self.config))
+        config_file.chmod(0o600)
+        output = io.StringIO()
+        with patch.object(self.module.sys, 'argv', ['auto_update.py', '--config', str(config_file)]), \
+                patch('builtins.open', return_value=contextlib.nullcontext(io.StringIO())), \
+                patch.object(self.module.os, 'umask'), \
+                patch.object(self.module.fcntl, 'flock'), \
+                patch.object(self.module, 'update', side_effect=self.module.InsufficientImageSpace('private detail')), \
+                contextlib.redirect_stderr(output):
+            with self.assertRaises(SystemExit):
+                self.module.main()
+        self.assertEqual(output.getvalue(), 'insufficient_image_space\n')
 
     def test_current_pending_failed_foreign_or_incomplete_run_never_pulls(self):
         for changes in [{'status': 'in_progress'}, {'conclusion': 'failure'},
@@ -271,6 +300,20 @@ class AutoUpdateTests(unittest.TestCase):
             self.assertEqual(self.module.update(self.configured('main')), 'updated')
         self.assertEqual(self.paths[0], 'git/ref/heads/main')
         self.assertTrue(any('branch=main' in path for path in self.paths))
+
+    def test_delivery_branch_configuration_is_allowed(self):
+        # The availability milestone delivers through codex/kompass-vereinfachen;
+        # the host updater may select exactly this branch (image allowlist).
+        self.run_branch = 'codex/kompass-vereinfachen'
+        with patch.object(self.module, 'github', side_effect=self.api), \
+                patch.object(self.module, 'remote', side_effect=self.remote), \
+                patch.object(self.module, 'copy_backup'):
+            self.assertEqual(
+                self.module.update(self.configured('codex/kompass-vereinfachen')),
+                'updated')
+        self.assertEqual(self.paths[0], 'git/ref/heads/codex/kompass-vereinfachen')
+        self.assertTrue(any('branch=codex%2Fkompass-vereinfachen' in path
+                            for path in self.paths))
 
     def test_lagging_gateway_is_brought_forward_with_a_current_core(self):
         self.gateway = 'd' * 40

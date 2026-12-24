@@ -14,8 +14,8 @@ des jeweils letzten Laufs. Der Rechner des Betreibers muss dafür nicht laufen.
 1. Öffentliche GitHub-API lesen: Nur der aktuelle Head des konfigurierten
    Zielbranches mit vollständig erfolgreichem Push-Lauf von `quality.yml` kommt
    infrage. Ohne `branch`-Schlüssel gilt unverändert `codex/local-runtime-ci`;
-   ausdrücklich freigegeben sind ausschließlich `main`, `codex/local-runtime-ci`
-   und `codex/ux-event-simplification`. Laufende/fehlgeschlagene Builds, Läufe einer
+   ausdrücklich freigegeben sind ausschließlich `main`, `codex/local-runtime-ci`,
+   `codex/ux-event-simplification` und `codex/kompass-vereinfachen`. Laufende/fehlgeschlagene Builds, Läufe einer
    anderen Branch und alte erfolgreiche Revisionen werden übersprungen; der Lauf
    muss zusätzlich exakt die abgefragte Branch und den abgefragten Head melden.
    Bei Netzwerk-/Rate-Limit-Fehlern werden keine Images umgestellt.
@@ -25,6 +25,11 @@ des jeweils letzten Laufs. Der Rechner des Betreibers muss dafür nicht laufen.
    und bricht vor einer Umstellung ab. Compare bleibt unpaginiert.
 2. Gesunde, konsistente laufende Revision prüfen; nur vorwärts gerichtete Git-Historie
    erlauben. Gleicher Stand ist ein No-op, kein erneuter Neustart.
+   Danach muss im App-CT unter `/var/lib/containers` mindestens 4 GiB frei sein
+   (OPS-UPD-02, rund das Doppelte beider Images). Sonst endet der Lauf vor dem
+   ersten Pull mit der festen Kategorie `insufficient_image_space`: kein Marker,
+   kein gestoppter Dienst, keine automatische Löschung. Nach dem Freigeben von
+   Platz holt der nächste Timerlauf das Update nach.
 3. Runtime- und Admin-Tags für exakt diesen SHA ziehen, OCI-Revision prüfen und
    beide Images auf die tatsächlich gezogenen Digests pinnen.
 4. Alte Quadlets privat sichern; dauerhaften Marker `needs-attention` schreiben.
@@ -72,8 +77,8 @@ Externe `/etc/auftragskompass-update.json` mit Modus 600 enthält nur diese Wert
 ```
 
 `branch` ist optional und muss, wenn vorhanden, exakt einem freigegebenen
-Branch-Ref entsprechen (`main`, `codex/local-runtime-ci` oder
-`codex/ux-event-simplification`; der Betrieb folgt seit November `main`). Fehlt der Schlüssel, gilt die bisherige Branch
+Branch-Ref entsprechen (`main`, `codex/local-runtime-ci`,
+`codex/ux-event-simplification` oder `codex/kompass-vereinfachen`). Fehlt der Schlüssel, gilt die bisherige Branch
 `codex/local-runtime-ci`; ältere Konfigurationsdateien bleiben damit gültig.
 Andere Schlüssel, fremde Branches, URLs, Pfadanteile, Leerraum und abweichende
 Schreibweise werden vor jedem GitHub-Aufruf abgewiesen. Die Freigabe gilt nur für
@@ -143,16 +148,22 @@ Die Buildfreigabe nutzt die dokumentierte [GitHub-Workflow-Run-API](https://docs
 
 ## Zielbranch des Testbetriebs
 
-Der Testbetrieb folgt der Branch `codex/ux-event-simplification`, damit
-UX-Änderungen ohne Merge nach `main` sichtbar werden. Die Betreiberkonfiguration
-wurde am 20.10.2026 read-only geprüft: `branch` steht auf
-`codex/ux-event-simplification`, der installierte Updater unterstützt den
-Schlüssel, der Timer ist aktiv und der laufende Stand entsprach dem damaligen
-Branch-Head. Ohne `branch`-Schlüssel bleibt `codex/local-runtime-ci` der
-Code-Standard. Jeder künftig gepushte Head der UX-Branch wird erst nach
-vollständig grünem `quality`-Lauf und beiden veröffentlichten Images automatisch
-übernommen; vorher bleibt der laufende Stand unverändert. Die Bildfreigabe der
-Branch ist in [homelab.md](homelab.md) beschrieben.
+Nach Betreiberangabe vom 24.12.2026 gibt es zwei getrennte Systeme mit je einem
+eigenen Updater:
+
+- **Produktion** folgt `main`; diese Betreiberkonfiguration wurde am 24.12.2026
+  auf dem Host ausgelesen, der Lauf meldete `current`.
+- **Stage** folgt dem aktuellen Auslieferungszweig, derzeit
+  `codex/kompass-vereinfachen`. Ihre Konfiguration wurde nicht ausgelesen.
+  Andere Arbeitszweige veröffentlichen keine Images und erreichen sie nicht.
+
+Ohne `branch`-Schlüssel bleibt `codex/local-runtime-ci` der Code-Standard. Jeder
+gepushte Head der Zielbranch wird erst nach vollständig grünem `quality`-Lauf und
+beiden veröffentlichten Images automatisch übernommen; vorher bleibt der laufende
+Stand unverändert. Die Bildfreigabe ist in [homelab.md](homelab.md) beschrieben.
+
+Eine Änderung an `scripts/auto_update.py` wirkt erst nach der Installation auf
+dem Host. Das bleibt eine ausdrücklich freizugebende Betreiberaktion.
 
 ## Einrichtungsstand 19.10.2026, Zielbranchnachtrag 20.10.2026
 

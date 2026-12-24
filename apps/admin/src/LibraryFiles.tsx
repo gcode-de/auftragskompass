@@ -328,20 +328,22 @@ export function LibraryFiles({
         >
           {uploading ? 'Wird hochgeladen …' : 'Hochladen'}
         </button>
-        <button
-          type="button"
-          className="tertiary-action"
-          onClick={() => void load()}
-          disabled={loading || uploading}
-        >
-          Liste aktualisieren
-        </button>
       </form>
       {notice && <p role="status">{notice}</p>}
       {error && (
-        <p role="alert" className="library-files-error">
-          {error}
-        </p>
+        <div className="reload-warning">
+          <p role="alert" className="library-files-error">
+            {error}
+          </p>
+          <button
+            type="button"
+            className="tertiary-action"
+            onClick={() => void load()}
+            disabled={loading || uploading}
+          >
+            Liste aktualisieren
+          </button>
+        </div>
       )}
       {failed && (
         <div className="reload-warning">

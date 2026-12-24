@@ -137,6 +137,7 @@ test('the filter groups form one context column left of the results', async () =
       if (child.classList.contains('event-sorting')) return 'sortieren';
       if (child.classList.contains('event-quick-filters')) return 'anfragen';
       if (child.classList.contains('date-presets')) return 'zeitraum';
+      if (child.classList.contains('more-filters')) return 'mehr-filter';
       if (child.classList.contains('custom-range')) return 'eigener-zeitraum';
       if (child.classList.contains('status-choices')) return 'status';
       if (child.querySelector('[name="eventTypeId"]')) return 'art';
@@ -148,14 +149,21 @@ test('the filter groups form one context column left of the results', async () =
   ).toBeNull();
   expect(groups).toEqual([
     'suche',
-    'sortieren',
-    'anfragen',
     'zeitraum',
     'eigener-zeitraum',
     'status',
-    'art',
+    'mehr-filter',
     'aktionen',
   ]);
+  // DESIGN-101: nothing is filtered, so there is nothing to unfold or reset.
+  const more = within(context).getByText('Mehr Filter').closest('details')!;
+  expect(more.open).toBe(false);
+  expect(
+    within(context).queryByRole('button', {
+      name: 'Eventfilter zurücksetzen',
+      hidden: true,
+    }),
+  ).toBeNull();
   const views = screen.getByRole('navigation', { name: 'Ansicht' });
   expect(
     within(views)
@@ -274,9 +282,28 @@ test('desktop filter controls retain keyboard focus while synchronizing the URL'
     expect(window.location.search).toMatch(/eventTypeId=fictional-type/),
   );
 
-  await activateAndKeepFocus(
+  // DESIGN-101: the reset leaves with the last filter; the focus moves on to
+  // the search instead of getting lost.
+  expect(screen.getByText('Mehr Filter').closest('details')!.open).toBe(true);
+  fireEvent.click(
     screen.getByRole('button', { name: 'Eventfilter zurücksetzen' }),
-    /^$/,
+  );
+  await waitFor(() => expect(window.location.search).toBe(''));
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByLabelText('Events suchen')),
+  );
+  expect(
+    screen.queryByRole('button', { name: 'Eventfilter zurücksetzen' }),
+  ).toBeNull();
+});
+
+test('a link with an event type opens the further filters', async () => {
+  vi.stubGlobal('fetch', mocker());
+  window.history.replaceState(null, '', '/?eventTypeId=fictional-type');
+  render(<EventPanel csrfToken="csrf" />);
+  await screen.findByText('Mehr Filter');
+  await waitFor(() =>
+    expect(screen.getByText('Mehr Filter').closest('details')!.open).toBe(true),
   );
 });
 

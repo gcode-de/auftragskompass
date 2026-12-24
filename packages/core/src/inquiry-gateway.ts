@@ -31,7 +31,13 @@ import AjvCompiler from '@fastify/ajv-compiler';
 import { database } from './database.js';
 import { registerPortalGateway } from './portal-gateway.js';
 import type { StorageAdapter } from './storage.js';
-import { gatewayForms } from './gateway-schema.js';
+import { gatewayAvailability, gatewayForms } from './gateway-schema.js';
+import { lte, sql } from 'drizzle-orm';
+import type { AvailabilitySnapshot } from './availability.js';
+import {
+  isAvailabilityWidgetPublication,
+  type AvailabilityWidgetPublication,
+} from './availability-widget.js';
 import {
   inquiryFormSettingsSchema,
   isInquiryFormSettings,
@@ -199,6 +205,59 @@ const definitionSchema = {
   },
 };
 
+// C030.1: the exact snapshot shape the widget reads; a push carries only
+// these fields, so anything else is refused before storage (WK-06: never
+// more than the anonymized projection).
+const availabilityLevels = ['available', 'one_left', 'on_request', 'booked'];
+function isAvailabilitySnapshot(value: unknown): value is AvailabilitySnapshot {
+  if (typeof value !== 'object' || value === null) return false;
+  const snapshot = value as Record<string, unknown>;
+  if (Object.keys(snapshot).length !== 4) return false;
+  if (
+    typeof snapshot.generatedAt !== 'string' ||
+    snapshot.generatedAt.length < 10 ||
+    snapshot.generatedAt.length > 40
+  )
+    return false;
+  if (
+    typeof snapshot.timeZone !== 'string' ||
+    !snapshot.timeZone ||
+    snapshot.timeZone.length > 100
+  )
+    return false;
+  if (
+    !Number.isSafeInteger(snapshot.horizonDays) ||
+    (snapshot.horizonDays as number) < 1 ||
+    (snapshot.horizonDays as number) > 365
+  )
+    return false;
+  if (!Array.isArray(snapshot.days) || snapshot.days.length > 365) return false;
+  return snapshot.days.every((day) => {
+    if (typeof day !== 'object' || day === null) return false;
+    const entry = day as Record<string, unknown>;
+    return (
+      Object.keys(entry).length === 3 &&
+      typeof entry.date === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(entry.date) &&
+      Number.isSafeInteger(entry.freeUnits) &&
+      (entry.freeUnits as number) >= 0 &&
+      typeof entry.level === 'string' &&
+      availabilityLevels.includes(entry.level)
+    );
+  });
+}
+
+/** AVAIL-05: an empty list allows every website; a missing Origin is no
+ *  foreign website, because browsers always send it across origins. */
+function embeddingAllowed(domains: string[], origin: string | undefined) {
+  if (!domains.length || origin === undefined) return true;
+  try {
+    return domains.includes(new URL(origin).hostname);
+  } catch {
+    return false;
+  }
+}
+
 export async function createInquiryGateway(options: Options) {
   const now = options.now ?? (() => new Date());
   if (
@@ -337,6 +396,9 @@ export async function createInquiryGateway(options: Options) {
     if (request.routeOptions.url?.startsWith('/sync/v1/')) {
       if (origin !== undefined)
         return reply.code(403).send({ error: 'forbidden' });
+    } else if (request.routeOptions.url === '/api/v1/public/availability') {
+      // AVAIL-05: the route itself checks the published key and domains and
+      // only then allows the embedding origin to read the answer.
     } else if (origin !== undefined) {
       if (typeof origin !== 'string' || !origins.has(origin))
         return reply.code(403).send({ error: 'forbidden' });
@@ -553,6 +615,135 @@ export async function createInquiryGateway(options: Options) {
         },
         responseKey,
       );
+    },
+  );
+  // C030.1: the availability projection pushed by the core. Replays are
+  // refused and a repeat stored once by the stable operation id; the newest
+  // snapshot per tenant is kept only for the retention window (WK-17).
+  app.post(
+    '/sync/v1/availability/push',
+    {
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      schema: { response: { 200: packetSchema, ...responseErrors } },
+    },
+    async (request, reply) => {
+      const at = now();
+      checkKeys(at);
+      const context = {
+        tenantId,
+        direction: 'core-to-gateway' as const,
+        kind: 'availability.push' as const,
+        keys,
+        now: Math.floor(at.getTime() / 1000),
+      };
+      const message = verifyGatewayMessage(request.body, context);
+      if (!message) throw new GatewayOperationError('unauthorized');
+      // AVAIL-02: a push queued before the widget settings has two fields.
+      const hasWidget = 'widget' in message.payload;
+      if (
+        Object.keys(message.payload).length !== (hasWidget ? 3 : 2) ||
+        (hasWidget &&
+          !isAvailabilityWidgetPublication(message.payload.widget)) ||
+        !Number.isSafeInteger(message.payload.sequence) ||
+        (message.payload.sequence as number) < 0 ||
+        !isAvailabilitySnapshot(message.payload.snapshot)
+      )
+        return reply.code(400).send({ error: 'invalid_request' });
+      const {
+        sequence,
+        snapshot,
+        widget = null,
+      } = message.payload as {
+        sequence: number;
+        snapshot: AvailabilitySnapshot;
+        widget?: AvailabilityWidgetPublication;
+      };
+      const expiresAt = new Date(
+        at.getTime() + options.storage.retentionHours * 3600 * 1000,
+      );
+      // Expired rows of every tenant go with the next push, so the gateway
+      // keeps only what the widget still needs (WK-17, NF-20).
+      await processGatewayOperation(pool, request.body, context, async (tx) => {
+        const db = database(tx);
+        await db
+          .delete(gatewayAvailability)
+          .where(lte(gatewayAvailability.expiresAt, at));
+        const stored = await db
+          .insert(gatewayAvailability)
+          .values({
+            tenantId,
+            sequence,
+            snapshot,
+            widget,
+            receivedAt: at,
+            expiresAt,
+          })
+          .onConflictDoUpdate({
+            target: gatewayAvailability.tenantId,
+            set: { sequence, snapshot, widget, receivedAt: at, expiresAt },
+            // C036.1: pushes may cross on the wire; an older sequence is
+            // confirmed but never rolls the served snapshot back.
+            setWhere: sql`${gatewayAvailability.sequence} < ${sequence}`,
+          })
+          .returning({ sequence: gatewayAvailability.sequence });
+        return stored.length;
+      });
+      return signGatewayMessage(
+        {
+          ...probe('availability.receipt', context.now),
+          payload: { requestId: message.messageId, sequence },
+        },
+        responseKey,
+      );
+    },
+  );
+  // C030.1: the read-only snapshot for the widget. Only data still inside
+  // the retention window is served; WK-15 keeps this fully outgoing and
+  // the projection anonymized (WK-06).
+  // AVAIL-03: ageSeconds is how long the core has been silent, measured by this
+  // clock alone, so a visitor's wrong clock cannot hide or invent an outage.
+  // AVAIL-05: the key can be revoked and the domains keep other websites from
+  // showing the calendar. Neither is a secret: the projection stays anonymized
+  // because it is public (WK-06).
+  app.get<{ Querystring: { key?: string } }>(
+    '/api/v1/public/availability',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: { key: { type: 'string', maxLength: 64 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { rows } = await pool.query<{
+        snapshot: AvailabilitySnapshot;
+        widget: AvailabilityWidgetPublication | null;
+        received_at: Date;
+      }>(
+        `SELECT snapshot, widget, received_at FROM ak_gateway_availability
+        WHERE tenant_id = $1 AND expires_at > now()`,
+        [tenantId],
+      );
+      const [row] = rows;
+      if (!row) return reply.code(404).send({ error: 'not_found' });
+      const { origin } = request.headers;
+      if (
+        !row.widget?.embedKey ||
+        request.query.key !== row.widget.embedKey ||
+        !embeddingAllowed(row.widget.allowedDomains, origin)
+      )
+        return reply.code(403).send({ error: 'forbidden' });
+      if (origin !== undefined)
+        reply.header('access-control-allow-origin', origin);
+      return {
+        ...row.snapshot,
+        ageSeconds: Math.max(
+          0,
+          Math.floor((now().getTime() - row.received_at.getTime()) / 1000),
+        ),
+        widget: row.widget.settings,
+      };
     },
   );
   // PORTAL-01: customer links published by the core.

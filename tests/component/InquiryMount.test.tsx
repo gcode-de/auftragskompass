@@ -49,3 +49,34 @@ test('stylesheet failure remains a neutral accessible message; late stylesheet e
   link.dispatchEvent(new Event('error'));
   expect(host.shadowRoot!.childNodes).toHaveLength(0);
 });
+
+// AVAIL-08: the calendar hands a day over through the marked host.
+test('the mounted form is marked and takes a day before and after it renders', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const ready = vi.fn();
+  document.addEventListener('ak-inquiry-form', ready, { once: true });
+  const widget = mountInquiryForm(host, {
+    gatewayOrigin: 'https://fictional-gateway.example.invalid',
+  });
+  expect(ready).toHaveBeenCalledOnce();
+  expect(host.dataset.akInquiryForm).toBeTruthy();
+  const send = (date: unknown) =>
+    host.dispatchEvent(
+      new CustomEvent('ak-inquiry-date', { detail: { date } }),
+    );
+  send('2031-07-12');
+  const shadow = host.shadowRoot!;
+  await act(async () =>
+    shadow.querySelector('link')!.dispatchEvent(new Event('load')),
+  );
+  const field = () =>
+    shadow.querySelector<HTMLInputElement>('input[name="eventDate"]');
+  await waitFor(() => expect(field()?.value).toBe('2031-07-12'));
+  await act(async () => void send('2031-08-01'));
+  expect(field()!.value).toBe('2031-08-01');
+  await act(async () => void send('<b>morgen</b>'));
+  expect(field()!.value).toBe('2031-08-01');
+  await act(async () => widget.unmount());
+  expect(host.dataset.akInquiryForm).toBeUndefined();
+});

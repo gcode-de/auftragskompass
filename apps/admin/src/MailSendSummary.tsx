@@ -1,4 +1,15 @@
-import { useId } from 'react';
+import { Fragment, useId } from 'react';
+
+// DESIGN-103: a long address or file name breaks at its own joints, never in
+// the middle of a word.
+function breakable(text: string) {
+  return (text.match(/[^@._-]*[@._-]|[^@._-]+/g) ?? []).map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ));
+}
 
 export function MailSendSummary({
   to,
@@ -24,12 +35,12 @@ export function MailSendSummary({
       <dl>
         <div>
           <dt>Empfänger</dt>
-          <dd>{to.trim() || 'Noch offen'}</dd>
+          <dd>{breakable(to.trim() || 'Noch offen')}</dd>
         </div>
         {copies.length > 0 && (
           <div>
             <dt>Kopien</dt>
-            <dd>{copies.join(', ')}</dd>
+            <dd>{breakable(copies.join(', '))}</dd>
           </div>
         )}
         <div>
@@ -39,7 +50,7 @@ export function MailSendSummary({
         {files.length > 0 && (
           <div>
             <dt>Dateien</dt>
-            <dd>{files.join(', ')}</dd>
+            <dd>{breakable(files.join(', '))}</dd>
           </div>
         )}
       </dl>

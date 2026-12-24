@@ -70,3 +70,18 @@ export const gatewayForms = pgTable(
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.formId, t.revision] })],
 );
+
+// C030.1: the newest availability snapshot per tenant, kept only until
+// expires_at (WK-17); the read-only route serves it to the widget.
+export const gatewayAvailability = pgTable(
+  'ak_gateway_availability',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    sequence: integer('sequence').notNull(),
+    snapshot: jsonb('snapshot').notNull(),
+    widget: jsonb('widget'),
+    receivedAt: timestamp('received_at', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId] })],
+);

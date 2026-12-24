@@ -1,10 +1,129 @@
 # AuftragsKompass – commitgenauer Implementierungsplan
 
-**Status (22.12.2026):** AuftragsKompass ist seit etwa 20.11.2026 produktiv im Einsatz; Bookitup wird nicht mehr genutzt, das Kontaktformular (FORM-02 bis FORM-05) läuft auf der Website. Das formale Release (C085) ist mit dem Tag `v1.0.0` auf `main` (`d175ca7`, PR #273; der UX-Review Nr. 36–48 liegt als DESIGN-84 bis 97 vollständig auf `main`) erledigt. Die jüngsten Abschnitte stehen direkt unten; die alte Commitfolge C027–C085 ist überholt und bleibt nur als Referenz. **Offen** (Lastenheft-MUSS): IMAP-Posteingang (C040–C042), Online-Verträge und Fragebögen (M5), öffentlicher Verfügbarkeitskalender (C029–C033, C036 – als Nächstes in Umsetzung); dazu TASKS-06, das Steuer-Follow-up zu DOC-PRODUCT-01.5 und die vom Betreiber ausgeklammerten Aufgaben-Einträge (C067–C070, C072). Die CI prüft jeden Push.
+**Status (23.12.2026):** AuftragsKompass ist seit etwa 20.11.2026 produktiv im Einsatz; Bookitup wird nicht mehr genutzt, das Kontaktformular (FORM-02 bis FORM-05) läuft auf der Website. Das formale Release (C085) ist mit dem Tag `v1.0.0` auf `main` (`8340a56`, PR #274; der UX-Review Nr. 36–48 liegt als DESIGN-84 bis 97 vollständig auf `main`) erledigt. Die jüngsten Abschnitte stehen direkt unten; die alte Commitfolge C027–C085 ist überholt und bleibt nur als Referenz. **Offen** (Lastenheft-MUSS): IMAP-Posteingang (C040–C042), Online-Verträge und Fragebögen (M5), öffentlicher Verfügbarkeitskalender (C029–C033, C036 – umgesetzt auf dem Auslieferungszweig); dazu TASKS-06 und die vom Betreiber ausgeklammerten Aufgaben-Einträge (C067–C070, C072). Das Steuer-Follow-up zu DOC-PRODUCT-01.5 ist geschlossen (Steuerberater-Bestätigung 23.12.2026). Die CI prüft jeden Push.
 **Produktgrundlage:** `Lastenheft_Fotobox-Verwaltung_MVP.md`
 **Arbeitsweise:** Jeder nummerierte Eintrag ist ein eigenständiger, grüner Commit mit Tests und wird unmittelbar nach Fertigstellung gepusht.
 
 **Neue Session:** Zuerst die [Projektübergabe mit Funktionsstand und Skill-Vorgaben](docs/handoff.md) lesen und den tatsächlichen Repository-/Betriebsstand verifizieren.
+
+## Nutzertrag 23.12.2026 (Kalender reparieren, vereinfachen, E-Rechnung)
+
+Verbindlicher Umfang, Befunde und Abnahmen je Ticket:
+[Arbeitsauftrag vom 23.12.2026](docs/auftrag-2026-12-23.md). Reihenfolge wie
+dort; ein Ticket ist ein Slice.
+
+- [x] **OPS-UPD-01 — `main` in den Auslieferungszweig zusammenführen**
+- [x] **OPS-UPD-02 — `feat: check image space before an update`**
+- [x] **AVAIL-01 — `fix: ship the availability widget script`**
+- [x] **AVAIL-02 — `feat: serve the widget settings through the gateway`**
+- [x] **AVAIL-03 — `fix: mark availability as stale when the core is silent`**
+- [x] **AVAIL-04 — `fix: count booked events without a photo box`**
+- [x] **AVAIL-05 — `feat: enforce the embed key and the allowed domains`**
+- [x] **AVAIL-06 — `feat: lead from a calendar day to the inquiry`**
+- [x] **AVAIL-07 — `feat: show a full year of availability by default`**
+- [x] **AVAIL-08 — `feat: jump from a chosen day to the form on the page`**
+- [x] **DESIGN-104 — `feat: offer real calendar designs and arrow styles`**
+- [x] **DESIGN-98 — `feat: show every event fact once`** (Mockup freigegeben 24.12.2026)
+- [x] **DESIGN-99 — `feat: show reload actions and hints only when they help`**
+- [x] **DESIGN-100 — `feat: group the calendar settings`**
+- [x] **DESIGN-101 — `feat: reduce the event filters`**
+- [x] **DESIGN-102 — `feat: list documents by what they need`**
+- [x] **DESIGN-103 — `feat: calm the mail composer`**
+- [ ] **ERE-01 bis ERE-07 — ZUGFeRD und XRechnung** (Freigaben laut Auftrag)
+
+## Nutzertrag 22.12.2026 (Öffentlicher Verfügbarkeitskalender: C029–C033, C036)
+
+Betreiberwunsch 22.12.2026: den öffentlichen Verfügbarkeitskalender
+(Lastenheft 6.21, WK-01 bis WK-18) umsetzen, inklusive
+Einstellungsmöglichkeiten und Implementierungs-Code-Anzeige in den
+App-Settings. Grundlagen: der signierte Gateway-Vertrag
+(`docs/gateway-protocol.md`), die Anfrage-Gateway-Doku
+(`docs/inquiry-gateway.md`), das Publish- und Code-Bereich-Muster aus
+FORM-02/FORM-05 und das Einstellungsbereich-Muster der Kalender-Abos.
+Nur anonymisierte Daten gehen ausgehend nach außen (WK-15); der lokale
+Kern bleibt für Reservierungen maßgeblich (WK-18); eine neue Anfrage-
+Strecke entsteht nicht – das bestehende Anfrage-Widget (WK-07 bis
+WK-11) wird verlinkt, nicht dupliziert. Jedes Ticket ist ein Slice mit
+RED-Test, vollen Gates, Changed-Code-Coverage ≥ 80 %, Conventional
+Commit, sofortigem Push und CI-Verifikation.
+
+- [x] **C029.1 — `feat: project anonymized availability snapshots`** (C029, lokal; umgesetzt `97da2ad`, CI `51037316071`):
+      Abgeleitete, anonymisierte Verfügbarkeitsprojektion je Tag und Box aus
+      Ressourcen (FB1/FB2-Einheiten), Reservierungen, Vormerkungen und den
+      konfigurierten Vor-/Nachlaufzeiten; konfigurierbare Statusregeln, welche
+      Eventstatus (Anfrage, Option, Gebucht, Blockierung, Annullierung) die
+      öffentliche Verfügbarkeit mindern (WK-03, WK-04). Anzeigestufen mindestens
+      „verfügbar“, „nur noch eine Fotobox verfügbar“, „auf Anfrage“ und
+      „ausgebucht“ (WK-05). Keine Kundennamen, Orte, Auftragsarten, internen
+      Notizen oder Buchungsdetails (WK-06). Eigener Einstellungsbereich
+      „Verfügbarkeit“ mit Regeln und Pufferzeiten; Änderungen auditiert.
+      **Abnahme:** Unit (Tagesgrenzen, Puffer, Statusregeln, Ausstufung),
+      Integration (Migration, Version, Mandant, Rechte), Datenschutztest, dass
+      die Projektion keine personenbezogenen Daten enthält; Komponenten-
+      tests für den Einstellungsbereich (Zählvertrag anpassen).
+- [x] **C029.2 — `feat: pick photo-box categories from existing resources`**
+      (C029, lokal; Betreiberwunsch 22.12.2026): Die Fotoboxen-Kategorien in
+      den Verfügbarkeits-Einstellungen (C029.1 `boxCategories`, bislang
+      Freitext) werden über Umschalt-Chips mit Vorschlägen aus den bereits
+      geführten Ressourcen-Kategorien (`/api/v1/resource-categories`,
+      `resource_categories` je Mandant) gepflegt: per Klick als Chip zur
+      Auswahl hinzufügen und wieder entfernen; gespeicherte, aber nicht mehr
+      geführte Namen bleiben als entfernbarer Chip sichtbar. Neue Kategorien
+      legt man in den Ressourcen an; die Comma-Freitexteingabe entfällt.
+      **Abnahme:** Komponenten (Chip hinzufügen/entfernen per Klick,
+      Vorschläge aus der verwalteten Liste, leerer Zustand, accessibility),
+      Wiederverwendung des bestehenden `/api/v1/resource-categories` (keine
+      neue Migration).
+- [x] **C030.1 — `feat: synchronize availability through the outbox`** (C030):
+      Signierte Übertragung der Projektion vom Kern zum Gateway über Outbox-
+      Jobs (neuer Zweck, z. B. `availability.push`), idempotent mit stabiler
+      operationId, Quittierung, Wiederholung mit Backoff, Crash-Recovery und
+      sichtbaren endgültigen Fehlern; das Gateway speichert Snapshots
+      zeitlich begrenzt (WK-17) und stellt sie über eine öffentliche,
+      schreibgeschützte Route für das Widget bereit. Kein ungeschützter
+      eingehender Zugriff auf das lokale Verwaltungsnetz (WK-15).
+      **Abnahme:** Vertragstests (Signatur, falscher Zweck, Replay,
+      Mandant), Integration (Netzfehler, Wiederholung, Duplikat, Reihen-
+      folge, Quittierung, begrenzte Aufbewahrung), Outbox-Idempotenz.
+- [x] **C031.1 — `feat: render the embeddable availability widget`** (C031;
+      Betreiberwunsch 22.12.2026): Eigenständige, minimale und
+      leichtgewichtige JavaScript-Datei als Web Component (WK-01), die über
+      ein HTML-Snippet in die bestehende Website eingebunden wird und mit der
+      Verfügbarkeits-API kommuniziert; responsiver Monatskalender (WK-13:
+      Monatsansicht plus kompakte Datumsprüfung als zwei Darstellungs-
+      varianten), Anzeigestufen nach WK-05, Tastaturbedienung, Mobilansicht
+      ohne Seitenneuladen (WK-14), Theme- und Browser-Isolation; Verknüpfung
+      zur bestehenden Anfrage ohne neuen Anfrage-Weg. Leichtgewichtig heißt:
+      eigener, minimaler Bundle ohne schwere Abhängigkeiten.
+      **Abnahme:** Komponenten- und Browser-Tests mit axe bei 320/390/1280 in
+      beiden Themes, visuelle Snapshots, kein personenbezogener Inhalt im
+      Markup.
+- [x] **C032.1 — `feat: configure widget branding and labels`** (C032; WK-02, WK-05, WK-12, WK-13):
+      Farben, Schrift, Abstände, Rundungen, Legende und Texte ohne
+      Programmänderung konfigurierbar, mit Live-Vorschau (Muster FORM-01);
+      zusätzlich konfigurierbar: Darstellungsart (Monatsansicht und kompakte
+      Datumsprüfung als zwei Varianten, WK-13), Kalendergröße, Navigations-
+      Optionen im Kalender und die Labels/Texte je Anzeigestufe (verfügbar /
+      nur noch eine / auf Anfrage / ausgebucht, WK-05) samt Legenden-Design;
+      erlaubte Einbettungsdomains und widerrufbare Widget-Kennungen ohne
+      Geheimnisse; unsichere CSS-/HTML-Werte werden abgewehrt; die Konfiguration
+      wirkt ohne Neubuild.
+      **Abnahme:** Integration (Version, Mandant, Rechte, Domain-Prüfung),
+      Komponenten (Vorschau, Validierung, Widerruf, Stufen-Labels/Legende), axe.
+- [x] **C033.1 — `feat: add wordpress shortcode integration`** (C033; WK-01):
+      Minimales WordPress-Plugin (Shortcode und Script-Laden) und die
+      Implementierungs-Code-Anzeige in den App-Settings: Code-Bereich mit
+      Einbettcode für Shortcode/HTML-Script-Block und konfigurierbaren
+      Adressen (Muster FORM-05a); Mehrfacheinbindung und Cache-Versionierung.
+      **Abnahme:** WordPress-Integrationsfixture, Widget-Tests, Komponenten-
+      tests für den Code-Bereich.
+- [x] **C036.1 — `feat: degrade safely when availability is stale`** (C036; WK-16, NF-19):
+      Der öffentliche Stand wird als möglicherweise veraltet gekennzeichnet,
+      wenn die Synchronisation stockt; keine feste Zusage bei Störung,
+      verständliche Alternativen; Snapshot-Versionen verhindern Rücksprünge;
+      Aktualisierung binnen 60 Sekunden im Normalbetrieb.
+      **Abnahme:** E2E (Gateway offline, verspätete Snapshots, Race-Condition),
+      Aktualitätsanzeige im Widget, Test für die 60-Sekunden-Frist.
 
 ## Responsive Administration (12.12.2026, eigener Stage-Branch)
 
@@ -1730,7 +1849,7 @@ Freigabe fragen. Keine echten Kundenaktionen.
 
 - [x] **DOC-PRODUCT-01.4 — Positionsrabatt in Euro oder Prozent** _(abgeschlossen 20.11.2026, `feat: discount a position by a fixed amount or a rate` + `feat: choose percent or euro for a position discount`)_: Je Position Festbetrag (Minor Units) oder Prozent wählbar; exakte Berechnung (Festbetrag zieht exakt von der Positionsgrundlage Menge × Einzelpreis in der gespeicherten Preisbasis ab und ersetzt den Prozentsatz, Prozent wie heute), Betrag über der Zeilensumme wird abgelehnt (kein Clamping), revisionssichere Speicherung (Migration 0062, NULL = Prozentmodus) und Übertragung in Folgebelege/Vorlagen. Druck „Rabatt <Betrag> €“ statt Prozentzeile; Dokumente ohne Betragsrabatt bytegleich. Zusätzlich geschlossen: die DOC-PRODUCT-01.3-Lücke des Vorlagen-Preview-Endpunkts (lehnte priceBasis ab) samt Regressionstest. **Abgenommen (20.11.2026):** RED beobachtet (Kern Unit 10 + Integration 5 rot per git stash; UI Component 8 rot; E2E 3 rot gegen zurückgenommene App-Dateien), danach grün: unit 319/319, component 960/960 (+5), documents 170/170 + layouts 13/13 (inkl. Preview-Regression 400→200), dates/templates/payments 49/49, Changed-Code 24/26 Zeilen / 19/20 Zweige, E2E offer-draft + template-product-price + auth 18/18 in echtem Chromium/PostgreSQL (Save-Payload null vs. 450, DB-Spalte, PDF „Rabatt 10 %“/„Rabatt 4,50 €“, Theme-/Breiten-/Axe-Matrix). PR #30 (`d660a16`) und #31 (`435fe93`) nach grüner CI (Quality+Browser, beide Läufe) nach main gemergt. Ehrlich notiert: Euro-Betrag 0,00 € wird gespeichert/gedruckt (0 ≠ null; „kein Rabatt“ = Prozentmodus – bewusst keine zweite Client-Semantik); Vorlagenpanel-PUT hat bislang discountAmountMinor verworfen (Datenverlust, in #31 behoben); Request-Hash der Vorlagen-Idempotenz enthält discountAmountMinor (Deploy-Fenster-Nebenwirkung wie bei 01.3); deaktiviertes Zweitfeld ist nicht focusierbar (E2E-Tastaturwalk filtert auf aktivierte Controls).
 
-- [x] **DOC-PRODUCT-01.5 — kommentierter Gesamtrabatt** _(technisch implementiert über PR #33 `68376ee` (Kern) und PR #34 (UI); STEUER-BLOCKER am 25.11.2026 durch QW7 aufgelöst: anteilige Entgeltminderung je Steuersatz nach Betreiberentscheidung)_: Unter den Positionen ein Gesamtrabatt in Prozent oder Euro mit freier Anmerkung; wirkt mit exakter Minor-Unit-Arithmetik auf die Dokumentsumme, Steuerausweis dokumentiert (keine erfundene Steuerlogik); in Vorschau/PDF sichtbar, in Folgebelege übertragen, revisionssicher gespeichert. Abnahme: Berechnungs- und Rundungstests, Anmerkung leer/lang/escaped, Kombination mit Positions-Rabatten und optionalen Positionen, Mobilansicht, Mandanten-/Versionsschutz. **Technisch abgenommen:** RED beobachtet (Integration 15/16 rot, UI Component 8 rot, E2E rot), grün: document-total-discount 16/16, Integration gesamt 550/550, unit 334/334, component 965/965, Coverage 1844/1844, Changed 69/70 Zeilen/107/114 Zweige, E2E offer-draft grün (Zahlbetrags-/Forderungsregel via eine SQL-Formel inkl. c3.2-Verrechnung und Überzahlungsguard belegt). **STEUER-BLOCKER (Prüfung 20.11.2026 gegen amtliche Texte):** Die gewählte Semantik „Gesamtrabatt mindert nur den Zahlbetrag, Netto-/Steuergruppen bleiben unverändert“ ist für einen echten Preisnachlass zweifelhaft: § 14 Abs. 4 Satz 1 Nr. 7/8 UStG verlangt das nach Steuersätzen aufgeschlüsselte Entgelt (§ 10) samt vereinbarter Entgeltminderung und den auf das Entgelt entfallenden Steuerbetrag; § 17 Abs. 1 UStG ordnet bei geänderter Bemessungsgrundlage eine Steuerberichtigung an. Die Zurechnung eines dokumentweiten Rabatts auf gemischte Steuersätze ist gesetzlich nicht eindeutig gelöst; eine BMF-Klärung/Beratung ist einzuholen. **Bis zur Klärung: keine echten Rechnungen mit Gesamtrabatt erstellen oder versenden, keine Produktionsreife behaupten; die Funktion bleibt technisch/geprüft, aber nicht freigegeben.** Ergebnis der Beratung in diesem Eintrag nachtragen; ggf. Semantik auf steuerkonforme Verteilung umstellen oder die Funktion bis dahin nicht anbieten.
+- [x] **DOC-PRODUCT-01.5 — kommentierter Gesamtrabatt** _(technisch implementiert über PR #33 `68376ee` (Kern) und PR #34 (UI); STEUER-BLOCKER am 25.11.2026 durch QW7 aufgelöst: anteilige Entgeltminderung je Steuersatz nach Betreiberentscheidung; Steuerberater-Bestätigung 23.12.2026, Sperre aufgehoben)_: Unter den Positionen ein Gesamtrabatt in Prozent oder Euro mit freier Anmerkung; wirkt mit exakter Minor-Unit-Arithmetik auf die Dokumentsumme, Steuerausweis dokumentiert (keine erfundene Steuerlogik); in Vorschau/PDF sichtbar, in Folgebelege übertragen, revisionssicher gespeichert. Abnahme: Berechnungs- und Rundungstests, Anmerkung leer/lang/escaped, Kombination mit Positions-Rabatten und optionalen Positionen, Mobilansicht, Mandanten-/Versionsschutz. **Technisch abgenommen:** RED beobachtet (Integration 15/16 rot, UI Component 8 rot, E2E rot), grün: document-total-discount 16/16, Integration gesamt 550/550, unit 334/334, component 965/965, Coverage 1844/1844, Changed 69/70 Zeilen/107/114 Zweige, E2E offer-draft grün (Zahlbetrags-/Forderungsregel via eine SQL-Formel inkl. c3.2-Verrechnung und Überzahlungsguard belegt). **STEUER-BLOCKER (Prüfung 20.11.2026 gegen amtliche Texte):** Die gewählte Semantik „Gesamtrabatt mindert nur den Zahlbetrag, Netto-/Steuergruppen bleiben unverändert“ ist für einen echten Preisnachlass zweifelhaft: § 14 Abs. 4 Satz 1 Nr. 7/8 UStG verlangt das nach Steuersätzen aufgeschlüsselte Entgelt (§ 10) samt vereinbarter Entgeltminderung und den auf das Entgelt entfallenden Steuerbetrag; § 17 Abs. 1 UStG ordnet bei geänderter Bemessungsgrundlage eine Steuerberichtigung an. Die Zurechnung eines dokumentweiten Rabatts auf gemischte Steuersätze ist gesetzlich nicht eindeutig gelöst; eine BMF-Klärung/Beratung ist einzuholen. **Bis zur Klärung: keine echten Rechnungen mit Gesamtrabatt erstellen oder versenden, keine Produktionsreife behaupten; die Funktion bleibt technisch/geprüft, aber nicht freigegeben.** Ergebnis der Beratung in diesem Eintrag nachtragen; ggf. Semantik auf steuerkonforme Verteilung umstellen oder die Funktion bis dahin nicht anbieten. **Bestätigung und Freigabe (23.12.2026):** Die Steuerberatung hat die umgesetzte QW7-Semantik bestätigt — anteilige Entgeltminderung je Steuersatz nach Bruttoanteil inklusive der Netto-Variante (DOC-DISCOUNT-NET-01) und den PDF-Ausweis „Netto nach Rabatt" und „Umsatzsteuer x % nach Rabatt" je Satz (Betreiber-Auskunft 23.12.2026). Die Sperre „keine echten Rechnungen mit Gesamtrabatt erstellen oder versenden" ist aufgehoben; die Funktion ist freigegeben und für echte Belege mit Gesamtrabatt nutzbar.
 
 - [x] **DOC-PRODUCT-01.6 — Position als Produkt speichern** _(abgeschlossen 21.11.2026, `feat: save a document position as a product`)_: Positions-Aktionszeile (wie beobachtet) mit „Als Produkt speichern“ legt aus der Position einen Produktstammsatz an (Name, Einheit, Preis/Grundlage, Steuer; Beschreibung aus dem Infotext; Menge/Rabatt bewusst keine Stammmdaten). Sicherer Umgang mit Mehrfachklick und unklarer Netzwerkantwort: genau eine Anlage je Geste (In-flight-Sperre), kein blindes Wiederholen, nur lesender Bestandsabgleich („Bestand prüfen“) vor erneuter Anlage, nach Fund gesperrt; bestehender Produkt-POST inkl. CSRF/Validierung, keine neue API/Migration. **Abgenommen (21.11.2026):** RED beobachtet (fehlende Aktion), danach grün: component 988/988 (18+2+1 neu; neue Komponente 99,02 % Zeilen), unit 334/334, E2E offer-draft + template-product-price 15/15 (echter Produktstamm, Doppelklick = genau ein POST, unklarer Ausgang → Bestandsprüfung → Wiederanlage, Produktliste korrekt), typecheck/lint/format grün, DESIGN.md ergänzt. Ehrlich notiert: keine DB-Unique-Garantie gegen Doppelanlage über Gesten hinweg (bewusst ohne Migration); Maximalpreis lehnt der Server ab; Vorlagen-E2E nutzt API-Stubs (Komponententest deckt ab); ein Parallel-Lauf-Flake, seriell grün.
 

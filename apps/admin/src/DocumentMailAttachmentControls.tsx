@@ -34,13 +34,7 @@ import type {
 // dialogs are never open together, so they share the attachment state.
 type MailAttachmentControlsProps = {
   main: DocumentRow | null;
-  onApplyTemplate: () => void;
   documents: DocumentRow[];
-  mailTemplateId: string;
-  setMailTemplateId: (id: string) => void;
-  mailTemplates: MailTemplateOption[];
-  mailTemplateBusy: boolean;
-  templateNotice: string;
   busy: string;
   mailUncertain: boolean;
   uploading: boolean;
@@ -67,15 +61,65 @@ type MailAttachmentControlsProps = {
   uploadFiles: (files: FileList | File[], retry?: MailUpload) => Promise<void>;
 };
 
-export function MailAttachmentControls({
-  main,
+// DESIGN-103: the template fills subject and text, so it stands before them
+// instead of between the text and its attachments.
+export function MailTemplateControl({
   onApplyTemplate,
-  documents,
   mailTemplateId,
   setMailTemplateId,
   mailTemplates,
   mailTemplateBusy,
   templateNotice,
+  busy,
+  mailUncertain,
+}: {
+  onApplyTemplate: () => void;
+  mailTemplateId: string;
+  setMailTemplateId: (id: string) => void;
+  mailTemplates: MailTemplateOption[];
+  mailTemplateBusy: boolean;
+  templateNotice: string;
+  busy: string;
+  mailUncertain: boolean;
+}) {
+  return (
+    <>
+      {/* Applying a template replaces the draft once - the
+    selection alone changes nothing (BKP015.10 pattern). */}
+      <div className="mail-template-row">
+        <label>
+          Aus Vorlage
+          <select
+            value={mailTemplateId}
+            onChange={(event) => setMailTemplateId(event.target.value)}
+          >
+            <option value="">Keine Vorlage</option>
+            {mailTemplates.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="secondary-action"
+          disabled={
+            !mailTemplateId || busy !== '' || mailUncertain || mailTemplateBusy
+          }
+          onClick={onApplyTemplate}
+        >
+          Übernehmen
+        </button>
+      </div>
+      {templateNotice && <p role="status">{templateNotice}</p>}
+    </>
+  );
+}
+
+export function MailAttachmentControls({
+  main,
+  documents,
   busy,
   mailUncertain,
   uploading,
@@ -140,35 +184,6 @@ export function MailAttachmentControls({
   };
   return (
     <>
-      {/* Applying a template replaces the draft once - the
-    selection alone changes nothing (BKP015.10 pattern). */}
-      <div className="mail-template-row">
-        <label>
-          Aus Vorlage
-          <select
-            value={mailTemplateId}
-            onChange={(event) => setMailTemplateId(event.target.value)}
-          >
-            <option value="">Keine Vorlage</option>
-            {mailTemplates.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="button"
-          className="secondary-action"
-          disabled={
-            !mailTemplateId || busy !== '' || mailUncertain || mailTemplateBusy
-          }
-          onClick={onApplyTemplate}
-        >
-          Übernehmen
-        </button>
-      </div>
-      {templateNotice && <p role="status">{templateNotice}</p>}
       {/* MAIL-ATTACH-02: one compact attachment field - the files as
     small chips, and one menu that adds from the computer, the event's
     documents or the library. Dropping onto the text area still works;

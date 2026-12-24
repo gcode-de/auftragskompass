@@ -119,7 +119,8 @@ fachlichem Abgleich über die weitere Umschaltung entscheiden; keine Sicherung
      used,refquota,referenced …`) und bei 80 %/90 % alarmieren.
   2. Plattenplatz-Vorabprüfung im Updater: vor `podman pull` den freien
      Platz gegen den doppelten Image-Bedarf prüfen und im Zweifel mit klarer
-     Meldung abbrechen – fail fast statt eines Pull-Abbruchs.
+     Meldung abbrechen – fail fast statt eines Pull-Abbruchs. Umgesetzt mit
+     OPS-UPD-02; wirksam nach Installation des Skripts auf dem Host.
   3. Nach erfolgreichem Update alte Image-Layers bewusst und separat
      aufräumen (`podman image prune`), nicht im selben Lauf.
   4. Aufbewahrung der Pre-Update-Checkpoints nach Anzahl oder Alter

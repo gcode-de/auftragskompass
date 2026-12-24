@@ -38,6 +38,8 @@ import { MailSignaturesPanel } from './MailSignaturesPanel.js';
 import { SalutationSettingsPanel } from './SalutationSettingsPanel.js';
 import { PortalSettingsPanel } from './PortalSettingsPanel.js';
 import { PhotoSettingsPanel } from './PhotoSettingsPanel.js';
+import { AvailabilitySettingsPanel } from './AvailabilitySettingsPanel.js';
+import { AvailabilityWidgetPanel } from './AvailabilityWidgetPanel.js';
 import { AddressFormSuggestions } from './AddressFormSuggestions.js';
 import { MasterDataSettings } from './MasterDataPanel.js';
 import { PasswordPanel } from './PasswordPanel.js';
@@ -253,6 +255,15 @@ export function AuthPanel() {
               >
                 <SettingsNavigation />
                 {route === 'features' && <FeatureSettingsPanel />}
+                {route === 'availability' && (
+                  /* One grid cell per route: #settings places every direct
+                  child into the same cell at desktop width, so the two
+                  panels need one wrapper div between them (wie workflows). */
+                  <div>
+                    <AvailabilitySettingsPanel csrfToken={user.csrfToken} />
+                    <AvailabilityWidgetPanel csrfToken={user.csrfToken} />
+                  </div>
+                )}
                 <div hidden={route !== 'settings'}>
                   <MasterDataSettings csrfToken={user.csrfToken} />
                 </div>

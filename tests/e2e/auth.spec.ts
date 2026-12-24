@@ -995,7 +995,7 @@ async function signInScenario(
         await filesThemeToggle.click();
     };
     const compactAccess = page.getByRole('button', {
-      name: /^Filter, \d+ aktive Kriterien$/,
+      name: /^Filter(, \d+ aktive Kriterien)?$/,
     });
     if (filesAudit) {
       for (const [width, height] of [
@@ -1209,10 +1209,8 @@ async function signInScenario(
       .getByRole('button', { name: 'Angebot Entwurf finalisieren' })
       .click();
     await expect(page.getByText(/Finalisiert als/)).toBeVisible();
-    // Finalization and the business status stay two separate facts.
-    await expect(
-      eventOffers.getByText('Finalisiert', { exact: true }),
-    ).toBeVisible();
+    // DESIGN-102: the badge names what is still to happen.
+    await expect(eventOffers.getByText('Offen', { exact: true })).toBeVisible();
     await expect(
       eventOffers.getByText('Noch nicht versendet', { exact: true }),
     ).toBeVisible();
@@ -5071,11 +5069,12 @@ async function signInScenario(
       });
       await expect(areaBar.getByRole('button')).toHaveCount(6);
       expect((await areaBar.boundingBox())!.height).toBeLessThan(100);
-      const aside = narrowRecord.locator('details.event-aside');
-      await expect(aside).not.toHaveAttribute('open', '');
-      await aside.locator(':scope > summary').click();
+      // DESIGN-98: contact and place need no disclosure; the rest folds.
       await expect(
-        aside.getByRole('heading', { name: 'Ort / Adresse' }),
+        narrowRecord.locator('details.event-aside-rest'),
+      ).not.toHaveAttribute('open', '');
+      await expect(
+        narrowRecord.getByRole('heading', { name: 'Ort', exact: true }),
       ).toBeVisible();
       await narrowRecord
         .getByRole('button', { name: 'Dateien', exact: true })
@@ -5138,7 +5137,10 @@ async function signInScenario(
       )
     ).rows[0]!;
     expect(storedEvent.contactId).toBeTruthy();
-    const locationCard = record.getByRole('region', { name: 'Ort / Adresse' });
+    const locationCard = record.getByRole('region', {
+      name: 'Ort',
+      exact: true,
+    });
     await locationCard
       .getByRole('button', { name: 'Location anlegen' })
       .click();
@@ -5846,6 +5848,7 @@ async function signInScenario(
           events.getByLabel('Events suchen', { exact: true }),
         ).toBeVisible();
         // Every preset and sort row keeps a 44px target.
+        await openMoreFilters(filterContext);
         for (const target of await filterContext
           .locator(
             '.date-presets button, .event-sorting label, .event-quick-filters button',
@@ -5881,6 +5884,7 @@ async function signInScenario(
         expect(
           await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
         ).toBe(true);
+        await openMoreFilters(sheet);
         for (const target of await sheet
           .locator(
             '.date-presets button, .event-sorting label, .event-quick-filters button',
@@ -5975,6 +5979,7 @@ async function signInScenario(
           .getByLabel('Events suchen')
           .fill('Synthetic dark draft');
         await darkSheet.getByRole('button', { name: 'Nächster Monat' }).click();
+        await openMoreFilters(darkSheet);
         await darkSheet.getByRole('radio', { name: /^Ohne Datum/ }).check();
         await expect(darkSheet.getByLabel('Events suchen')).toHaveValue(
           'Synthetic dark draft',
@@ -6009,6 +6014,7 @@ async function signInScenario(
     const draftSheet = events.getByRole('dialog', { name: 'Eventfilter' });
     await draftSheet.getByLabel('Events suchen').fill('Synthetic mixed draft');
     await draftSheet.getByRole('button', { name: 'Dieser Monat' }).click();
+    await openMoreFilters(draftSheet);
     await draftSheet.getByRole('radio', { name: /^Ohne Datum/ }).check();
     // Neither the preset nor the sort resets the typed search, and the sheet
     // still mirrors the draft.
@@ -6039,6 +6045,7 @@ async function signInScenario(
     page.on('request', watchMixed);
     await draftSheet.getByLabel('Events suchen').fill('Synthetic mixed draft');
     await draftSheet.getByRole('button', { name: 'Dieser Monat' }).click();
+    await openMoreFilters(draftSheet);
     await draftSheet.getByRole('radio', { name: /^Ohne Datum/ }).check();
     await draftSheet
       .getByRole('button', { name: 'Ergebnisse anzeigen' })
@@ -6088,6 +6095,7 @@ async function signInScenario(
       '2026-10-16',
     );
     // The undated sort replaces the old checkbox and keeps `undated=true`.
+    await openMoreFilters(events);
     await events.getByRole('radio', { name: /^Ohne Datum/ }).check();
     await expect(page).toHaveURL(/undated=true/);
     await expect(page).not.toHaveURL(/from=/);
@@ -6149,6 +6157,7 @@ async function signInScenario(
     await expect(
       contacts.getByText('Synthetic browser contact', { exact: true }),
     ).toBeVisible();
+    await openMoreFilters(events);
     await events.getByRole('radio', { name: /^Ohne Datum/ }).check();
     await expect(events.getByText('Keine Events gefunden.')).toBeVisible();
     await contacts
@@ -6350,9 +6359,9 @@ async function signInScenario(
         .click();
       await expect(dispositionStart).toHaveValue('option');
       // BKP013.1: the documents sit in Dateien, the head stays visible there,
-      // and the narrow frame keeps contact and place behind one disclosure.
+      // and the narrow frame keeps the rarer cards behind one disclosure.
       await expect(
-        currentRecord.locator('details.event-aside'),
+        currentRecord.locator('details.event-aside-rest'),
       ).not.toHaveAttribute('open', '');
       await currentRecord
         .getByRole('button', { name: 'Dateien', exact: true })
@@ -7204,9 +7213,14 @@ async function signInScenario(
         [config.tenantId, recovered.eventId],
       )
     ).rows[0]!;
-    await websiteRecord
+    // DESIGN-98: the full editor opens from the row, not from the record.
+    await websiteRecord.getByRole('button', { name: 'Zurück' }).click();
+    await page
+      .getByLabel('Weitere Aktionen: Fictional Website Browser')
+      .click();
+    await page
       .getByRole('button', {
-        name: 'Stammdaten bearbeiten: Fictional Website Browser',
+        name: 'Event bearbeiten: Fictional Website Browser',
       })
       .click();
     // BKP012.2: the main contact is picked through the same search the create
@@ -7522,6 +7536,13 @@ for (const mode of ['google', 'password'] as const) {
   test(`HTTPS browser signs in with ${mode}, receives HttpOnly cookie and signs out`, async ({
     browser,
   }) => signInScenario(browser, mode));
+}
+
+// DESIGN-101: sort, quick filter and event type live under "Mehr Filter".
+async function openMoreFilters(scope: Locator) {
+  const more = scope.locator('details.more-filters');
+  if (!(await more.evaluate((el) => (el as HTMLDetailsElement).open)))
+    await more.locator('summary').click();
 }
 
 test('Dateien responsive accessibility with password authentication', async ({

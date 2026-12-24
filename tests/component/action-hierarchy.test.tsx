@@ -327,9 +327,10 @@ test('settings lists render one primary action and name every other tier', async
   expect(tier(within(master).getByRole('button', { name: 'Speichern' }))).toBe(
     'primary-action',
   );
+  // DESIGN-99: a healthy list offers no manual reload.
   expect(
-    tier(within(master).getByRole('button', { name: 'Liste aktualisieren' })),
-  ).toBe('tertiary-action');
+    within(master).queryByRole('button', { name: 'Liste aktualisieren' }),
+  ).toBeNull();
   expect(
     tier(
       within(master).getByRole('button', {
@@ -685,6 +686,12 @@ test('event list, editor and filter block share one primary action', async () =>
     ),
   ).toBe('tertiary-action');
   const filters = document.querySelector('.event-filters')!;
+  // The reset appears with the first active filter (DESIGN-101).
+  fireEvent.click(
+    within(filters as HTMLElement).getByRole('button', {
+      name: 'Dieser Monat',
+    }),
+  );
   expect(
     tier(
       within(filters as HTMLElement).getByRole('button', {
@@ -766,7 +773,6 @@ test('event details keep status save primary and quiet the rest', async () => {
       id="synthetic"
       csrfToken="csrf"
       onChanged={vi.fn()}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -1130,12 +1136,10 @@ test('password, import, template and number panels name a tier for every action'
   ).toEqual([]);
   expectAtMostOnePrimary(overview, 'Importbestand');
   expect(
-    tier(
-      within(overview).getByRole('button', {
-        name: 'Importbestand aktualisieren',
-      }),
-    ),
-  ).toBe('tertiary-action');
+    within(overview).queryByRole('button', {
+      name: 'Importbestand aktualisieren',
+    }),
+  ).toBeNull();
   expect(
     tier(
       within(overview).getByRole('button', {

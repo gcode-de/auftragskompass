@@ -26,6 +26,9 @@ import {
   registerLogisticsRoutes,
   registerPrintLayoutReleaseRoutes,
   registerFeatureSettingsRoutes,
+  registerAvailabilityRoutes,
+  registerAvailabilityWidgetRoutes,
+  availabilityWidgetEmbedFromEnv,
   registerTaskNotificationRoutes,
   registerSalutationRoutes,
   registerAddressFormRoutes,
@@ -165,6 +168,13 @@ try {
     registerAuditRoutes(app, pool, auth.tenantId);
     // DESIGN-89: per-tenant feature switches for the optional modules.
     registerFeatureSettingsRoutes(app, pool, auth.tenantId);
+    // C029.1: settings for the public availability calendar.
+    registerAvailabilityRoutes(app, pool, auth.tenantId);
+    // C032.1: the widget's branding, labels, embed domains and key. C033.1:
+    // the Code area's addresses come from the deployment environment.
+    registerAvailabilityWidgetRoutes(app, pool, auth.tenantId, {
+      embed: availabilityWidgetEmbedFromEnv(process.env),
+    });
     registerMasterDataRoutes(app, pool, auth.tenantId);
     registerEventStateRoutes(app, pool, auth.tenantId);
     registerEventFieldRoutes(app, pool, auth.tenantId);

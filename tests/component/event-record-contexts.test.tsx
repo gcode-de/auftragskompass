@@ -411,12 +411,11 @@ test('an incomplete website event is a normal open state, not an error area', as
   expect(within(details).getByText('Kontakt noch offen.')).toBeTruthy();
   expect(within(details).getByText('Ort offen.')).toBeTruthy();
   const head = panel.querySelector('.event-record-head') as HTMLElement;
-  expect(within(head).getByText('Ort offen')).toBeTruthy();
   expect(within(head).getByText('Website')).toBeTruthy();
   expect(panel.querySelector('[role="alert"]')).toBeNull();
 });
 
-test('the narrow frame offers contact and place as one deliberate disclosure', async () => {
+test('the narrow frame shows contact and place without a disclosure', async () => {
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
     addEventListener: () => {},
@@ -424,26 +423,25 @@ test('the narrow frame offers contact and place as one deliberate disclosure', a
   }));
   mockRecord();
   const { area } = await open();
-  const aside = area('Details').querySelector(
-    'details.event-aside',
-  ) as HTMLDetailsElement;
-  expect(aside).toBeTruthy();
-  expect(aside.open).toBe(false);
+  const details = within(area('Details'));
+  // DESIGN-98: facts, contact, place - then notes and logbook.
   expect(
-    within(aside).getByText('Kontakt und Ort', { selector: 'summary' }),
-  ).toBeTruthy();
-  const summary = aside.querySelector('summary')!;
-  summary.scrollIntoView = vi.fn();
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Kontakt und Ort anzeigen' }),
-  );
-  expect(aside.open).toBe(true);
-  expect(document.activeElement).toBe(summary);
-  expect(summary.scrollIntoView).toHaveBeenCalled();
-  expect(within(aside).getByRole('heading', { name: 'Kontakt' })).toBeTruthy();
+    details
+      .getAllByRole('heading', { level: 4 })
+      .map((heading) => heading.textContent)
+      .filter((name) =>
+        ['Überblick', 'Kontakt', 'Ort', 'Notizen', 'Logbuch'].includes(name!),
+      ),
+  ).toEqual(['Überblick', 'Kontakt', 'Ort', 'Notizen', 'Logbuch']);
   expect(
-    within(aside).getByRole('heading', { name: 'Ort / Adresse' }),
-  ).toBeTruthy();
+    details.getByRole('link', { name: /^Mail schreiben/ }).getAttribute('href'),
+  ).toBe('mailto:record%40example.invalid');
+  // Only the rarer cards fold away.
+  const rest = details
+    .getByText('Mappe und Portal', { selector: 'summary' })
+    .closest('details')!;
+  expect(rest.open).toBe(false);
+  expect(rest.querySelector('.event-aside-contact')).toBeNull();
 });
 
 test('creates a reusable location in the record and assigns it using the current event version', async () => {
@@ -486,7 +484,7 @@ test('creates a reusable location in the record and assigns it using the current
   fireEvent.click(
     within(dialog).getByRole('button', { name: 'Anlegen und zuordnen' }),
   );
-  const card = screen.getByRole('region', { name: 'Ort / Adresse' });
+  const card = screen.getByRole('region', { name: 'Ort' });
   expect(await within(card).findByText(location.name)).toBeTruthy();
   expect(within(card).getByText(/Musterweg 1/)).toBeTruthy();
   expect(screen.queryByRole('dialog', { name: 'Location anlegen' })).toBeNull();
@@ -708,9 +706,7 @@ test('keeps a created location selectable when the event version conflicts', asy
     await screen.findByText(/Event wurde inzwischen geändert/),
   ).toBeTruthy();
   expect(
-    within(screen.getByRole('region', { name: 'Ort / Adresse' })).getByText(
-      'Ort offen.',
-    ),
+    within(screen.getByRole('region', { name: 'Ort' })).getByText('Ort offen.'),
   ).toBeTruthy();
   // DESIGN-85: the edit form opens as a deliberate step.
   fireEvent.click(
@@ -734,10 +730,12 @@ test('the wide frame keeps contact and place beside the main information', async
   }));
   mockRecord();
   const { area } = await open();
-  const aside = area('Details').querySelector(
-    'details.event-aside',
-  ) as HTMLDetailsElement;
-  expect(aside.open).toBe(true);
+  const aside = area('Details').querySelector<HTMLElement>(
+    '.event-detail-aside',
+  )!;
+  expect(
+    aside.querySelector<HTMLDetailsElement>('.event-aside-rest')!.open,
+  ).toBe(true);
   expect(area('Details').querySelector('.event-detail-primary')).toBeTruthy();
   expect(area('Details').querySelector('.event-detail-overview')).toBeTruthy();
   expect(aside.querySelector('.event-aside-contact')).toBeTruthy();

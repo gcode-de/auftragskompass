@@ -75,9 +75,13 @@
   font-size: 0.75rem;
   font-weight: 600;
 }
-.document-row .document-state[data-state='final'] {
+.document-row .document-state[data-tone='ok'] {
   background: var(--status-booked-surface);
   color: var(--status-booked-ink);
+}
+.document-row .document-state[data-tone='late'] {
+  background: var(--danger-ink);
+  color: var(--surface);
 }
 /* A document's actions read as one quiet row of text actions instead of a
    wall of framed buttons; each keeps its 44px target. */

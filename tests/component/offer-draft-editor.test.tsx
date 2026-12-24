@@ -2475,7 +2475,6 @@ test('the document editor guards event removal, closing and browser navigation',
       csrfToken={props.csrfToken}
       statuses={[]}
       onChanged={async () => {}}
-      onEdit={vi.fn()}
       onClose={onClose}
       onRecordDirtyChange={onRecordDirtyChange}
     />,

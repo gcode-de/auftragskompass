@@ -31,8 +31,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { EventRow } from './EventPanel.js';
 import type { EventState } from './EventStatesPanel.js';
 import type { OpenPoint } from './event-next-action.js';
+import { EventAttention } from './EventAttention.js';
 import { EventRecordAside } from './EventRecordAside.js';
 import { EventRecordHead } from './EventRecordHead.js';
+import { EventRecordJournal } from './EventRecordJournal.js';
 import { EventRecordOverview } from './EventRecordOverview.js';
 import type { Area, Detail } from './event-record-types.js';
 export type { Area };
@@ -139,7 +141,6 @@ export function EventDetails({
   statuses,
   states = [],
   onChanged,
-  onEdit,
   onDuplicate,
   onClose,
   onRemoved,
@@ -158,7 +159,6 @@ export function EventDetails({
   statuses: { code: string; label: string }[];
   states?: EventState[];
   onChanged: (message?: string) => Promise<void>;
-  onEdit: (event: EventRow) => void;
   onDuplicate?: (event: EventRow) => void;
   onClose: () => void;
   onRemoved?: (message?: string) => void;
@@ -280,7 +280,7 @@ export function EventDetails({
     }
   }
   const wideRecord = useWideRecord();
-  const eventAside = useRef<HTMLDetailsElement>(null);
+  const eventAside = useRef<HTMLElement>(null);
   const [locationTrigger, setLocationTrigger] =
     useState<HTMLButtonElement | null>(null);
   const [locationNotice, setLocationNotice] = useState('');
@@ -765,7 +765,6 @@ export function EventDetails({
     handledPoint.current = pointRequest.request;
     const point = pointRequest.point;
     if (point.key === 'contact' && eventAside.current) {
-      eventAside.current.open = true;
       const disclosure = eventAside.current.querySelector<HTMLDetailsElement>(
         '.event-contact-edit',
       );
@@ -1165,35 +1164,6 @@ export function EventDetails({
             onClose();
           }}
         />
-        {data && area === 'details' && !wideRecord && (
-          <button
-            type="button"
-            className="tertiary-action event-contact-reveal"
-            aria-label="Kontakt und Ort anzeigen"
-            onClick={() => {
-              const aside = eventAside.current,
-                summary = aside?.querySelector('summary');
-              if (!aside || !summary) return;
-              aside.open = true;
-              summary.focus({ preventScroll: true });
-              summary.scrollIntoView?.({ block: 'start' });
-            }}
-          >
-            <span>Kontakt und Ort</span>
-            <svg
-              aria-hidden="true"
-              focusable="false"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </button>
-        )}
       </div>
       <Snackbar message={message} />
       {statusUncertain && (
@@ -1259,14 +1229,12 @@ export function EventDetails({
           <EventRecordHead
             data={data}
             schedule={schedule}
-            place={place}
             cancellationReason={cancellationReason}
             statuses={statuses}
             states={states}
             visibleAreas={visibleAreas}
             area={area}
             setArea={setArea}
-            openPoint={openPoint}
             onDuplicate={onDuplicate}
             hasRecordChanges={hasRecordChanges}
             busy={busy}
@@ -1294,9 +1262,7 @@ export function EventDetails({
                   states={states}
                   csrfToken={csrfToken}
                   hasRecordChanges={hasRecordChanges}
-                  onEdit={onEdit}
                   openOverviewField={openOverviewField}
-                  detailsPanel={detailsPanel}
                   primaryColumn={primaryColumn}
                   inline={inline}
                   detailsFormOpen={detailsFormOpen}
@@ -1331,17 +1297,24 @@ export function EventDetails({
                   }
                   metadataChanged={metadataChanged}
                   applyConfirmed={applyConfirmed}
-                  taskRequestFocus={taskRequestFocus}
-                  setTaskCreateRequest={setTaskCreateRequest}
-                  setTaskFocus={setTaskFocus}
-                  noteTaskLinks={noteTaskLinks}
-                  setArea={setArea}
+                  wideRecord={wideRecord}
+                  attention={
+                    <EventAttention
+                      data={data}
+                      wide={wideRecord}
+                      active={area === 'details'}
+                      revision={dispatchRevision}
+                      openPoint={openPoint}
+                      openFiles={() => setArea('files')}
+                    />
+                  }
                 />
                 <EventRecordAside
                   data={data}
                   csrfToken={csrfToken}
                   wideRecord={wideRecord}
                   eventAside={eventAside}
+                  place={place}
                   phase={phase}
                   features={features}
                   dispatchRevision={dispatchRevision}
@@ -1354,6 +1327,15 @@ export function EventDetails({
                   locationCreated={locationCreated}
                   load={load}
                   setContactFieldsTarget={setContactFieldsTarget}
+                />
+                <EventRecordJournal
+                  data={data}
+                  csrfToken={csrfToken}
+                  taskRequestFocus={taskRequestFocus}
+                  setTaskCreateRequest={setTaskCreateRequest}
+                  setTaskFocus={setTaskFocus}
+                  noteTaskLinks={noteTaskLinks}
+                  setArea={setArea}
                 />
               </div>
             </div>

@@ -113,10 +113,15 @@ test('keeps the last good rows, names the failure and retries with GET only', as
       ? Response.json({ error: 'internal_error' }, { status: 500 })
       : Response.json([available]);
   });
-  render(<LibraryFiles csrfToken="fictional-csrf" active />);
+  const view = render(<LibraryFiles csrfToken="fictional-csrf" active />);
   await screen.findByText('synthetic-invoice.pdf');
   failed = true;
-  fireEvent.click(screen.getByRole('button', { name: 'Liste aktualisieren' }));
+  // DESIGN-99: a healthy list offers no manual reload; coming back reads it.
+  expect(
+    screen.queryByRole('button', { name: 'Liste aktualisieren' }),
+  ).toBeNull();
+  view.rerender(<LibraryFiles csrfToken="fictional-csrf" active={false} />);
+  view.rerender(<LibraryFiles csrfToken="fictional-csrf" active />);
   const alert = await screen.findByRole('alert');
   expect(alert.textContent).toContain(
     'Dateibibliothek konnte nicht geladen werden.',

@@ -74,12 +74,13 @@ test('empty state, refresh errors and successful retries never retain a stale re
     }),
   );
   vi.stubGlobal('fetch', fetcher);
-  render(<ImportOverview revision={0} />);
+  const view = render(<ImportOverview revision={0} />);
   await screen.findByText('Noch keine Daten übernommen.');
+  expect(
+    screen.queryByRole('button', { name: 'Importbestand aktualisieren' }),
+  ).toBeNull();
   fetcher.mockRejectedValue(Error('fictional-private'));
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Importbestand aktualisieren' }),
-  );
+  view.rerender(<ImportOverview revision={1} />);
   await screen.findByText(/Importbestand konnte nicht geladen/);
   expect(screen.queryByText('Noch keine Daten übernommen.')).toBeNull();
   fetcher.mockResolvedValue(new Response(null, { status: 401 }));

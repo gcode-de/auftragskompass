@@ -78,22 +78,18 @@ test('the record opens as an overview with the edit form closed', async () => {
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn().mockResolvedValue(undefined)}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
   const overview = await screen.findByRole('region', { name: 'Überblick' });
-  expect(within(overview).getByText('Fictional contact')).toBeTruthy();
+  expect(within(overview).getByText('Fictional type')).toBeTruthy();
+  // DESIGN-98: contact and place stand once, in their own cards.
+  expect(within(overview).queryByText('Fictional contact')).toBeNull();
+  expect(within(overview).queryByText('Fictional venue')).toBeNull();
   expect(
-    within(overview).getByRole('link', { name: /0151 000000/ }),
-  ).toBeTruthy();
-  expect(
-    within(overview).getByRole('link', { name: 'detail@example.invalid' }),
-  ).toBeTruthy();
-  expect(within(overview).getByText('Fictional venue')).toBeTruthy();
-  expect(
-    within(overview).getByRole('link', { name: 'Navigation' }),
-  ).toBeTruthy();
+    screen.getAllByRole('link', { name: /Fictional contact/ }),
+  ).toHaveLength(1);
+  expect(screen.getByRole('link', { name: 'Navigation starten' })).toBeTruthy();
   expect(within(overview).getByText('Fictional package')).toBeTruthy();
 
   // The full edit form stays closed until it is asked for.
@@ -119,7 +115,6 @@ test('an overview value opens exactly its own field', async () => {
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn().mockResolvedValue(undefined)}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
@@ -132,9 +127,8 @@ test('an overview value opens exactly its own field', async () => {
   );
 });
 
-// DESIGN-85: every overview value opens its own field – the customer into
-// the aside contact search, the place and the package into their form field.
-test('customer, place and package each open their own field', async () => {
+// DESIGN-85: every overview value opens its own field.
+test('type and package each open their own field', async () => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => Response.json(detail)),
@@ -145,28 +139,20 @@ test('customer, place and package each open their own field', async () => {
       id="synthetic-event"
       csrfToken="csrf"
       onChanged={vi.fn().mockResolvedValue(undefined)}
-      onEdit={vi.fn()}
       onClose={vi.fn()}
     />,
   );
   const overview = await screen.findByRole('region', { name: 'Überblick' });
 
   fireEvent.click(
-    within(overview).getByRole('button', { name: 'Fictional contact' }),
-  );
-  expect(document.activeElement).toBe(
-    document.querySelector('fieldset[aria-label="Hauptkontakt"] input'),
-  );
-
-  fireEvent.click(
-    within(overview).getByRole('button', { name: 'Fictional venue' }),
+    within(overview).getByRole('button', { name: 'Fictional type' }),
   );
   await waitFor(() =>
     expect(
       (document.activeElement as HTMLElement | null)
         ?.closest('.inline-field')
         ?.querySelector('label')?.textContent,
-    ).toContain('Gespeicherter Ort'),
+    ).toContain('Eventart'),
   );
 
   fireEvent.click(

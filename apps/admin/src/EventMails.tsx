@@ -338,6 +338,21 @@ export function EventMails({
           aktuellen Stand.
         </p>
       )}
+      {/* DESIGN-99: the list reloads itself while a mail is under way and on
+          return to the app; a manual reload only follows a problem. */}
+      {(failed || alert || (waiting && polls.current >= maxPolls)) && (
+        <button
+          type="button"
+          className="tertiary-action"
+          disabled={busy !== ''}
+          onClick={() => {
+            polls.current = 0;
+            void load();
+          }}
+        >
+          Mails aktualisieren
+        </button>
+      )}
       {loaded && !failed && !rows.length && (
         <p className="document-card-hint">
           Noch keine Mail zu diesem Event gesendet.
@@ -464,17 +479,6 @@ export function EventMails({
           })()}
         </article>
       </div>
-      <button
-        type="button"
-        className="tertiary-action"
-        disabled={busy !== ''}
-        onClick={() => {
-          polls.current = 0;
-          void load();
-        }}
-      >
-        Mails aktualisieren
-      </button>
     </section>
   );
 }

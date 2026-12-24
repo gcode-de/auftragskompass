@@ -1,7 +1,11 @@
 import { createPortal } from 'react-dom';
-import type { Dispatch, RefObject, SetStateAction } from 'react';
+import { useEffect, useState } from 'react';
+import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react';
 import { MailBodyEditor } from './MailBodyEditor.js';
-import { MailAttachmentControls } from './DocumentMailAttachmentControls.js';
+import {
+  MailAttachmentControls,
+  MailTemplateControl,
+} from './DocumentMailAttachmentControls.js';
 import { MailSendSummary, mailPlaceholderNames } from './MailSendSummary.js';
 import { completeTaskAction } from './TaskActions.js';
 import {
@@ -124,6 +128,35 @@ export function SignatureControl({
         <option value="none">Keine Signatur</option>
       </select>
     </label>
+  );
+}
+
+// DESIGN-103: what most mails do not need. A set forwarding or time never hides:
+// the group cannot be folded while one of them is active.
+export function MailOptions({
+  active,
+  children,
+}: {
+  active: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(active);
+  // Clearing the last choice keeps the group open under the operator's hands.
+  useEffect(() => {
+    if (active) setOpen(true);
+  }, [active]);
+  return (
+    <details
+      className="mail-options"
+      open={active || open}
+      onToggle={(event) => {
+        if (active) event.currentTarget.open = true;
+        else setOpen(event.currentTarget.open);
+      }}
+    >
+      <summary>Weitere Optionen</summary>
+      {children}
+    </details>
   );
 }
 
@@ -596,6 +629,26 @@ export function DocumentMailSendDialog({
               onChange={(event) => setMailSubject(event.target.value)}
             />
           </label>
+          <MailTemplateControl
+            onApplyTemplate={() =>
+              void applyMailTemplate(
+                mailBody.trim() !== '' ||
+                  mailSubject !== defaultMailSubject(entry),
+                (subject, body) => {
+                  setMailSubject(subject);
+                  setMailBody(body);
+                  setMailBodyReplace((count) => count + 1);
+                },
+              )
+            }
+            mailTemplateId={mailTemplateId}
+            setMailTemplateId={setMailTemplateId}
+            mailTemplates={mailTemplates}
+            mailTemplateBusy={mailTemplateBusy}
+            templateNotice={templateNotice}
+            busy={busy}
+            mailUncertain={mailUncertain}
+          />
           {/* MAIL-EDITOR-01: the formatted cover text with the
                     documented placeholders; an empty body keeps the server's
                     default text. */}
@@ -618,23 +671,7 @@ export function DocumentMailSendDialog({
           </div>
           <MailAttachmentControls
             main={entry}
-            onApplyTemplate={() =>
-              void applyMailTemplate(
-                mailBody.trim() !== '' ||
-                  mailSubject !== defaultMailSubject(entry),
-                (subject, body) => {
-                  setMailSubject(subject);
-                  setMailBody(body);
-                  setMailBodyReplace((count) => count + 1);
-                },
-              )
-            }
             documents={documents}
-            mailTemplateId={mailTemplateId}
-            setMailTemplateId={setMailTemplateId}
-            mailTemplates={mailTemplates}
-            mailTemplateBusy={mailTemplateBusy}
-            templateNotice={templateNotice}
             busy={busy}
             mailUncertain={mailUncertain}
             uploading={uploading}
@@ -703,23 +740,29 @@ export function DocumentMailSendDialog({
             geprüft wurde; eine Wiederholung nutzt denselben Auftrag.
           </p>
         )}
-        <SignatureControl
-          mailSignatures={mailSignatures}
-          mailSignatureId={mailSignatureId}
-          setMailSignatureId={setMailSignatureId}
-        />
-        <ForwardingControls
-          forwardAccounting={forwardAccounting}
-          setForwardAccounting={setForwardAccounting}
-          accountingRecipient={accountingRecipient}
-          forwardUsers={forwardUsers}
-          forwardUserIds={forwardUserIds}
-          setForwardUserIds={setForwardUserIds}
-        />
-        <SendLaterControl
-          mailSendAt={mailSendAt}
-          setMailSendAt={setMailSendAt}
-        />
+        <MailOptions
+          active={
+            forwardAccounting || forwardUserIds.length > 0 || mailSendAt !== ''
+          }
+        >
+          <SignatureControl
+            mailSignatures={mailSignatures}
+            mailSignatureId={mailSignatureId}
+            setMailSignatureId={setMailSignatureId}
+          />
+          <ForwardingControls
+            forwardAccounting={forwardAccounting}
+            setForwardAccounting={setForwardAccounting}
+            accountingRecipient={accountingRecipient}
+            forwardUsers={forwardUsers}
+            forwardUserIds={forwardUserIds}
+            setForwardUserIds={setForwardUserIds}
+          />
+          <SendLaterControl
+            mailSendAt={mailSendAt}
+            setMailSendAt={setMailSendAt}
+          />
+        </MailOptions>
         <MailSendSummary
           to={mailTo}
           copies={[
@@ -1086,6 +1129,21 @@ export function DocumentComposeDialog({
             onChange={(event) => setComposeSubject(event.currentTarget.value)}
           />
         </label>
+        <MailTemplateControl
+          onApplyTemplate={() =>
+            void applyMailTemplate(
+              composeBody.trim() !== '' || composeSubject.trim() !== '',
+              applyComposeTemplate,
+            )
+          }
+          mailTemplateId={mailTemplateId}
+          setMailTemplateId={setMailTemplateId}
+          mailTemplates={mailTemplates}
+          mailTemplateBusy={mailTemplateBusy}
+          templateNotice={templateNotice}
+          busy={busy}
+          mailUncertain={mailUncertain}
+        />
         <div
           className="mail-editor-field"
           {...dropZoneProps({ dragging, setDragging, uploadFiles })}
@@ -1102,18 +1160,7 @@ export function DocumentComposeDialog({
         </div>
         <MailAttachmentControls
           main={null}
-          onApplyTemplate={() =>
-            void applyMailTemplate(
-              composeBody.trim() !== '' || composeSubject.trim() !== '',
-              applyComposeTemplate,
-            )
-          }
           documents={documents}
-          mailTemplateId={mailTemplateId}
-          setMailTemplateId={setMailTemplateId}
-          mailTemplates={mailTemplates}
-          mailTemplateBusy={mailTemplateBusy}
-          templateNotice={templateNotice}
           busy={busy}
           mailUncertain={mailUncertain}
           uploading={uploading}
@@ -1132,23 +1179,29 @@ export function DocumentComposeDialog({
           attachFileInput={attachFileInput}
           uploadFiles={uploadFiles}
         />
-        <SignatureControl
-          mailSignatures={mailSignatures}
-          mailSignatureId={mailSignatureId}
-          setMailSignatureId={setMailSignatureId}
-        />
-        <ForwardingControls
-          forwardAccounting={forwardAccounting}
-          setForwardAccounting={setForwardAccounting}
-          accountingRecipient={accountingRecipient}
-          forwardUsers={forwardUsers}
-          forwardUserIds={forwardUserIds}
-          setForwardUserIds={setForwardUserIds}
-        />
-        <SendLaterControl
-          mailSendAt={mailSendAt}
-          setMailSendAt={setMailSendAt}
-        />
+        <MailOptions
+          active={
+            forwardAccounting || forwardUserIds.length > 0 || mailSendAt !== ''
+          }
+        >
+          <SignatureControl
+            mailSignatures={mailSignatures}
+            mailSignatureId={mailSignatureId}
+            setMailSignatureId={setMailSignatureId}
+          />
+          <ForwardingControls
+            forwardAccounting={forwardAccounting}
+            setForwardAccounting={setForwardAccounting}
+            accountingRecipient={accountingRecipient}
+            forwardUsers={forwardUsers}
+            forwardUserIds={forwardUserIds}
+            setForwardUserIds={setForwardUserIds}
+          />
+          <SendLaterControl
+            mailSendAt={mailSendAt}
+            setMailSendAt={setMailSendAt}
+          />
+        </MailOptions>
         <MailSendSummary
           to={composeTo}
           copies={[

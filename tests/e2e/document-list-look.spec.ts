@@ -314,7 +314,7 @@ test('document rows stay readable without horizontal scrolling from 320 to 1440p
       documents.locator('.numeric').first(),
       documents.getByText('RE-2031-0001', { exact: true }),
       documents.locator('tbody time').first(),
-      documents.locator('.document-overdue').last(),
+      documents.locator('.files-state[data-tone="late"]').last(),
     ]) {
       expect(
         await lineCount(locator),
@@ -440,7 +440,7 @@ test('settings finder matches tasks from a compact phone and desktop', async ({
     await trigger.press('Enter');
     await expect(search).toBeFocused();
     await expect(search).toHaveValue('');
-    await expect(finder.getByRole('link')).toHaveCount(18);
+    await expect(finder.getByRole('link')).toHaveCount(19);
     await search.fill('logo');
     const result = finder.getByRole('link', { name: /Dokument-Layout/ });
     await expect(result).toHaveAttribute(

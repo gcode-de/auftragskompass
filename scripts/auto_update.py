@@ -16,11 +16,15 @@ import urllib.request
 REPO = 'gcode-de/auftragskompass'
 DEFAULT_BRANCH = 'codex/local-runtime-ci'
 # Hard publication allowlist; a configuration can only select one of these exact refs.
-BRANCHES = frozenset({'main', 'codex/local-runtime-ci', 'codex/ux-event-simplification'})
+BRANCHES = frozenset({'main', 'codex/local-runtime-ci', 'codex/ux-event-simplification',
+                      'codex/kompass-vereinfachen'})
 CONFIG_KEYS = frozenset({'container', 'image', 'state_dir', 'branch'})
 # The public gateway runs the runtime image too; it follows the core but may lag one manual rollout.
 NAMES = ['api', 'worker', 'admin', 'gateway']
 SHA = r'[a-f0-9]{40}'
+# OPS-UPD-02: twice the runtime and admin images, so a pull can neither fill the
+# container's quota nor leave the running applications without space.
+MINIMUM_FREE_BYTES = 4 * 1024 * 1024 * 1024
 
 
 def configured_branch(config):
@@ -38,6 +42,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class GitHubResponseTooLarge(ValueError):
+    pass
+
+
+class InsufficientImageSpace(RuntimeError):
     pass
 
 
@@ -101,6 +109,17 @@ def write_private(path, value):
         os.close(directory)
 
 
+def require_image_space(config):
+    # df honours the container's own quota; the check only reads and runs before
+    # anything is pulled, paused or marked.
+    lines = remote(config, ['df', '--output=avail', '--block-size=1',
+                            '/var/lib/containers']).split()
+    if len(lines) != 2 or not re.fullmatch(r'[0-9]+', lines[1]):
+        raise ValueError('Free space not readable')
+    if int(lines[1]) < MINIMUM_FREE_BYTES:
+        raise InsufficientImageSpace('Insufficient image space')
+
+
 def states(config):
     result = remote(config, ['podman', 'inspect', *['ak-test-' + name for name in NAMES],
                             '--format', '{{index .Config.Labels "org.opencontainers.image.revision"}} {{.State.Health.Status}}'])
@@ -136,6 +155,7 @@ def update(config, *, check_only=False):
             raise RuntimeError('Only forward updates allowed')
     if check_only:
         return 'update-available'
+    require_image_space(config)
     images = {}
     for target in ['runtime', 'admin']:
         tag = config['image'] + ':' + target + '-' + head
@@ -212,6 +232,9 @@ def main():
             print(update(config, check_only=args.check_only))
     except GitHubResponseTooLarge:
         print('github_response_too_large', file=sys.stderr)
+        raise SystemExit(1) from None
+    except InsufficientImageSpace:
+        print('insufficient_image_space', file=sys.stderr)
         raise SystemExit(1) from None
     except Exception:
         # Never print API bodies, command output, configuration or private paths.

@@ -99,6 +99,8 @@ const settingsGroups: readonly (
       ['settings-telegram', 'Telegram'],
       ['settings-inquiry', 'Kontaktformulare'],
       ['settings-website', 'Website-Eingänge'],
+      // C029.1: the public availability calendar rules and embed code.
+      ['settings-availability', 'Verfügbarkeit'],
     ],
   },
   { label: null, links: [['settings-resources', 'Ressourcen']] },
@@ -137,6 +139,7 @@ const settingsSearchTerms: Record<string, string> = {
   'settings-telegram': 'benachrichtigung meldung telegram',
   'settings-inquiry': 'formular kontakt website anfrage embed',
   'settings-website': 'website eingang gateway widget',
+  'settings-availability': 'verfügbarkeit öffentlich fotobox box frei',
   'settings-resources': 'ausstattung inventar geräte material',
   'settings-mail':
     'smtp imap signaturen mail e-mail email server versand absender',
@@ -214,7 +217,8 @@ export type WorkspaceRoute =
   | 'products'
   | 'website'
   | 'workflows'
-  | 'features';
+  | 'features'
+  | 'availability';
 export const settingsRoutes: ReadonlySet<WorkspaceRoute> = new Set([
   'settings',
   'subscriptions',
@@ -235,6 +239,7 @@ export const settingsRoutes: ReadonlySet<WorkspaceRoute> = new Set([
   'files',
   'workflows',
   'features',
+  'availability',
 ]);
 export function isSettingsRoute(route: WorkspaceRoute) {
   return settingsRoutes.has(route);
@@ -258,6 +263,7 @@ const settingsHashes = {
   files: 'settings-files',
   workflows: 'settings-workflows',
   features: 'settings-features',
+  availability: 'settings-availability',
 } satisfies Partial<Record<WorkspaceRoute, string>>;
 function readRoute(): WorkspaceRoute {
   // DESIGN-67 (Nr. 32): a settings hash may carry a `?ziel=` goal target;
@@ -284,6 +290,7 @@ function readRoute(): WorkspaceRoute {
   )
     return 'mail';
   if (hash === 'settings-inquiry') return 'inquiry';
+  if (hash === 'settings-availability') return 'availability';
   if (hash === 'settings-export') return 'export';
   if (hash === 'settings-security') return 'security';
   if (hash === 'settings-templates') return 'templates';

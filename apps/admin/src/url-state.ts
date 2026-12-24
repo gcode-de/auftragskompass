@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 export const emptyEventFilters = {
   q: '',
   from: '',
@@ -10,14 +10,14 @@ export const emptyEventFilters = {
   eventTypeId: '',
   undated: '',
 };
+function subscribeToHistory(changed: () => void) {
+  window.addEventListener('popstate', changed);
+  return () => window.removeEventListener('popstate', changed);
+}
+// An external store, not a state plus effect: a back step between the first
+// render and the listener would otherwise leave the page on the old filters.
 export function useUrlSearch() {
-  const [search, setSearch] = useState(window.location.search);
-  useEffect(() => {
-    const changed = () => setSearch(window.location.search);
-    window.addEventListener('popstate', changed);
-    return () => window.removeEventListener('popstate', changed);
-  }, []);
-  return search;
+  return useSyncExternalStore(subscribeToHistory, () => window.location.search);
 }
 // `only` restricts a write to one namespace, so an area-specific reset can
 // never erase the global search or another area's filters. Keys outside the

@@ -946,6 +946,11 @@ fieldset.inquiry-style-group > legend {
   font-size: 0.75rem;
   white-space: nowrap;
 }
+.files-states {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
 .files-due {
   display: inline-block;
   padding: 0.15rem 0.5rem;
@@ -963,6 +968,7 @@ fieldset.inquiry-style-group > legend {
   color: var(--status-booked-ink);
 }
 /* Solid red with the page surface as ink keeps AA in both themes. */
+.files-state[data-tone='late'],
 .files-due[data-tone='late'] {
   background: var(--danger-ink);
   color: var(--surface);
@@ -1136,7 +1142,6 @@ fieldset.inquiry-style-group > legend {
   display: inline-block;
   max-width: 100%;
 }
-.files-table .document-overdue,
 .files-table time {
   white-space: nowrap;
 }
@@ -1163,7 +1168,7 @@ fieldset.inquiry-style-group > legend {
     grid-template-areas:
       'name name amount menu'
       'customer event date date'
-      'state due payment payment';
+      'state state due due';
     align-items: center;
     gap: 0.45rem 0.75rem;
     padding: 0.65rem 0.5rem;
@@ -1204,9 +1209,6 @@ fieldset.inquiry-style-group > legend {
     max-width: 100%;
     min-height: 36px;
   }
-  .files-payment-cell {
-    grid-area: payment;
-  }
   .files-menu-cell {
     grid-area: menu;
   }
@@ -1228,12 +1230,9 @@ fieldset.inquiry-style-group > legend {
       'customer customer customer'
       'event event event'
       'state state state'
-      'due payment payment';
+      'due due due';
     gap: 0.25rem 0.4rem;
     padding: 0.65rem 0.25rem 0.95rem;
-  }
-  .files-payment-cell {
-    text-align: right;
   }
   .files-table .files-due {
     white-space: normal;

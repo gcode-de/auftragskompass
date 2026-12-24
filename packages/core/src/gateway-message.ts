@@ -16,7 +16,9 @@ export type GatewayKind =
   | 'portal.uploads.batch'
   | 'portal.upload.chunk'
   | 'portal.upload.data'
-  | 'portal.uploads.ack';
+  | 'portal.uploads.ack'
+  | 'availability.push'
+  | 'availability.receipt';
 export type GatewayKey = {
   id: string;
   tenantId: string;
@@ -118,6 +120,8 @@ const validMessage = compile({
           'portal.upload.chunk',
           'portal.upload.data',
           'portal.uploads.ack',
+          'availability.push',
+          'availability.receipt',
         ],
       },
       payload: { type: 'object' },
@@ -150,6 +154,7 @@ function permitted(direction: GatewayDirection, kind: GatewayKind) {
         'portal.receipt',
         'portal.uploads.batch',
         'portal.upload.data',
+        'availability.receipt',
       ].includes(kind)
     : [
         'inquiries.pull',
@@ -160,6 +165,7 @@ function permitted(direction: GatewayDirection, kind: GatewayKind) {
         'portal.uploads.pull',
         'portal.upload.chunk',
         'portal.uploads.ack',
+        'availability.push',
       ].includes(kind);
 }
 function mac(body: string, key: GatewayKey) {

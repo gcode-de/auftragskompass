@@ -241,22 +241,29 @@ test('prevents a mutation while a refresh is in flight and recovers after failur
       return Response.json(String(input).includes('/events/') ? [row] : []);
     }),
   );
-  render(
+  const files = (active: boolean) => (
     <EventLibraryFiles
       eventId="11111111-1111-4111-8111-111111111111"
       csrfToken="synthetic"
-      active
-    />,
+      active={active}
+    />
   );
+  const view = render(files(true));
   const remove = await screen.findByRole('button', {
     name: 'Zuordnung entfernen: Synthetic.pdf',
   });
+  // DESIGN-99: a healthy list offers no manual reload.
+  expect(
+    screen.queryByRole('button', { name: 'Dateien aktualisieren' }),
+  ).toBeNull();
   delay = true;
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Dateien aktualisieren' }),
-  );
+  view.rerender(files(false));
+  view.rerender(files(true));
   expect((remove as HTMLButtonElement).disabled).toBe(true);
   resolveLoad(new Response(null, { status: 500 }));
   expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(
+    screen.getByRole('button', { name: 'Dateien aktualisieren' }),
+  ).toBeTruthy();
   expect((remove as HTMLButtonElement).disabled).toBe(false);
 });

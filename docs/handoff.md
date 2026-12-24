@@ -1,13 +1,16 @@
 # Projektübergabe AuftragsKompass
 
-Stand: 22.12.2026. Ältere Chronik: `docs/changelog.md`.
+Stand: 23.12.2026. Ältere Chronik: `docs/changelog.md`.
 
 ## Arbeitsgrundlage
 
-- `main` liegt bei `d175ca7`: der UX-Review Nr. 36–48 (DESIGN-84 bis 97)
+- `main` liegt bei `8340a56`: der UX-Review Nr. 36–48 (DESIGN-84 bis 97)
   ist vollständig gemergt (PR #273), das formale Release `v1.0.0` (C085)
-  ist gesetzt. Als Nächstes folgt der öffentliche Verfügbarkeitskalender
-  (C029–C033, C036; Nutzertrag 22.12.2026).
+  ist mit dem Tag `v1.0.0` gesetzt (PR #274). Der öffentliche
+  Verfügbarkeitskalender (C029–C033, C036; Nutzertrag 22.12.2026) ist
+  vollständig umgesetzt: alle sieben Slices auf
+  `codex/availability-calendar`, ausgeliefert über
+  `codex/kompass-vereinfachen`.
 - Autoritierte Reihenfolge: `AGENTS.md` → `Lastenheft_Fotobox-Verwaltung_MVP.md`
   → `IMPLEMENTATION_PLAN.md` → Paritäts-Spezifikation.
 - Ein nummerierter Slice pro Arbeitsphase: RED-Test, Implementierung,
@@ -62,18 +65,49 @@ Stand: 22.12.2026. Ältere Chronik: `docs/changelog.md`.
 - **DESIGN-85 bis 97 gemergt (PR #273, 22.12.2026):** `main` = `d175ca7`,
   alle 27 Commits als Einzelcommits erhalten; der UX-Review Nr. 36–48 ist
   damit vollständig auf `main`.
-- **Release v1.0.0 (C085, 22.12.2026):** Tag `v1.0.0` auf dem
-  Release-Stand von `main`; Nachweis: Main-Lauf `51021080079`
-  (`d175ca7`) – quality (inkl. `test:ops` mit Clean-Install-Stack und
-  Restore), browser und images grün; die Stage-Auslieferung läuft
-  automatisch über den Updater.
-- **Letzter verifizierter Volllauf:** Run `51021080079` (SHA `d175ca7`,
+- **Release v1.0.0 (C085, 22.12.2026):** Tag `v1.0.0` (Objekt `3805069`)
+  auf dem Release-Stand `8340a56` von `main` (PR #274) gesetzt und zur
+  GitHub-Remote gepusht; Nachweis: Main-Läufe `51021080079` (`d175ca7`)
+  und `51028297364` (`8340a56`) – quality (inkl. `test:ops` mit
+  Clean-Install-Stack und Restore), browser und images grün; die
+  Stage-Auslieferung läuft automatisch über den Updater.
+- **Öffentlicher Verfügbarkeitskalender abgeschlossen (22.12.2026):**
+  C029.1 `97da2ad`, C029.2 `49814ab`, C031.1 `f6f1472`, C032.1 `6c89736`,
+  C033.1 `9ece04e` (WordPress-Shortcode und Embed-Code in den Settings),
+  C030.1 `e698ac1` (Outbox-Sync, Gatewaysnapshot mit Aufbewahrungsfenster,
+  öffentliche Route) und C036.1 `8833627` (Veraltungskennung,
+  Versions-Rücksprungsschutz, 60-Sekunden-Aktualisierung) – alle sieben
+  als Einzelcommits auf `codex/availability-calendar`, per Fast-Forward
+  nach `codex/kompass-vereinfachen` ausgeliefert. Dazu `dd389c8`:
+  pnpm-Override `domutils ^4.1.0` gegen GHSA-42h4-gpjh-8xhf in der
+  Mail-Parse-Kette (Audit-Gate war rot; kein Slice-Code).
+- **Steuer-Follow-up DOC-PRODUCT-01.5 abgeschlossen (23.12.2026):** Die
+  Steuerberatung hat die umgesetzte QW7-Semantik (anteilige
+  Entgeltminderung je Steuersatz nach Bruttoanteil, inklusive der
+  Netto-Variante DOC-DISCOUNT-NET-01) und den PDF-Ausweis bestätigt
+  (Betreiber-Auskunft 23.12.2026). Die Sperre „keine echten Rechnungen
+  mit Gesamtrabatt" ist aufgehoben; die Funktion ist freigegeben.
+  Ergebnis im Plan-Eintrag und in `docs/documents.md` nachgetragen.
+- **Arbeitsauftrag 23.12.2026, Phase 1 und 2 umgesetzt**
+  ([Auftrag](auftrag-2026-12-23.md)): OPS-UPD-01/02 und AVAIL-01 bis 07 als
+  Einzelcommits auf `codex/kompass-vereinfachen`. Verhalten und Betrieb des
+  Kalenders stehen in [availability-calendar.md](availability-calendar.md). Das
+  WK-12-Follow-up ist mit AVAIL-05 erledigt. Zusätzlich behoben: Der Worker
+  legte alle 30 Sekunden einen neuen Push an, weil `jsonb` die Reihenfolge der
+  Schlüssel nicht erhält.
+- **Letzter verifizierter Volllauf:** Run `51028297364` (SHA `8340a56`,
   `main`) – quality + browser + images success, 22.12.2026.
 
 ## Betrieb
 
+- Produktion folgt `main`, die getrennte Stage dem Auslieferungszweig
+  (Betreiberangabe 24.12.2026).
 - Stage-Deployment läuft automatisch auf dem Host (Updater auf grüne
-  `main`-Stände); keine manuelle Stage-Auslieferung.
+  Stände); keine manuelle Stage-Auslieferung. Die Images-Allowliste
+  (`quality.yml` images-Job und `scripts/auto_update.py` BRANCHES)
+  umfasst `main`, `codex/local-runtime-ci`, `codex/ux-event-simplification`
+  und seit 23.12.2026 den Auslieferungszweig `codex/kompass-vereinfachen`;
+  die Host-Konfiguration wählt den Zweig separat.
 - `main` muss jederzeit releasbar und grün sein; Arbeitszweige tragen
   ihre Umbauten, bis sie gemerged sind (zuletzt PR #273).
 
@@ -82,22 +116,16 @@ Stand: 22.12.2026. Ältere Chronik: `docs/changelog.md`.
 - **Nr. 41 (beschlossen 19.12.2026):** Logistik standardmäßig aus,
   Drucklayout-Freigaben, Galerie-Link und Website-Anfragen an; die
   Umsetzung fällt mit dem zuständigen Ticket.
-- **Steuer-Follow-up DOC-PRODUCT-01.5 (offen):** Die anteilige
-  QW7-Verteilung des Gesamtrabatts ist implementiert; Betreiber-Auskunft
-  steht aus, ob eine Steuerberater-Bestätigung eingeholt wird bzw. nötig
-  ist und ob die Sperre „keine echten Rechnungen mit Gesamtrabatt"
-  aufgehoben wird. Das Ergebnis gehört in den Plan-Eintrag.
 
 ## Nächste Schritte
 
-1. **Öffentlichen Verfügbarkeitskalender umsetzen** (C029–C033, C036;
-   Nutzertrag 22.12.2026 inkl. Einstellungsmöglichkeiten und
-   Implementierungs-Code-Anzeige in den App-Settings): Ticket-
-   Registrierung in `IMPLEMENTATION_PLAN.md`, dann Slice C029.1
-   (anonymisierte Verfügbarkeitsprojektion) auf eigenem Zweig.
-2. **Steuer-Follow-up DOC-PRODUCT-01.5:** Betreiber-Auskunft zur
-   Steuerberater-Bestätigung und Aufhebung der Gesamtrabatt-Sperre
-   einholen und im Plan-Eintrag nachtragen.
+1. **Betreiber, Phase 1:** Installation des neuen `scripts/auto_update.py` auf
+   dem Host freigeben (Platzprüfung, 5-MiB-Grenze und Zielzweig in einem Stand).
+2. **Betreiber, Phase 2:** `AK_AVAILABILITY_WIDGET_URL` am API-Container setzen,
+   Kennung, Domains und Anfrageseite speichern, auf einer Testseite prüfen,
+   dann einbinden.
+3. **Phase 3** ist umgesetzt, einschließlich der Eventakte nach dem
+   freigegebenen Mockup (DESIGN-98). **Phase 4** (E-Rechnung) folgt mit den Freigaben laut Auftrag.
 
 ## Arbeitshinweise
 

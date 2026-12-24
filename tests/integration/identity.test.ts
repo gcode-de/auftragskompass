@@ -110,7 +110,17 @@ test('migrations serialize, restart safely and detect changed history', async ()
   // existing contract changes.
   // DESIGN-89 (0139) adds the additive feature_settings table and widens the
   // audit vocabulary by feature.settings_updated; no existing contract changes.
-  expect(applied.at(-1)!.name).toBe('0139_feature_settings.sql');
+  // C029.1 (0140) adds the additive availability_settings table and widens the
+  // audit vocabulary by availability.settings_updated; no existing contract
+  // changes.
+  // C032.1 (0141) adds the additive availability_widget_settings table and
+  // widens the audit vocabulary by the widget settings and key actions; no
+  // existing contract changes.
+  // C030.1 (0142) adds the additive availability_push_outbox table beside
+  // it; no existing contract changes.
+  // AVAIL-02 (0143) adds one nullable column to that outbox.
+  // AVAIL-07 (0144) only raises the default horizon for new tenants.
+  expect(applied.at(-1)!.name).toBe('0144_availability_full_year.sql');
   expect(
     (
       await pool.query<{ column_name: string; is_nullable: string }>(

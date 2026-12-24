@@ -1523,12 +1523,13 @@ test('a finalized offer shows its status, deadline and next steps', async () => 
   ) as HTMLElement;
   // The event file asks for the offer projection explicitly.
   expect(calls[0]!.url).toContain('include=offer');
-  // UI-BKP-05: the state is a badge that carries its code for the tint.
+  // DESIGN-102: the badge names what is still to happen, not "Finalisiert".
   expect(
     within(row)
-      .getByText('Finalisiert', { selector: '.document-row span' })
-      .getAttribute('data-state'),
-  ).toBe('final');
+      .getByText('Offen', { selector: '.document-row span' })
+      .getAttribute('data-tone'),
+  ).toBe('open');
+  expect(within(row).queryByText('Finalisiert')).toBeNull();
   expect(within(row).getByText(/Gültig bis/)).toBeTruthy();
   expect(within(row).getByText('09.11.2030')).toBeTruthy();
   expect(within(row).queryByText('Abgelaufen')).toBeNull();
@@ -2233,7 +2234,7 @@ test('only an accepted offer offers the confirmation action', async () => {
   ]) {
     setup({ documents: [entry] });
     const other = render(<EventDocuments {...props} />);
-    await screen.findByText(/Angelegt am|Finalisiert am/);
+    await screen.findByText(/Angelegt am|Vom/);
     expect(
       screen.queryByRole('button', { name: /Auftragsbestätigung erstellen/ }),
     ).toBeNull();
@@ -2428,7 +2429,7 @@ test('drafts, withdrawn offers and offers with a confirmation hide the direct in
   ]) {
     setup({ documents });
     const other = render(<EventDocuments {...props} />);
-    await screen.findAllByText(/Angelegt am|Finalisiert am/);
+    await screen.findAllByText(/Angelegt am|Vom/);
     expect(
       screen.queryByRole('button', { name: /Rechnung erstellen/ }),
     ).toBeNull();
@@ -3324,7 +3325,7 @@ test('only a finalized confirmation offers the deposit action', async () => {
   ]) {
     setup({ documents: [entry] });
     const other = render(<EventDocuments {...props} />);
-    await screen.findByText(/Angelegt am|Finalisiert am/);
+    await screen.findByText(/Angelegt am|Vom/);
     expect(
       screen.queryByRole('button', { name: /Anzahlung erstellen/ }),
     ).toBeNull();
@@ -3835,7 +3836,7 @@ test('only a finalized confirmation without an invoice offers the final invoice 
   ]) {
     setup({ documents: [entry] });
     const other = render(<EventDocuments {...props} />);
-    await screen.findByText(/Angelegt am|Finalisiert am/);
+    await screen.findByText(/Angelegt am|Vom/);
     expect(
       screen.queryByRole('button', { name: /Schlussrechnung erstellen$/ }),
     ).toBeNull();
@@ -4274,7 +4275,7 @@ test('only a finalized claim offers the correction action', async () => {
   for (const entry of [invoiceDraft, confirmationDraft, finalized]) {
     setup({ documents: [entry] });
     const other = render(<EventDocuments {...props} />);
-    await screen.findByText(/Angelegt am|Finalisiert am/);
+    await screen.findByText(/Angelegt am|Vom/);
     expect(screen.queryByRole('button', { name: /korrigieren$/ })).toBeNull();
     other.unmount();
     cleanup();
@@ -5363,9 +5364,8 @@ test('a finalized invoice shows its payment state and the open amount', async ()
   expect(within(rows[0]!).getByText('Nicht storniert')).toBeTruthy();
 });
 
-// RG-08: the lateness is a third, independent fact. It gets its own element next
-// to the payment state, so "teilweise bezahlt" stays readable and is never
-// replaced by the badge.
+// DESIGN-102: the lateness leads as the state badge; "teilweise bezahlt" stays
+// readable beside the open amount.
 test('an overdue invoice shows the badge beside its payment state', async () => {
   setup({ documents: [{ ...invoicePartiallyPaid, overdue: true }] });
   render(<EventDocuments {...props} />);
@@ -5374,8 +5374,7 @@ test('an overdue invoice shows the badge beside its payment state', async () => 
   expect(within(row).getByText('Teilweise bezahlt')).toBeTruthy();
   expect(within(row).getByText(/Offener Betrag: 149,00 €/)).toBeTruthy();
   const badge = within(row).getByText('Überfällig');
-  // Its own <strong>, exactly like "Abgelaufen" - no new stylesheet rule.
-  expect(badge.tagName).toBe('STRONG');
+  expect(badge.getAttribute('data-tone')).toBe('late');
 });
 
 // A settled or unknown claim shows no badge: only the derived `true` does.
@@ -6822,9 +6821,24 @@ test('a free mail can be planned for later', async () => {
   const dialog = await screen.findByRole('dialog', {
     name: 'Neue Mail schreiben',
   });
+  // DESIGN-103: template before text, the rare choices folded behind it.
+  const position = (element: Element, other: Element) =>
+    element.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING;
+  expect(
+    position(
+      within(dialog).getByLabelText('Aus Vorlage'),
+      dialog.querySelector('.mail-editor-field')!,
+    ),
+  ).toBeTruthy();
+  const options = within(dialog)
+    .getByText('Weitere Optionen')
+    .closest('details')!;
+  expect(options.open).toBe(false);
   fireEvent.change(within(dialog).getByLabelText('Senden am (optional)'), {
     target: { value: '2031-01-15T09:30' },
   });
+  // A set time stays visible.
+  expect(options.open).toBe(true);
   fireEvent.click(
     within(dialog).getByRole('button', { name: 'Senden planen' }),
   );
