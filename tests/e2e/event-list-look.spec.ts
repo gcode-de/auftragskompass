@@ -539,3 +539,45 @@ test('applied criteria can be read and removed individually from the agenda', as
   await group.getByRole('button', { name: /Anfrage/ }).click();
   await expect(page).not.toHaveURL(/status=/);
 });
+
+test('nothing scrolls over the top bar on narrow frames', async ({ page }) => {
+  for (const width of [390, 768]) {
+    await page.setViewportSize({ width, height: 500 });
+    await open(page);
+    for (const route of [
+      'events',
+      'calendar',
+      'contacts',
+      'resources',
+      'documents',
+      'tasks',
+      'postfach',
+      'settings',
+    ]) {
+      await page.goto('/#' + route);
+      await expect(page.locator('.workspace')).toHaveAttribute(
+        'data-route',
+        route,
+      );
+      // Every point of the bar belongs to the bar at each scroll position.
+      const over = await page.evaluate(async () => {
+        const found = new Set<string>();
+        const end = document.documentElement.scrollHeight - window.innerHeight;
+        for (let y = 0; y <= Math.min(end, 400); y += 20) {
+          window.scrollTo(0, y);
+          await new Promise((done) => requestAnimationFrame(done));
+          const bar = document.querySelector('.workspace-toolbar')!;
+          const box = bar.getBoundingClientRect();
+          for (let x = box.left + 5; x < box.right; x += 15)
+            for (let top = box.top + 5; top < box.bottom; top += 10) {
+              const hit = document.elementFromPoint(x, top);
+              if (hit && !bar.contains(hit))
+                found.add(hit.tagName + '.' + hit.className);
+            }
+        }
+        return [...found];
+      });
+      expect(over, `${route} at ${width}px`).toEqual([]);
+    }
+  }
+});
