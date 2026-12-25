@@ -59,6 +59,10 @@ function iconTier(control: Element | null, name: string) {
   expect(tier(control), `${name} is an icon-only action`).toBe('icon-action');
 }
 
+// DESIGN-107 to 111: views, chips, sums and the tick in a row are choices and
+// states of the list (aria-pressed, aria-current), not actions with a tier.
+const choice = '.frame-view, .frame-chip, .files-claims, .mail-tick';
+
 function classify(scope: Element) {
   const result: {
     label: string;
@@ -80,6 +84,7 @@ function classify(scope: Element) {
     // coloured dot and the current status that opens the status menu - not a
     // page action with a tier.
     if (control.closest('.event-status-toggle')) continue;
+    if (control.matches(choice)) continue;
     // Chrome of the shell itself: the sidebar drawer's own open/close and
     // collapse controls belong to the navigation, not to a page frame. Their
     // geometry is covered by the navigation and Chromium tests.
@@ -355,13 +360,12 @@ test('settings lists render one primary action and name every other tier', async
   const create = within(resources).getByRole('button', {
     name: 'Ressource anlegen',
   });
-  expect(tier(create), 'Ressource anlegen is the labeled primary').toBe(
-    'primary-action',
-  );
+  // DESIGN-110: the plus of the shared column, like Kontakte.
+  iconTier(create, 'Ressource anlegen');
   expect(
     create.getAttribute('class'),
     'Ressource anlegen carries the filled primary tier',
-  ).toContain('primary-action');
+  ).toContain('tier-primary-icon');
   expect(
     within(resources).queryByRole('button', { name: 'Ressource speichern' }),
     'the editor is not mounted until it is opened',
@@ -519,9 +523,10 @@ test('contact list, record and dialog keep exactly one primary action', async ()
       .getByRole('button', { name: 'Kontakt anlegen' })
       .getAttribute('class'),
   ).toContain('tier-primary-icon');
+  // DESIGN-108: the export is a quiet link at the end of the directory.
   expect(
     tier(screen.getByRole('link', { name: 'Kontakte als CSV exportieren' })),
-  ).toBe('secondary-action');
+  ).toBeNull();
   // BKP011.1 / UI-BKP-12: the row keeps one icon action, the ⋯ menu; the
   // reading entry is the name link, not a competing button.
   iconTier(
@@ -542,13 +547,12 @@ test('contact list, record and dialog keep exactly one primary action', async ()
   // The open record stays secondary/tertiary: the create action of the page
   // frame remains the only dominant one.
   expectHierarchy(section, 'Kontakte mit offener Akte');
-  // UI-BKP-13: the record's edit is Bookitup's pen in the contact card.
-  iconTier(
-    within(record).getByRole('button', {
-      name: 'Kontakt bearbeiten: Synthetic Company',
-    }),
-    'Kontakt bearbeiten',
-  );
+  // DESIGN-108: the stored data opens for editing in place.
+  expect(
+    tier(
+      within(record).getByRole('button', { name: 'Kontaktdaten bearbeiten' }),
+    ),
+  ).toBe('secondary-action');
   expect(
     tier(
       within(record).getByRole('button', {
@@ -1035,12 +1039,13 @@ test('calendar, files and feeds keep navigation and reload quiet', async () => {
     ),
   );
   const files = document.querySelector('section')!;
+  // DESIGN-109: with nothing to reset and one page neither control shows.
   for (const name of [
     'Filter zurücksetzen',
     'Vorherige Seite',
     'Nächste Seite',
   ])
-    iconTier(within(files).getByRole('button', { name }), name);
+    expect(within(files).queryByRole('button', { name })).toBeNull();
   cleanup();
 
   vi.stubGlobal(
@@ -1461,7 +1466,8 @@ test('each mounted workspace route shows at most one primary action in the real 
       .filter(
         (control) =>
           !control.closest('.desktop-sidebar, .mobile-menu') &&
-          !control.matches('.workspace-toolbar .menu-trigger'),
+          !control.matches('.workspace-toolbar .menu-trigger') &&
+          !control.matches(choice),
       )
       // Every text action and every icon action names its tier; a bare
       // `icon-action` fails here just like an unclassed button.

@@ -902,6 +902,8 @@ fieldset.inquiry-style-group > legend {
 /* UI-BKP-10: the document name opens it in its event; ink until hovered,
    like Bookitup's clickable rows. */
 .files-document-link {
+  display: inline-block;
+  padding-block: 0.2rem;
   color: var(--ink);
   text-decoration: none;
 }
