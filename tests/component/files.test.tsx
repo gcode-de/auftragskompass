@@ -13,11 +13,14 @@ import {
   filesFilterQuery,
   updateUrlSearch,
 } from '../../apps/admin/src/url-state.js';
+import { localDay } from '../../apps/admin/src/Tasks.js';
 import { clickLink } from '../helpers/click-link.js';
 import {
+  dateRanges,
   exactMinorUnits,
   fileKinds,
   fileStates,
+  monthGroups,
 } from '../../apps/admin/src/FilesPanel.js';
 
 // UI-BKP-05: Dokumentart is a row choice and Status a segmented switch, so a
@@ -281,7 +284,8 @@ test('document search is persisted under df_q, resets the page and leaves global
   );
 });
 
-test('mobile document search stays a draft until the filter sheet is applied', async () => {
+// DESIGN-109: the search stands beside the filter access and applies at once.
+test('the narrow search applies while typing and survives the sheet', async () => {
   mobileLayout();
   shimDialog();
   window.history.replaceState(null, '', '/?df_q=old&df_page=1');
@@ -289,22 +293,64 @@ test('mobile document search stays a draft until the filter sheet is applied', a
   vi.stubGlobal('fetch', fetcher);
   render(<FilesPanel />);
   await screen.findByRole('rowheader', { name: 'Rechnung RE-2031-0001' });
-  fireEvent.click(screen.getByRole('button', { name: /Filter,/ }));
-  const input = within(sheet()).getByRole('searchbox', {
+  const input = screen.getByRole('searchbox', {
     name: 'Dokumente durchsuchen',
-  });
+  }) as HTMLInputElement;
+  expect(input.value).toBe('old');
   fireEvent.change(input, { target: { value: 'customer' } });
-  expect(new URLSearchParams(window.location.search).get('df_q')).toBe('old');
-  fireEvent.click(
-    within(sheet()).getByRole('button', { name: 'Ergebnisse anzeigen' }),
-  );
   await waitFor(() =>
     expect(urlsOf(fetcher).at(-1)).toBe(listUrl('&q=customer')),
   );
-  expect(new URLSearchParams(window.location.search).get('df_q')).toBe(
-    'customer',
-  );
   expect(new URLSearchParams(window.location.search).get('df_page')).toBeNull();
+  // The sheet carries no second search, and its reset keeps the typed one.
+  fireEvent.click(screen.getByRole('button', { name: /Filter,/ }));
+  expect(within(sheet()).queryByRole('searchbox')).toBeNull();
+  choose('Status', 'draft');
+  fireEvent.click(
+    within(sheet()).getByRole('button', { name: 'Filter zurücksetzen' }),
+  );
+  fireEvent.click(
+    within(sheet()).getByRole('button', { name: 'Ergebnisse anzeigen' }),
+  );
+  expect(window.location.search).toBe('?df_q=customer');
+});
+
+test('documents stand under their month and ranges set both days at once', async () => {
+  expect(
+    monthGroups([
+      { issuedDate: '2031-05-02' },
+      { issuedDate: '2031-05-01' },
+      { issuedDate: '2031-04-30' },
+    ]).map((group) => [group.month, group.rows.length]),
+  ).toEqual([
+    ['2031-05', 2],
+    ['2031-04', 1],
+  ]);
+  expect(dateRanges('2031-01-31')).toEqual([
+    ['Dieser Monat', '2031-01-01', '2031-01-31'],
+    ['Letzter Monat', '2030-12-01', '2030-12-31'],
+    ['Dieses Jahr', '2031-01-01', '2031-12-31'],
+  ]);
+  expect(dateRanges('2032-03-05')[1]).toEqual([
+    'Letzter Monat',
+    '2032-02-01',
+    '2032-02-29',
+  ]);
+  const fetcher = pageFetcher({ '*': [finalRow] });
+  vi.stubGlobal('fetch', fetcher);
+  render(<FilesPanel />);
+  expect(
+    await screen.findByRole('rowheader', { name: 'Mai 2031' }),
+  ).toBeTruthy();
+  const [, from, to] = dateRanges(localDay(new Date()))[0]!;
+  const range = screen.getByRole('button', { name: 'Dieser Monat' });
+  fireEvent.click(range);
+  await waitFor(() =>
+    expect(urlsOf(fetcher).at(-1)).toBe(listUrl(`&from=${from}&to=${to}`)),
+  );
+  expect(range.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(range);
+  await waitFor(() => expect(urlsOf(fetcher).at(-1)).toBe(listUrl()));
 });
 
 test('rows show honest metadata, a real PDF link only when eligible and a native event link', async () => {
@@ -314,8 +360,8 @@ test('rows show honest metadata, a real PDF link only when eligible and a native
   vi.stubGlobal('fetch', fetcher);
   render(<FilesPanel />);
   const rows = await screen.findAllByRole('row');
-  // Header plus four records.
-  expect(rows).toHaveLength(5);
+  // Header, the month and four records.
+  expect(rows).toHaveLength(6);
   const draftRow = screen
     .getAllByText('Angebot · Entwurf')
     .map((node) => node.closest('tr')!)
@@ -389,18 +435,17 @@ test('rows name the customer, an accepted offer and the event type', async () =>
       name: 'Fictional Type · Fictional Wedding',
     }),
   ).toBeTruthy();
-  // An older answer without the new facts shows a dash and the bare name.
+  // An older answer without the new facts shows the bare name only.
   const invoice = screen
     .getByRole('rowheader', { name: 'Rechnung RE-2031-0001' })
     .closest('tr')!;
-  expect(
-    within(invoice).getByText('—', { selector: 'td > span' }),
-  ).toBeTruthy();
   expect(within(invoice).queryByText('Angenommen')).toBeNull();
   expect(
     within(invoice).getByRole('link', { name: 'Fictional Wedding' }),
   ).toBeTruthy();
-  expect(screen.getByRole('columnheader', { name: 'Kunde' })).toBeTruthy();
+  expect(
+    screen.getByRole('columnheader', { name: 'Kunde und Event' }),
+  ).toBeTruthy();
 });
 
 test('a failed request keeps the last good rows and reports the applied filter state', async () => {
@@ -519,11 +564,11 @@ test('filter and pager actions are quiet, named and reachable by keyboard', asyn
   });
   vi.stubGlobal('fetch', fetcher);
   render(<FilesPanel />);
-  const reset = await screen.findByRole('button', {
-    name: 'Filter zurücksetzen',
-  });
-  expect(reset.getAttribute('title')).toBe('Filter zurücksetzen');
-  const next = screen.getByRole('button', { name: 'Nächste Seite' });
+  const next = await screen.findByRole('button', { name: 'Nächste Seite' });
+  // Without a filter there is nothing to reset.
+  expect(
+    screen.queryByRole('button', { name: 'Filter zurücksetzen' }),
+  ).toBeNull();
   expect(next.getAttribute('title')).toBe('Nächste Seite');
   next.focus();
   expect(document.activeElement).toBe(next);
@@ -650,7 +695,9 @@ test('returning focus during a running request does not start a second load', as
 });
 
 test('the pager disables the previous action on the first page', async () => {
-  const fetcher = pageFetcher({ '*': [draft] });
+  const fetcher = pageFetcher({
+    '*': [...Array(26)].map((_, index) => ({ ...draft, id: `row-${index}` })),
+  });
   vi.stubGlobal('fetch', fetcher);
   render(<FilesPanel />);
   const previous = await screen.findByRole('button', {
@@ -660,7 +707,14 @@ test('the pager disables the previous action on the first page', async () => {
   expect(
     (screen.getByRole('button', { name: 'Nächste Seite' }) as HTMLButtonElement)
       .disabled,
-  ).toBe(true);
+  ).toBe(false);
+});
+
+test('one page of documents shows no pager', async () => {
+  vi.stubGlobal('fetch', pageFetcher({ '*': [draft] }));
+  render(<FilesPanel />);
+  await screen.findByText('Angebot · Entwurf');
+  expect(screen.queryByRole('button', { name: 'Nächste Seite' })).toBeNull();
 });
 
 test('an event link clears only the Event filter namespace and keeps file state', async () => {
@@ -830,8 +884,8 @@ test('a row shows its due day, the payment state and a late badge only when late
   vi.stubGlobal('fetch', fetcher);
   render(<FilesPanel />);
   const rows = await screen.findAllByRole('row');
-  // Header plus four records.
-  expect(rows).toHaveLength(5);
+  // Header, the month and four records.
+  expect(rows).toHaveLength(6);
   const rowOf = (number: string) =>
     screen.getByRole('rowheader', { name: number }).closest('tr')!;
   const open = rowOf('Rechnung RE-2031-0001');
@@ -845,6 +899,8 @@ test('a row shows its due day, the payment state and a late badge only when late
   expect(
     within(partial).getByText('Überfällig').getAttribute('data-tone'),
   ).toBe('late');
+  // What is left stands below the total once a part arrived.
+  expect(within(partial).getByText(/€ offen$/)).toBeTruthy();
   // The day only says since when; "Fällig" does not repeat the state.
   expect(within(partial).queryByText(/Fällig/)).toBeNull();
   const paid = rowOf('Rechnung RE-2031-0003');
@@ -853,7 +909,7 @@ test('a row shows its due day, the payment state and a late badge only when late
   // An offer is no claim: no payment state, no due day and never an invented one.
   const offer = screen.getByText('Angebot · Entwurf').closest('tr')!;
   expect(within(offer).queryByText(/Offen|Bezahlt|Überfällig/)).toBeNull();
-  expect(within(offer).getByText('Keine Frist')).toBeTruthy();
+  expect(offer.querySelector('.files-due')).toBeNull();
   // Exactly one late badge in the whole table.
   expect(
     screen.getAllByText('Überfällig', { selector: '.files-state' }),
@@ -1126,21 +1182,20 @@ test('the table reads in the observed column order', async () => {
   expect(
     screen.getAllByRole('columnheader').map((cell) => cell.textContent),
   ).toEqual([
-    'Status',
-    'Dokument',
-    'Kunde',
     'Datum',
+    'Dokument',
+    'Kunde und Event',
+    'Status und Frist',
     'Betrag',
-    'Frist',
-    'Event',
     'Aktionen',
   ]);
-  // The state leads the row, the document name follows it.
+  // The day leads the row like in the event overview.
   const row = screen
     .getByRole('rowheader', { name: 'Rechnung RE-2031-0001' })
     .closest('tr')!;
   const cells = within(row).getAllByRole('cell');
-  expect(cells[0]!.textContent).toBe('Offen');
+  expect(cells[0]!.textContent).toBe('02.05.203102Fr');
+  expect(cells[2]!.textContent).toBe('OffenFällig 16.05.2031');
 });
 
 // QW4: the receivables line sums what is still owed and leads into the open
@@ -1158,21 +1213,28 @@ test('the receivables line sums open claims and leads into them', async () => {
   );
   vi.stubGlobal('fetch', fetcher);
   render(<FilesPanel />);
-  const line = await screen.findByText(/Offene Posten:/);
-  expect(line.closest('p')!.textContent).toBe(
-    'Offene Posten: 2 Rechnungen · 1.234,56 € offen · davon 1 überfällig (500,00 €)',
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Überfällige anzeigen' }));
+  const claims = await screen.findByRole('group', { name: 'Offene Posten' });
+  const open = within(claims).getByRole('button', {
+    name: 'Offen 1.234,56 € 2 Rechnungen',
+  });
+  const late = within(claims).getByRole('button', {
+    name: 'Überfällig 500,00 € 1 Rechnung',
+  });
+  fireEvent.click(late);
   await waitFor(() =>
     expect(urlsOf(fetcher).at(-1)).toBe(listUrl('&overdue=true&payment=open')),
   );
   expect(
     (screen.getByLabelText('Zahlungsstand') as HTMLSelectElement).value,
   ).toBe('open');
-  fireEvent.click(screen.getByRole('button', { name: 'Offene anzeigen' }));
+  expect(late.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(open);
   await waitFor(() =>
     expect(urlsOf(fetcher).at(-1)).toBe(listUrl('&payment=open')),
   );
+  // The pressed sum is its own way back to every document.
+  fireEvent.click(open);
+  await waitFor(() => expect(urlsOf(fetcher).at(-1)).toBe(listUrl()));
 });
 
 test('no open claim says so and a broken receivables answer hides the line', async () => {
@@ -1191,7 +1253,7 @@ test('no open claim says so and a broken receivables answer hides the line', asy
   );
   render(<FilesPanel />);
   expect(await screen.findByText('Keine offenen Posten.')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Offene anzeigen' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Offen / })).toBeNull();
   cleanup();
   vi.stubGlobal(
     'fetch',
@@ -1203,7 +1265,7 @@ test('no open claim says so and a broken receivables answer hides the line', asy
   );
   render(<FilesPanel />);
   await screen.findByText('Angebot · Entwurf');
-  expect(screen.queryByText(/Offene Posten|Keine offenen Posten/)).toBeNull();
+  expect(screen.queryByRole('group', { name: 'Offene Posten' })).toBeNull();
 });
 
 // UI-BKP-10: like Bookitup a document opens from the overview in its event.
@@ -1230,7 +1292,11 @@ test('a document name links into its event with the document named', async () =>
   const rowsWithoutLink = screen
     .getAllByRole('rowheader')
     .filter((cell) => !cell.querySelector('a'));
-  expect(rowsWithoutLink).toHaveLength(1);
+  // Its month is the only other one.
+  expect(rowsWithoutLink.map((cell) => cell.textContent)).toEqual([
+    'Mai 2031',
+    'Angebot · Entwurf',
+  ]);
 });
 
 test('the document index displays dispatch as additional information', async () => {

@@ -16,7 +16,7 @@ und Versand bleiben unverändert. Ein Bereich ist ein Slice.
 
 - [x] **DESIGN-107 — `feat: turn the tasks into a day plan`**
 - [x] **DESIGN-108 — `feat: find contacts by letter and reach them at once`**
-- [ ] **DESIGN-109 — `feat: read documents by month and claim`**
+- [x] **DESIGN-109 — `feat: read documents by month and claim`**
 - [ ] **DESIGN-110 — `feat: show resources by category with their next use`**
 - [ ] **DESIGN-111 — `feat: give the mailbox its own reading frame`**
 

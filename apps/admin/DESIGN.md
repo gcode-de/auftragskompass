@@ -1374,3 +1374,7 @@ Ende. Die Zeile nennt, was man sucht: wer, wo, wann das nächste Event ist
 (`nextEvent` der Liste), und wie man die Person erreicht. Schmal sind Anruf
 und Mail zwei Symbole, eine zweite Nummer steht im Menü. Die Akte zeigt
 Events und Kontaktdaten nebeneinander; gelesen oder bearbeitet, nie beides.
+
+**Dokumente (DESIGN-109).** Monate gliedern die Liste, der Tag führt die
+Zeile, Zustand und Betrag schließen sie. Offene und überfällige Summen sind
+zugleich Filter. Zeiträume haben Namen; eigene Grenzen liegen dahinter.

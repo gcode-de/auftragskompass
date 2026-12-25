@@ -185,16 +185,17 @@ test('the document overview reads like Bookitup in both themes', async ({
     exact: true,
   });
   await expect(documents.getByText('Angebot AN-2031-0001')).toBeVisible();
-  // UI-BKP-08: the filters stand as the full-height column beside the rail;
-  // the page title stays visible in the top bar.
+  // UI-BKP-08: the filters stand as the full-height column beside the rail.
+  // DESIGN-109: like the events it names the page.
   const column = (await documents
     .getByRole('complementary', { name: 'Dokumentfilter' })
     .boundingBox())!;
   expect(column.x).toBe(60);
   expect(column.y).toBe(0);
+  await expect(documents.locator('.context-title')).toBeVisible();
   await expect(
     page.getByRole('heading', { level: 1, name: /Dokumente/ }),
-  ).toBeVisible();
+  ).toBeAttached();
   // UI-BKP-10: the document name opens it in its event's Dateien.
   const opener = documents.getByRole('link', { name: 'Angebot AN-2031-0001' });
   expect(
@@ -311,19 +312,14 @@ test('document rows stay readable without horizontal scrolling from 320 to 1440p
       `document table should fit at ${width}px`,
     ).toBe(true);
     for (const locator of [
-      documents.locator('.numeric').first(),
+      documents.locator('.numeric > span').first(),
       documents.getByText('RE-2031-0001', { exact: true }),
-      documents.locator('tbody time').first(),
+      documents.locator('.files-due time').first(),
       documents.locator('.files-state[data-tone="late"]').last(),
     ]) {
       expect(
         await lineCount(locator),
         `text should stay on one line at ${width}px`,
-      ).toBe(1);
-    }
-    if (width === 1440) {
-      expect(
-        await lineCount(documents.getByRole('columnheader', { name: 'Kunde' })),
       ).toBe(1);
     }
     if (width === 390 || width === 320) {

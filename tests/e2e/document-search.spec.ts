@@ -146,7 +146,9 @@ for (const theme of ['light', 'dark'] as const) {
       table.getByRole('rowheader', { name: 'Rechnung RE-2031-0001' }),
     ).toBeVisible();
     await expect(filters.getByRole('searchbox')).toBeVisible();
-    await expect(documents.getByText(/Offene Posten:/)).toBeVisible();
+    await expect(
+      documents.getByRole('group', { name: 'Offene Posten' }),
+    ).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
     // UI-BKP-08: the filters are the light full-height context column
@@ -202,11 +204,11 @@ for (const theme of ['light', 'dark'] as const) {
     // the table, in reading order.
     await page.keyboard.press('Tab');
     await expect(
-      documents.getByRole('button', { name: 'Offene anzeigen' }),
+      documents.getByRole('button', { name: /^Offen / }),
     ).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(
-      documents.getByRole('button', { name: 'Überfällige anzeigen' }),
+      documents.getByRole('button', { name: /^Überfällig / }),
     ).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(scrollRegion).toBeFocused();
@@ -225,7 +227,11 @@ for (const theme of ['light', 'dark'] as const) {
     await page.keyboard.press('Shift+Tab');
     await expect(trigger).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(dialog.getByRole('searchbox')).toBeVisible();
+    await expect(
+      dialog.getByRole('group', { name: 'Dokumentart' }),
+    ).toBeVisible();
+    // The search stands beside the access, not inside the sheet.
+    await expect(dialog.getByRole('searchbox')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(trigger).toBeFocused();
