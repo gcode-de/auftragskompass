@@ -17,6 +17,7 @@ Aus dem Event: Jeder nicht entfernte Kontakt in der Spalte „Kontakt“ hat ein
 Alle Routen benötigen die lokale Admin-Sitzung. Schreibende Routen verlangen zusätzlich Origin und CSRF-Token. Der Mandant kommt ausschließlich aus der Serverkonfiguration.
 
 - `GET /api/v1/contacts?q=Suchtext`: Suche über Name, Ansprechpartner, E-Mail, Telefonnummern und Anschrift; archivierte Kontakte bleiben sichtbar. SQL-Suchzeichen werden wörtlich gesucht.
+  Jede Zeile trägt `nextEvent` (`{id, name, date, status}` oder `null`): das nächste nicht gelöschte Event ab heute in der Zeitzone des Mandanten, ohne „Annulliert“ und „Nicht verfügbar“.
 - `GET /api/v1/contacts/:id`: vollständiger gespeicherter Einzelkontakt mit Version; fehlende oder fremde UUID liefert 404, ungültige UUID 400.
 - `POST /api/v1/contacts`: Kontakt anlegen.
 - `PUT /api/v1/contacts/:id`: vollständige Änderung mit aktueller `version`; veraltete Version ergibt 409, fremde oder fehlende ID 404.

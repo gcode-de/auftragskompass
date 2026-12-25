@@ -4349,11 +4349,11 @@ async function signInScenario(
     await page.setViewportSize({ width: 1280, height: 720 });
     await navigate('Kontakte');
     const contacts = page.getByRole('region', { name: 'Kontakte' });
-    await expect(contacts.locator('ul.contact-list')).toBeAttached();
+    await expect(contacts.locator('.contacts-results')).toBeAttached();
     expect(
       await contacts.evaluate((section) => {
         const form = section.querySelector('.contacts-context form');
-        const list = section.querySelector('ul.contact-list');
+        const list = section.querySelector('.contacts-results');
         return Boolean(
           form &&
           list &&
@@ -4441,7 +4441,6 @@ async function signInScenario(
           expect(tableBox.x).toBeGreaterThanOrEqual(
             columnBox.x + columnBox.width,
           );
-          await expect(contacts.locator('.contact-list-head')).toBeVisible();
         } else
           expect(columnBox.y + columnBox.height).toBeLessThanOrEqual(
             tableBox.y,
@@ -4468,14 +4467,10 @@ async function signInScenario(
     await page.setViewportSize({ width: 1280, height: 720 });
     const contactSearch = contacts.getByLabel('Kontakte suchen');
     await contactSearch.fill('no-such-synthetic-contact');
-    await contacts
-      .getByRole('button', { name: 'Kontakte durchsuchen' })
-      .click();
+    await contactSearch.press('Enter');
     await expect(contacts.getByText('Keine Kontakte gefunden.')).toBeVisible();
     await contactSearch.fill('Synthetic browser contact');
-    await contacts
-      .getByRole('button', { name: 'Kontakte durchsuchen' })
-      .click();
+    await contactSearch.press('Enter');
     await expect(
       contacts.getByText('Synthetic browser contact', { exact: true }),
     ).toBeVisible();
@@ -4625,9 +4620,11 @@ async function signInScenario(
         exact: true,
       }),
     ).toBeVisible();
-    // The archive state is its own labelled text next to the name link.
+    // DESIGN-108: archived contacts stand in their own group at the end.
     await expect(
-      contacts.getByText('Archiviert', { exact: true }),
+      contacts
+        .getByRole('region', { name: 'Archiviert' })
+        .getByRole('link', { name: 'Synthetic browser contact', exact: true }),
     ).toBeVisible();
     await expect(contactRetry).toBeHidden();
     const download = page.waitForEvent('download');
@@ -6885,12 +6882,8 @@ async function signInScenario(
         await page.setViewportSize({ width, height: 844 });
         for (const [route, label, role, action] of [
           ['events', 'Events', 'link', /Fictional browser volume/],
-          [
-            'contacts',
-            'Kontakte',
-            'button',
-            /^Weitere Aktionen: Fictional browser volume /,
-          ],
+          // DESIGN-108: the name opens the record at every width.
+          ['contacts', 'Kontakte', 'link', /^Fictional browser volume /],
         ] as const) {
           // CI-FLAKE-02: the budget holds for the faster of at most two
           // loads. It was calibrated against measurements, not taste: the

@@ -111,6 +111,37 @@ export function contactRepository(pool: Connection, tenantId: string) {
         )
         .orderBy(asc(contacts.name), asc(contacts.id));
     },
+    // DESIGN-108: the directory names each contact's next live event, so "who
+    // is up next" needs no second look. Same search and order as `list`.
+    async directory(search = '') {
+      const rows = await this.list(search);
+      if (!rows.length) return [];
+      const next = await db.execute<{
+        contact_id: string;
+        id: string;
+        name: string;
+        date: string;
+        status: string;
+      }>(sql`
+        SELECT DISTINCT ON (l.contact_id)
+               l.contact_id, e.id, e.name, e.status,
+               to_char(e.event_date, 'YYYY-MM-DD') AS date
+          FROM event_contacts l
+          JOIN events e ON e.tenant_id = l.tenant_id AND e.id = l.event_id
+          JOIN tenants t ON t.id = e.tenant_id
+         WHERE l.tenant_id = ${tenantId}
+           AND e.deleted_at IS NULL
+           AND e.status NOT IN ('cancelled', 'unavailable')
+           AND e.event_date >= (now() AT TIME ZONE t.timezone)::date
+         ORDER BY l.contact_id, e.event_date, e.name, e.id`);
+      const byContact = new Map(
+        next.rows.map(({ contact_id, ...event }) => [contact_id, event]),
+      );
+      return rows.map((row) => ({
+        ...row,
+        nextEvent: byContact.get(row.id) ?? null,
+      }));
+    },
     async duplicates(
       input: Pick<ContactInput, 'email' | 'phone' | 'mobile' | 'country'>,
       excludeId?: string,
@@ -262,6 +293,29 @@ export function registerContactRoutes(
         version,
       },
     };
+  const directoryRow = {
+    ...row,
+    required: [...row.required, 'nextEvent'],
+    properties: {
+      ...row.properties,
+      nextEvent: {
+        anyOf: [
+          {
+            type: 'object',
+            additionalProperties: false,
+            required: ['id', 'name', 'date', 'status'],
+            properties: {
+              id: { type: 'string', format: 'uuid' },
+              name: { type: 'string' },
+              date: { type: 'string', format: 'date' },
+              status: { type: 'string' },
+            },
+          },
+          { type: 'null' },
+        ],
+      },
+    },
+  };
   function failure(error: unknown, reply: FastifyReply) {
     if (error instanceof AccessError)
       return reply.code(403).send({ error: 'forbidden' });
@@ -279,10 +333,10 @@ export function registerContactRoutes(
           type: 'object',
           properties: { q: { type: 'string', maxLength: 200 } },
         },
-        response: { 200: { type: 'array', items: row } },
+        response: { 200: { type: 'array', items: directoryRow } },
       },
     },
-    (request) => repo.list((request.query as { q?: string }).q),
+    (request) => repo.directory((request.query as { q?: string }).q),
   );
   app.get('/api/v1/contacts/export.csv', async (_request, reply) => {
     const rows = await repo.list();

@@ -161,6 +161,55 @@ test('the contact first name is its own structured field and never guessed', asy
   );
   expect(cleared.firstName).toBe('');
 });
+test('the directory names the next live event of a contact and nothing else', async () => {
+  const repo = contactRepository(pool, tenantId);
+  const contact = await repo.save(actorId, {
+    ...input,
+    name: 'Directory Holder',
+    email: 'directory@example.invalid',
+    phone: '',
+  });
+  const add = async (
+    name: string,
+    days: number | null,
+    status = 'inquiry',
+    deleted = false,
+  ) => {
+    const id = randomUUID();
+    await pool.query(
+      `INSERT INTO events(tenant_id,id,name,status,source,time_zone,description,
+        notes_html,event_date,deleted_at,deleted_by)
+       VALUES($1,$2,$3,$4,'','Europe/Berlin','','',
+        (now() AT TIME ZONE 'Europe/Berlin')::date + $5::int,
+        CASE WHEN $6 THEN now() END, CASE WHEN $6 THEN $7::uuid END)`,
+      [tenantId, id, name, status, days, deleted, actorId],
+    );
+    await pool.query("INSERT INTO event_contacts VALUES($1,$2,$3,'primary')", [
+      tenantId,
+      id,
+      contact.id,
+    ]);
+    return id;
+  };
+  const next = async () =>
+    (await repo.directory('Directory Holder'))[0]!.nextEvent;
+  expect(await next()).toBeNull();
+  await add('Synthetic past', -1);
+  await add('Synthetic undated', null);
+  await add('Synthetic cancelled', 1, 'cancelled');
+  await add('Synthetic removed', 1, 'inquiry', true);
+  expect(await next()).toBeNull();
+  await add('Synthetic later', 20);
+  const today = await add('Synthetic today', 0, 'option');
+  expect(await next()).toMatchObject({
+    id: today,
+    name: 'Synthetic today',
+    status: 'option',
+  });
+  expect(await repo.directory('no such contact')).toEqual([]);
+  // Another tenant never sees the link.
+  expect(await contactRepository(pool, randomUUID()).directory()).toEqual([]);
+});
 test('contact API authorizes reads, export and writes, validates and rolls back unaudited changes', async () => {
   const config = {
     origin: 'https://admin.example.invalid',
@@ -313,7 +362,7 @@ test('contact API authorizes reads, export and writes, validates and rolls back 
       (
         await app.inject({ url: '/api/v1/contacts?q=%3DSynthetic', cookies })
       ).json(),
-    ).toHaveLength(1);
+    ).toMatchObject([{ id: created.json().id, nextEvent: null }]);
     expect(
       (
         await app.inject({

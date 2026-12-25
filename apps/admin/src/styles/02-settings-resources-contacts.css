@@ -751,134 +751,7 @@ time {
 .contact-list > li {
   scroll-margin-top: 6rem;
 }
-.contact-list > li:nth-child(even) > .contact-row {
-  background: var(--table-surface);
-}
-/* UI-BKP-12: Bookitup's contact table - Name, E-Mail and Telefonnummer
-   columns with alternating rows and one ⋯ menu at the end. Narrow screens
-   keep name and menu on the first line, the addresses below. */
-.contact-list-head,
-.contact-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px;
-  grid-template-areas:
-    'name menu'
-    'meta menu'
-    'mail menu'
-    'phone menu';
-  align-items: center;
-  column-gap: 1rem;
-  padding: 0.35rem 0.75rem;
-  background: var(--surface);
-}
-.contact-list-head {
-  display: none;
-  padding-block: 0.75rem;
-  border-bottom: 1px solid var(--border);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-.contact-row[hidden] {
-  display: none;
-}
-.contact-name-link {
-  grid-area: name;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  min-height: 44px;
-  color: var(--ink);
-  font-weight: 700;
-  overflow-wrap: anywhere;
-  text-decoration: none;
-}
-.contact-name-link:hover,
-.contact-name-link:focus-visible {
-  text-decoration: underline;
-}
-.contact-cell-meta {
-  grid-area: meta;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.5rem;
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-.contact-row:not([data-meta]) > .contact-cell-meta {
-  display: none;
-}
-.contact-cell-mail {
-  grid-area: mail;
-}
-.contact-cell-phone {
-  grid-area: phone;
-  font-variant-numeric: tabular-nums;
-}
-.contact-cell-phone {
-  display: grid;
-  align-content: center;
-  gap: 0.125rem;
-}
-.contact-phone-target {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  column-gap: 0.4rem;
-}
-.contact-phone-target > a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--ink);
-  text-decoration: none;
-}
-.contact-phone-target > a:hover {
-  text-decoration: underline;
-}
-.contact-phone-label {
-  color: var(--muted);
-  font-size: 0.75rem;
-}
-.contact-cell-mail,
-.contact-cell-phone {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.contact-cell-mail > a,
-.contact-cell-phone > a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--ink);
-  text-decoration: none;
-}
-.contact-cell-mail > a:hover,
-.contact-cell-phone > a:hover {
-  text-decoration: underline;
-}
-.contact-cell-menu {
-  grid-area: menu;
-  justify-self: end;
-}
-@media (min-width: 48rem) {
-  .contact-list-head,
-  .contact-row {
-    grid-template-columns:
-      minmax(0, 1.3fr) minmax(0, 1.4fr) minmax(0, 0.9fr)
-      44px;
-    grid-template-areas:
-      'name mail phone menu'
-      'meta mail phone menu';
-  }
-  .contact-list-head {
-    display: grid;
-    grid-template-areas: none;
-  }
-  .contact-row:not([data-meta]) {
-    grid-template-areas: 'name mail phone menu';
-  }
-}
-/* The context column: title and plus, the filled search and the export. */
+/* The context column: title and plus, the filled search and the views. */
 .contacts-layout {
   display: grid;
   gap: 1rem;
@@ -892,8 +765,7 @@ time {
   justify-content: space-between;
   gap: 0.5rem;
   min-height: 44px;
-  padding-inline: 0.75rem;
-  border-bottom: 1px solid var(--border);
+  margin-top: 0.75rem;
 }
 .contacts-result-count {
   margin: 0;
@@ -916,7 +788,7 @@ time {
   display: none;
 }
 .contacts-context form {
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: end;
   margin: 0;
 }
@@ -971,11 +843,6 @@ time {
 .contacts-export:focus-visible {
   text-decoration: underline;
 }
-@media (max-width: 30rem) {
-  .contacts-export-prefix {
-    display: none;
-  }
-}
 /* Without the column (narrow screens, global search) it is a toolbar. */
 .contacts-context {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1029,18 +896,6 @@ time {
     display: block;
     font-size: 1.375rem;
     font-weight: 600;
-  }
-  [data-column] > .contacts-results {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
-    background: var(--surface);
-    overflow: hidden;
-  }
-  [data-column] > .contacts-results > :is(p, .reload-warning) {
-    margin: 1rem;
-  }
-  [data-column] > .contacts-results > .contacts-result-toolbar {
-    padding-inline: 1rem;
   }
 }
 /* BKP011.1: the reading record opens inline in its row; it stays secondary to
@@ -1202,41 +1057,12 @@ time {
 .contact-inline-conflicts dl {
   display: block;
 }
-.contact-event-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  margin: 0;
-  padding-left: 0;
-  list-style: none;
-}
-.contact-event-list > li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.15rem 0.75rem;
-  margin: 0;
-}
-.contact-event-date,
-.contact-event-status {
-  color: var(--muted);
-  font-size: 0.875rem;
-  font-variant-numeric: tabular-nums;
-}
 /* UI-BKP-13: Bookitup's contact record - a breadcrumb back to the list,
    then white cards on the canvas: the contact with its pen, the direct
    editing and the events with their two tabs. The other rows step aside. */
-#contacts[data-record] .contacts-results {
-  border: 0;
-  background: transparent;
-  overflow: visible;
-}
-#contacts[data-record] .contact-list-head,
-.contact-list > li[data-other] {
+:is(.contact-list > li, .contact-group)[data-other],
+#contacts[data-record] .contacts-result-toolbar {
   display: none;
-}
-#contacts[data-record] .contact-list > li {
-  background: transparent;
 }
 .contact-record {
   gap: 1rem;

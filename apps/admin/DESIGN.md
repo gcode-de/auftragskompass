@@ -1368,3 +1368,9 @@ liest sich von links: abhaken, Titel, Event, Fälligkeit. Bearbeitet wird in
 der Zeile selbst; Titel und Tag genügen, der Rest liegt hinter
 „Beschreibung, Uhrzeit und Aktion“. Benannte Tage verschieben sofort,
 „Rückgängig“ steht in der Meldung.
+
+**Kontakte (DESIGN-108).** Ein Verzeichnis mit Buchstabenbändern, Archiv am
+Ende. Die Zeile nennt, was man sucht: wer, wo, wann das nächste Event ist
+(`nextEvent` der Liste), und wie man die Person erreicht. Schmal sind Anruf
+und Mail zwei Symbole, eine zweite Nummer steht im Menü. Die Akte zeigt
+Events und Kontaktdaten nebeneinander; gelesen oder bearbeitet, nie beides.

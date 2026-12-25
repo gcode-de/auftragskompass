@@ -138,9 +138,8 @@ test('the record names the contact type and an archived state in plain text', as
   expect(active.querySelector('.contact-record-kind')?.textContent).toContain(
     'Firma',
   );
-  expect(active.querySelector('.contact-record-state')?.textContent).toBe(
-    'Aktiv',
-  );
+  // An active contact is the normal case and stays unsaid.
+  expect(active.querySelector('.contact-record-state')).toBeNull();
   await closeRecord();
   const archived = await openRecord('Fictional Person');
   expect(archived.querySelector('.contact-record-kind')?.textContent).toContain(
@@ -291,26 +290,13 @@ test('related events show name, date or no date and status without their notes',
   expect(first.getAttribute('href')).toBe('#event-event-one');
   expect(within(details).getByText('16.10.2026')).toBeTruthy();
   expect(within(details).getByText('Gebucht')).toBeTruthy();
-  // UI-BKP-13: undated events wait behind Bookitup's "Ohne Datum" tab.
-  expect(
-    within(details).queryByRole('link', { name: 'Fictional undated event' }),
-  ).toBeNull();
-  fireEvent.click(within(details).getByRole('button', { name: 'Ohne Datum' }));
-  expect(
-    within(details)
-      .getByRole('button', { name: 'Ohne Datum' })
-      .getAttribute('aria-pressed'),
-  ).toBe('true');
-  const second = await within(details).findByRole('link', {
+  // DESIGN-108: one list - what is ahead, what is past, what has no date.
+  const undated = within(details).getByRole('region', { name: 'Ohne Datum' });
+  const second = within(undated).getByRole('link', {
     name: 'Fictional undated event',
   });
   expect(second.getAttribute('href')).toBe('#event-event-two');
-  expect(within(details).getAllByText('Ohne Datum')).toHaveLength(2);
-  expect(within(details).getByText('Anfrage')).toBeTruthy();
-  fireEvent.click(
-    within(details).getByRole('button', { name: 'Chronologisch' }),
-  );
-  expect(within(details).getByText('Gebucht')).toBeTruthy();
+  expect(within(undated).getByText('Anfrage')).toBeTruthy();
   // Notes stay out of the contact record entirely.
   expect(details.innerHTML).not.toMatch(/secret/i);
   expect(within(details).queryByRole('tab')).toBeNull();
@@ -435,8 +421,11 @@ test('editing from the record reuses the dialog and a conflict keeps draft and r
   await screen.findByText('Synthetic Company');
   await openRecord();
   fireEvent.click(
+    within(record()).getByRole('button', { name: 'Kontaktdaten bearbeiten' }),
+  );
+  fireEvent.click(
     within(record()).getByRole('button', {
-      name: 'Kontakt bearbeiten: Synthetic Company',
+      name: 'Adresse suchen oder Dubletten prüfen',
     }),
   );
   const dialog = await screen.findByRole('dialog', {
@@ -467,29 +456,16 @@ test('editing from the record reuses the dialog and a conflict keeps draft and r
   expect(screen.getByRole('dialog')).toBeTruthy();
 });
 
-test('the record keeps one quiet breadcrumb back and an icon edit action', async () => {
+test('the record keeps one quiet breadcrumb back and one way to edit', async () => {
   mount('#contacts', [company]);
   await screen.findByText('Synthetic Company');
   const details = await openRecord();
   const buttons = within(details).getAllByRole('button');
-  // The mobile disclosure is the only secondary action in the record.
-  expect(
-    buttons.filter((button) => button.classList.contains('secondary-action')),
-  ).toEqual([
-    within(details).getByRole('button', { name: 'Kontaktdaten bearbeiten' }),
+  expect(buttons.map((button) => button.textContent)).toEqual([
+    'Kontakte',
+    'Kontaktdaten bearbeiten',
+    'Kontakt löschen',
   ]);
-  expect(
-    buttons
-      .filter((button) =>
-        (button.getAttribute('class') ?? '').includes('tertiary-action'),
-      )
-      .map((button) => button.textContent),
-  ).toEqual(['Kontakte', 'Chronologisch', 'Ohne Datum', 'Kontakt löschen']);
-  const edit = within(details).getByRole('button', {
-    name: 'Kontakt bearbeiten: Synthetic Company',
-  });
-  expect(edit.getAttribute('class')).toContain('icon-action');
-  expect(edit.getAttribute('title')).toBe('Kontakt bearbeiten');
   const back = within(details).getByRole('button', {
     name: 'Kontakte – Kontakt-Details schließen',
   });

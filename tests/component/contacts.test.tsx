@@ -767,11 +767,7 @@ test('keeps the search text, result list and list state while the dialog opens a
   fireEvent.change(screen.getByLabelText('Kontakte suchen'), {
     target: { value: 'Person' },
   });
-  fireEvent.submit(
-    screen
-      .getByRole('button', { name: 'Kontakte durchsuchen' })
-      .closest('form')!,
-  );
+  fireEvent.submit(screen.getByLabelText('Kontakte suchen').closest('form')!);
   await screen.findByText(/Fictional Person/);
   expect(screen.queryByText(/Synthetic Company/)).toBeNull();
   const before = fetcher.mock.calls.length;
@@ -848,11 +844,7 @@ test('keeps entered values after validation, conflict, load and connection error
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(Error('offline')));
   render(<ContactPanel csrfToken="csrf" />);
   await screen.findByText(/Kontakte konnten nicht geladen/);
-  fireEvent.submit(
-    screen
-      .getByRole('button', { name: 'Kontakte durchsuchen' })
-      .closest('form')!,
-  );
+  fireEvent.submit(screen.getByLabelText('Kontakte suchen').closest('form')!);
   await screen.findByText(/Kontakte konnten nicht geladen/);
 });
 test('keeps focus inside the modal while a save is pending and accepts no close or Escape', async () => {
@@ -1003,11 +995,7 @@ test('a successful filter reload clears a saved-but-not-reloaded warning', async
   fireEvent.change(screen.getByLabelText('Kontakte suchen'), {
     target: { value: 'Synthetic' },
   });
-  fireEvent.submit(
-    screen
-      .getByRole('button', { name: 'Kontakte durchsuchen' })
-      .closest('form')!,
-  );
+  fireEvent.submit(screen.getByLabelText('Kontakte suchen').closest('form')!);
   await screen.findByText('Synthetic saved');
   expect(
     screen.queryByText(
@@ -1046,11 +1034,7 @@ test('a stale list response cannot clear a newer reload warning', async () => {
   fireEvent.change(screen.getByLabelText('Kontakte suchen'), {
     target: { value: 'stale' },
   });
-  fireEvent.submit(
-    screen
-      .getByRole('button', { name: 'Kontakte durchsuchen' })
-      .closest('form')!,
-  );
+  fireEvent.submit(screen.getByLabelText('Kontakte suchen').closest('form')!);
   await act(async () => finishSave(Response.json(row)));
   await screen.findByText(
     'Kontakt gespeichert, die Liste konnte nicht neu geladen werden.',
@@ -1224,11 +1208,7 @@ test('contact search keeps the newest result when an older request finishes late
   fireEvent.change(screen.getByLabelText('Kontakte suchen'), {
     target: { value: 'fresh' },
   });
-  fireEvent.submit(
-    screen
-      .getByRole('button', { name: 'Kontakte durchsuchen' })
-      .closest('form')!,
-  );
+  fireEvent.submit(screen.getByLabelText('Kontakte suchen').closest('form')!);
   await screen.findByText('Synthetic fresh contact');
   await act(async () => resolveOld(Response.json([row])));
   expect(screen.queryByText('Synthetic Company')).toBeNull();
@@ -1242,11 +1222,7 @@ test('reapplying the global query resets a local contact search even when the UR
   fireEvent.change(screen.getByLabelText('Kontakte suchen'), {
     target: { value: 'local' },
   });
-  fireEvent.submit(
-    screen
-      .getByRole('button', { name: 'Kontakte durchsuchen' })
-      .closest('form')!,
-  );
+  fireEvent.submit(screen.getByLabelText('Kontakte suchen').closest('form')!);
   act(() => updateUrlSearch({ q: 'Synthetic' }));
   expect(
     (screen.getByLabelText('Kontakte suchen') as HTMLInputElement).value,
@@ -1267,8 +1243,11 @@ test('a contact deep link opens the matching record and keeps its editor reachab
   ).toBeTruthy();
   // The open record hides its row and offers its own edit action.
   fireEvent.click(
+    within(details).getByRole('button', { name: 'Kontaktdaten bearbeiten' }),
+  );
+  fireEvent.click(
     within(details).getByRole('button', {
-      name: 'Kontakt bearbeiten: Synthetic Company',
+      name: 'Adresse suchen oder Dubletten prüfen',
     }),
   );
   const dialog = await screen.findByRole('dialog', {
@@ -1384,4 +1363,97 @@ test('the row menu closes on Escape back to its toggle', async () => {
   fireEvent.keyDown(edit, { key: 'Escape' });
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   expect(document.activeElement).toBe(toggle);
+});
+// DESIGN-108: letters, the archive at the end, and views that only narrow.
+test('the directory groups by letter, keeps the archive last and narrows by view', async () => {
+  const rows = [
+    { ...row, id: 'a', name: 'Ärztehaus Fiktiv' },
+    { ...row, id: 'b', name: 'Beispiel, Bea', kind: 'private' },
+    { ...row, id: 'n', name: '3 Fiktive Brüder' },
+    { ...row, id: 'z', name: 'Archivierte Firma', state: 'archived' },
+  ].map((entry, index) => ({
+    ...entry,
+    nextEvent:
+      index === 1
+        ? {
+            id: 'event-one',
+            name: 'Fictional party',
+            date: '2031-07-12',
+            status: 'booked',
+          }
+        : null,
+  }));
+  vi.stubGlobal('fetch', listFetcher(rows));
+  render(<ContactPanel csrfToken="csrf" showHeading={false} />);
+  await screen.findByText('Ärztehaus Fiktiv');
+  expect(
+    screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent),
+  ).toEqual(['A 1', 'B 1', '# 1', 'Archiviert 1']);
+  const next = screen.getByRole('link', { name: '12.07.2031 Fictional party' });
+  expect(next.getAttribute('href')).toBe('#event-event-one');
+  const views = screen.getByRole('group', { name: 'Ansicht' });
+  fireEvent.click(
+    within(views).getByRole('button', { name: 'Mit kommendem Event 1' }),
+  );
+  expect(screen.queryByText('Ärztehaus Fiktiv')).toBeNull();
+  expect(screen.getByText('Beispiel, Bea')).toBeTruthy();
+  fireEvent.click(within(views).getByRole('button', { name: 'Firmen 3' }));
+  expect(screen.queryByText('Beispiel, Bea')).toBeNull();
+  expect(screen.getByText('3 Kontakte')).toBeTruthy();
+});
+test('an empty view offers the way back to all contacts', async () => {
+  vi.stubGlobal('fetch', listFetcher());
+  render(<ContactPanel csrfToken="csrf" showHeading={false} />);
+  await screen.findByText('Synthetic Company');
+  fireEvent.click(screen.getByRole('button', { name: /^Privat/ }));
+  expect(screen.getByText('Keine Kontakte gefunden.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Alle Kontakte zeigen' }));
+  expect(screen.getByText('Synthetic Company')).toBeTruthy();
+});
+test('the list follows the typing, and an open record steps aside for the hits', async () => {
+  const fetcher = vi.fn(async (url: string) =>
+    Response.json(
+      url.endsWith('/events')
+        ? []
+        : url.includes('?q=')
+          ? [{ ...row, id: 'second', name: 'Synthetic Second' }]
+          : [row],
+    ),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  render(<ContactPanel csrfToken="csrf" showHeading={false} />);
+  await screen.findByText('Synthetic Company');
+  window.location.hash = 'contact-synthetic';
+  await screen.findByRole('region', { name: 'Kontakt-Details' });
+  const input = screen.getByLabelText('Kontakte suchen');
+  input.focus();
+  fireEvent.change(input, { target: { value: 'second' } });
+  await screen.findByText('Synthetic Second');
+  expect(fetcher).toHaveBeenLastCalledWith('/api/v1/contacts?q=second');
+  expect(screen.queryByRole('region', { name: 'Kontakt-Details' })).toBeNull();
+  expect(window.location.hash).toBe('#contacts');
+  expect(document.activeElement).toBe(input);
+});
+test('the row menu offers every stored number', async () => {
+  vi.stubGlobal(
+    'fetch',
+    listFetcher([{ ...row, phone: '+49 30 000', mobile: '+49 170 000' }]),
+  );
+  render(<ContactPanel csrfToken="csrf" />);
+  await screen.findByText('Synthetic Company');
+  await openRowMenu('Synthetic Company');
+  expect(
+    screen
+      .getByRole('link', { name: 'Festnetz anrufen: +49 30 000' })
+      .getAttribute('href'),
+  ).toBe('tel:+4930000');
+  expect(
+    screen.getByRole('link', { name: 'Mobil anrufen: +49 170 000' }),
+  ).toBeTruthy();
+  // The quick action dials the mobile number.
+  expect(
+    screen
+      .getByRole('link', { name: 'Anrufen: Synthetic Company' })
+      .getAttribute('href'),
+  ).toBe('tel:+49170000');
 });
