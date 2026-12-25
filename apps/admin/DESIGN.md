@@ -1382,3 +1382,9 @@ zugleich Filter. Zeiträume haben Namen; eigene Grenzen liegen dahinter.
 **Ressourcen (DESIGN-110).** Eine Karte je Kategorie; die Zeile nennt den
 nächsten Einsatz (`nextUse` der Liste). Die Akte ist eine Seite ohne Reiter:
 Einsätze, Stammdaten, Seltenes und Vergangenes eingeklappt.
+
+**Mails (DESIGN-111).** Ordner stehen in drei Gruppen: was kam, was geht, was
+weg ist. Ab 1280 px teilen Liste und Mail ein Blatt in Fensterhöhe und rollen
+getrennt; darunter hat die geöffnete Mail den Platz für sich. Der Kreis hakt
+wie bei den Aufgaben ab und lässt sich zurücknehmen. „Antworten“ und
+„Erledigt“ bleiben unten stehen; alles zum Event steht gesammelt am Mailende.

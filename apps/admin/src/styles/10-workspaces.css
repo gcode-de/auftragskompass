@@ -1586,3 +1586,547 @@ span.task-due {
     font-size: 0.9375rem;
   }
 }
+
+/* --- Mails (DESIGN-111) ---------------------------------------------- */
+.mail-workspace {
+  min-width: 0;
+}
+.mail-workspace-folders {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.mail-workspace-folders > .context-title,
+.mail-folder-group {
+  display: none;
+}
+.mail-folder-select {
+  order: -1;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+.mail-search,
+.mail-workspace-folders > .mailbox-accounts {
+  grid-column: 1 / -1;
+}
+.mail-search > input {
+  width: 100%;
+  min-height: 44px;
+  border-color: transparent;
+  background: var(--filled-field);
+  font-size: 0.9375rem;
+}
+.mail-workspace-list {
+  min-width: 0;
+  margin-top: 1rem;
+}
+.mail-list-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0 0.25rem;
+}
+.mail-list-toolbar > h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+}
+.mail-list-fetched {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.mail-list-fetched:empty {
+  display: none;
+}
+.mail-workspace-list > :is(.empty-state, p, .form-actions) {
+  margin-top: 0.75rem;
+}
+.mail-age {
+  margin-top: 0.75rem;
+  overflow: clip;
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  background: var(--surface);
+}
+.mail-age > h3 {
+  margin: 0;
+  padding: 0.6rem 1rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.mail-age > .event-mail-list,
+.mail-thread {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mail-age > .event-mail-list > li {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.mail-age > .event-mail-list > li + li {
+  border-top: 1px solid var(--border);
+}
+/* One mail: the tick closes it, the rest of the line opens it. */
+.mail-line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+}
+.mail-line:hover {
+  background: var(--hover-surface);
+}
+.mail-line[data-selected] {
+  background: var(--selected-surface);
+}
+.mail-line > .mail-row:first-child {
+  grid-column: 1 / -1;
+  padding-inline-start: 1rem;
+}
+.mail-line > .mail-row {
+  gap: 0.1rem;
+  width: 100%;
+  padding: 0.7rem 1rem 0.7rem 0.25rem;
+  border-radius: 0;
+}
+.mail-line > .mail-row:is(:hover, [aria-pressed='true']) {
+  background: transparent;
+}
+.mail-line > .mail-row:focus-visible {
+  outline-offset: -2px;
+}
+.mail-tick {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  width: 2.75rem;
+  min-width: 0;
+  height: 2.75rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+}
+.mail-tick > svg {
+  width: 1.375rem;
+  height: 1.375rem;
+  padding: 0.2rem;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+}
+.mail-tick:hover:not(:disabled) > svg {
+  background: var(--selected-surface);
+  color: var(--accent);
+}
+.mail-tick[data-done] {
+  color: var(--muted);
+}
+.mail-tick[data-done] > svg {
+  border-color: transparent;
+}
+.mail-tick[data-done]:hover:not(:disabled) > svg {
+  border-color: var(--field-border);
+}
+.mail-row-top {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.mail-row-who {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.9375rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mail-row-top:has(+ [data-open]) > .mail-row-who {
+  font-weight: 700;
+}
+.mail-row-date {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.mail-row-subject {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.mail-row-subject[data-open] {
+  font-weight: 650;
+}
+.mail-row-clip {
+  flex: none;
+  width: 0.9rem;
+  height: 0.9rem;
+  color: var(--muted);
+}
+.mail-row-preview,
+.mail-row-event {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mail-row-event {
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.mail-line[data-selected] :is(.mail-row-preview, .mail-row-date) {
+  color: var(--ink);
+}
+.mail-line[data-selected] .mail-row-event {
+  color: var(--selected-ink);
+}
+.mail-thread-toggle {
+  min-height: 44px;
+  margin: -0.5rem 0 0 2.25rem;
+  padding: 0 0.75rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.mail-thread-toggle::before {
+  content: '';
+  display: inline-block;
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-inline-end: 0.5rem;
+  border: solid currentcolor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-1px) rotate(-45deg);
+}
+.mail-thread-toggle[aria-expanded='true']::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+.mail-thread-toggle:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.mail-thread {
+  margin-inline-start: 1.35rem;
+  border-inline-start: 2px solid var(--border);
+}
+.mail-thread > li {
+  margin: 0;
+}
+
+/* The reader is paper like the list, never a grey box. */
+.event-mail-reader.mail-workspace-reader {
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.mail-workspace-reader:focus {
+  outline: none;
+}
+.mail-workspace-reader > :not(.mail-reader-top, .mail-reader-actions) {
+  margin-inline: 1.25rem;
+}
+.mail-reader-top {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0.25rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.mail-reader-top + h2 {
+  margin-block: 1.25rem 0.9rem;
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.mail-reader-who {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.mail-reader-who > .event-mail-head {
+  flex: 1 1 auto;
+  align-items: baseline;
+  margin: 0;
+}
+.mail-reader-who dd > strong {
+  display: block;
+}
+.mail-reader-who dd > strong + span,
+.mail-reader-date {
+  color: var(--muted);
+}
+.mail-reader-date {
+  grid-column: 1 / -1;
+}
+.mail-reader-note {
+  margin-block: 0.75rem 0;
+}
+.mail-reader-event {
+  margin-block: 0.75rem 0;
+}
+.mail-reader-event > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.35rem 0.95rem;
+  border-radius: 999px;
+  background: var(--selected-surface);
+  color: var(--selected-ink);
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+.mail-reader-event > a:hover {
+  text-decoration: underline;
+}
+.mail-workspace-reader > .event-mail-body {
+  max-width: 44rem;
+  margin-top: 1rem;
+  padding-block: 1.25rem;
+  line-height: 1.65;
+}
+.mail-reader-link {
+  margin-block: 0.5rem 1.25rem;
+}
+.mail-reader-link[data-open] {
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: var(--section-band);
+}
+.mail-reader-link > p {
+  margin: 0 0 0.75rem;
+  font-weight: 650;
+}
+.mail-reader-link > .mail-assign-suggestion {
+  margin-bottom: 0.75rem;
+}
+.mail-reader-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.mail-reader-link-actions > a.tertiary-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+/* The answer stays in reach however long the mail is. */
+.mail-reader-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 0.875rem 0.875rem;
+  background: var(--surface);
+}
+.mail-reader-actions:empty {
+  display: none;
+}
+.mail-reader-actions > .mail-trash {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 44px;
+  margin-inline-start: auto;
+}
+.mail-trash > svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.mail-reader-empty {
+  display: none;
+}
+@media (max-width: 1279px) {
+  .mail-workspace[data-reading='true'] > .mail-workspace-list {
+    display: none;
+  }
+}
+@media (max-width: 1023px) {
+  .mail-workspace[data-reading='true'] > .mail-workspace-folders {
+    display: none;
+  }
+}
+@media (max-width: 540px) {
+  .mail-trash > span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .mail-reader-actions {
+    padding-inline: 1rem;
+  }
+  .mail-reader-actions > :not(.mail-trash) {
+    flex: 1 1 auto;
+    padding-inline: 0.75rem;
+  }
+  .mail-workspace-reader > :not(.mail-reader-top, .mail-reader-actions) {
+    margin-inline: 1rem;
+  }
+  .mail-reader-top {
+    padding-inline: 1rem;
+  }
+}
+@media (min-width: 1024px) {
+  main.app-shell:has(
+      > .workspace[data-route='postfach'] .mail-workspace-folders:not([hidden])
+    ) {
+    padding-left: calc(var(--rail-width) + 17.125rem + 2rem);
+  }
+  main.app-shell:has(
+      > .workspace[data-route='postfach'] .mail-workspace-folders:not([hidden])
+    )
+    .workspace-heading {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .mail-workspace-folders {
+    position: fixed;
+    inset: 0 auto 0 var(--rail-width);
+    z-index: var(--layer-sticky);
+    width: 17.125rem;
+    padding: 1.5rem 0.75rem 2rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .mail-workspace-folders > .context-title {
+    display: block;
+  }
+  .mail-folder-select {
+    display: none;
+  }
+  .mail-folder-group {
+    display: grid;
+    grid-column: 1 / -1;
+    gap: 0.125rem;
+  }
+  .mail-folder-group + .mail-folder-group {
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
+  }
+  .mail-workspace-list {
+    margin-top: 0;
+  }
+}
+/* From here list and mail stand side by side on one sheet as high as the
+   window; each scrolls on its own, so neither place is lost. */
+@media (min-width: 1280px) {
+  .workspace-page
+    > .mail-workspace[data-frame]:not(
+      [data-folder='Anfragen'],
+      :has(.mail-composer)
+    ) {
+    display: grid;
+    grid-template-columns: minmax(17rem, 23rem) minmax(0, 1fr);
+    height: calc(100dvh - 7.75rem);
+    min-height: 32rem;
+    overflow: clip;
+    border: 1px solid var(--border);
+    border-radius: 0.875rem;
+    background: var(--surface);
+  }
+  .mail-workspace:not([data-folder='Anfragen'], :has(.mail-composer))
+    > .mail-workspace-list {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-right: 1px solid var(--border);
+  }
+  .mail-workspace:not([data-folder='Anfragen'], :has(.mail-composer))
+    > .mail-workspace-list
+    > :is(.empty-state, p:not(.mail-list-fetched), .form-actions) {
+    margin: 1rem;
+  }
+  .mail-workspace:not([data-folder='Anfragen']) .mail-list-toolbar {
+    padding: 0.5rem 0.5rem 0.25rem 1rem;
+  }
+  .mail-workspace[data-frame]:not([data-folder='Anfragen'])
+    > .mail-workspace-list
+    > .mail-list-fetched {
+    margin: 0 1rem 0.6rem;
+  }
+  .mail-age {
+    margin: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+  }
+  .mail-age > h3 {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    border-top: 1px solid var(--border);
+    background: var(--section-band);
+  }
+  .mail-age + .mail-age > h3 {
+    margin-top: -1px;
+  }
+  .mail-workspace:not(:has(.mail-composer)) > .mail-workspace-reader {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 0;
+    border-radius: 0;
+  }
+  .mail-workspace-reader > .mail-reader-top {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    flex: none;
+    background: var(--surface);
+  }
+  .mail-workspace-reader > .mail-reader-actions {
+    flex: none;
+    margin-top: auto;
+  }
+  .mail-workspace > .mail-workspace-reader.mail-reader-empty {
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+    color: var(--muted);
+    text-align: center;
+  }
+  .mail-reader-empty > p {
+    margin-block: 0 0.5rem;
+  }
+}
+.mail-workspace > .mail-workspace-reader > .mail-composer {
+  margin-inline: 0;
+}

@@ -287,6 +287,8 @@ export type MailMessageSummary = {
   hasAttachments: boolean;
   /** MAIL-SYNC-01: no longer in the IMAP INBOX (archived in the mail program). */
   removedFromInbox: boolean;
+  /** DESIGN-111: the first words of the text, only where the list asks. */
+  preview?: string;
 };
 type MailDraftEdit = {
   to: string;
@@ -766,6 +768,7 @@ function toAccount(row: AccountQueryRow): MailAccountRow {
 }
 
 type MessageQueryRow = {
+  preview?: string;
   revision: string;
   id: string;
   account_id: string;
@@ -835,6 +838,7 @@ function toSummary(row: MessageQueryRow): MailMessageSummary {
     eventDate: row.event_date ?? null,
     hasAttachments: row.has_attachments === true,
     removedFromInbox: row.removed_from_inbox === true,
+    ...(row.preview === undefined ? {} : { preview: row.preview }),
   };
 }
 function toDetail(
@@ -1713,6 +1717,7 @@ export function mailRepository(
         customer?: boolean;
         other?: boolean;
         offset?: number;
+        q?: string;
       } = {},
     ): Promise<MailMessageSummary[]> {
       const conditions = [sql`m.tenant_id=${tenantId}`];
@@ -1744,8 +1749,23 @@ export function mailRepository(
         conditions.push(sql`m.direction='in' AND ${customerMail}`);
       if (filter.other)
         conditions.push(sql`m.direction='in' AND NOT ${customerMail}`);
+      // DESIGN-111: the search looks where an operator remembers something -
+      // people, subject, event and the text itself; wildcards stay literal.
+      if (filter.q?.trim()) {
+        const pattern = '%' + filter.q.trim().replace(/[\\%_]/g, '\\$&') + '%';
+        conditions.push(sql`(m.subject ILIKE ${pattern}
+          OR m.from_address ILIKE ${pattern}
+          OR m.to_addresses ILIKE ${pattern}
+          OR m.body_text ILIKE ${pattern}
+          OR EXISTS (SELECT 1 FROM contacts c WHERE c.tenant_id=m.tenant_id
+                      AND c.id=m.contact_id AND c.name ILIKE ${pattern})
+          OR EXISTS (SELECT 1 FROM events e WHERE e.tenant_id=m.tenant_id
+                      AND e.id=m.event_id AND e.name ILIKE ${pattern}))`);
+      }
       const result = (await reviewed(db).execute(sql`
         SELECT ${messageColumns},
+               left(btrim(regexp_replace(left(m.body_text, 600),
+                 '\\s+', ' ', 'g')), 160) AS preview,
                (SELECT o.last_error_code FROM mail_outbox o
                  WHERE o.tenant_id=m.tenant_id AND o.message_id=m.id
                  ORDER BY o.created_at DESC, o.id DESC LIMIT 1) AS send_error_code,
@@ -3333,6 +3353,7 @@ const summarySchema = {
     eventName: nullableText,
     eventDate: nullableText,
     hasAttachments: { type: 'boolean' },
+    preview: { type: 'string' },
     removedFromInbox: { type: 'boolean' },
   },
 } as const;
@@ -3821,6 +3842,7 @@ export function registerMailRoutes(
       customer?: boolean;
       other?: boolean;
       offset?: number;
+      q?: string;
     };
   }>(
     '/api/v1/mail/messages',
@@ -3832,6 +3854,7 @@ export function registerMailRoutes(
           properties: {
             folder: { type: 'string', maxLength: 20 },
             offset: { type: 'integer', minimum: 0, maximum: 100000 },
+            q: { type: 'string', maxLength: 200 },
             stateGroup: {
               type: 'string',
               enum: ['draft', 'planned', 'failed'],

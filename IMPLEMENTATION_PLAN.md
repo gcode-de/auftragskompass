@@ -18,7 +18,7 @@ und Versand bleiben unverändert. Ein Bereich ist ein Slice.
 - [x] **DESIGN-108 — `feat: find contacts by letter and reach them at once`**
 - [x] **DESIGN-109 — `feat: read documents by month and claim`**
 - [x] **DESIGN-110 — `feat: show resources by category with their next use`**
-- [ ] **DESIGN-111 — `feat: give the mailbox its own reading frame`**
+- [x] **DESIGN-111 — `feat: give the mailbox its own reading frame`**
 
 ## Nutzertrag 23.12.2026 (Kalender reparieren, vereinfachen, E-Rechnung)
 
@@ -189,7 +189,7 @@ Commit, sofortigem Push und CI-Verifikation.
       Hinweissätze inventarisieren; streichen/kürzen/bei Fokus zeigen;
       Regel in DESIGN.md: höchstens ein Hinweis je Abschnitt.
 - [x] DESIGN-86 (Status ohne Speichern-Knopf) – `feat: save the event status
-    with a click on its segment`. UX-Review Nr. 38: Status als Segment,
+  with a click on its segment`. UX-Review Nr. 38: Status als Segment,
       das sofort speichert; nur folgenrelevante Wechsel öffnen den
       Folgen-Dialog; DESIGN-41-Muster am Feld.
 - [x] DESIGN-85 (Eventakte öffnet als Überblick) – `feat: open the event record as an overview`.

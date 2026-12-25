@@ -525,53 +525,11 @@ input[type='checkbox'].switch:disabled {
   font-size: 0.875rem;
 }
 
-/* RES-BKP-03: Bookitup's resource record - the context column names the
-   resource ("Ressource" over its name) with Details, Bestand and Planung;
-   the content shows cards after a breadcrumb back to the list. */
-.record-context {
-  display: grid;
-  gap: 0.1rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-}
 /* An open record shows its cards on the canvas, not inside the page card. */
 .workspace-page > section#resources[data-record] {
   background: transparent;
   border: 0;
   padding: 0;
-}
-.record-context-title {
-  display: grid;
-  margin: 0 0 1rem;
-}
-.record-context-title > span {
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-.record-context-title > strong {
-  font-size: 1.375rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.record-context > a {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 0.75rem;
-  border-radius: var(--radius-field);
-  color: var(--ink);
-  text-decoration: none;
-}
-.record-context > a:hover {
-  background: var(--hover-surface);
-}
-.record-context > a[aria-current='page'] {
-  background: var(--selected-surface);
-  color: var(--selected-ink);
-  font-weight: 600;
 }
 .resource-record {
   display: grid;
@@ -1032,51 +990,6 @@ input[type='checkbox'].switch:disabled {
     bottom: calc(4.25rem + var(--record-nav-bottom-padding));
   }
 }
-
-.mail-workspace {
-  display: grid;
-  /* MAIL-UI-04: a wider list; the reader keeps the larger share. */
-  grid-template-columns: minmax(9rem, 12rem) minmax(16rem, 1fr) minmax(0, 1.5fr);
-  gap: 1rem;
-  align-items: start;
-}
-
-.mail-workspace-folders {
-  display: grid;
-  gap: 0.4rem;
-}
-
-.mail-folder-select {
-  display: none;
-}
-.mail-workspace-folders button {
-  text-align: start;
-}
-/* MAIL-UI-04: the open count at the end of the folder button. */
-.mail-workspace-folders .nav-action {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.mail-folder-count {
-  margin-inline-start: auto;
-  color: var(--muted);
-  font-size: 0.8rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.mail-workspace-folders .nav-action[aria-current='page'] .mail-folder-count {
-  color: inherit;
-}
-/* MAIL-UI-04: the empty reader - one quiet line and the keyboard hint. */
-.mail-reader-empty {
-  padding-block: 2.5rem;
-  color: var(--muted);
-  text-align: center;
-}
-.mail-reader-empty p {
-  margin: 0 0 0.5rem;
-}
 .mail-reader-empty kbd {
   display: inline-block;
   min-width: 1.5em;
@@ -1110,40 +1023,6 @@ input[type='checkbox'].switch:disabled {
 .mailbox-account p {
   margin: 0;
 }
-
-.mail-workspace-list,
-.mail-workspace-reader {
-  min-width: 0;
-}
-
-.mail-workspace-reader {
-  grid-column: 3;
-  overflow-wrap: anywhere;
-}
-.mail-workspace-list {
-  grid-column: 2;
-}
-.mail-workspace-list .event-mail-open {
-  width: 100%;
-}
-/* MAIL-UI-02: the folder name with its quiet actions in one row, and the
-   reader's actions on top of the mail. */
-.mail-list-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-}
-.mail-list-toolbar h2 {
-  flex: 1 1 auto;
-  margin: 0;
-}
-/* IMAP-06: when the inboxes were last read, quiet under the folder name. */
-.mail-list-fetched {
-  margin: 0 0 0.5rem;
-  color: var(--muted);
-  font-size: 0.8rem;
-}
 .mail-list-toolbar [aria-busy='true'] svg {
   animation: mail-fetch-spin 1s linear infinite;
 }
@@ -1156,14 +1035,6 @@ input[type='checkbox'].switch:disabled {
   .mail-list-toolbar [aria-busy='true'] svg {
     animation: none;
   }
-}
-.mail-reader-actions,
-.mail-reader-event {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin-block: 0.5rem 0.75rem;
 }
 .mail-reader-navigation {
   display: flex;
@@ -1211,39 +1082,11 @@ input[type='checkbox'].switch:disabled {
   width: 20px;
   height: 20px;
 }
-.mail-reader-event {
-  margin-block: 0.25rem 0.75rem;
-}
 /* MAIL-SYNC-01: a quiet line, not an alert. */
 .mail-reader-note {
   margin-block: 0 0.5rem;
   color: var(--muted);
   font-size: 0.875rem;
-}
-.mail-reader-top {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  margin-bottom: 0.875rem;
-}
-.mail-reader-top + h2 {
-  margin: 0 0 0.65rem;
-  font-size: 1.25rem;
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
-.mail-workspace-reader > .event-mail-body {
-  padding-block: 1rem;
-  border-bottom: 1px solid var(--border);
-  line-height: 1.6;
-}
-.mail-workspace-reader > .mail-reader-event a {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  overflow-wrap: anywhere;
 }
 /* MAIL-UI-03: the website inquiries as one closed line above the mails. */
 .website-inbox-mail {
@@ -1323,10 +1166,6 @@ input[type='checkbox'].switch:disabled {
   text-decoration: underline;
 }
 @media (min-width: 901px) {
-  .mail-workspace-list:has(.website-inbox-mail[data-split]) {
-    grid-column: 2 / -1;
-  }
-
   .website-inbox-mail[data-split] {
     display: grid;
     grid-template-columns: minmax(16rem, 40%) minmax(0, 1fr);
@@ -1366,75 +1205,6 @@ input[type='checkbox'].switch:disabled {
     color: var(--muted);
   }
 }
-/* MAIL-UI-01: the list row - who and date on one line, the subject below
-   (strong while open), the event as a quiet third line. */
-.mail-workspace-list .event-mail-list {
-  margin-top: 0.25rem;
-}
-.mail-workspace-list .event-mail-list > li {
-  padding-block: 0.25rem;
-}
-.mail-workspace-list .mail-row {
-  gap: 0.1rem;
-  padding-block: 0.5rem;
-}
-.mail-row-top {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-width: 0;
-}
-.mail-row-dot {
-  flex: none;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: var(--action);
-}
-.mail-row-who {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 0.875rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mail-row-date {
-  flex: none;
-  color: var(--muted);
-  font-size: 0.8rem;
-  font-variant-numeric: tabular-nums;
-}
-.mail-row-subject {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.mail-row-subject[data-open] {
-  font-weight: 600;
-}
-.mail-row-clip {
-  flex: none;
-  width: 0.9rem;
-  height: 0.9rem;
-  color: var(--muted);
-}
-/* MAIL-THREAD-01: a group shows its newest mail; the count opens the rest,
-   indented under it. */
-.mail-thread-toggle {
-  min-height: 32px;
-  margin-inline-start: 0.85rem;
-  padding: 0.15rem 0.5rem;
-  border: 0;
-  border-radius: 0.4rem;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 0.8rem;
-  cursor: pointer;
-}
 .mail-thread-toggle::before {
   content: '▸ ';
 }
@@ -1447,22 +1217,6 @@ input[type='checkbox'].switch:disabled {
 .mail-thread-toggle:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-}
-.mail-thread {
-  margin: 0.15rem 0 0 0.85rem;
-  padding: 0 0 0 0.5rem;
-  border-inline-start: 2px solid var(--border);
-  list-style: none;
-}
-.mail-row-event {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 0.8rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mail-workspace-folders .nav-action[aria-current='page'] {
-  background: var(--selected-surface);
 }
 .mail-workspace-reader form fieldset {
   display: grid;

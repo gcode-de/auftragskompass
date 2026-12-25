@@ -114,6 +114,36 @@ test('the mailbox has its own main navigation and returns from the mobile reader
   const folders = page.getByRole('combobox', { name: 'Mailordner auswählen' });
   await expect(folders).toBeHidden();
   await page.screenshot({ path: info.outputPath('postfach-desktop.png') });
+  // DESIGN-111: list and mail share one sheet as high as the window.
+  await page.getByRole('button', { name: 'Posteingang', exact: true }).click();
+  await page
+    .getByRole('button', { name: /Unerledigt: Fiktive Kundin/ })
+    .click();
+  await expect(page.getByText('Fiktiver Eingang 3')).toBeVisible();
+  const list = (await page.locator('.mail-workspace-list').boundingBox())!;
+  const sheet = (await page.locator('.mail-workspace-reader').boundingBox())!;
+  expect(sheet.x).toBeGreaterThanOrEqual(list.x + list.width - 1);
+  expect(sheet.height).toBeCloseTo(list.height, 0);
+  expect(sheet.y + sheet.height).toBeLessThanOrEqual(900);
+  await expect(
+    page.getByRole('button', { name: 'Antworten', exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  const tick = page.getByRole('button', { name: 'Mail abhaken' }).first();
+  const target = (await tick.boundingBox())!;
+  expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .include('.mail-workspace')
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+  await page.getByRole('button', { name: 'Gesendet', exact: true }).click();
+  await mail.click();
+  await expect(
+    page.getByText('Hallo, hier ist das fiktive Angebot.'),
+  ).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(mail).toBeHidden();
   await page.screenshot({ path: info.outputPath('postfach-mobil.png') });
@@ -122,11 +152,11 @@ test('the mailbox has its own main navigation and returns from the mobile reader
     await page.setViewportSize({ width, height: 844 });
     const body = page.getByText('Hallo, hier ist das fiktive Angebot.');
     expect((await body.boundingBox())!.y).toBeLessThan(430);
-    await expect(folders).toHaveValue('Gesendet');
-    expect((await folders.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // DESIGN-111: an open mail has the phone to itself.
+    await expect(folders).toBeHidden();
     await expect(
       page.getByRole('button', { name: 'Neue Mail', exact: true }),
-    ).toBeVisible();
+    ).toBeHidden();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);
@@ -146,6 +176,8 @@ test('the mailbox has its own main navigation and returns from the mobile reader
   await back.click();
   await expect(mail).toBeVisible();
   await expect(mail).toBeFocused();
+  await expect(folders).toHaveValue('Gesendet');
+  expect((await folders.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await folders.focus();
   await page.keyboard.type('po');
   await expect(folders).toHaveValue('Posteingang');

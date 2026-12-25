@@ -95,64 +95,6 @@
   }
 }
 
-@media (max-width: 900px) {
-  .mail-workspace {
-    grid-template-columns: minmax(8rem, 10rem) minmax(0, 1fr);
-  }
-
-  .mail-workspace-list[data-reading='true'] {
-    display: none;
-  }
-
-  .mail-workspace-reader {
-    grid-column: 2;
-  }
-
-  .mail-reader-empty {
-    display: none;
-  }
-}
-
-@media (max-width: 540px) {
-  .mail-workspace {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .mail-workspace > * {
-    width: 100%;
-  }
-
-  .workspace-page > .mail-workspace {
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    overflow: visible;
-  }
-  .mail-workspace-folders {
-    position: static;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0.75rem;
-    padding: 0;
-    margin: 0;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-  .mail-workspace-folders .nav-action {
-    display: none;
-  }
-  .mail-workspace-folders .mailbox-accounts {
-    grid-column: 1 / -1;
-  }
-  .mail-folder-select {
-    display: block;
-    min-width: 0;
-    min-height: 44px;
-  }
-}
-
 /* PORTAL-01: the customer link card in the event aside. The link is a
    read-only field to select and copy; the document releases are plain
    checkboxes with their amount in muted figures. */

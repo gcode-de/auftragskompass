@@ -1,5 +1,6 @@
 import { mailboxStatusText } from '../../apps/admin/src/MailboxSetupDialog.js';
 import {
+  mailAge,
   mailGroups,
   mailListDate,
   replySubject,
@@ -2184,4 +2185,72 @@ test('a task source without a subject still names the message action', async () 
   ).toBeTruthy();
   view.unmount();
   window.location.hash = '';
+});
+
+// DESIGN-111: the list is read by age, searched on the server and ticked off
+// in the row, with one step back.
+test('the age of a mail names today, yesterday, the week and older', () => {
+  const now = new Date(2030, 5, 15, 9);
+  const at = (day: number, hour = 12) =>
+    mailAge(new Date(2030, 5, day, hour).toISOString(), now);
+  expect(at(15, 0)).toBe('Heute');
+  expect(at(14, 23)).toBe('Gestern');
+  expect(at(9)).toBe('Letzte 7 Tage');
+  expect(at(8)).toBe('Älter');
+});
+
+test('the search asks the server in the open folder and can be reset', async () => {
+  const lists: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.startsWith('/api/v1/mail/messages?')) {
+        lists.push(url);
+        return Response.json(url.includes('&q=') ? [] : toolbarRows());
+      }
+      return Response.json([]);
+    }),
+  );
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  await screen.findByRole('button', { name: /Fiktiv offen 1/ });
+  fireEvent.change(screen.getByRole('searchbox', { name: /durchsuchen/ }), {
+    target: { value: ' Fest & Co ' },
+  });
+  expect(
+    await screen.findByText('Keine Mail zu „Fest & Co“ in Posteingang.'),
+  ).toBeTruthy();
+  expect(lists.at(-1)).toBe(
+    '/api/v1/mail/messages?folder=inbox&customer=true&q=Fest%20%26%20Co',
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Suche zurücksetzen' }));
+  expect(
+    await screen.findByRole('button', { name: /Fiktiv offen 1/ }),
+  ).toBeTruthy();
+  expect(lists.at(-1)).not.toContain('q=');
+});
+
+test('the tick in the row finishes a mail, keeps the reader and can be undone', async () => {
+  const calls: string[] = [];
+  vi.stubGlobal('fetch', vi.fn(toolbarFetcher(calls)));
+  render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Fiktiv offen 1/ }),
+  );
+  await screen.findByText('Fiktiv', { selector: '.event-mail-body' });
+  const tick = document
+    .querySelector('[data-mail-id="open-2"]')!
+    .parentElement!.querySelector<HTMLButtonElement>('.mail-tick')!;
+  expect(tick.getAttribute('aria-label')).toBe('Mail abhaken');
+  fireEvent.click(tick);
+  expect(await screen.findByText('Als erledigt markiert.')).toBeTruthy();
+  expect(calls).toContain('/api/v1/mail/messages/open-2/done {"done":true}');
+  expect(screen.getByRole('heading', { name: 'Fiktiv offen 1' })).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', { name: 'Rückgängig' }));
+  expect(
+    await screen.findByText('Wieder als unerledigt markiert.'),
+  ).toBeTruthy();
+  expect(calls).toContain('/api/v1/mail/messages/open-2/done {"done":false}');
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: 'Rückgängig' })).toBeNull(),
+  );
 });

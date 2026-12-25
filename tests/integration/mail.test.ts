@@ -404,6 +404,26 @@ test('keeps edit, folder and send state separate and links contact and event of 
   ]);
   const foreign = mailRepository(pool, otherTenantId, encryptionKey);
   expect(await foreign.list()).toEqual([]);
+
+  // DESIGN-111: the search reads people, subject, event and text; a typed
+  // wildcard is a character, and a long text arrives as one short line.
+  const long = await repo.createMessage(actorId, {
+    ...draft({ subject: 'Fictional 100% search_case' }),
+    bodyText: 'Fictional  first\n\nline ' + 'x'.repeat(900),
+  });
+  const found = async (q: string) =>
+    (await repo.list({ q })).map((row) => row.id);
+  expect(await found('100% SEARCH_')).toEqual([long.id]);
+  expect(await found('0%s')).toEqual([]);
+  expect(await found('searchXcase')).toEqual([]);
+  expect(await found('first')).toEqual([long.id]);
+  expect(await found('Fictional mail event')).toEqual([message.id]);
+  expect(await found('Fictional Mail Contact')).toContain(reply.id);
+  expect(await foreign.list({ q: 'Fictional' })).toEqual([]);
+  const [row] = await repo.list({ q: '100% search_' });
+  expect(row!.preview).toHaveLength(160);
+  expect(row!.preview).toMatch(/^Fictional first line x+$/);
+  expect(await repo.get(long.id)).not.toHaveProperty('preview');
   await expect(foreign.get(message.id)).rejects.toMatchObject({
     reason: 'not_found',
   });
@@ -859,7 +879,17 @@ test('routes require a session and CSRF, list and detail stay tenant-scoped, sen
   expect(list.json().map((row: { id: string }) => row.id)).toContain(
     message.id,
   );
-  expect(list.body).not.toContain('Synthetic body text.');
+  // DESIGN-111: the list carries a short preview, never the whole message.
+  const listed = list
+    .json()
+    .find((row: { id: string }) => row.id === message.id);
+  expect(listed.preview).toBe('Synthetic body text.');
+  expect(listed).not.toHaveProperty('bodyText');
+  expect(
+    (await app.inject({ url: '/api/v1/mail/messages?q=ROUTED', headers }))
+      .json()
+      .map((row: { id: string }) => row.id),
+  ).toEqual([message.id]);
   const detail = await app.inject({
     url: `/api/v1/mail/messages/${message.id}`,
     headers,
