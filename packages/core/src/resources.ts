@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { and, asc, eq, like } from 'drizzle-orm';
+import { and, asc, eq, like, sql } from 'drizzle-orm';
 import { resources } from './schema.js';
 import {
   AccessError,
@@ -71,6 +71,51 @@ export function resourceRepository(pool: Pool, tenantId: string) {
         .from(resources)
         .where(scope)
         .orderBy(asc(resources.position), asc(resources.code));
+    },
+    // DESIGN-110: the inventory names each resource's running or next live
+    // use, so "is it out on Saturday" needs no opened record.
+    async inventory() {
+      const rows = await this.list();
+      const next = await db.execute<{
+        resource_id: string;
+        event_id: string;
+        event_name: string;
+        date: string;
+        confirmed: boolean;
+      }>(sql`
+        SELECT DISTINCT ON (u.resource_id)
+               u.resource_id, e.id AS event_id, e.name AS event_name,
+               to_char(coalesce(e.event_date,
+                 (r.base_start AT TIME ZONE t.timezone)::date), 'YYYY-MM-DD')
+                 AS date,
+               r.state = 'booked' AS confirmed
+          FROM reservations r
+          JOIN tenants t ON t.id = r.tenant_id
+          JOIN resource_units u
+            ON u.tenant_id = r.tenant_id AND u.id = r.unit_id
+          JOIN events e
+            ON e.tenant_id = r.tenant_id AND e.id = r.event_id
+         WHERE r.tenant_id = ${tenantId}
+           AND reservation_is_active(r.state, r.expires_at, now())
+           AND r.state IN ('hold', 'booked')
+           AND e.deleted_at IS NULL
+           AND r.base_end > now()
+         ORDER BY u.resource_id, r.base_start, e.name, e.id`);
+      const byResource = new Map(
+        next.rows.map((row) => [
+          row.resource_id,
+          {
+            eventId: row.event_id,
+            eventName: row.event_name,
+            date: row.date,
+            confirmed: row.confirmed,
+          },
+        ]),
+      );
+      return rows.map((row) => ({
+        ...row,
+        nextUse: byResource.get(row.id) ?? null,
+      }));
     },
     async save(
       actorId: string,
@@ -160,6 +205,29 @@ export function registerResourceRoutes(
         version,
       },
     };
+  const inventoryRow = {
+    ...row,
+    required: [...row.required, 'nextUse'],
+    properties: {
+      ...row.properties,
+      nextUse: {
+        anyOf: [
+          {
+            type: 'object',
+            additionalProperties: false,
+            required: ['eventId', 'eventName', 'date', 'confirmed'],
+            properties: {
+              eventId: { type: 'string', format: 'uuid' },
+              eventName: { type: 'string' },
+              date: { type: 'string', format: 'date' },
+              confirmed: { type: 'boolean' },
+            },
+          },
+          { type: 'null' },
+        ],
+      },
+    },
+  };
   function failure(error: unknown, reply: FastifyReply) {
     if (error instanceof AccessError)
       return reply.code(403).send({ error: 'forbidden' });
@@ -183,8 +251,8 @@ export function registerResourceRoutes(
   }
   app.get(
     '/api/v1/resources',
-    { schema: { response: { 200: { type: 'array', items: row } } } },
-    () => repo.list(),
+    { schema: { response: { 200: { type: 'array', items: inventoryRow } } } },
+    () => repo.inventory(),
   );
   app.post<{ Body: ResourceInput }>(
     '/api/v1/resources',

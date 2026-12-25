@@ -115,63 +115,68 @@ export function ResourceLinks({
       {failed && (
         <p role="alert">Die Verknüpfungen konnten nicht geladen werden.</p>
       )}
-      {cards.map(([key, title, editable]) => (
-        <section
-          key={key}
-          className="record-card"
-          aria-labelledby={`links-${key}`}
-        >
-          <div className="card-head">
-            <h3 id={`links-${key}`}>{title}</h3>
-            {editable && (
-              <button
-                type="button"
-                className="icon-action tier-quiet-icon"
-                aria-label={titles[editable][1]}
-                title={titles[editable][1]}
-                disabled={!links}
-                onClick={(event) => {
-                  setOrigin(event.currentTarget);
-                  setPicker(editable);
-                }}
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  aria-hidden="true"
+      {/* DESIGN-110: what others contain is worth a card only if there is
+          something; the own relations stay as one-line offers. */}
+      {cards
+        .filter(([key, , editable]) => editable || links?.[key].length)
+        .map(([key, title, editable]) => (
+          <section
+            key={key}
+            className="record-card"
+            aria-labelledby={`links-${key}`}
+          >
+            <div className="card-head">
+              <h3 id={`links-${key}`}>{title}</h3>
+              {editable && (
+                <button
+                  type="button"
+                  className="icon-action tier-quiet-icon"
+                  aria-label={titles[editable][1]}
+                  title={titles[editable][1]}
+                  disabled={!links}
+                  onClick={(event) => {
+                    setOrigin(event.currentTarget);
+                    setPicker(editable);
+                  }}
                 >
-                  <path d="M12 5v14M5 12h14" />
-                </svg>
-              </button>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                </button>
+              )}
+            </div>
+            {links && !links[key].length && (
+              <p className="muted record-empty">Noch nichts hinzugefügt.</p>
             )}
-          </div>
-          {links && !links[key].length && (
-            <p className="muted record-empty">Noch nichts hinzugefügt.</p>
-          )}
-          {links && links[key].length > 0 && (
-            <ul className="record-links">
-              {links[key].map((entry) => (
-                <li key={entry.id}>
-                  {key === 'products' ? (
-                    entry.name
-                  ) : (
-                    <a href={'#resource-' + entry.id}>{entry.name}</a>
-                  )}
-                  {'kind' in entry && (
-                    <span className="muted">
-                      {' '}
-                      · {kindNames[entry.kind] ?? entry.kind} · {entry.category}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      ))}
+            {links && links[key].length > 0 && (
+              <ul className="record-links">
+                {links[key].map((entry) => (
+                  <li key={entry.id}>
+                    {key === 'products' ? (
+                      entry.name
+                    ) : (
+                      <a href={'#resource-' + entry.id}>{entry.name}</a>
+                    )}
+                    {'kind' in entry && (
+                      <span className="muted">
+                        {' '}
+                        · {kindNames[entry.kind] ?? entry.kind} ·{' '}
+                        {entry.category}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        ))}
       {picker && links && (
         <LinkPicker
           relation={picker}

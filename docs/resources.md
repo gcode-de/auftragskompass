@@ -14,6 +14,7 @@ Bestand eins und ohne Standardpuffer. Alle Werte sind danach konfigurierbar;
 Neustarts setzen Änderungen nicht zurück. Kategorie ist eine freie Bezeichnung.
 
 `GET /api/v1/resources` liefert alle Ressourcen einschließlich archivierter Werte.
+`nextUse` nennt den nächsten geplanten Einsatz oder `null`.
 POST auf denselben Pfad legt eine Ressource an; PUT `/api/v1/resources/:id` ersetzt
 ihre bearbeitbaren Werte und verlangt zusätzlich die zuletzt gelesene `version`.
 Felder: `name`, `code`, `category`, `description`, `quantity`, `beforeDays`,

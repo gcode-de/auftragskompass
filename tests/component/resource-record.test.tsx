@@ -123,7 +123,7 @@ function server(
   return fetcher;
 }
 
-test('the name opens the record with Bookitup context column and its master data', async () => {
+test('the name opens one page with the uses and the master data', async () => {
   server();
   render(<ResourcePanel csrfToken="csrf" />);
   const name = await screen.findByRole('link', { name: 'Synthetic box' });
@@ -135,19 +135,13 @@ test('the name opens the record with Bookitup context column and its master data
   const record = await screen.findByRole('region', {
     name: 'Ressourcen-Akte',
   });
-  const context = screen.getByRole('navigation', { name: 'Ressourcen-Akte' });
-  expect(context.textContent).toContain('RessourceSynthetic box');
+  // DESIGN-110: no tabs - when it is out, then what it is.
   expect(
-    within(context)
-      .getAllByRole('link')
-      .map((link) => [link.textContent, link.getAttribute('aria-current')]),
-  ).toEqual([
-    ['Details', 'page'],
-    ['Bestand', null],
-    ['Planung', null],
-  ]);
-  // The list and its filters step aside while the record is open.
-  expect(screen.queryByRole('group', { name: 'Typ' })).toBeNull();
+    within(record)
+      .getAllByRole('heading', { level: 3 })
+      .slice(0, 2)
+      .map((heading) => heading.textContent),
+  ).toEqual(['Einsätze', 'Stammdaten']);
   expect(
     within(record).getByRole('heading', { level: 2, name: 'Synthetic box' }),
   ).toBe(document.activeElement);
@@ -206,12 +200,11 @@ test('fields save on leaving them, Escape discards and the breadcrumb returns to
     blocked: true,
     version: 3,
   });
-  // The confirmed row names the context column at once.
-  await waitFor(() =>
-    expect(
-      screen.getByRole('navigation', { name: 'Ressourcen-Akte' }).textContent,
-    ).toContain('Renamed box'),
-  );
+  // The confirmed row names the page at once.
+  await within(record).findByRole('heading', {
+    level: 2,
+    name: 'Renamed box',
+  });
   // Escape discards the current edit without a request.
   const code = within(record).getByLabelText(
     'Interner Code',
@@ -285,11 +278,9 @@ test('an unconfirmed save pauses, and in-use or broken answers say why', async (
   server(undefined, undefined, () => answer());
   window.history.replaceState(null, '', '/#resource-synthetic-box');
   render(<ResourcePanel csrfToken="csrf" />);
-  const context = await screen.findByRole('navigation', {
+  const record = await screen.findByRole('region', {
     name: 'Ressourcen-Akte',
   });
-  fireEvent.click(within(context).getByRole('link', { name: 'Bestand' }));
-  const record = screen.getByRole('region', { name: 'Ressourcen-Akte' });
   const quantity = within(record).getByLabelText(
     'Bestand (Stück)',
   ) as HTMLInputElement;
@@ -337,31 +328,34 @@ test('an unconfirmed save pauses, and in-use or broken answers say why', async (
   );
 });
 
-test('Bestand lists the units and Planung the plans per event with their state', async () => {
-  server();
+test('the record names its units and the uses per event with their state', async () => {
+  const past = {
+    ...planning.plans[0]!,
+    eventId: 'event-past',
+    eventName: 'Fictional past party',
+    startsAt: '2020-05-01T10:00:00Z',
+    endsAt: '2020-05-01T20:00:00Z',
+  };
+  server(() =>
+    Response.json({ ...planning, plans: [past, ...planning.plans] }),
+  );
   window.history.replaceState(null, '', '/#resource-synthetic-box');
   render(<ResourcePanel csrfToken="csrf" />);
-  const context = await screen.findByRole('navigation', {
+  const record = await screen.findByRole('region', {
     name: 'Ressourcen-Akte',
   });
-  fireEvent.click(within(context).getByRole('link', { name: 'Bestand' }));
-  const record = screen.getByRole('region', { name: 'Ressourcen-Akte' });
   expect(
     (within(record).getByLabelText('Bestand (Stück)') as HTMLInputElement)
       .value,
   ).toBe('2');
-  await waitFor(() =>
-    expect(
-      within(record)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
-    ).toEqual([
-      'Synthetic box · Einheit 1 – planbar',
-      'Synthetic box · Einheit 2 – stillgelegt',
-    ]),
+  expect(
+    within(await within(record).findByRole('list', { name: 'Einheiten' }))
+      .getAllByRole('listitem')
+      .map((item) => item.textContent),
+  ).toEqual(['Einheit 1 – planbar', 'Einheit 2 – stillgelegt']);
+  const rows = within(within(record).getAllByRole('table')[0]!).getAllByRole(
+    'row',
   );
-  fireEvent.click(within(context).getByRole('link', { name: 'Planung' }));
-  const rows = within(screen.getByRole('table')).getAllByRole('row');
   expect(rows.map((row) => row.textContent)).toEqual([
     'BestätigtZeitraumMengeEreignis',
     expect.stringMatching(
@@ -378,20 +372,12 @@ test('Bestand lists the units and Planung the plans per event with their state',
       .getByRole('link', { name: /Fictional wedding/ })
       .getAttribute('href'),
   ).toBe('#event-event-1');
-  // Leaving the record and opening it again starts with its details.
-  act(() => {
-    window.history.replaceState(null, '', '/#resources');
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
-  });
-  act(() => {
-    window.history.replaceState(null, '', '/#resource-synthetic-box');
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
-  });
-  expect(
-    within(screen.getByRole('navigation', { name: 'Ressourcen-Akte' }))
-      .getByRole('link', { name: 'Details' })
-      .getAttribute('aria-current'),
-  ).toBe('page');
+  // What is over waits folded.
+  const folded = within(record)
+    .getByText('Vergangene Einsätze (1)')
+    .closest('details')!;
+  expect(folded.open).toBe(false);
+  expect(folded.textContent).toContain('Fictional past party');
 });
 
 test('an empty planning says so and a failed one retries', async () => {
@@ -403,21 +389,13 @@ test('an empty planning says so and a failed one retries', async () => {
   );
   window.history.replaceState(null, '', '/#resource-synthetic-box');
   render(<ResourcePanel csrfToken="csrf" />);
-  const context = await screen.findByRole('navigation', {
-    name: 'Ressourcen-Akte',
-  });
-  fireEvent.click(within(context).getByRole('link', { name: 'Planung' }));
   expect((await screen.findByRole('alert')).textContent).toBe(
     'Planung und Bestand konnten nicht geladen werden.',
   );
   fail = false;
   fireEvent.click(screen.getByRole('button', { name: 'Erneut laden' }));
-  expect(await screen.findByText('Noch nichts eingeplant.')).toBeTruthy();
-  fireEvent.click(within(context).getByRole('link', { name: 'Bestand' }));
-  const stock = screen
-    .getByRole('heading', { name: 'Bestand' })
-    .closest('section')!;
-  expect(within(stock).getByText('Noch nichts hinzugefügt.')).toBeTruthy();
+  expect(await screen.findByText('Nichts eingeplant.')).toBeTruthy();
+  expect(screen.queryByRole('list', { name: 'Einheiten' })).toBeNull();
 });
 
 test('an unknown resource in the address keeps the list', async () => {
@@ -473,7 +451,7 @@ test('the side cards show the links and a picker replaces one card', async () =>
   const side = await screen.findByRole('complementary', {
     name: 'Verknüpfungen',
   });
-  // A case has components; every card names itself, empty ones say so.
+  // A case has components; the foreign relations show only if there are any.
   await waitFor(() =>
     expect(
       within(side)
@@ -484,7 +462,6 @@ test('the side cards show the links and a picker replaces one card', async () =>
       'Alternativen',
       'Verknüpfte Produkte',
       'Bestandteile',
-      'Verbaut in folgenden Cases',
       'Bestandteil folgender Sets',
     ]),
   );
@@ -493,7 +470,7 @@ test('the side cards show the links and a picker replaces one card', async () =>
       .getByRole('link', { name: 'Synthetic package' })
       .getAttribute('href'),
   ).toBe('#resource-synthetic-set');
-  expect(within(side).getAllByText('Noch nichts hinzugefügt.')).toHaveLength(5);
+  expect(within(side).getAllByText('Noch nichts hinzugefügt.')).toHaveLength(4);
   const plus = within(side).getByRole('button', { name: 'Zubehör hinzufügen' });
   fireEvent.click(plus);
   const dialog = screen.getByRole('dialog', { name: 'Zubehör hinzufügen' });

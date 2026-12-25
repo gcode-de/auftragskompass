@@ -81,13 +81,6 @@ const saveErrors: Record<string, string> = {
 };
 const unconfirmed =
   'Speichern nicht bestätigt. Bitte Serverstand prüfen, bevor du erneut speicherst.';
-export type RecordTab = 'details' | 'stock' | 'planning';
-export const recordTabs: readonly [RecordTab, string][] = [
-  ['details', 'Details'],
-  ['stock', 'Bestand'],
-  ['planning', 'Planung'],
-];
-
 type Plan = {
   eventId: string;
   eventName: string;
@@ -126,7 +119,6 @@ function dateText(value: string) {
 
 export function ResourceRecord({
   resource,
-  tab,
   candidates,
   categories,
   csrfToken,
@@ -134,7 +126,6 @@ export function ResourceRecord({
   onClose,
 }: {
   resource: RecordResource;
-  tab: RecordTab;
   candidates: readonly Candidate[];
   categories: readonly string[];
   csrfToken: string;
@@ -317,6 +308,8 @@ export function ResourceRecord({
         );
         if (!response.ok) throw Error('load');
         const value = (await response.json()) as Planning;
+        if (!Array.isArray(value.plans) || !Array.isArray(value.units))
+          throw Error('shape');
         if (current) setPlanning(value);
       } catch {
         if (current) setFailed(true);
@@ -335,6 +328,62 @@ export function ResourceRecord({
       timeZone: planning?.timeZone ?? 'Europe/Berlin',
     }).format(new Date(iso));
   const loading = !planning && !failed;
+  // What is running or ahead leads; the past waits folded, newest first.
+  const now = Date.now(),
+    plans = planning?.plans ?? [],
+    upcoming = plans.filter((plan) => Date.parse(plan.endsAt) > now),
+    past = plans.filter((plan) => Date.parse(plan.endsAt) <= now).reverse();
+  const moreInvalid = (
+    ['beforeDays', 'afterDays', 'code', 'position'] as const
+  ).some((key) => invalid[key]);
+  const planTable = (plans: Plan[]) => (
+    <table className="record-planning">
+      <thead>
+        <tr>
+          <th scope="col">
+            <span className="sr-only">Bestätigt</span>
+          </th>
+          <th scope="col">Zeitraum</th>
+          <th scope="col">Menge</th>
+          <th scope="col">Ereignis</th>
+        </tr>
+      </thead>
+      <tbody>
+        {plans.map((plan) => (
+          <tr key={plan.eventId + plan.startsAt}>
+            <td>
+              <span
+                className="plan-state"
+                data-confirmed={plan.confirmed ? '' : undefined}
+                role="img"
+                aria-label={plan.confirmed ? 'Bestätigt' : 'Vorgemerkt'}
+              />
+            </td>
+            <td>
+              {time(plan.startsAt)} – {time(plan.endsAt)}
+            </td>
+            <td>{plan.quantity}</td>
+            <td>
+              <a
+                className="plan-event"
+                data-status={plan.eventStatus}
+                href={'#event-' + plan.eventId}
+                onClick={() => updateUrlSearch(emptyEventFilters)}
+              >
+                <span>{plan.eventName}</span>
+                <span className="muted">
+                  {plan.eventStatusLabel ??
+                    statusNames[plan.eventStatus] ??
+                    plan.eventStatus}
+                  {plan.eventDate ? ` · am ${dateText(plan.eventDate)}` : ''}
+                </span>
+              </a>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
   const retry = (
     <div className="reload-warning">
       <p role="alert">Planung und Bestand konnten nicht geladen werden.</p>
@@ -365,72 +414,141 @@ export function ResourceRecord({
         <span aria-hidden="true">/</span>
         <span className="record-crumb-current">{resource.name}</span>
       </nav>
-      <h2 ref={heading} tabIndex={-1} className="sr-only">
+      <h2 ref={heading} tabIndex={-1} className="record-title">
         {resource.name}
       </h2>
       <div className="record-body">
         <div className="record-main">
-          {tab === 'details' && (
-            <section className="record-card" aria-labelledby="resource-master">
-              <h3 id="resource-master">Stammdaten</h3>
-              <p className="muted record-fields-hint">
-                Änderungen werden beim Verlassen eines Feldes gespeichert.
-                Escape verwirft die Eingabe.
+          {/* DESIGN-110: one page instead of three tabs - when it is out,
+              then what it is. */}
+          <section className="record-card" aria-labelledby="resource-planning">
+            <h3 id="resource-planning">Einsätze</h3>
+            {loading && <p role="status">Planung wird geladen …</p>}
+            {failed && retry}
+            {planning && !upcoming.length && (
+              <p className="muted">Nichts eingeplant.</p>
+            )}
+            {upcoming.length > 0 && planTable(upcoming)}
+            {past.length > 0 && (
+              <details className="record-past">
+                <summary>Vergangene Einsätze ({past.length})</summary>
+                {planTable(past)}
+              </details>
+            )}
+          </section>
+          <section className="record-card" aria-labelledby="resource-master">
+            <h3 id="resource-master">Stammdaten</h3>
+            <p className="muted record-fields-hint">
+              Speichert beim Verlassen eines Feldes.
+            </p>
+            <div className="record-fields">
+              <label>
+                Name
+                <input
+                  {...field('name')}
+                  required
+                  maxLength={120}
+                  autoComplete="off"
+                />
+              </label>
+              <div className="record-field">
+                <label>
+                  Typ
+                  <select
+                    {...field('kind')}
+                    aria-describedby="resource-kind-hint"
+                  >
+                    {resourceKinds.map(([value, text]) => (
+                      <option key={value} value={value}>
+                        {text}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p id="resource-kind-hint" className="field-hint">
+                  {
+                    resourceKinds.find(
+                      ([value]) => value === save.values.kind,
+                    )?.[2]
+                  }
+                </p>
+              </div>
+              <label>
+                Kategorie
+                <input
+                  {...field('category')}
+                  required
+                  maxLength={120}
+                  list="record-category-options"
+                  autoComplete="off"
+                />
+                <datalist id="record-category-options">
+                  {categories.map((entry) => (
+                    <option key={entry} value={entry} />
+                  ))}
+                </datalist>
+              </label>
+              <label>
+                Bestand (Stück)
+                <input {...number('quantity', 10000)} />
+              </label>
+              <label>
+                Zustand
+                <select {...field('state')}>
+                  <option value="active">Aktiv</option>
+                  <option value="inactive">Inaktiv</option>
+                  <option value="archived">Archiviert</option>
+                </select>
+              </label>
+              <label className="record-field-check">
+                <input
+                  type="checkbox"
+                  name="blocked"
+                  checked={save.values.blocked}
+                  onChange={(event) => {
+                    save.setField('blocked', event.currentTarget.checked);
+                    save.commitFields(['blocked']);
+                  }}
+                />
+                Gesperrt
+              </label>
+              <label className="record-field-wide">
+                Beschreibung
+                <textarea {...field('description')} maxLength={2000} rows={2} />
+              </label>
+            </div>
+            {saveState}
+            {resource.state !== 'active' && (
+              <p className="muted">
+                {stateNames[resource.state] ?? resource.state}, nicht planbar.
               </p>
+            )}
+            {/* Single units matter once there is more than one or one of
+                  them is out of service. */}
+            {planning &&
+              (planning.units.length > 1 ||
+                planning.units.some((unit) => !unit.enabled)) && (
+                <ul className="record-units" aria-label="Einheiten">
+                  {planning.units.map((unit) => (
+                    <li key={unit.id}>
+                      Einheit {unit.ordinal}
+                      <span className="muted">
+                        {unit.enabled ? ' – planbar' : ' – stillgelegt'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            <details className="record-more" open={moreInvalid || undefined}>
+              <summary>Puffer, Code und Sortierung</summary>
               <div className="record-fields">
                 <label>
-                  Name
-                  <input
-                    {...field('name')}
-                    required
-                    maxLength={120}
-                    autoComplete="off"
-                  />
-                </label>
-                <div className="record-field">
-                  <label>
-                    Typ
-                    <select
-                      {...field('kind')}
-                      aria-describedby="resource-kind-hint"
-                    >
-                      {resourceKinds.map(([value, text]) => (
-                        <option key={value} value={value}>
-                          {text}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <p id="resource-kind-hint" className="field-hint">
-                    {
-                      resourceKinds.find(
-                        ([value]) => value === save.values.kind,
-                      )?.[2]
-                    }
-                  </p>
-                </div>
-                <label className="record-field-wide">
-                  Beschreibung
-                  <textarea
-                    {...field('description')}
-                    maxLength={2000}
-                    rows={2}
-                  />
+                  Puffer vorher (Tage)
+                  <input {...number('beforeDays', 365)} />
                 </label>
                 <label>
-                  Kategorie
-                  <input
-                    {...field('category')}
-                    required
-                    maxLength={120}
-                    list="record-category-options"
-                    autoComplete="off"
-                  />
-                  <datalist id="record-category-options">
-                    {categories.map((entry) => (
-                      <option key={entry} value={entry} />
-                    ))}
-                  </datalist>
+                  Puffer nachher (Tage)
+                  <input {...number('afterDays', 365)} />
                 </label>
                 <label>
                   Interner Code
@@ -442,139 +560,12 @@ export function ResourceRecord({
                   />
                 </label>
                 <label>
-                  Puffer vorher (Tage)
-                  <input {...number('beforeDays', 365)} />
-                </label>
-                <label>
-                  Puffer nachher (Tage)
-                  <input {...number('afterDays', 365)} />
-                </label>
-                <label>
-                  Zustand
-                  <select {...field('state')}>
-                    <option value="active">Aktiv</option>
-                    <option value="inactive">Inaktiv</option>
-                    <option value="archived">Archiviert</option>
-                  </select>
-                </label>
-                <label>
                   Sortierung
                   <input {...number('position', 9999)} />
                 </label>
-                <label className="record-field-check">
-                  <input
-                    type="checkbox"
-                    name="blocked"
-                    checked={save.values.blocked}
-                    onChange={(event) => {
-                      save.setField('blocked', event.currentTarget.checked);
-                      save.commitFields(['blocked']);
-                    }}
-                  />
-                  Gesperrt
-                </label>
               </div>
-              {saveState}
-            </section>
-          )}
-          {tab === 'stock' && (
-            <section className="record-card" aria-labelledby="resource-stock">
-              <h3 id="resource-stock">Bestand</h3>
-              <div className="record-fields">
-                <label>
-                  Bestand (Stück)
-                  <input {...number('quantity', 10000)} />
-                </label>
-              </div>
-              {resource.state !== 'active' && (
-                <p className="muted">
-                  {stateNames[resource.state] ?? resource.state}, nicht planbar.
-                </p>
-              )}
-              {saveState}
-              {failed && retry}
-              {planning && planning.units.length > 0 && (
-                <ul className="record-units">
-                  {planning.units.map((unit) => (
-                    <li key={unit.id}>
-                      {resource.name} · Einheit {unit.ordinal}
-                      <span className="muted">
-                        {unit.enabled ? ' – planbar' : ' – stillgelegt'}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {planning && !planning.units.length && (
-                <p className="muted">Noch nichts hinzugefügt.</p>
-              )}
-            </section>
-          )}
-          {tab === 'planning' && (
-            <section
-              className="record-card"
-              aria-labelledby="resource-planning"
-            >
-              <h3 id="resource-planning">Planung</h3>
-              {loading && <p role="status">Planung wird geladen …</p>}
-              {failed && retry}
-              {planning && !planning.plans.length && (
-                <p className="muted">Noch nichts eingeplant.</p>
-              )}
-              {planning && planning.plans.length > 0 && (
-                <table className="record-planning">
-                  <thead>
-                    <tr>
-                      <th scope="col">
-                        <span className="sr-only">Bestätigt</span>
-                      </th>
-                      <th scope="col">Zeitraum</th>
-                      <th scope="col">Menge</th>
-                      <th scope="col">Ereignis</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {planning.plans.map((plan) => (
-                      <tr key={plan.eventId + plan.startsAt}>
-                        <td>
-                          <span
-                            className="plan-state"
-                            data-confirmed={plan.confirmed ? '' : undefined}
-                            role="img"
-                            aria-label={
-                              plan.confirmed ? 'Bestätigt' : 'Vorgemerkt'
-                            }
-                          />
-                        </td>
-                        <td>
-                          {time(plan.startsAt)} – {time(plan.endsAt)}
-                        </td>
-                        <td>{plan.quantity}</td>
-                        <td>
-                          <a
-                            className="plan-event"
-                            data-status={plan.eventStatus}
-                            href={'#event-' + plan.eventId}
-                            onClick={() => updateUrlSearch(emptyEventFilters)}
-                          >
-                            <span>{plan.eventName}</span>
-                            <span className="muted">
-                              {plan.eventStatusLabel ??
-                                statusNames[plan.eventStatus] ??
-                                plan.eventStatus}
-                              {plan.eventDate
-                                ? ` · am ${dateText(plan.eventDate)}`
-                                : ''}
-                            </span>
-                          </a>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </section>
-          )}
+            </details>
+          </section>
         </div>
         {/* RES-BKP-04: Bookitup's right-hand cards of the record. */}
         <ResourceLinks

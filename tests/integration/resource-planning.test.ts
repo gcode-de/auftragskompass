@@ -130,6 +130,28 @@ test('a resource lists its units and the live plans per event and period', async
       confirmed: true,
     },
   ]);
+  // DESIGN-110: the inventory names the next live use, the earliest first.
+  const uses = async () =>
+    (
+      (await app.inject({ url: '/api/v1/resources', headers })).json() as {
+        code: string;
+        nextUse: unknown;
+      }[]
+    ).find((row) => row.code === 'FB1')!.nextUse;
+  expect(await uses()).toEqual({
+    eventId: event,
+    eventName: 'Fictional planned wedding',
+    date: '2031-10-31',
+    confirmed: true,
+  });
+  await pool.query(
+    `UPDATE events SET deleted_at=now(),
+       deleted_by=(SELECT actor_id FROM audit_events
+                    WHERE tenant_id=$1 AND actor_id IS NOT NULL LIMIT 1)
+      WHERE tenant_id=$1 AND id=$2`,
+    [tenantId, event],
+  );
+  expect(await uses()).toBeNull();
   const missing = await app.inject({
     url: `/api/v1/resources/${randomUUID()}/planning`,
     headers,

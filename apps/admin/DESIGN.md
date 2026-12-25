@@ -1378,3 +1378,7 @@ Events und Kontaktdaten nebeneinander; gelesen oder bearbeitet, nie beides.
 **Dokumente (DESIGN-109).** Monate gliedern die Liste, der Tag führt die
 Zeile, Zustand und Betrag schließen sie. Offene und überfällige Summen sind
 zugleich Filter. Zeiträume haben Namen; eigene Grenzen liegen dahinter.
+
+**Ressourcen (DESIGN-110).** Eine Karte je Kategorie; die Zeile nennt den
+nächsten Einsatz (`nextUse` der Liste). Die Akte ist eine Seite ohne Reiter:
+Einsätze, Stammdaten, Seltenes und Vergangenes eingeklappt.

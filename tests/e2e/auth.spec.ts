@@ -886,12 +886,13 @@ async function signInScenario(
     await expect(files.getByRole('heading')).toHaveCount(0);
     await expect(files.getByText('Angebot · Entwurf')).toBeVisible();
     await expect(files.getByText('01.05.2031')).toBeVisible();
-    await expect(files.getByText('0,00 €')).toBeVisible();
+    await expect(files.getByText('0,00 €', { exact: true })).toBeVisible();
     // The largest exact amount would print ,90 if it were divided by 100.
     await expect(files.getByText('90.071.992.547.409,91 €')).toBeVisible();
+    // DESIGN-109: one page needs no pager.
     await expect(
-      files.getByRole('button', { name: 'Vorherige Seite' }),
-    ).toBeDisabled();
+      files.getByRole('button', { name: 'Nächste Seite' }),
+    ).toHaveCount(0);
     // UI-BKP-05: the row actions open from the ⋯ popover and close on Escape.
     const rowMenu = files.getByRole('button', {
       name: 'Weitere Aktionen: Rechnung RE-2031-0001',
@@ -1007,11 +1008,8 @@ async function signInScenario(
         for (const theme of ['light', 'dark'] as const) {
           await page.setViewportSize({ width, height });
           await setTheme(theme);
-          await expect(files.locator('.files-table')).toBeVisible();
+          await expect(files.locator('.documents-table')).toBeVisible();
           await expect(files.getByText('Angebot · Entwurf')).toBeVisible();
-          await expect(
-            files.getByRole('button', { name: 'Nächste Seite' }),
-          ).toBeVisible();
           if (width < 1280) {
             // Nothing but one access stands between the reader and the list.
             await expect(files.locator('.files-context')).toHaveCount(0);
@@ -3785,8 +3783,8 @@ async function signInScenario(
             : el.setAttribute('data-theme', value),
         originalTheme,
       );
-    // RES-BKP-03/04: the name opens Bookitup's resource record with its
-    // context column, its tabs and the right-hand cards.
+    // RES-BKP-03/04, DESIGN-110: the name opens the resource record, one page
+    // with its uses, its master data and the right-hand cards.
     await resources.getByRole('link', { name: 'FB1', exact: true }).click();
     await expect(page).toHaveURL(/#resource-/);
     const resourceRecord = resources.getByRole('region', {
@@ -3798,9 +3796,6 @@ async function signInScenario(
     await expect(
       resourceRecord.getByRole('heading', { name: 'Zubehör' }),
     ).toBeVisible();
-    const recordNav = resources.getByRole('navigation', {
-      name: 'Ressourcen-Akte',
-    });
     for (const theme of ['light', 'dark']) {
       await page
         .locator('html')
@@ -3819,10 +3814,7 @@ async function signInScenario(
       }
     }
     await page.setViewportSize(originalSize);
-    await recordNav.getByRole('link', { name: 'Planung' }).click();
-    await expect(
-      resourceRecord.getByText('Noch nichts eingeplant.'),
-    ).toBeVisible();
+    await expect(resourceRecord.getByText('Nichts eingeplant.')).toBeVisible();
     await page
       .locator('html')
       .evaluate(
