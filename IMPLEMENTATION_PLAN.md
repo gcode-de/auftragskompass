@@ -6,6 +6,20 @@
 
 **Neue Session:** Zuerst die [Projektübergabe mit Funktionsstand und Skill-Vorgaben](docs/handoff.md) lesen und den tatsächlichen Repository-/Betriebsstand verifizieren.
 
+## Nutzertrag 25.12.2026 (Aufgaben, Mails, Ressourcen, Dokumente, Kontakte)
+
+Betreiberwunsch: die übrigen Arbeitsbereiche auf das Niveau der
+Eventübersicht bringen, Umbauten ausdrücklich erlaubt, Ansicht auf der
+Stage. Gemeinsamer Rahmen: ruhige Spalte mit Titel, Hauptaktion, Suche und
+Ansichten; daneben gruppierte Karten. Beträge, Steuern, Reservierungsregeln
+und Versand bleiben unverändert. Ein Bereich ist ein Slice.
+
+- [x] **DESIGN-107 — `feat: turn the tasks into a day plan`**
+- [ ] **DESIGN-108 — `feat: find contacts by letter and reach them at once`**
+- [ ] **DESIGN-109 — `feat: read documents by month and claim`**
+- [ ] **DESIGN-110 — `feat: show resources by category with their next use`**
+- [ ] **DESIGN-111 — `feat: give the mailbox its own reading frame`**
+
 ## Nutzertrag 23.12.2026 (Kalender reparieren, vereinfachen, E-Rechnung)
 
 Verbindlicher Umfang, Befunde und Abnahmen je Ticket:

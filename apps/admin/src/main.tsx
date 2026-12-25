@@ -11,6 +11,7 @@ import './styles/06-editor-mail-offer-calendar.css';
 import './styles/07-forms-dateien-documents.css';
 import './styles/08-event-mail-resources-mailbox.css';
 import './styles/09-compose-portal-logistics.css';
+import './styles/10-workspaces.css';
 import { App } from './App.js';
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing application root');

@@ -241,13 +241,6 @@ carries the alert colour and its cause, never colour alone. */
   justify-content: space-between;
   gap: 0.75rem 1rem;
 }
-.task-filters {
-  display: grid;
-  flex: 1 1 32rem;
-  gap: 0.75rem 1rem;
-  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
-}
-.task-filters > div,
 .task-form fieldset > div {
   display: grid;
   gap: 0.35rem;
@@ -290,160 +283,13 @@ carries the alert colour and its cause, never colour alone. */
 .task-form-error {
   color: var(--alert-ink);
 }
-.task-form-error:empty,
-.task-status:empty {
+.task-form-error:empty {
   display: none;
 }
 .task-form-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-}
-.task-status,
-.task-empty,
-.task-load-error {
-  margin: 0;
-}
-.task-empty {
-  color: var(--muted);
-}
-.task-group :is(h2, h4) {
-  margin: 0.5rem 0 0.25rem;
-  font-size: 0.95rem;
-}
-.task-group-overdue {
-  color: var(--alert-ink);
-}
-.task-count {
-  color: var(--muted);
-  font-weight: 400;
-}
-.task-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.task-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 0.25rem 0.75rem;
-  padding: 0.5rem 0;
-  border-top: 1px solid var(--border);
-}
-.task-check {
-  width: 1.25rem;
-  height: 1.25rem;
-  margin: 0.7rem 0.6rem;
-}
-.task-body {
-  min-width: 0;
-  padding-top: 0.5rem;
-}
-.task-body p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.task-title {
-  font-weight: 600;
-}
-/* Nr. 45: the title of an open task is the edit trigger; it looks like the
-   title text and only reveals itself on hover. */
-.task-title-trigger {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.task-title-trigger:hover:not(:disabled) {
-  text-decoration: underline;
-}
-:is(.task-done, .task-dismissed) .task-title {
-  color: var(--muted);
-  text-decoration: line-through;
-}
-.task-description {
-  color: var(--muted);
-  white-space: pre-line;
-}
-.task-body .task-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-  margin-top: 0.2rem;
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-.task-overdue {
-  color: var(--alert-ink);
-  font-weight: 600;
-}
-.task-origin {
-  padding: 0 0.45rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-field);
-}
-.task-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: end;
-  gap: 0.25rem;
-}
-.task-filter-toggle {
-  display: none;
-}
-@media (max-width: 40rem) {
-  .workspace-page:has(> .task-board) {
-    overflow: visible;
-    border-radius: 0;
-    padding: 0;
-    background: transparent;
-    border: 0;
-  }
-  .task-filters > div:first-child label {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-  .workspace-page > .task-board .task-actions .tertiary-action {
-    padding-inline: 0.5rem;
-  }
-  .task-filters {
-    min-width: 0;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-    gap: 0.65rem;
-  }
-  .task-filter-toggle {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.4rem;
-    padding-inline: 0.75rem;
-  }
-  .task-filter-toggle svg {
-    width: 18px;
-    height: 18px;
-  }
-  .task-filter-toggle[aria-expanded='true'] {
-    background: var(--status-inquiry-surface);
-    color: var(--status-inquiry-ink);
-  }
-  .task-filter-toggle[aria-expanded='false'] ~ div {
-    display: none;
-  }
-  .task-filter-toggle ~ div {
-    grid-column: 1 / -1;
-  }
-  .task-row {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-  .task-actions {
-    grid-column: 2;
-    justify-content: start;
-  }
 }
 /* TASKS-03: a task's action is a link dressed like the quiet row actions;
    its fields form one row group below the dates; a checklist is a plain list

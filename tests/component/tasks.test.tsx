@@ -153,6 +153,86 @@ function api(
   return { calls, fetcher };
 }
 
+// DESIGN-107: the view is one choice; its accessible name carries the count.
+function view(name: string) {
+  return within(screen.getByRole('group', { name: 'Ansicht' })).getByRole(
+    'button',
+    { name: new RegExp('^' + name) },
+  );
+}
+
+test('the views count open work and show one pile at a time', async () => {
+  api([
+    task('today', { title: 'Fotobox vorbereiten' }),
+    task('late', { title: 'Papier bestellen', dueDate: '2031-07-01' }),
+    task('far', { title: 'Bilder übermitteln', dueDate: '2031-08-01' }),
+    task('old', {
+      title: 'Zuerst fertig',
+      dueDate: '2031-06-01',
+      status: 'done',
+    }),
+    task('new', {
+      title: 'Zuletzt fertig',
+      dueDate: '2031-07-08',
+      status: 'done',
+    }),
+  ]);
+  render(<TaskBoard csrfToken="csrf" today={today} />);
+  await screen.findByText('Papier bestellen');
+  // The due reminder counts like the own tasks.
+  expect(view('Alle offenen').textContent).toBe('Alle offenen 4');
+  expect(view('Überfällig').textContent).toBe('Überfällig 2');
+  expect(view('Heute').textContent).toBe('Heute 1');
+  fireEvent.click(view('Überfällig'));
+  expect(view('Überfällig').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.queryByText('Fotobox vorbereiten')).toBeNull();
+  expect(screen.getByText('Papier bestellen')).toBeTruthy();
+  fireEvent.click(view('Erledigt'));
+  await screen.findByText('Zuletzt fertig');
+  expect(
+    screen
+      .getAllByRole('listitem')
+      .map((row) => row.querySelector('.task-title')!.textContent),
+  ).toEqual(['Zuletzt fertig', 'Zuerst fertig']);
+  // The open counts stay while a closed pile is shown.
+  expect(view('Alle offenen').textContent).toBe('Alle offenen 4');
+});
+
+test('closing a task hands the focus to the next row', async () => {
+  api([task('a', { title: 'Erste' }), task('b', { title: 'Zweite' })], []);
+  render(<TaskBoard csrfToken="csrf" today={today} />);
+  const box = await screen.findByRole('checkbox', { name: 'Erledigt: Erste' });
+  box.focus();
+  fireEvent.click(box);
+  await screen.findByText('Erledigt: Erste.');
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('checkbox', { name: 'Erledigt: Zweite' }),
+    ),
+  );
+});
+
+test('the form names the usual days and opens inside the edited row', async () => {
+  const { calls } = api(
+    [task('a', { title: 'Drucker testen', description: 'Mit neuem Papier' })],
+    [],
+  );
+  render(<TaskBoard csrfToken="csrf" today={today} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Bearbeiten: Drucker testen' }),
+  );
+  const form = screen.getByRole('group', { name: 'Aufgabe bearbeiten' });
+  expect(form.closest('li')).toBeTruthy();
+  // A stored description is not hidden behind the closed details.
+  expect(form.querySelector('details')!.open).toBe(true);
+  fireEvent.click(within(form).getByRole('button', { name: 'In einer Woche' }));
+  fireEvent.click(within(form).getByRole('button', { name: 'Speichern' }));
+  await screen.findByText('Aufgabe gespeichert.');
+  expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
+    dueDate: '2031-07-17',
+  });
+});
+
 test('task filters collapse behind a count that excludes search', async () => {
   api([task('a', { title: 'Kamera prüfen', eventTypeName: 'Hochzeit' })], []);
   render(<TaskBoard csrfToken="csrf" today={today} />);
@@ -163,13 +243,7 @@ test('task filters collapse behind a count that excludes search', async () => {
   expect(toggle.className).toContain('task-filter-toggle');
   expect(toggle.getAttribute('title')).toBe('Filter und Sortierung');
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
-  for (const label of [
-    'Status',
-    'Fällig',
-    'Herkunft',
-    'Eventart',
-    'Sortieren nach',
-  ])
+  for (const label of ['Herkunft', 'Eventart', 'Sortieren nach'])
     expect(screen.getByLabelText(label)).toBeTruthy();
 
   fireEvent.change(screen.getByLabelText('Suche'), {
@@ -177,23 +251,20 @@ test('task filters collapse behind a count that excludes search', async () => {
   });
   expect(toggle.textContent?.trim()).toBe('Filter');
   expect(toggle.textContent).not.toMatch(/\d/);
-  fireEvent.change(screen.getByLabelText('Status'), {
-    target: { value: 'done' },
-  });
+  fireEvent.click(view('Erledigt'));
+  expect(toggle.textContent).not.toMatch(/\d/);
   fireEvent.change(screen.getByLabelText('Sortieren nach'), {
     target: { value: 'title' },
   });
   fireEvent.change(screen.getByLabelText('Eventart'), {
     target: { value: 'Hochzeit' },
   });
-  expect(toggle.textContent?.trim()).toBe('Filter 3');
+  expect(toggle.textContent?.trim()).toBe('Filter 2');
   fireEvent.click(toggle);
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
   fireEvent.click(toggle);
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
-  expect((screen.getByLabelText('Status') as HTMLSelectElement).value).toBe(
-    'done',
-  );
+  expect(view('Erledigt').getAttribute('aria-pressed')).toBe('true');
   expect(
     (screen.getByLabelText('Sortieren nach') as HTMLSelectElement).value,
   ).toBe('title');
@@ -306,34 +377,30 @@ test('search, filters and sorting narrow and order the list', async () => {
     target: { value: 'all' },
   });
   for (const [due, expected] of [
-    ['overdue', ['Auf Anfrage antworten']],
-    ['today', []],
-    ['week', ['Zubehör packen']],
+    ['Überfällig', ['Auf Anfrage antworten']],
+    ['Heute', []],
+    ['Nächste 7 Tage', ['Zubehör packen']],
   ] as const) {
-    fireEvent.change(screen.getByLabelText('Fällig'), {
-      target: { value: due },
-    });
+    fireEvent.click(view(due));
     if (expected.length) expect(titles()).toEqual(expected);
     else
       expect(
         screen.getByText('Keine Aufgaben für diese Auswahl.'),
       ).toBeTruthy();
   }
-  fireEvent.change(screen.getByLabelText('Fällig'), {
-    target: { value: 'all' },
-  });
+  fireEvent.click(view('Alle offenen'));
   fireEvent.change(screen.getByLabelText('Suche'), {
     target: { value: 'fictional A' },
   });
   expect(titles()).toEqual(['Anrufen']);
   fireEvent.change(screen.getByLabelText('Suche'), { target: { value: '' } });
-  fireEvent.change(screen.getByLabelText('Status'), {
-    target: { value: 'all' },
-  });
+  fireEvent.click(view('Erledigt'));
   await screen.findByText('Erledigtes');
+  fireEvent.click(view('Verworfen'));
+  await screen.findByText('Keine Aufgaben für diese Auswahl.');
   expect(calls.map((call) => call.url)).toEqual(
     expect.arrayContaining([
-      '/api/v1/tasks?status=all',
+      '/api/v1/tasks?status=done',
       '/api/v1/reminders?state=open',
       '/api/v1/reminders?state=done',
       '/api/v1/reminders?state=dismissed',
@@ -480,9 +547,7 @@ test('done, dismissed and undo work for tasks and automatic tasks', async () => 
     method: 'PUT',
     body: { state: 'dismissed' },
   });
-  fireEvent.change(screen.getByLabelText('Status'), {
-    target: { value: 'dismissed' },
-  });
+  fireEvent.click(view('Verworfen'));
   await openRowMenu('Auf Anfrage antworten');
   fireEvent.click(
     screen.getByRole('button', {
@@ -493,9 +558,7 @@ test('done, dismissed and undo work for tasks and automatic tasks', async () => 
     await screen.findByText('Wieder offen: Auf Anfrage antworten.'),
   ).toBeTruthy();
   // A stale task and a failed save are said plainly.
-  fireEvent.change(screen.getByLabelText('Status'), {
-    target: { value: 'open' },
-  });
+  fireEvent.click(view('Alle offenen'));
   const box = await screen.findByRole('checkbox', {
     name: 'Erledigt: Zubehör packen',
   });
@@ -983,9 +1046,7 @@ test('rounds and lapsed tasks name themselves', async () => {
   render(<TaskBoard csrfToken="csrf" today={today} />);
   const row = (await screen.findByText('Angebot nachfassen')).closest('li')!;
   expect(row.textContent).toContain('Runde 2 von 3');
-  fireEvent.change(screen.getByLabelText('Status'), {
-    target: { value: 'dismissed' },
-  });
+  fireEvent.click(view('Verworfen'));
   const lapsed = (await screen.findByText('Auf Anfrage antworten')).closest(
     'li',
   )!;
@@ -1016,13 +1077,13 @@ test('the row title opens editing and the event link stays in the meta', async (
     name: 'Bearbeiten: Fiktive Rückfrage',
   });
   expect(title.textContent).toBe('Fiktive Rückfrage');
+  const link = screen.getByRole('link', { name: 'Fictional fair' });
+  expect(link).toHaveProperty('hash', '#event-event-fair');
   fireEvent.click(title);
   expect(screen.getByLabelText('Titel')).toHaveProperty(
     'value',
     'Fiktive Rückfrage',
   );
-  const link = screen.getByRole('link', { name: 'Fictional fair' });
-  expect(link).toHaveProperty('hash', '#event-event-fair');
   window.history.replaceState(null, '', '/');
 });
 
@@ -1154,11 +1215,7 @@ test('reschedules one manual task with a dated confirmation and guarded undo', a
     }),
   ).toBeNull();
   fireEvent.click(trigger);
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Nächster Werktag (Mo–Fr)' }),
-  );
-  expect(screen.getByText('Montag, 14. Juli 2031')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Datum übernehmen' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Nächster Werktag' }));
   await screen.findByText('Fälligkeit geändert: Fictional task move.');
   await waitFor(() =>
     expect(document.activeElement).toBe(
@@ -1205,7 +1262,6 @@ test.each([409, 500])(
       }),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Morgen' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Datum übernehmen' }));
     await screen.findByText(
       status === 409
         ? 'Inzwischen geändert. Die Liste ist neu geladen.'
@@ -1247,7 +1303,7 @@ test('custom date can be cancelled and reopened without saving', async () => {
 test('quick dates follow the tenant day even when the browser is on another day', async () => {
   vi.setSystemTime(new Date('2031-07-11T23:30:00Z'));
   try {
-    const { fetcher } = api([task('move')], []);
+    const { calls, fetcher } = api([task('move')], []);
     vi.stubGlobal('fetch', async (url: string, options?: RequestInit) => {
       const response = await fetcher(url, options);
       if (url.startsWith('/api/v1/tasks?'))
@@ -1261,7 +1317,10 @@ test('quick dates follow the tenant day even when the browser is on another day'
       }),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Morgen' }));
-    expect(screen.getByText('Sonntag, 13. Juli 2031')).toBeTruthy();
+    await screen.findByText('Fälligkeit geändert: Fictional task move.');
+    expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
+      dueDate: '2031-07-13',
+    });
   } finally {
     vi.useRealTimers();
   }

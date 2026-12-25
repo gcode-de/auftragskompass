@@ -788,43 +788,6 @@
   }
 }
 
-.task-date-trigger {
-  color: var(--quiet-ink);
-  background: transparent;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-  cursor: pointer;
-}
-.task-date-trigger.task-overdue {
-  color: var(--alert-ink);
-}
-.task-date-editor {
-  display: grid;
-  gap: 0.65rem;
-  margin-top: 0.6rem;
-  padding: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-field);
-  background: var(--surface);
-}
-.task-date-options {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 0.5rem;
-}
-.task-date-options label {
-  display: grid;
-  gap: 0.25rem;
-  min-width: 0;
-}
-.task-date-options input {
-  max-width: 100%;
-}
-
 .mail-options {
   border-block: 1px solid var(--border);
 }

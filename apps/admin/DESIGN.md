@@ -1350,3 +1350,21 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   öffentlich und widerrufbar; die „Keine“-Schalter heben eine Konfigurationsfarbe
   wieder auf die Theme-Farben zurück. Jede Anzeigestufe braucht einen Text,
   erst dann steht Speichern zur Verfügung.
+
+### Gemeinsamer Rahmen der Arbeitsbereiche (DESIGN-107 bis 111, 25.12.2026)
+
+Aufgaben, Mails, Kontakte, Dokumente und Ressourcen folgen dem Aufbau der
+Eventübersicht. Die Stile stehen in `styles/10-workspaces.css`.
+
+- `.frame-*` ist die Spalte: Titel, eine Hauptaktion als Plus, Suche,
+  Ansichten (`.frame-view`, eine Auswahl, mit Zahl). Unter 1024 px wird sie
+  zum Kopf über der Liste, die Ansichten zu einer wischbaren Zeile.
+- `.list-group` ist eine Karte je Gruppe mit Überschrift und Anzahl; Zeilen
+  trennt nur eine Linie.
+- Eine Zahl steht nur an einer Ansicht, wenn dort etwas liegt.
+
+**Aufgaben (DESIGN-107).** Status und Fälligkeit sind eine Wahl. Die Zeile
+liest sich von links: abhaken, Titel, Event, Fälligkeit. Bearbeitet wird in
+der Zeile selbst; Titel und Tag genügen, der Rest liegt hinter
+„Beschreibung, Uhrzeit und Aktion“. Benannte Tage verschieben sofort,
+„Rückgängig“ steht in der Meldung.

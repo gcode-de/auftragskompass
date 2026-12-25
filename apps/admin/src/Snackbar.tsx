@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 
-export function Snackbar({ message }: { message: string }) {
+export function Snackbar({
+  message,
+  action,
+}: {
+  message: string;
+  // DESIGN-107: one way back beside the message, e.g. „Rückgängig“.
+  action?: { label: string; disabled?: boolean; onClick: () => void } | null;
+}) {
   const [shown, setShown] = useState('');
   useEffect(() => {
     setShown(message);
@@ -11,6 +18,16 @@ export function Snackbar({ message }: { message: string }) {
   return (
     <div className="snackbar" data-open={Boolean(shown)}>
       <span role="status">{shown}</span>
+      {shown && action && (
+        <button
+          type="button"
+          className="snackbar-action"
+          disabled={action.disabled}
+          onClick={action.onClick}
+        >
+          {action.label}
+        </button>
+      )}
       {shown && (
         <button
           type="button"
