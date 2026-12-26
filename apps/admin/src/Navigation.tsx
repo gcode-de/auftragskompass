@@ -14,7 +14,6 @@ import {
 } from './url-state.js';
 import { appVersionLabel } from './revision.js';
 import { useFeatureSettings } from './feature-settings.js';
-import { installCallApp } from './call-app.js';
 import { installSwipeNavigation } from './swipe-navigation.js';
 import { ThemeToggle } from './ThemeToggle.js';
 import { MailBell } from './MailBell.js';
@@ -168,13 +167,6 @@ const settingsSearchGoals: Record<
   string,
   ReadonlyArray<{ id: string; label: string; terms: string }>
 > = {
-  'settings-features': [
-    {
-      id: 'call-app',
-      label: 'Anrufen mit',
-      terms: 'telefon anrufen satellite sipgate telefon-app wählen',
-    },
-  ],
   'settings-mail': [
     {
       id: 'mail-accounts',
@@ -607,7 +599,6 @@ function useHiddenResources() {
 }
 export function Navigation({ account }: { account?: ReactNode }) {
   useEffect(installUnsavedNavigationGuard, []);
-  useEffect(() => installCallApp(), []);
   const swipeMark = useRef<HTMLDivElement>(null);
   // After the guard above, so a refused navigation is no step of the way.
   useEffect(

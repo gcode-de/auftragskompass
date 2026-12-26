@@ -2131,7 +2131,7 @@ span.task-due {
   margin-inline: 0;
 }
 
-/* --- Wischen und Anrufen (DESIGN-112, CALL-APP-01) -------------------- */
+/* --- Wischen (DESIGN-112) -------------------- */
 /* The page answers sideways swipes itself; the browser must not go back a
    second time. */
 html {
@@ -2171,23 +2171,4 @@ html {
 .swipe-mark:not([data-kind='menu']) .swipe-mark-menu,
 .swipe-mark[data-kind='menu'] .swipe-mark-back {
   display: none;
-}
-.call-app-settings {
-  margin-top: 1.5rem;
-}
-.call-app-choice {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0.6rem;
-  min-height: 44px;
-}
-.call-app-settings .secondary-action {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-}
-.call-app-settings fieldset {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
 }

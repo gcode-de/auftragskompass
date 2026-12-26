@@ -1,4 +1,3 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
 test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
@@ -79,27 +78,4 @@ test('a phone swipes back and opens the menu from the edge', async ({
   await expect(menu).toBeVisible();
   await swipe(page, 200, 60, 700);
   await expect(menu).toBeHidden();
-});
-
-test('the call app is chosen in the settings', async ({ page }, info) => {
-  await open(page, '#settings-features?ziel=call-app');
-  const section = page.getByRole('region', { name: 'Anrufen mit' });
-  await expect(section).toBeVisible();
-  await section.getByRole('radio', { name: 'Andere App' }).check();
-  await section.getByLabel('Link der App').fill('sip:{nummer}');
-  await section.getByRole('button', { name: 'Link speichern' }).click();
-  await expect(
-    section.getByText('Für dieses Gerät gespeichert.'),
-  ).toBeVisible();
-  expect(
-    (await new AxeBuilder({ page }).include('.call-app-settings').analyze())
-      .violations,
-  ).toEqual([]);
-  for (const width of [320, 390, 1280]) {
-    await page.setViewportSize({ width, height: 844 });
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(width);
-    await page.screenshot({ path: info.outputPath(`call-app-${width}.png`) });
-  }
 });
