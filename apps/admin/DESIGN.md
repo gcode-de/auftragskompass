@@ -1387,6 +1387,15 @@ steht als `df_scope=all` in der Adresse. In „Aktuell“ nennt die Zeile den
 fehlenden Schritt („Bestätigung fehlt“, „Rechnung fehlt“). Findet eine Suche
 dort nichts, führt „In allen Dokumenten suchen“ mit einem Druck weiter.
 
+**Heute (TODAY-01).** Eine Adresse ohne Bereich öffnet „Heute“; alte Adressen
+mit Eventfiltern führen weiter in die Eventliste. Die Seite sammelt aus
+vorhandenen Abfragen nur, was jetzt eine Hand braucht: die fünf nächsten
+gebuchten oder optionierten Events (heute hinterlegt, Fehlendes benannt),
+fällige Aufgaben, offene Anfragen (am längsten unbeantwortete zuerst),
+unerledigte Mails und überfällige Rechnungen. Ein Bereich ohne Arbeit bekommt
+keine Karte, sondern steht in einer ruhigen Zeile. Ein Bereich, der nicht
+antwortet, wird benannt und nie als erledigt gezeigt.
+
 **Zahlungserinnerung (PAY-REMIND-01).** Nur eine überfällige Rechnung mit PDF
 bietet „Zahlungserinnerung senden“. Der Dialog zeigt die ganze Mail: Empfänger
 aus dem Kontakt, Anrede und Du/Sie aus dessen Angaben, offener Betrag, alte

@@ -52,6 +52,12 @@ function searchShortcutLabel() {
 }
 
 const links = [
+  // TODAY-01: the start page - what needs a hand now, from every area.
+  [
+    'today',
+    'Heute',
+    'M12 3v2m0 14v2m9-9h-2M5 12H3m15.4-6.4L17 7M7 17l-1.4 1.4m12.8 0L17 17M7 7 5.6 5.6M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z',
+  ],
   [
     'events',
     'Events',
@@ -273,6 +279,9 @@ function readRoute(): WorkspaceRoute {
   // H034: locations are no longer a separate area; the old deep link leads to
   // the events overview instead of a blank or hidden master-data page.
   if (hash === 'locations') return 'events';
+  // An address without an area opens the start page; one that carries event
+  // filters is an old link into the event list.
+  if (!hash) return window.location.search ? 'events' : 'today';
   if (hash === 'postfach') return 'postfach';
   if (hash === 'calendar') return 'calendar';
   if (hash === 'resources') return 'resources';

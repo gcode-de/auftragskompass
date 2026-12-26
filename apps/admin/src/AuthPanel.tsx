@@ -18,6 +18,7 @@ import {
 import { EventPanel } from './EventPanel.js';
 import { ContactPanel } from './ContactPanel.js';
 import { useUrlSearch } from './url-state.js';
+import { TodayPanel } from './TodayPanel.js';
 import { DocumentHits } from './DocumentHits.js';
 import { FilesPanel } from './FilesPanel.js';
 import { LibraryFiles } from './LibraryFiles.js';
@@ -199,6 +200,11 @@ export function AuthPanel() {
               <UndeliveredMailNotice />
               {route === 'events' && (
                 <DueReminders csrfToken={user.csrfToken} />
+              )}
+              {route === 'today' && (
+                <div className="workspace-page">
+                  <TodayPanel csrfToken={user.csrfToken} />
+                </div>
               )}
               {/* Who types a number looks for a document: it comes first. */}
               {route === 'search' && numberSearch && (

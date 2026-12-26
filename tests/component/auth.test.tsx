@@ -4,7 +4,7 @@ import { AuthPanel } from '../../apps/admin/src/AuthPanel.js';
 afterEach(() => {
   cleanup();
   localStorage.clear();
-  window.history.replaceState(null, '', '/');
+  window.history.replaceState(null, '', '/#events');
   vi.unstubAllGlobals();
 });
 test('offers Google login only when configured', async () => {

@@ -13,7 +13,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   localStorage.clear();
-  window.history.replaceState(null, '', '/');
+  window.history.replaceState(null, '', '/#events');
 });
 
 const row = {
@@ -78,6 +78,7 @@ async function go(hash: string) {
 }
 
 test('visible screens keep one page title and the detail uses Event language', async () => {
+  window.history.replaceState(null, '', '/#events');
   vi.stubGlobal('fetch', fetcher());
   render(<AuthPanel />);
   await screen.findByRole('region', { name: 'Events' });

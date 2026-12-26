@@ -35,7 +35,7 @@ export type TaskCreateRequest = {
   source: TaskSource;
   sourceLabel: string;
 };
-type Task = {
+export type Task = {
   id: string;
   eventId: string | null;
   eventName: string | null;
@@ -57,7 +57,7 @@ type Task = {
   version: number;
   source: TaskSource | null;
 };
-type Reminder = {
+export type Reminder = {
   kind: 'inquiry' | 'offer';
   subjectId: string;
   eventId: string;
@@ -193,7 +193,7 @@ export function fromReminder(reminder: Reminder): TaskItem {
     reminder,
   };
 }
-function fromTask(task: Task): TaskItem {
+export function fromTask(task: Task): TaskItem {
   return { ...task, key: 'task:' + task.id, automatic: false, task };
 }
 export function arrange(
@@ -260,6 +260,40 @@ type Draft = {
   source: TaskSource | null;
   sourceLabel: string;
 };
+
+const jsonPut = (path: string, csrfToken: string, body: object) =>
+  fetch(path, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken },
+    body: JSON.stringify(body),
+  });
+function saveTask(csrfToken: string, task: Task, change: Partial<Task>) {
+  const body = { ...task, ...change };
+  return jsonPut('/api/v1/tasks/' + task.id, csrfToken, {
+    title: body.title,
+    description: body.description,
+    eventId: body.eventId,
+    dueDate: body.dueDate,
+    dueTime: body.dueTime,
+    action: body.action,
+    status: body.status,
+    version: body.version,
+  });
+}
+/** Shared by the board and the start page: one decision, one request. */
+export function saveItemStatus(
+  csrfToken: string,
+  item: TaskItem,
+  status: Status,
+) {
+  return item.reminder
+    ? jsonPut(
+        `/api/v1/reminders/${item.reminder.kind}/${item.reminder.subjectId}`,
+        csrfToken,
+        { state: status },
+      )
+    : saveTask(csrfToken, item.task!, { status });
+}
 
 export function TaskBoard({
   csrfToken,
@@ -436,19 +470,7 @@ export function TaskBoard({
     setDateUndo(null);
     setMessage('');
     try {
-      const reply = item.reminder
-        ? await fetch(
-            `/api/v1/reminders/${item.reminder.kind}/${item.reminder.subjectId}`,
-            {
-              method: 'PUT',
-              headers: {
-                'content-type': 'application/json',
-                'x-csrf-token': csrfToken,
-              },
-              body: JSON.stringify({ state: next }),
-            },
-          )
-        : await save(item.task!, { status: next });
+      const reply = await saveItemStatus(csrfToken, item, next);
       if (reply.status === 409) {
         setMessage('Inzwischen geändert. Die Liste ist neu geladen.');
         setUndo(null);
@@ -479,26 +501,8 @@ export function TaskBoard({
       setBusy(false);
     }
   }
-  function save(task: Task, change: Partial<Task>) {
-    const body = { ...task, ...change };
-    return fetch('/api/v1/tasks/' + task.id, {
-      method: 'PUT',
-      headers: {
-        'content-type': 'application/json',
-        'x-csrf-token': csrfToken,
-      },
-      body: JSON.stringify({
-        title: body.title,
-        description: body.description,
-        eventId: body.eventId,
-        dueDate: body.dueDate,
-        dueTime: body.dueTime,
-        action: body.action,
-        status: body.status,
-        version: body.version,
-      }),
-    });
-  }
+  const save = (task: Task, change: Partial<Task>) =>
+    saveTask(csrfToken, task, change);
   // TASKS-03: an action that only opens something closes its task right away
   // when asked to; the editors close theirs once saved or sent.
   function runAction(item: TaskItem, action: TaskAction) {
