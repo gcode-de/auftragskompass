@@ -120,7 +120,9 @@ test('migrations serialize, restart safely and detect changed history', async ()
   // it; no existing contract changes.
   // AVAIL-02 (0143) adds one nullable column to that outbox.
   // AVAIL-07 (0144) only raises the default horizon for new tenants.
-  expect(applied.at(-1)!.name).toBe('0144_availability_full_year.sql');
+  // PAY-CANCEL-01 (0145) lets a recorded payment stop counting; existing rows
+  // stay untouched and the audit vocabulary grows by payment.cancelled.
+  expect(applied.at(-1)!.name).toBe('0145_payment_cancellation.sql');
   expect(
     (
       await pool.query<{ column_name: string; is_nullable: string }>(

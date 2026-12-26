@@ -97,6 +97,8 @@ export type AuditAction =
   | 'portal.booking_confirmed'
   | 'portal.settings_updated'
   | 'photo.released'
+  | 'payment.cancelled'
+  | 'document.reactivated'
   | 'photo.settings_updated'
   | 'photo.retention_updated'
   | 'photo.extended'

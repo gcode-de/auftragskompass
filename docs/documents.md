@@ -53,7 +53,10 @@ die gespeicherte Anschrift. Das gilt auch für den Entwurf einer Überarbeitung.
 Die bisherigen PDF-Fassungen und bereits erstellte Berichtigungs-PDFs stehen
 über „Bearbeiten“ → „Frühere Fassungen“ zur Verfügung. Bereits versendete
 Anhänge behalten ihre gespeicherten PDF-Dateien. Erfasste Zahlungen bleiben
-bestehen. Der neue Zahlbetrag muss zu ihnen und zu bereits verrechneten
+bestehen. Eine falsche Zahlung wird storniert
+(`POST /api/v1/documents/:id/payments/:paymentId/cancel`, optional `note`): Die
+Zeile bleibt mit Zeitpunkt, Person und Grund erhalten und zählt in keiner Summe
+mehr. Bereits angelegte Aufgaben eines Ablaufs bleiben stehen. Der neue Zahlbetrag muss zu ihnen und zu bereits verrechneten
 Anzahlungen passen.
 
 `POST /api/v1/documents/:id/same-number-revision` öffnet mit der Version des
@@ -562,8 +565,11 @@ Geschäftsstand (versendet/angenommen/zurückgezogen). Beide werden nie
 vermischt; ein Status ohne finalen Inhalt ist unmöglich. Erlaubte Übergänge:
 auf ein finales Angebot ohne Anspruch „Versendet markieren“ oder
 „Zurückziehen“, auf ein versendetes „Angenommen“ oder „Zurückziehen“, auf ein
-angenommenes „Zurückziehen“; zurückgezogen ist endgültig (eine Kopie ist ein
-neuer Datensatz). Ungültige Übergänge werden mit 409 abgewiesen, die
+angenommenes „Zurückziehen“; ein zurückgezogenes führt nur über
+`POST /api/v1/documents/:id/reactivate` (`version`) zurück an die Stelle vor dem
+Rückzug: angenommen, versendet oder noch ohne Anspruch. Dabei wird neu
+reserviert, was der Rückzug freigab; Nummer, PDF und Annahmedaten bleiben.
+Andere Belegarten lassen sich nicht zurückziehen, dort gilt die Korrektur. Ungültige Übergänge werden mit 409 abgewiesen, die
 erneute identische Aktion ist ein wirkungsloser No-op ohne zweiten
 Audit-Eintrag, jeder echte Wechsel ist versioniert und wird auditiert. Es
 gibt keine Automatik: weder E-Mail-Eingang noch Druck erzeugen einen Status.

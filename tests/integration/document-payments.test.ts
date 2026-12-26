@@ -411,6 +411,8 @@ test('partial payments add up to bezahlt and never bump the invoice version', as
   expect(listed.map((entry) => entry.id)).toEqual([first.id, second.id]);
   expect(Object.keys(listed[0]!).sort()).toEqual([
     'amountMinor',
+    'cancelNote',
+    'cancelledAt',
     'documentId',
     'id',
     'method',
@@ -419,6 +421,78 @@ test('partial payments add up to bezahlt and never bump the invoice version', as
     'recordedAt',
   ]);
   expect(listed[1]).toMatchObject({ amountMinor: 14900, method: 'card' });
+});
+
+// PAY-CANCEL-01: the row stays, the money no longer counts.
+test('a cancelled payment reopens the claim and stays readable', async () => {
+  const context = await tenantContext(randomUUID()),
+    { scope, actor, invoice, payments } = context,
+    input = {
+      receivedOn: tenantDay(),
+      amountMinor: 24900,
+      method: 'cash',
+      requestId: randomUUID(),
+    };
+  const paid = await payments.record(actor, invoice.id, input);
+  expect(paid).toMatchObject({ cancelledAt: null, cancelNote: null });
+  await expect(
+    payments.cancel(actor, invoice.id, paid.id, { note: 'x'.repeat(2001) }),
+  ).rejects.toMatchObject({ reason: 'invalid_note' });
+  // Another document of the tenant is not the owner of this payment.
+  for (const [documentId, paymentId] of [
+    [randomUUID(), paid.id],
+    [invoice.id, randomUUID()],
+  ] as const)
+    await expect(
+      payments.cancel(actor, documentId, paymentId),
+    ).rejects.toMatchObject({ reason: 'not_found' });
+  const cancelled = await payments.cancel(actor, invoice.id, paid.id, {
+    note: ' Falsche Rechnung ',
+  });
+  expect(cancelled).toMatchObject({
+    id: paid.id,
+    amountMinor: 24900,
+    cancelNote: 'Falsche Rechnung',
+  });
+  expect(cancelled.cancelledAt).toMatch(/Z$/);
+  // Asked again, the first cancellation answers unchanged.
+  expect(
+    await payments.cancel(actor, invoice.id, paid.id, { note: 'Anders' }),
+  ).toEqual(cancelled);
+  expect((await paymentAudit(scope, paid.id)).sort()).toEqual([
+    'payment.cancelled',
+    'payment.recorded',
+  ]);
+  expect(await projectedInvoice(context)).toMatchObject({
+    paymentState: 'none',
+    openMinor: 24900,
+  });
+  expect(
+    await context.repo.list({ include: 'metadata', payment: 'open' }),
+  ).toContainEqual(
+    expect.objectContaining({ id: invoice.id, openMinor: 24900 }),
+  );
+  expect(await payments.list(invoice.id)).toEqual([cancelled]);
+  // A late repeat of the old request does not revive it; a new payment fits.
+  await expect(payments.record(actor, invoice.id, input)).rejects.toMatchObject(
+    { reason: 'request_conflict' },
+  );
+  await payments.record(actor, invoice.id, {
+    ...input,
+    requestId: randomUUID(),
+  });
+  expect(await projectedInvoice(context)).toMatchObject({
+    paymentState: 'paid',
+    openMinor: 0,
+  });
+  // The database accepts no half cancellation.
+  await expect(
+    pool.query(
+      `UPDATE document_payments SET cancelled_at=now(), cancelled_by=NULL
+        WHERE tenant_id=$1 AND id=$2`,
+      [scope, paid.id],
+    ),
+  ).rejects.toThrow(/document_payments_cancelled/);
 });
 
 test('a payment above the open claim is refused as overpaid', async () => {
@@ -886,6 +960,8 @@ test('the payment routes keep auth, CSRF, shape and refuse edits', async () => {
     expect(created.statusCode).toBe(201);
     expect(Object.keys(created.json() as object).sort()).toEqual([
       'amountMinor',
+      'cancelNote',
+      'cancelledAt',
       'documentId',
       'id',
       'method',
@@ -947,6 +1023,30 @@ test('the payment routes keep auth, CSRF, shape and refuse edits', async () => {
     });
     expect(draftPayment.statusCode).toBe(409);
     expect(draftPayment.json()).toEqual({ error: 'invalid_state' });
+    expect(await paymentCount(context.scope)).toBe(2);
+    // PAY-CANCEL-01: the same guards, one stable answer, nothing deleted.
+    const cancelUrl =
+      url + '/' + (created.json() as { id: string }).id + '/cancel';
+    const cancel = (options: object) =>
+      app.inject({ method: 'POST', url: cancelUrl, payload: {}, ...options });
+    expect((await cancel({})).statusCode).toBe(401);
+    expect((await cancel({ cookies })).statusCode).toBe(403);
+    const cancelled = await cancel({
+      cookies,
+      headers,
+      payload: { note: 'Vertippt' },
+    });
+    expect(cancelled.statusCode).toBe(200);
+    expect(cancelled.json()).toMatchObject({
+      amountMinor: 1000,
+      cancelNote: 'Vertippt',
+    });
+    const unknown = await cancel({
+      url: url + '/' + randomUUID() + '/cancel',
+      cookies,
+      headers,
+    });
+    expect(unknown.statusCode).toBe(404);
     expect(await paymentCount(context.scope)).toBe(2);
   } finally {
     await app.close();

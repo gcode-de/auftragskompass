@@ -9,6 +9,8 @@
 ## Nutzertrag 26.12.2026 (Dokumente und Wischen)
 
 - [x] **DOC-QUICK-01 — `feat: settle documents from the overview`** Zahlung und Annahme direkt aus dem Zeilenmenü der Dokumente, mit offenem Betrag, heutigem Tag und üblichem Weg vorbelegt; Folgedokument und Mail als Sprung ins Event.
+- [x] **PAY-CANCEL-01 — `feat: take back payments and withdrawn offers`** Zahlungen stornieren statt löschen, aus Übersicht und Event (Migration 0145).
+- [x] **DOC-REACTIVATE-01 — `feat: take back payments and withdrawn offers`** Zurückgezogene Angebote kehren an ihre vorige Stelle zurück.
 - [x] **CALL-APP-01** Wählbare Anruf-App je Gerät: auf Wunsch des Betreibers wieder entfernt, da sie auf dem Handy nicht zuverlässig öffnete. Nummern sind einfache `tel:`-Links.
 - [x] **DESIGN-112 — `feat: swipe back and open the menu from the edge`** Nach rechts wischen führt zurück, vom linken Rand öffnet es das Menü.
 

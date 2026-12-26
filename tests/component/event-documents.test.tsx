@@ -497,7 +497,7 @@ function setup(
         };
         return Response.json(freeInvoice, { status: 201 });
       }
-      if (url.endsWith('/offer-status')) {
+      if (/\/(offer-status|reactivate)$/.test(url)) {
         calls.push({
           url,
           method,
@@ -1610,7 +1610,7 @@ test('an accepted offer cannot be accepted or sent again', async () => {
 });
 
 test('a withdrawn offer keeps its PDF and offers no status action', async () => {
-  setup({
+  const { calls } = setup({
     documents: [{ ...sentOffer, offerStatus: 'withdrawn', version: 5 }],
   });
   render(<EventDocuments {...props} />);
@@ -1630,6 +1630,17 @@ test('a withdrawn offer keeps its PDF and offers no status action', async () => 
     /Rückzug/,
   ])
     expect(within(row).queryByRole('button', { name })).toBeNull();
+  // DOC-REACTIVATE-01: the one way on is back.
+  fireEvent.click(
+    within(row).getByRole('button', {
+      name: 'Angebot AN-2030-0001 wieder aktivieren',
+    }),
+  );
+  await screen.findByText('Angebot wieder aktiviert.');
+  expect(calls.find((call) => call.method === 'POST')).toMatchObject({
+    url: '/api/v1/documents/' + sentOffer.id + '/reactivate',
+    body: { version: 5 },
+  });
 });
 
 test('withdrawing asks once and then posts the status with the version', async () => {
@@ -5441,9 +5452,7 @@ test('the payment form defaults to today and posts the typed values', async () =
     name: 'Zahlung erfassen',
   });
   // The immutability and "no print makes it paid" facts are stated, not implied.
-  expect(
-    within(form).getByText(/können nicht geändert oder gelöscht/),
-  ).toBeTruthy();
+  expect(within(form).getByText(/Eine falsche Zahlung/)).toBeTruthy();
   expect(within(form).getByText(/Hinweise zur Zahlung/)).toBeTruthy();
   const date = within(form).getByLabelText('Zahlungsdatum') as HTMLInputElement;
   expect(date.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -5546,6 +5555,57 @@ test('the recorded payments are listed oldest first with method and note', async
   expect(within(list).getByText(/100,00 €/)).toBeTruthy();
   expect(within(list).getByText(/Überweisung/)).toBeTruthy();
   expect(within(list).getByText(/Erste Rate/)).toBeTruthy();
+});
+
+test('one line of the payment list is cancelled and stays struck through', async () => {
+  let rows: object[] = paymentRows;
+  const { calls } = setup({
+    documents: [invoicePartiallyPaid],
+    payments: () => Response.json(rows),
+  });
+  const plain = fetch;
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (!url.endsWith('/cancel')) return plain(url, init);
+    rows = paymentRows.map((row, index) =>
+      index
+        ? row
+        : {
+            ...row,
+            cancelledAt: '2030-10-27T08:00:00.000Z',
+            cancelNote: 'Vertippt',
+          },
+    );
+    return Promise.resolve(Response.json(rows[0]));
+  });
+  render(<EventDocuments {...props} />);
+  const invoices = await screen.findByRole('region', { name: 'Rechnungen' });
+  fireEvent.click(
+    await within(invoices).findByRole('button', {
+      name: 'Rechnung RE-2030-0001 Zahlung erfassen',
+    }),
+  );
+  const cancel = await within(invoices).findByRole('button', {
+    name: 'Zahlung über 100,00 € stornieren',
+  });
+  fireEvent.click(cancel);
+  fireEvent.click(
+    within(
+      await screen.findByRole('dialog', { name: 'Zahlung stornieren' }),
+    ).getByRole('button', { name: 'Abbrechen' }),
+  );
+  fireEvent.click(cancel);
+  const dialog = within(
+    await screen.findByRole('dialog', { name: 'Zahlung stornieren' }),
+  );
+  await dialog.findByText(/100,00 € vom 26.10.2030/);
+  const before = calls.length;
+  fireEvent.click(dialog.getByRole('button', { name: 'Zahlung stornieren' }));
+  expect(
+    await screen.findByText('Zahlung storniert: RE-2030-0001 · 100,00 €'),
+  ).toBeTruthy();
+  expect(await screen.findByText('Storniert: Vertippt')).toBeTruthy();
+  expect(cancel.isConnected).toBe(false);
+  expect(calls.length).toBeGreaterThan(before);
 });
 
 test('a loading and a failing payment list are named, never invented', async () => {

@@ -36,6 +36,10 @@ test('an invoice is paid and an offer accepted from the overview', async ({
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON() as Record<string, unknown>;
       posts.push(body);
+      if (url.pathname.endsWith('/cancel')) {
+        paid = false;
+        return route.fulfill({ json: {} });
+      }
       if (url.pathname.endsWith('/payments')) {
         paid = true;
         return route.fulfill({ status: 201, json: { id: body.requestId } });
@@ -43,6 +47,22 @@ test('an invoice is paid and an offer accepted from the overview', async ({
       offerStatus = String(body.status);
       return route.fulfill({ json: { version: 3 } });
     }
+    if (url.pathname.endsWith('/payments'))
+      return route.fulfill({
+        json: [
+          {
+            id: '44444444-4444-4444-8444-444444444444',
+            documentId: '11111111-1111-4111-8111-111111111111',
+            receivedOn: '2031-05-03',
+            amountMinor: 47600,
+            method: 'bank_transfer',
+            note: null,
+            recordedAt: '2031-05-03T08:00:00.000Z',
+            cancelledAt: null,
+            cancelNote: null,
+          },
+        ],
+      });
     if (url.pathname === '/api/v1/documents')
       return route.fulfill({
         json: [
@@ -125,6 +145,22 @@ test('an invoice is paid and an offer accepted from the overview', async ({
   });
   await menu.click();
   await expect(pay).toHaveCount(0);
+  await page.getByRole('button', { name: 'Zahlung stornieren' }).click();
+  const undo = page.getByRole('dialog', { name: 'Zahlung stornieren' });
+  await expect(
+    undo.getByText('476,00 € vom 03.05.2031 · Überweisung'),
+  ).toBeVisible();
+  await page.screenshot({ path: info.outputPath('cancel-1280.png') });
+  expect(
+    (await new AxeBuilder({ page }).include('dialog[open]').analyze())
+      .violations,
+  ).toEqual([]);
+  await undo.getByRole('button', { name: 'Zahlung stornieren' }).click();
+  await expect(
+    page.getByText('Zahlung storniert: Rechnung RE-2031-0001 · 476,00 €'),
+  ).toBeVisible();
+  await menu.click();
+  await expect(pay).toBeVisible();
   await page.keyboard.press('Escape');
 
   await documents

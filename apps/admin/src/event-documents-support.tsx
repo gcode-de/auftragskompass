@@ -125,6 +125,8 @@ export type PaymentRow = {
   method: PaymentMethod;
   note: string | null;
   recordedAt: string;
+  cancelledAt?: string | null;
+  cancelNote?: string | null;
 };
 export type AcceptanceChannel = 'email' | 'phone' | 'pdf' | 'other';
 // MAIL-EDITOR-01: the answer of the read-only preview route - the actual
@@ -599,6 +601,7 @@ export function PaymentPreview({
     entered !== null &&
     payments.some(
       (payment) =>
+        !payment.cancelledAt &&
         payment.amountMinor === entered &&
         payment.method === method &&
         payment.receivedOn === date,
