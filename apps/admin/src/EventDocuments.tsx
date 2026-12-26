@@ -22,6 +22,7 @@ import {
   DocumentListRows,
   type DocumentListRowsProps,
 } from './DocumentListRows.js';
+import { amountInput } from './DocumentQuickActions.js';
 import type { DocumentPaymentFormProps } from './DocumentPaymentForm.js';
 import {
   DocumentComposeDialog,
@@ -467,7 +468,16 @@ export function EventDocuments({
     const action = new URLSearchParams(window.location.search).get(
       'workAction',
     );
-    if (!action || !['payment', 'correction', 'delivery'].includes(action))
+    if (
+      !action ||
+      ![
+        'payment',
+        'correction',
+        'delivery',
+        'confirmation',
+        'invoice',
+      ].includes(action)
+    )
       return;
     const button = document.getElementById(
       (action === 'correction' ? 'correct' : action) +
@@ -1722,7 +1732,8 @@ export function EventDocuments({
       setMessage('');
       setPaymentId(entry.id);
       setPaymentDate(tenantToday(timeZone));
-      setPaymentAmount('');
+      // DOC-QUICK-01: almost every payment settles the whole open amount.
+      setPaymentAmount(entry.openMinor ? amountInput(entry.openMinor) : '');
       setPaymentMethodValue('bank_transfer');
       setPaymentNote('');
       setPayments([]);
@@ -1789,7 +1800,7 @@ export function EventDocuments({
     if (mutating.current) return;
     setMessage('');
     setAcceptanceId(id);
-    setAcceptanceChannel('');
+    setAcceptanceChannel('email');
     setAcceptanceTime('');
     setAcceptanceNoteText('');
     setAcceptanceFileId('');

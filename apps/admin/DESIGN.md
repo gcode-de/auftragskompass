@@ -1379,6 +1379,11 @@ Events und Kontaktdaten nebeneinander; gelesen oder bearbeitet, nie beides.
 Zeile, Zustand und Betrag schließen sie. Offene und überfällige Summen sind
 zugleich Filter. Zeiträume haben Namen; eigene Grenzen liegen dahinter.
 
+**Schnellschritte (DOC-QUICK-01).** Das Zeilenmenü beginnt mit dem, was dem
+Dokument noch fehlt: bezahlt, angenommen, versendet, Folgedokument. Der Dialog
+ist mit der üblichen Antwort vorbelegt und der Speichern-Knopf hat den Fokus;
+eine Zahlung bleibt ein eigener Schritt, weil sie sich nicht löschen lässt.
+
 **Ressourcen (DESIGN-110).** Eine Karte je Kategorie; die Zeile nennt den
 nächsten Einsatz (`nextUse` der Liste). Die Akte ist eine Seite ohne Reiter:
 Einsätze, Stammdaten, Seltenes und Vergangenes eingeklappt.
@@ -1388,11 +1393,6 @@ weg ist. Ab 1280 px teilen Liste und Mail ein Blatt in Fensterhöhe und rollen
 getrennt; darunter hat die geöffnete Mail den Platz für sich. Der Kreis hakt
 wie bei den Aufgaben ab und lässt sich zurücknehmen. „Antworten“ und
 „Erledigt“ bleiben unten stehen; alles zum Event steht gesammelt am Mailende.
-
-**Anrufen (CALL-APP-01).** Nummern bleiben `tel:`-Links. Welche App sie
-öffnet, wählt jedes Gerät selbst (`call-app.ts`, `localStorage`). Android kann
-satellite gezielt ansprechen; auf iPhone und Computer entscheidet die
-Standard-App des Systems, die Einstellung nennt den Weg dorthin.
 
 **Wischen (DESIGN-112).** Nach rechts wischen führt zum zuletzt besuchten Ort,
 vom linken Rand (56 px) öffnet es das Menü, nach links schließt es sich.

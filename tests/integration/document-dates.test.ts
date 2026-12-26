@@ -775,6 +775,18 @@ test('the opt-in projection carries the three invoice keys', async () => {
   expect(Object.keys(metadata[0]!).sort()).not.toContain('bankAccount');
   expect(Object.keys(metadata[0]!).sort()).not.toContain('paymentTermDays');
   expect(Object.keys(metadata[0]!).sort()).toContain('dueDate');
+  // DOC-QUICK-01: the offer has its confirmation, the confirmation its
+  // invoice; only the last document of the row still waits for a next one.
+  const follows = Object.fromEntries(
+    metadata.map((row) => [row.id, row as { hasFollowUp?: boolean }]),
+  );
+  expect(follows[offerRow!.id]).toMatchObject({ hasFollowUp: true });
+  expect(follows[confirmationRow!.id]).toMatchObject({ hasFollowUp: true });
+  expect(
+    metadata
+      .filter((row) => row.kind === 'invoice')
+      .map((row) => (row as { hasFollowUp?: boolean }).hasFollowUp),
+  ).toContain(false);
 });
 
 // RG-07b: the account an invoice prints. Free text, frozen at finalization,

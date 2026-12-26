@@ -6,9 +6,10 @@
 
 **Neue Session:** Zuerst die [Projektübergabe mit Funktionsstand und Skill-Vorgaben](docs/handoff.md) lesen und den tatsächlichen Repository-/Betriebsstand verifizieren.
 
-## Nutzertrag 26.12.2026 (Anrufen und Wischen)
+## Nutzertrag 26.12.2026 (Dokumente und Wischen)
 
-- [x] **CALL-APP-01 — `feat: choose the app for telephone numbers`** Je Gerät unter Einstellungen → Funktionen: Telefon-App, satellite oder eine App mit eigenem Link. Alle `tel:`-Links folgen.
+- [x] **DOC-QUICK-01 — `feat: settle documents from the overview`** Zahlung und Annahme direkt aus dem Zeilenmenü der Dokumente, mit offenem Betrag, heutigem Tag und üblichem Weg vorbelegt; Folgedokument und Mail als Sprung ins Event.
+- [x] **CALL-APP-01** Wählbare Anruf-App je Gerät: auf Wunsch des Betreibers wieder entfernt, da sie auf dem Handy nicht zuverlässig öffnete. Nummern sind einfache `tel:`-Links.
 - [x] **DESIGN-112 — `feat: swipe back and open the menu from the edge`** Nach rechts wischen führt zurück, vom linken Rand öffnet es das Menü.
 
 ## Nutzertrag 25.12.2026 (Aufgaben, Mails, Ressourcen, Dokumente, Kontakte)

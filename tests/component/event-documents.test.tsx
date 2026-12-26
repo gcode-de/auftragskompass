@@ -1835,6 +1835,10 @@ test('the acceptance form refuses to send without a channel', async () => {
   fireEvent.click(
     within(row).getByRole('button', { name: 'Angebot AN-2030-0001 annehmen' }),
   );
+  // DOC-QUICK-01: mail is the usual way and therefore the first answer.
+  const channel = within(row).getByLabelText<HTMLSelectElement>(/kanal/i);
+  expect(channel.value).toBe('email');
+  fireEvent.change(channel, { target: { value: '' } });
   fireEvent.submit(within(row).getByRole('form', { name: 'Annahme erfassen' }));
   expect(
     await screen.findByText('Bitte einen Annahmekanal wählen.'),
@@ -8825,6 +8829,28 @@ test.each([
     try {
       render(<EventDocuments {...props} openDocumentId={invoiceFinal.id} />);
       expect(await screen.findByRole(role, { name })).toBeTruthy();
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  },
+);
+
+test.each([
+  ['confirmation', 'Auftragsbestätigung anlegen'],
+  ['invoice', 'Rechnung anlegen'],
+] as const)(
+  'opens the %s dialog for the accepted offer of the overview',
+  async (action, name) => {
+    window.history.replaceState(null, '', '/?workAction=' + action);
+    const accepted = {
+      ...sentOffer,
+      offerStatus: 'accepted',
+      contactId: '99999999-9999-4999-8999-999999999999',
+    };
+    setup({ documents: [accepted as typeof sentOffer] });
+    try {
+      render(<EventDocuments {...props} openDocumentId={accepted.id} />);
+      expect(await screen.findByRole('dialog', { name })).toBeTruthy();
     } finally {
       window.history.replaceState(null, '', '/');
     }

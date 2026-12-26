@@ -5,7 +5,7 @@ import {
   type RefObject,
   type SetStateAction,
 } from 'react';
-import { addressFormSuffix, telHref } from './contact-links.js';
+import { addressFormSuffix } from './contact-links.js';
 import {
   menuPanelProps,
   menuRendered,
@@ -51,12 +51,13 @@ function ContactLinks({
   wide: boolean;
 }) {
   const numbers = [person.phone, person.mobile].filter(Boolean),
+    call = (number: string) => 'tel:' + number.replace(/[^+0-9]/g, ''),
     mail = 'mailto:' + encodeURIComponent(person.email);
   if (wide)
     return (
       <>
         {numbers.map((number, index) => (
-          <a key={index} href={telHref(number)}>
+          <a key={index} href={call(number)}>
             {number}
           </a>
         ))}
@@ -67,7 +68,7 @@ function ContactLinks({
   return (
     <div className="event-contact-actions">
       {numbers.map((number, index) => (
-        <a key={index} href={telHref(number)}>
+        <a key={index} href={call(number)}>
           Anrufen
           <small>{number}</small>
         </a>

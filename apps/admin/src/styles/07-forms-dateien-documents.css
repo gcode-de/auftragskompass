@@ -1014,7 +1014,7 @@ fieldset.inquiry-style-group > legend {
 .files-row-menu:popover-open {
   display: grid;
 }
-.files-row-menu > :is(a, span) {
+.files-row-menu > :is(a, button, span) {
   display: flex;
   align-items: center;
   min-height: 44px;
@@ -1023,7 +1023,14 @@ fieldset.inquiry-style-group > legend {
   color: var(--ink);
   text-decoration: none;
 }
-.files-row-menu > a:hover {
+.files-row-menu > button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+}
+.files-row-menu > :is(a, button):hover:not(:disabled) {
   background: var(--hover-surface);
 }
 .files-row-menu > span {

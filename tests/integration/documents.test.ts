@@ -2441,6 +2441,8 @@ const metadataKeys = [
   'mailSentAt',
   // UI-BKP-05: the event pill's status and the offer deadline badge.
   'eventStatus',
+  // DOC-QUICK-01
+  'hasFollowUp',
   'offerStatus',
   'validUntil',
   'offerExpired',

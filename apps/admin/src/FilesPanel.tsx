@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { useAutoRefresh } from './auto-refresh.js';
 import { documentStanding } from './document-standing.js';
 import { localDay } from './Tasks.js';
-import { isOpenClaim, ReceivablesWork } from './ReceivablesWork.js';
+import {
+  QuickAcceptanceDialog,
+  QuickPaymentDialog,
+} from './DocumentQuickActions.js';
+import { statusChangeMessage } from './event-documents-support.js';
+import { Snackbar } from './Snackbar.js';
+import { actionHref, isOpenClaim, ReceivablesWork } from './ReceivablesWork.js';
 import {
   eventTargetHref,
   filesPage,
@@ -137,6 +143,10 @@ export type FileRow = {
   mailSentAt?: string | null;
   validUntil?: string | null;
   offerExpired?: boolean;
+  /** Names the state a status change was decided on. */
+  version?: number;
+  /** DOC-QUICK-01: a confirmation or invoice already follows this one. */
+  hasFollowUp?: boolean;
   grossMinor: number;
   pdfAvailable: boolean;
   // BKP019.e: the derived payment facts of the index. `null` is the honest value
@@ -400,6 +410,14 @@ export function FilesPanel({
   documentsOnly?: boolean;
   csrfToken?: string;
 } = {}) {
+  // DOC-QUICK-01: the step taken from a row menu.
+  const [quick, setQuick] = useState<{
+    kind: 'payment' | 'acceptance';
+    row: FileRow;
+  } | null>(null);
+  const [notice, setNotice] = useState('');
+  const quickTrigger = useRef<HTMLElement | null>(null),
+    marking = useRef(false);
   const [workRows, setWorkRows] = useState<FileRow[] | null>(null);
   const workFilters = useRef('');
   const sequence = useRef(0),
@@ -457,6 +475,114 @@ export function FilesPanel({
     } finally {
       if (current === sequence.current) setLoading(false);
     }
+  }
+  // The menu closes itself only on a press outside of it.
+  function leaveMenu(button: HTMLElement, rowId: string) {
+    button.closest<HTMLElement>('[popover]')?.hidePopover?.();
+    quickTrigger.current = document.querySelector<HTMLElement>(
+      `[popovertarget="file-menu-${rowId}"]`,
+    );
+  }
+  function closeQuick() {
+    setQuick(null);
+    quickTrigger.current?.focus();
+  }
+  async function markSent(row: FileRow) {
+    if (marking.current) return;
+    marking.current = true;
+    setNotice('');
+    try {
+      const reply = await fetch(
+        '/api/v1/documents/' + row.id + '/offer-status',
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-csrf-token': csrfToken,
+          },
+          body: JSON.stringify({ status: 'sent', version: row.version }),
+        },
+      );
+      const failure = reply.ok
+        ? null
+        : ((await reply.json()) as { error?: string });
+      setNotice(
+        failure
+          ? statusChangeMessage(failure.error ?? '')
+          : 'Als versendet markiert: ' + rowName(row),
+      );
+    } catch {
+      setNotice('Keine Antwort vom Server. Bitte den Stand prüfen.');
+    } finally {
+      marking.current = false;
+      void load();
+    }
+  }
+  // The next step of a document leads its menu; reading comes after.
+  function nextSteps(row: FileRow) {
+    if (!csrfToken || row.state !== 'final') return null;
+    const inEvent = row.eventId && uuidPattern.test(row.eventId);
+    const step = (action: string, label: string) =>
+      inEvent && (
+        <a href={actionHref(search, row.eventId!, row.id, action, false)}>
+          {label}
+        </a>
+      );
+    const undecided =
+      row.kind === 'offer' &&
+      (!row.offerStatus || row.offerStatus === 'sent') &&
+      Number.isSafeInteger(row.version);
+    return (
+      <>
+        {isOpenClaim(row) && (
+          <button
+            type="button"
+            onClick={(event) => {
+              leaveMenu(event.currentTarget, row.id);
+              setNotice('');
+              setQuick({ kind: 'payment', row });
+            }}
+          >
+            Als bezahlt markieren
+          </button>
+        )}
+        {undecided && (
+          <button
+            type="button"
+            onClick={(event) => {
+              leaveMenu(event.currentTarget, row.id);
+              setNotice('');
+              setQuick({ kind: 'acceptance', row });
+            }}
+          >
+            Als angenommen markieren
+          </button>
+        )}
+        {undecided && !row.offerStatus && (
+          <button
+            type="button"
+            onClick={(event) => {
+              leaveMenu(event.currentTarget, row.id);
+              quickTrigger.current?.focus();
+              void markSent(row);
+            }}
+          >
+            Als versendet markieren
+          </button>
+        )}
+        {row.hasFollowUp === false &&
+          row.kind === 'offer' &&
+          row.offerStatus === 'accepted' &&
+          step('confirmation', 'Auftragsbestätigung erstellen')}
+        {row.hasFollowUp === false &&
+          ((row.kind === 'offer' && row.offerStatus === 'accepted') ||
+            row.kind === 'order_confirmation') &&
+          step('invoice', 'Rechnung erstellen')}
+        {row.pdfAvailable &&
+          row.offerStatus !== 'withdrawn' &&
+          step('delivery', 'Per Mail bereitstellen')}
+      </>
+    );
   }
   async function loadReceivables(current: number) {
     try {
@@ -1169,6 +1295,7 @@ export function FilesPanel({
                               popover="auto"
                               className="files-row-menu"
                             >
+                              {nextSteps(row)}
                               {row.pdfAvailable ? (
                                 <a
                                   href={'/api/v1/documents/' + row.id + '/pdf'}
@@ -1260,6 +1387,35 @@ export function FilesPanel({
           )}
         </div>
       </div>
+      {quick?.kind === 'payment' && (
+        <QuickPaymentDialog
+          row={rows.find((row) => row.id === quick.row.id) ?? quick.row}
+          name={rowName(quick.row)}
+          csrfToken={csrfToken}
+          onClose={closeQuick}
+          onStale={() => void load()}
+          onDone={(message) => {
+            closeQuick();
+            setNotice(message);
+            void load();
+          }}
+        />
+      )}
+      {quick?.kind === 'acceptance' && (
+        <QuickAcceptanceDialog
+          row={rows.find((row) => row.id === quick.row.id) ?? quick.row}
+          name={rowName(quick.row)}
+          csrfToken={csrfToken}
+          onClose={closeQuick}
+          onStale={() => void load()}
+          onDone={(message) => {
+            closeQuick();
+            setNotice(message);
+            void load();
+          }}
+        />
+      )}
+      <Snackbar message={notice} />
     </section>
   );
 }

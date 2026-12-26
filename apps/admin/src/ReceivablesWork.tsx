@@ -58,18 +58,19 @@ function validMessage(value: unknown): value is Message {
   );
 }
 
-function actionHref(
+export function actionHref(
   search: string,
   eventId: string,
   documentId: string,
   action: string,
+  fromWork = true,
 ) {
   const url = new URL(
     eventTargetHref(search, eventId, documentId),
     window.location.origin,
   );
   if (action) url.searchParams.set('workAction', action);
-  url.searchParams.set('workReturn', '1');
+  if (fromWork) url.searchParams.set('workReturn', '1');
   return url.pathname + url.search + url.hash;
 }
 
