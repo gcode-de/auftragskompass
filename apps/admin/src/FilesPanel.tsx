@@ -56,7 +56,7 @@ export const fileOverdueOptions = [
 // The label maps are only for display. Validation uses the explicit enum lists
 // below, so a row claiming `constructor` or `toString` is rejected instead of
 // matching an inherited object key.
-const kindLabels = Object.fromEntries(
+export const kindLabels = Object.fromEntries(
     fileKinds.filter(([value]) => value),
   ) as Record<string, string>,
   stateLabels = Object.fromEntries(
@@ -345,7 +345,7 @@ export function validRows(reply: unknown): FileRow[] | null {
   return rows;
 }
 
-function dateText(day: string) {
+export function dateText(day: string) {
   const [year, month, date] = day.split('-');
   return `${date}.${month}.${year}`;
 }

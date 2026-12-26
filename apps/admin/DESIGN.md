@@ -1387,6 +1387,11 @@ steht als `df_scope=all` in der Adresse. In „Aktuell“ nennt die Zeile den
 fehlenden Schritt („Bestätigung fehlt“, „Rechnung fehlt“). Findet eine Suche
 dort nichts, führt „In allen Dokumenten suchen“ mit einem Druck weiter.
 
+**Dokumente in der Suche (SEARCH-DOC-01).** Die globale Suche zeigt zwischen
+Events und Kontakten bis zu fünf Dokumente mit Art, Nummer, Kunde, Event, Stand
+und Betrag. Ein Treffer öffnet das Dokument in seinem Event; weitere Treffer
+stehen unter „Dokumente“ mit derselben Suche und ohne den Filter „Aktuell“.
+
 **Schnellschritte (DOC-QUICK-01).** Das Zeilenmenü beginnt mit dem, was dem
 Dokument noch fehlt: bezahlt, angenommen, versendet, Folgedokument. Der Dialog
 ist mit der üblichen Antwort vorbelegt und der Speichern-Knopf hat den Fokus;

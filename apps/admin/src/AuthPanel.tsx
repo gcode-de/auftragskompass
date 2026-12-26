@@ -17,6 +17,8 @@ import {
 } from './Navigation.js';
 import { EventPanel } from './EventPanel.js';
 import { ContactPanel } from './ContactPanel.js';
+import { useUrlSearch } from './url-state.js';
+import { DocumentHits } from './DocumentHits.js';
 import { FilesPanel } from './FilesPanel.js';
 import { LibraryFiles } from './LibraryFiles.js';
 import { ProductPanel } from './ProductPanel.js';
@@ -52,6 +54,8 @@ import { useEffect, useState } from 'react';
 export type CurrentUser = { email: string; csrfToken: string };
 export function AuthPanel() {
   const route = useWorkspaceRoute();
+  const urlSearch = useUrlSearch(),
+    numberSearch = /\d{3}/.test(new URLSearchParams(urlSearch).get('q') ?? '');
   const inSettings = isSettingsRoute(route);
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [status, setStatus] = useState('Anmeldung wird geprüft …');
@@ -196,6 +200,12 @@ export function AuthPanel() {
               {route === 'events' && (
                 <DueReminders csrfToken={user.csrfToken} />
               )}
+              {/* Who types a number looks for a document: it comes first. */}
+              {route === 'search' && numberSearch && (
+                <div className="workspace-page">
+                  <DocumentHits />
+                </div>
+              )}
               <div
                 className="workspace-page"
                 hidden={route !== 'events' && route !== 'search'}
@@ -207,6 +217,11 @@ export function AuthPanel() {
                   showViewNavigation={route === 'events'}
                 />
               </div>
+              {route === 'search' && !numberSearch && (
+                <div className="workspace-page">
+                  <DocumentHits />
+                </div>
+              )}
               {route === 'postfach' && (
                 <div className="workspace-page">
                   <MailWorkspace

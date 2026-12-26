@@ -1268,6 +1268,62 @@ span.task-due {
   color: var(--status-option-ink);
 }
 
+.document-hits > ul {
+  margin: 0 0 0.75rem;
+  padding: 0.25rem 1.25rem;
+  list-style: none;
+}
+.document-hits li + li {
+  border-top: 1px solid var(--border);
+}
+.document-hits li > a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.15rem 1rem;
+  align-items: center;
+  min-height: 44px;
+  padding-block: 0.7rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+.document-hits li > a:hover > strong {
+  text-decoration: underline;
+}
+.document-hit-about {
+  grid-column: 1;
+  color: var(--muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.document-hit-money {
+  display: flex;
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem 0.75rem;
+  font-weight: 650;
+}
+.document-hits .files-state {
+  padding-inline: 0.55rem;
+  font-weight: 700;
+}
+.document-hits .files-state[data-tone='late'] {
+  background: var(--alert-surface);
+  color: var(--alert-ink);
+}
+.document-hits .files-state[data-tone='ok'] {
+  background: var(--status-booked-surface);
+  color: var(--status-booked-ink);
+}
+@media (max-width: 30rem) {
+  .document-hit-money {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+  }
+}
+
 .document-quick-dialog {
   width: min(100%, 26rem);
 }

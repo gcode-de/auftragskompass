@@ -11,6 +11,7 @@ import {
 } from '@testing-library/react';
 import { amountInput } from '../../apps/admin/src/DocumentQuickActions.js';
 import { writePendingPayment } from '../../apps/admin/src/payment-pending.js';
+import { DocumentHits } from '../../apps/admin/src/DocumentHits.js';
 import { FilesPanel } from '../../apps/admin/src/FilesPanel.js';
 import {
   filesFilterQuery,
@@ -1835,4 +1836,56 @@ test('the document page starts with the current ones and switches to all', async
   );
   await waitFor(() => expect(urls.at(-1)).toBe(listUrl('&q=RE-9')));
   await screen.findByText('Keine Dokumente für diese Filter.');
+});
+
+// SEARCH-DOC-01: the global search answers with documents as well.
+test('the global search lists documents and leads to their event', async () => {
+  window.history.replaceState(null, '', '/?q=RE-2031#search');
+  let reply = () =>
+    Response.json([
+      finalRow,
+      { ...orphan, kind: 'invoice', number: 'RE-2031-9', state: 'final' },
+      ...[1, 2, 3, 4].map((n) => ({
+        ...finalRow,
+        id: finalRow.id.slice(0, -1) + n,
+        number: 'RE-2031-1' + n,
+      })),
+    ]);
+  const fetcher = vi.fn<(url: string) => Promise<Response>>(async () =>
+    reply(),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  render(<DocumentHits />);
+  const hit = await screen.findByRole('link', {
+    name: /Rechnung RE-2031-0001/,
+  });
+  expect(fetcher.mock.calls[0]![0]).toBe(
+    '/api/v1/documents?include=metadata&q=RE-2031&limit=6',
+  );
+  expect(hit.getAttribute('href')).toBe(
+    `/?doc=${finalRow.id}#event-${finalRow.eventId}`,
+  );
+  expect(hit.textContent).toContain('1.234,56 €');
+  // A document without an event opens in the list, narrowed to its number.
+  expect(
+    screen
+      .getByRole('link', { name: /Rechnung RE-2031-9/ })
+      .getAttribute('href'),
+  ).toBe('/?df_q=RE-2031-9&df_scope=all#documents');
+  expect(screen.getAllByRole('listitem')).toHaveLength(5);
+  expect(
+    screen
+      .getByRole('link', { name: 'Alle Treffer unter Dokumente' })
+      .getAttribute('href'),
+  ).toBe('/?df_q=RE-2031&df_scope=all#documents');
+
+  reply = () => Response.json({ error: 'internal' }, { status: 500 });
+  act(() => {
+    window.history.replaceState(null, '', '/?q=nichts#search');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await screen.findByRole('alert');
+  reply = () => Response.json([]);
+  fireEvent.click(screen.getByRole('button', { name: 'Erneut suchen' }));
+  await screen.findByText('Keine Dokumente gefunden.');
 });

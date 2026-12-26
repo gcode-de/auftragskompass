@@ -64,7 +64,7 @@ test('shared search preserves unrelated URL state, resets event filters and supp
   });
   fireEvent.submit(
     screen
-      .getByRole('button', { name: 'Events und Kontakte suchen' })
+      .getByRole('button', { name: 'Events, Kontakte und Dokumente suchen' })
       .closest('form')!,
   );
   expect(window.location.search).toBe('?other=keep&q=Synthetic+%26+search');
@@ -858,9 +858,9 @@ test('global search expands from an icon, keeps a draft on close and submits wit
   expect(document.activeElement).toBe(input);
   expect(
     screen
-      .getByRole('button', { name: 'Events und Kontakte suchen' })
+      .getByRole('button', { name: 'Events, Kontakte und Dokumente suchen' })
       .getAttribute('title'),
-  ).toBe('Events und Kontakte suchen');
+  ).toBe('Events, Kontakte und Dokumente suchen');
   expect(
     screen
       .getByRole('button', { name: 'Suche schließen' })
@@ -877,7 +877,7 @@ test('global search expands from an icon, keeps a draft on close and submits wit
   ).toBe('Synthetic draft search');
   fireEvent.submit(
     screen
-      .getByRole('button', { name: 'Events und Kontakte suchen' })
+      .getByRole('button', { name: 'Events, Kontakte und Dokumente suchen' })
       .closest('form')!,
   );
   expect(window.location.hash).toBe('#search');

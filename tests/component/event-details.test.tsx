@@ -1394,7 +1394,7 @@ test('global search asks before leaving a dirty event detail', async () => {
   const query = screen.getByLabelText('Globale Suche') as HTMLInputElement;
   fireEvent.change(query, { target: { value: 'Synthetic search draft' } });
   const form = screen
-    .getByRole('button', { name: 'Events und Kontakte suchen' })
+    .getByRole('button', { name: 'Events, Kontakte und Dokumente suchen' })
     .closest('form')!;
   fireEvent.submit(form);
   expect(confirm).toHaveBeenCalledWith(

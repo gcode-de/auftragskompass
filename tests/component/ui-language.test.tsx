@@ -224,6 +224,19 @@ test('search keeps distinct section headings and resources keep a valid outline'
     screen.getByRole('heading', { level: 2, name: 'Kontakte' }),
   ).toBeTruthy();
   expect(
+    screen.getByRole('heading', { level: 2, name: 'Dokumente' }),
+  ).toBeTruthy();
+  const order = () =>
+    screen
+      .getAllByRole('heading', { level: 2 })
+      .map((heading) => heading.textContent)
+      .filter((name) => ['Events', 'Dokumente', 'Kontakte'].includes(name!));
+  expect(order()).toEqual(['Events', 'Dokumente', 'Kontakte']);
+  // A number names a document, so the documents come first.
+  await go('/?q=RE-2031#search');
+  fireEvent.popState(window);
+  expect(order()).toEqual(['Dokumente', 'Events', 'Kontakte']);
+  expect(
     screen.getByRole('heading', { level: 3, name: 'Ohne Datum · 1 Event' }),
   ).toBeTruthy();
 
