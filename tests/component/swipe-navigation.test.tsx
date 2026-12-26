@@ -66,7 +66,7 @@ afterEach(() => {
 });
 
 test('the way back shortens when the place before is reached again', () => {
-  expect(nextTrail([], '')).toEqual(['#events']);
+  expect(nextTrail([], '')).toEqual(['#today']);
   expect(nextTrail(['#events'], '#event-a')).toEqual(['#events', '#event-a']);
   expect(nextTrail(['#events', '#event-a'], '#events')).toEqual(['#events']);
   expect(nextTrail(['#postfach'], '#postfach?message=x')).toEqual([

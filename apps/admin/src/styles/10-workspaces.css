@@ -1268,6 +1268,127 @@ span.task-due {
   color: var(--status-option-ink);
 }
 
+.today-date {
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.today-columns {
+  display: grid;
+  gap: 1.25rem;
+}
+.today-columns > div {
+  min-width: 0;
+}
+@media (min-width: 64rem) {
+  .today-columns {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+.today-card {
+  overflow: clip;
+}
+.today-row > button {
+  margin: 0;
+}
+.today-card > p:not(.today-more) {
+  margin: 0;
+  padding-block: 1rem 0.25rem;
+  color: var(--muted);
+}
+.today-event,
+.today-text {
+  min-width: 0;
+  min-height: 44px;
+  padding-block: 0.75rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+.today-event {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  gap: 1rem;
+}
+.today-event > .today-text {
+  padding: 0;
+}
+.today-text {
+  display: grid;
+  align-content: center;
+  gap: 0.2rem;
+  overflow-wrap: anywhere;
+}
+.today-text > span {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.today-text b {
+  color: var(--ink);
+}
+.today-text [data-late] {
+  color: var(--alert-ink);
+  font-weight: 600;
+}
+:is(.today-event, .today-text):hover strong {
+  text-decoration: underline;
+}
+.today-day {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.2rem;
+  border-right: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.today-day > strong {
+  color: var(--ink);
+  font-size: 1.625rem;
+  line-height: 1;
+}
+.today-card > ul > li[data-today] {
+  margin-inline: -1.25rem;
+  padding-inline: 1.25rem;
+  background: var(--selected-surface);
+}
+.today-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.15rem;
+}
+.today-tags > .files-state {
+  padding-inline: 0.55rem;
+  font-weight: 700;
+}
+.today-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: center;
+}
+.today-more {
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+.today-more > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 0;
+}
+.today-quiet {
+  margin: 1.25rem 0 0;
+  color: var(--muted);
+}
+.today-quiet:first-child {
+  margin-top: 0;
+}
+
 .event-mail[data-direction='in'] .event-mail-state {
   color: var(--muted);
   font-weight: 500;

@@ -15,7 +15,7 @@ type Start = { x: number; y: number; run: () => void; kind: string };
 /** The hashes on the way here; returning to the one before shortens it, no
  * matter whether a button, a link or the browser led back. */
 export function nextTrail(trail: readonly string[], hash: string): string[] {
-  const place = hash.split('?')[0] || '#events';
+  const place = hash.split('?')[0] || '#today';
   if (trail.at(-1) === place) return [...trail];
   if (trail.at(-2) === place) return trail.slice(0, -1);
   return [...trail, place].slice(-50);

@@ -40,7 +40,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  window.history.replaceState(null, '', '/');
+  window.history.replaceState(null, '', '/#events');
 });
 
 function tier(control: Element | null): string | null {
