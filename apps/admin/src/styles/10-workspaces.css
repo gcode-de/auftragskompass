@@ -2132,6 +2132,46 @@ span.task-due {
 }
 
 /* --- Wischen und Anrufen (DESIGN-112, CALL-APP-01) -------------------- */
+/* The page answers sideways swipes itself; the browser must not go back a
+   second time. */
+html {
+  overscroll-behavior-x: none;
+}
+.swipe-mark {
+  position: fixed;
+  top: 50%;
+  left: 0;
+  z-index: calc(var(--layer-sticky) + 2);
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  margin-top: -1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  box-shadow: var(--shadow-card);
+  opacity: var(--swipe, 0);
+  transform: translateX(calc(var(--swipe, 0) * 4rem - 3.25rem));
+  pointer-events: none;
+}
+.swipe-mark[hidden] {
+  display: none;
+}
+.swipe-mark[data-ready='true'] {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--surface);
+}
+.swipe-mark > svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+.swipe-mark:not([data-kind='menu']) .swipe-mark-menu,
+.swipe-mark[data-kind='menu'] .swipe-mark-back {
+  display: none;
+}
 .call-app-settings {
   margin-top: 1.5rem;
 }

@@ -1393,3 +1393,10 @@ wie bei den Aufgaben ab und lässt sich zurücknehmen. „Antworten“ und
 öffnet, wählt jedes Gerät selbst (`call-app.ts`, `localStorage`). Android kann
 satellite gezielt ansprechen; auf iPhone und Computer entscheidet die
 Standard-App des Systems, die Einstellung nennt den Weg dorthin.
+
+**Wischen (DESIGN-112).** Nach rechts wischen führt zum zuletzt besuchten Ort,
+vom linken Rand (56 px) öffnet es das Menü, nach links schließt es sich.
+Ansichten ohne eigene Adresse tragen `data-back="view"` und schließen zuerst.
+Eine Dialogbox mit begonnener Eingabe, Eingabefelder und seitlich rollende
+Leisten reagieren nicht. Jede Geste wiederholt nur einen sichtbaren Knopf.
+Den äußersten Rand behalten Android und iOS für ihre eigene Zurück-Geste.

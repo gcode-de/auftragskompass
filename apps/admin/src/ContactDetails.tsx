@@ -200,6 +200,7 @@ export function ContactDetails({
         <button
           type="button"
           className="tertiary-action"
+          data-back="record"
           aria-label="Kontakte – Kontakt-Details schließen"
           onClick={onClose}
         >

@@ -15,6 +15,7 @@ import {
 import { appVersionLabel } from './revision.js';
 import { useFeatureSettings } from './feature-settings.js';
 import { installCallApp } from './call-app.js';
+import { installSwipeNavigation } from './swipe-navigation.js';
 import { ThemeToggle } from './ThemeToggle.js';
 import { MailBell } from './MailBell.js';
 import { resourceSettingsEvent } from './resource-settings-event.js';
@@ -607,6 +608,18 @@ function useHiddenResources() {
 export function Navigation({ account }: { account?: ReactNode }) {
   useEffect(installUnsavedNavigationGuard, []);
   useEffect(() => installCallApp(), []);
+  const swipeMark = useRef<HTMLDivElement>(null);
+  // After the guard above, so a refused navigation is no step of the way.
+  useEffect(
+    () =>
+      installSwipeNavigation({
+        menuTrigger: () => trigger.current,
+        openMenu: () => openMenu('pointer'),
+        closeMenu,
+        indicator: () => swipeMark.current,
+      }),
+    [],
+  );
   const search = useUrlSearch(),
     q = new URLSearchParams(search).get('q') ?? '';
   const route = useWorkspaceRoute();
@@ -1025,6 +1038,19 @@ export function Navigation({ account }: { account?: ReactNode }) {
         {brand()}
         {menu(open)}
       </dialog>
+      <div ref={swipeMark} className="swipe-mark" aria-hidden="true" hidden>
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path className="swipe-mark-back" d="M19 12H5m7-7-7 7 7 7" />
+          <path className="swipe-mark-menu" d="M4 7h16M4 12h16M4 17h16" />
+        </svg>
+      </div>
     </>
   );
 }

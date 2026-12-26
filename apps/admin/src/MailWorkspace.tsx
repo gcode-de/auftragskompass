@@ -1400,7 +1400,7 @@ export function MailWorkspace({
                 save(true);
               }}
             >
-              <BackButton disabled={busy} onClick={closeDraft} />
+              <BackButton view disabled={busy} onClick={closeDraft} />
               <h2 className="mail-composer-title">
                 {draft.replyTo
                   ? 'Antworten'
@@ -1654,6 +1654,7 @@ export function MailWorkspace({
                   visible.length > 1 ? (
                     <div className="mail-reader-navigation">
                       <BackButton
+                        view
                         disabled={busy}
                         onClick={() => closeReader()}
                       />
@@ -1703,7 +1704,11 @@ export function MailWorkspace({
                       </div>
                     </div>
                   ) : (
-                    <BackButton disabled={busy} onClick={() => closeReader()} />
+                    <BackButton
+                      view
+                      disabled={busy}
+                      onClick={() => closeReader()}
+                    />
                   )}
                 </div>
                 <h2>{selected.subject || '(ohne Betreff)'}</h2>

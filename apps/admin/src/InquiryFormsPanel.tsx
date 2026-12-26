@@ -524,6 +524,7 @@ function InquiryFormRecord({
         <button
           type="button"
           className="tertiary-action"
+          data-back="view"
           aria-label="Kontaktformulare – Formular schließen"
           onClick={onClose}
         >

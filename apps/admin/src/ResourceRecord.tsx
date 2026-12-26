@@ -406,6 +406,7 @@ export function ResourceRecord({
         <button
           type="button"
           className="tertiary-action"
+          data-back="record"
           aria-label="Ressourcen – Akte schließen"
           onClick={onClose}
         >
