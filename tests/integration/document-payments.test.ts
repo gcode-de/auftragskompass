@@ -423,6 +423,84 @@ test('partial payments add up to bezahlt and never bump the invoice version', as
   expect(listed[1]).toMatchObject({ amountMinor: 14900, method: 'card' });
 });
 
+// DOC-CURRENT-01: the overview opens with what still waits for a step.
+test('current documents are the drafts, the unanswered, unconfirmed, unbilled and unpaid', async () => {
+  const context = await tenantContext(randomUUID()),
+    { scope, actor, invoice, repo } = context;
+  const current = async () =>
+    (await repo.list({ include: 'metadata', current: true }))
+      .map((row) => row.kind + ':' + row.state)
+      .sort();
+  const reach = (kind: string, sql: string) =>
+    pool.query(
+      `UPDATE documents SET ${sql} WHERE tenant_id=$1 AND kind='${kind}'`,
+      [scope],
+    );
+  // Offer, confirmation and invoice follow each other: only claims are open.
+  expect(await current()).toEqual(['deposit_invoice:final', 'invoice:final']);
+  const [advance] = await repo.list({
+    include: 'metadata',
+    current: true,
+    kind: 'deposit_invoice',
+  });
+  await context.payments.record(actor, advance!.id, {
+    receivedOn: tenantDay(),
+    amountMinor: (advance as unknown as { openMinor: number }).openMinor,
+    method: 'cash',
+  });
+  expect(await current()).toEqual(['invoice:final']);
+  await context.payments.record(actor, invoice.id, {
+    receivedOn: tenantDay(),
+    amountMinor: 24900,
+    method: 'cash',
+  });
+  expect(await current()).toEqual([]);
+  // Without the invoice the confirmation waits, without both the yes does.
+  // An invoice written freely for the same event settles the order as well.
+  await reach('invoice', 'source_document_id=NULL');
+  expect(await current()).toEqual([]);
+  const elsewhere = randomUUID();
+  await pool.query(
+    `INSERT INTO events (tenant_id,id,name,status,source,time_zone,description,notes_html)
+     VALUES ($1,$2,'Fictional other event','option','manual','Europe/Berlin','','')`,
+    [scope, elsewhere],
+  );
+  await reach('invoice', `event_id='${elsewhere}'`);
+  expect(await current()).toEqual(['order_confirmation:final']);
+  await pool.query(`UPDATE events SET status='cancelled' WHERE tenant_id=$1`, [
+    scope,
+  ]);
+  expect(await current()).toEqual([]);
+  await pool.query(
+    `UPDATE events SET status='option', event_date='2030-10-25' WHERE tenant_id=$1`,
+    [scope],
+  );
+  // The money for a past event is still to be asked for.
+  expect(await current()).toEqual(['order_confirmation:final']);
+  const draft = await repo.createDraft(actor, {
+    templateId: context.templateId,
+    contactId: context.contact,
+    eventId: context.event,
+  });
+  // Nobody answers an offer for a day that has passed.
+  expect(await current()).toEqual(['order_confirmation:final']);
+  const offer = await repo.finalize(actor, draft.id, draft.version);
+  expect(await current()).toEqual(['order_confirmation:final']);
+  await pool.query(
+    `UPDATE events SET event_date='2030-10-26' WHERE tenant_id=$1`,
+    [scope],
+  );
+  // The day itself still counts, also beside an invoice written freely.
+  expect(await current()).toEqual(['offer:final', 'order_confirmation:final']);
+  await reach('invoice', `event_id='${context.event}'`);
+  expect(await current()).toEqual(['offer:final']);
+  await repo.changeOfferStatus(actor, offer.id, {
+    status: 'withdrawn',
+    version: offer.version,
+  });
+  expect(await current()).toEqual([]);
+});
+
 // PAY-CANCEL-01: the row stays, the money no longer counts.
 test('a cancelled payment reopens the claim and stays readable', async () => {
   const context = await tenantContext(randomUUID()),

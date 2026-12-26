@@ -1379,6 +1379,14 @@ Events und Kontaktdaten nebeneinander; gelesen oder bearbeitet, nie beides.
 Zeile, Zustand und Betrag schließen sie. Offene und überfällige Summen sind
 zugleich Filter. Zeiträume haben Namen; eigene Grenzen liegen dahinter.
 
+**Aktuell oder alle (DOC-CURRENT-01).** Die Übersicht beginnt mit den
+Dokumenten, die noch auf einen Schritt warten. Der Schalter „Aktuell / Alle“
+steht in jeder Breite über den Beträgen und gilt zusätzlich zu Suche und
+Filtern; er zählt nicht als Filter, und „Zurücksetzen“ lässt ihn stehen. „Alle“
+steht als `df_scope=all` in der Adresse. In „Aktuell“ nennt die Zeile den
+fehlenden Schritt („Bestätigung fehlt“, „Rechnung fehlt“). Findet eine Suche
+dort nichts, führt „In allen Dokumenten suchen“ mit einem Druck weiter.
+
 **Schnellschritte (DOC-QUICK-01).** Das Zeilenmenü beginnt mit dem, was dem
 Dokument noch fehlt: bezahlt, angenommen, versendet, Folgedokument. Der Dialog
 ist mit der üblichen Antwort vorbelegt und der Speichern-Knopf hat den Fokus;

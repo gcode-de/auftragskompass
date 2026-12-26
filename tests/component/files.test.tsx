@@ -1785,3 +1785,54 @@ test('nothing to cancel and an unread list never offer the step', async () => {
   await screen.findByText(/konnten nicht geladen werden/);
   expect(button()).toHaveProperty('disabled', true);
 });
+
+// DOC-CURRENT-01: the document page opens with what still waits.
+test('the document page starts with the current ones and switches to all', async () => {
+  const urls: string[] = [];
+  let rows: object[] = [
+    { ...offer, offerStatus: 'accepted' },
+    {
+      ...finalRow,
+      kind: 'order_confirmation',
+      number: 'AB-1',
+      paymentState: null,
+      openMinor: null,
+      overdue: null,
+    },
+  ];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.includes('receivables')) return Response.json(null);
+      urls.push(url);
+      return Response.json(rows);
+    }),
+  );
+  render(<FilesPanel documentsOnly csrfToken="csrf" />);
+  await screen.findByText('Bestätigung fehlt');
+  expect(screen.getByText('Rechnung fehlt')).toBeTruthy();
+  expect(urls.at(-1)).toBe(listUrl('&current=true'));
+  const scope = (name: string) =>
+    within(screen.getByRole('group', { name: 'Umfang' })).getByRole('button', {
+      name,
+    });
+  expect(scope('Aktuell').getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(scope('Alle'));
+  await waitFor(() => expect(urls.at(-1)).toBe(listUrl()));
+  expect(window.location.search).toBe('?df_scope=all');
+  await waitFor(() => expect(screen.queryByText('Rechnung fehlt')).toBeNull());
+  // An empty first view is good news and still leads to everything.
+  rows = [];
+  fireEvent.click(scope('Aktuell'));
+  await screen.findByText(/^Alles erledigt/);
+  // A search that finds nothing current offers the rest with one press.
+  fireEvent.change(screen.getByLabelText('Dokumente durchsuchen'), {
+    target: { value: 'RE-9' },
+  });
+  await screen.findByText('Kein aktuelles Dokument passt zu diesen Filtern.');
+  fireEvent.click(
+    screen.getByRole('button', { name: 'In allen Dokumenten suchen' }),
+  );
+  await waitFor(() => expect(urls.at(-1)).toBe(listUrl('&q=RE-9')));
+  await screen.findByText('Keine Dokumente für diese Filter.');
+});
