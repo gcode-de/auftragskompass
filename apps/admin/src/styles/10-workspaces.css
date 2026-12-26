@@ -1268,6 +1268,23 @@ span.task-due {
   color: var(--status-option-ink);
 }
 
+.event-mail[data-direction='in'] .event-mail-state {
+  color: var(--muted);
+  font-weight: 500;
+}
+.event-mail[data-direction='in'][data-open='true'] .event-mail-state {
+  color: var(--ink);
+  font-weight: 700;
+}
+.event-mail-files {
+  margin: 1rem 0 0;
+  padding-left: 1.1rem;
+  overflow-wrap: anywhere;
+}
+.event-mail-reader > .secondary-action {
+  margin-top: 1rem;
+}
+
 .document-hits > ul {
   margin: 0 0 0.75rem;
   padding: 0.25rem 1.25rem;

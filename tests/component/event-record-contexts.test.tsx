@@ -292,7 +292,7 @@ test('the record offers the Bookitup areas including E-Mails', async () => {
     within(mails).getByRole('button', { name: 'Neue Mail schreiben' }),
   ).toBeTruthy();
   expect(
-    within(mails).getByRole('region', { name: 'Ausgehende Mails' }),
+    within(mails).getByRole('region', { name: 'Mailverlauf' }),
   ).toBeTruthy();
   // The new mail opens the compose dialog although the files area is hidden.
   fireEvent.click(

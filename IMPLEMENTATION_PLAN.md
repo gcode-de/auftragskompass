@@ -8,6 +8,7 @@
 
 ## Nutzertrag 26.12.2026 (Dokumente und Wischen)
 
+- [x] **MAIL-THREAD-02 — `feat: show received mails in the event`** Der Reiter „E-Mails“ zeigt gesendete und empfangene Mails als einen Verlauf; Mails eines bekannten Absenders ohne sicheres Event lassen sich dort zuordnen.
 - [x] **SEARCH-DOC-01 — `feat: find documents in the global search`** Die Suche in der Kopfzeile findet neben Events und Kontakten auch Dokumente nach Nummer, Betreff oder Kunde und führt direkt zum Dokument im Event.
 - [x] **DOC-CURRENT-01 — `feat: open the documents with what still waits`** Die Dokumentenübersicht startet mit „Aktuell“: Entwürfe, offene Angebote, Aufträge ohne Bestätigung oder Rechnung, unbezahlte Rechnungen; „Alle“ zeigt den ganzen Bestand.
 - [x] **DOC-QUICK-01 — `feat: settle documents from the overview`** Zahlung und Annahme direkt aus dem Zeilenmenü der Dokumente, mit offenem Betrag, heutigem Tag und üblichem Weg vorbelegt; Folgedokument und Mail als Sprung ins Event.

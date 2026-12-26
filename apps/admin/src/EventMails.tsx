@@ -11,7 +11,11 @@ type MailRow = {
   direction: 'in' | 'out';
   sendState: 'none' | 'scheduled' | 'sending' | 'sent' | 'failed' | 'uncertain';
   subject: string;
+  from?: string;
   to: string;
+  folder?: string;
+  editState?: 'open' | 'done';
+  contactName?: string | null;
   eventId: string | null;
   createdAt: string;
   sentAt: string | null;
@@ -22,7 +26,12 @@ type MailRow = {
 
 // The reading pane shows the stored plain text only; the HTML part of a mail
 // is never rendered here.
-type MailReading = { id: string; bodyText: string; cc: string };
+type MailReading = {
+  id: string;
+  bodyText: string;
+  cc: string;
+  inboundAttachments: { id: string; filename: string; state: string }[];
+};
 
 const pollMs = 3000,
   // About two minutes; a longer run is shown as such instead of polling on.
@@ -106,9 +115,14 @@ const planned = (row: MailRow) =>
   row.sendState === 'scheduled' && Boolean(row.scheduledFor);
 
 // UI-PARITY-02: Bookitup's mail folders that exist here, derived from the
-// stored send state; an inbox, drafts and a trash do not exist yet.
+// stored send state. MAIL-THREAD-02: the customer's answers belong to the same
+// history. Planned and failed mails are the exception, so their folders only
+// appear while there is one.
+const incoming = (row: MailRow) => row.direction === 'in';
+const sender = (row: MailRow) => row.contactName?.trim() || row.from || '';
 const folders = [
   { value: 'all', label: 'Alle', match: () => true },
+  { value: 'received', label: 'Empfangen', match: incoming },
   { value: 'queued', label: 'Geplant', match: inFlight },
   {
     value: 'failed',
@@ -122,6 +136,15 @@ const folders = [
     match: (row: MailRow) => row.sendState === 'sent',
   },
 ] as const;
+
+function stateText(row: MailRow) {
+  if (!incoming(row))
+    return planned(row)
+      ? 'Geplant für ' + dateText(row.scheduledFor!)
+      : stateLabels[row.sendState];
+  if (!row.eventId) return 'Passt vielleicht hierher';
+  return row.editState === 'open' ? 'Empfangen, unerledigt' : 'Empfangen';
+}
 
 function dateText(value: string) {
   return new Date(value).toLocaleString('de-DE', {
@@ -171,7 +194,12 @@ export function EventMails({
       if (typeof body.bodyText !== 'string' || typeof body.cc !== 'string')
         throw Error('shape');
       if (current === readSequence.current)
-        setReading({ id, bodyText: body.bodyText, cc: body.cc });
+        setReading({
+          id,
+          bodyText: body.bodyText,
+          cc: body.cc,
+          inboundAttachments: body.inboundAttachments ?? [],
+        });
     } catch {
       if (current === readSequence.current) setReadFailed(true);
     }
@@ -181,11 +209,13 @@ export function EventMails({
     const current = ++sequence.current;
     try {
       const reply = await fetch(
-        '/api/v1/mail/messages?eventId=' + encodeURIComponent(eventId),
+        '/api/v1/mail/messages?eventId=' +
+          encodeURIComponent(eventId) +
+          '&includeSuggested=true',
       );
       if (!reply.ok) throw Error('load');
       const next = ((await reply.json()) as MailRow[]).filter(
-        (row) => row.direction === 'out',
+        (row) => !incoming(row) || row.folder !== 'trash',
       );
       if (current !== sequence.current) return;
       // A mail that settles while the list is open is announced once.
@@ -274,6 +304,33 @@ export function EventMails({
     }
   }
 
+  // MAIL-THREAD-02: the sender is known, only the event was not certain.
+  async function assign(row: MailRow) {
+    if (busy) return;
+    setBusy(row.id);
+    setMessage('');
+    setAlert('');
+    try {
+      const reply = await fetch('/api/v1/mail/messages/' + row.id + '/assign', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-csrf-token': csrfToken,
+        },
+        body: JSON.stringify({ eventId }),
+      });
+      if (!reply.ok) throw Error('assign');
+      setMessage('Mail diesem Event zugeordnet.');
+      await load();
+    } catch {
+      setAlert(
+        'Die Mail konnte nicht zugeordnet werden. Bitte die Liste aktualisieren.',
+      );
+    } finally {
+      setBusy('');
+    }
+  }
+
   async function resend(row: MailRow) {
     if (busy) return;
     setBusy(row.id);
@@ -311,19 +368,26 @@ export function EventMails({
       className="document-card event-mails"
       aria-labelledby="event-mails-heading"
     >
-      <h4 id="event-mails-heading">Ausgehende Mails</h4>
+      <h4 id="event-mails-heading">Mailverlauf</h4>
       <div className="event-mail-folders" role="group" aria-label="Ordner">
-        {folders.map((entry) => (
-          <button
-            key={entry.value}
-            type="button"
-            className="nav-action"
-            aria-pressed={folder === entry.value}
-            onClick={() => setFolder(entry.value)}
-          >
-            {entry.label} ({rows.filter(entry.match).length})
-          </button>
-        ))}
+        {folders
+          .filter(
+            (entry) =>
+              !['queued', 'failed'].includes(entry.value) ||
+              entry.value === folder ||
+              rows.some(entry.match),
+          )
+          .map((entry) => (
+            <button
+              key={entry.value}
+              type="button"
+              className="nav-action"
+              aria-pressed={folder === entry.value}
+              onClick={() => setFolder(entry.value)}
+            >
+              {entry.label} ({rows.filter(entry.match).length})
+            </button>
+          ))}
       </div>
       {message && <StatusLine message={message} />}
       {alert && <p role="alert">{alert}</p>}
@@ -354,9 +418,7 @@ export function EventMails({
         </button>
       )}
       {loaded && !failed && !rows.length && (
-        <p className="document-card-hint">
-          Noch keine Mail zu diesem Event gesendet.
-        </p>
+        <p className="document-card-hint">Noch keine Mail zu diesem Event.</p>
       )}
       {rows.length > 0 && !shown.length && (
         <p className="document-card-hint">Keine Mail in diesem Ordner.</p>
@@ -369,6 +431,8 @@ export function EventMails({
                 key={row.id}
                 className="event-mail"
                 data-state={row.sendState}
+                data-direction={row.direction}
+                data-open={incoming(row) && row.editState === 'open'}
               >
                 <div className="document-row">
                   <button
@@ -379,14 +443,11 @@ export function EventMails({
                   >
                     <strong>{row.subject.trim() || '(ohne Betreff)'}</strong>
                     <span className="event-mail-meta">
-                      an {row.to} · {dateText(row.sentAt ?? row.createdAt)}
+                      {incoming(row) ? 'von ' + sender(row) : 'an ' + row.to} ·{' '}
+                      {dateText(row.sentAt ?? row.createdAt)}
                     </span>
                   </button>
-                  <strong className="event-mail-state">
-                    {planned(row)
-                      ? 'Geplant für ' + dateText(row.scheduledFor!)
-                      : stateLabels[row.sendState]}
-                  </strong>
+                  <strong className="event-mail-state">{stateText(row)}</strong>
                 </div>
                 {(row.sendState === 'failed' ||
                   row.sendState === 'uncertain') && (
@@ -399,7 +460,17 @@ export function EventMails({
                     />
                   </div>
                 )}
-                {row.sendState === 'none' && (
+                {incoming(row) && !row.eventId && (
+                  <button
+                    type="button"
+                    className="secondary-action"
+                    disabled={busy !== ''}
+                    onClick={() => void assign(row)}
+                  >
+                    Diesem Event zuordnen
+                  </button>
+                )}
+                {!incoming(row) && row.sendState === 'none' && (
                   <button
                     type="button"
                     className="secondary-action"
@@ -439,6 +510,16 @@ export function EventMails({
               <>
                 <h5>{row.subject.trim() || '(ohne Betreff)'}</h5>
                 <dl className="event-mail-head">
+                  {incoming(row) && (
+                    <>
+                      <dt>Von</dt>
+                      <dd>
+                        {[row.contactName, row.from]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </dd>
+                    </>
+                  )}
                   <dt>An</dt>
                   <dd>{row.to}</dd>
                   {reading?.id === row.id && reading.cc && (
@@ -450,11 +531,7 @@ export function EventMails({
                   <dt>Datum</dt>
                   <dd>{dateText(row.sentAt ?? row.createdAt)}</dd>
                   <dt>Status</dt>
-                  <dd>
-                    {planned(row)
-                      ? 'Geplant für ' + dateText(row.scheduledFor!)
-                      : stateLabels[row.sendState]}
-                  </dd>
+                  <dd>{stateText(row)}</dd>
                 </dl>
                 {readFailed ? (
                   <p role="alert">
@@ -468,9 +545,44 @@ export function EventMails({
                     </button>
                   </p>
                 ) : reading?.id === row.id ? (
-                  <div className="event-mail-body">
-                    {reading.bodyText.trim() || '(ohne Text)'}
-                  </div>
+                  <>
+                    <div className="event-mail-body">
+                      {reading.bodyText.trim() || '(ohne Text)'}
+                    </div>
+                    {reading.inboundAttachments.length > 0 && (
+                      <ul className="event-mail-files" aria-label="Anhänge">
+                        {reading.inboundAttachments.map((file) => (
+                          <li key={file.id}>
+                            {file.state === 'available' ? (
+                              <a
+                                href={
+                                  '/api/v1/mail/messages/' +
+                                  row.id +
+                                  '/attachments/' +
+                                  file.id
+                                }
+                                download
+                              >
+                                {file.filename}
+                              </a>
+                            ) : (
+                              file.filename + ' (nicht übernommen)'
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {incoming(row) && (
+                      <a
+                        className="secondary-action"
+                        href={
+                          '#postfach?tasksource=' + encodeURIComponent(row.id)
+                        }
+                      >
+                        Im Postfach antworten
+                      </a>
+                    )}
+                  </>
                 ) : (
                   <p role="status">Mailtext wird geladen …</p>
                 )}

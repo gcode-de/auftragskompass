@@ -148,7 +148,9 @@ References) → Event der beantworteten Mail; sonst ein eindeutiger aktiver
 Kontakt mit der Absenderadresse → dessen einziges offenes Event; bei mehreren
 offenen Events nur `suggested_event_id` (das nächste). `GET
 /api/v1/mail/messages?unassigned=true` liefert eingehende Mails ohne Event mit
-`suggestedEventId`/`suggestedEventName`. `POST
+`suggestedEventId`/`suggestedEventName`. Mit `eventId` und
+`includeSuggested=true` (MAIL-THREAD-02) kommen neben den Mails des Events auch
+die eingehenden, die ihm nur vorgeschlagen sind. `POST
 /api/v1/mail/messages/:id/assign` mit `{ "eventId": uuid | null }`
 (Administration, CSRF) setzt oder löst die Zuordnung und löscht den Vorschlag;
 unbekannte oder gelöschte Events und ausgehende Mails antworten `404`.

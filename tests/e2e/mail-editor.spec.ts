@@ -647,7 +647,7 @@ test('the document mail is composed, previewed and ordered in Chromium', async (
       name: 'Bereiche des Events',
     });
     await recordAreas.getByRole('button', { name: 'E-Mails' }).click();
-    const mails = page.getByRole('region', { name: 'Ausgehende Mails' });
+    const mails = page.getByRole('region', { name: 'Mailverlauf' });
     const mailRow = mails.getByRole('listitem').filter({
       hasText: 'Erinnerung für Fictional Mail Recipient',
     });
