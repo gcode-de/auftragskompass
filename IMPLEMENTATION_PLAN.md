@@ -8,6 +8,7 @@
 
 ## Nutzertrag 26.12.2026 (Dokumente und Wischen)
 
+- [x] **DOC-CURRENT-01 — `feat: open the documents with what still waits`** Die Dokumentenübersicht startet mit „Aktuell“: Entwürfe, offene Angebote, Aufträge ohne Bestätigung oder Rechnung, unbezahlte Rechnungen; „Alle“ zeigt den ganzen Bestand.
 - [x] **DOC-QUICK-01 — `feat: settle documents from the overview`** Zahlung und Annahme direkt aus dem Zeilenmenü der Dokumente, mit offenem Betrag, heutigem Tag und üblichem Weg vorbelegt; Folgedokument und Mail als Sprung ins Event.
 - [x] **PAY-CANCEL-01 — `feat: take back payments and withdrawn offers`** Zahlungen stornieren statt löschen, aus Übersicht und Event (Migration 0145).
 - [x] **DOC-REACTIVATE-01 — `feat: take back payments and withdrawn offers`** Zurückgezogene Angebote kehren an ihre vorige Stelle zurück.

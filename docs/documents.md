@@ -99,6 +99,15 @@ Vorlage. Die Dokumentart stammt immer aus der Vorlage, damit Art und Vorlage
 nicht auseinanderlaufen. Summen werden aus den Bruttopreisen in Cent berechnet
 und schon im Entwurf gespeichert.
 
+`current=true` (DOC-CURRENT-01) liefert nur, was noch auf einen Schritt wartet:
+Entwürfe; unbeantwortete Angebote, solange der Eventtag nicht vorbei ist;
+angenommene Angebote ohne Auftragsbestätigung oder Rechnung;
+Auftragsbestätigungen ohne Rechnung; Rechnungen und Anzahlungsrechnungen mit
+offenem Betrag. Eine frei geschriebene Rechnung desselben Events erledigt den
+angenommenen Auftrag mit. Ersetzte Fassungen, zurückgezogene Dokumente und
+Angebote oder Aufträge abgesagter und gelöschter Events fehlen; eine offene
+Forderung bleibt auch dann stehen.
+
 `issued_at` ist das auf dem Dokument gedruckte Datum: beim Entwurf der
 Anlagezeitpunkt, beim Finalisieren der Ausgabezeitpunkt. `finalized_at` ist
 identisch mit dem Ausgabezeitpunkt.
@@ -321,7 +330,7 @@ nicht root gehört.
 | `POST /api/v1/documents/totals`        | `200` `netMinor`, `taxMinor`, `grossMinor`, `discountMinor`, `payableMinor` (Rabatt-Werte `null` ohne Gesamtrabatt) für `lines` und optional `totalDiscountKind`/`totalDiscountValue`; rechnet wie das Speichern, liest und schreibt nichts (DOC-LIVE-TOTALS-01) | `400` Positionen oder Rabatt, `401`, `403` CSRF                                                                                 |
 | `GET /api/v1/documents/:id/preview`    | `200` Vorschau-PDF, `no-store`                                                                                                                                                                                                                                   | `400` fehlender Inhalt, `404`, `409` falscher Zustand, `500` Renderfehler                                                       |
 | `POST /api/v1/documents/:id/finalize`  | `200` finales Dokument                                                                                                                                                                                                                                           | `400` fehlende Nummer/Inhalt, `404`, `409` bereits final, `500` Render-/Ablagefehler                                            |
-| `GET /api/v1/documents`                | `200` Liste (Filter `eventId`, `kind`, `state`, optional `q`, `from`/`to`, `limit`, `offset`, `include=metadata`)                                                                                                                                                | `400` ungültiger Filter                                                                                                         |
+| `GET /api/v1/documents`                | `200` Liste (Filter `eventId`, `kind`, `state`, optional `q`, `from`/`to`, `limit`, `offset`, `include=metadata`, `current=true`)                                                                                                                                | `400` ungültiger Filter                                                                                                         |
 | `GET /api/v1/documents/receivables`    | `200` `{ count, openMinor, overdueCount, overdueMinor }`: alle finalen Rechnungen und Anzahlungsrechnungen mit offenem Betrag, Summe des noch Offenen, davon überfällig (QW4)                                                                                    | `401`/`403`                                                                                                                     |
 | `GET /api/v1/documents/:id`            | `200` Dokument                                                                                                                                                                                                                                                   | `404`                                                                                                                           |
 | `GET /api/v1/documents/:id/pdf`        | `200` PDF (`application/pdf`)                                                                                                                                                                                                                                    | `404` Entwurf, fremdes Dokument oder fehlendes Artefakt, `500` Ablagefehler                                                     |

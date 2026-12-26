@@ -93,6 +93,7 @@ const dfKeys = [
   'df_overdue',
   'df_payment',
   'df_q',
+  'df_scope',
   'df_page',
 ];
 const uuidPattern =
@@ -254,8 +255,16 @@ function filterExtras(filters: FileFilters): string {
   const query = params.toString();
   return query ? '&' + query : '';
 }
-function listRequest(search: string, size: number): string {
-  return filesRequest(search, size) + filterExtras(readFilters(search));
+// DOC-CURRENT-01: the overview opens with what still waits for something;
+// `df_scope=all` is the one way to say otherwise.
+const showsAll = (search: string) =>
+  new URLSearchParams(search).get('df_scope') === 'all';
+function listRequest(search: string, size: number, current: boolean): string {
+  return (
+    filesRequest(search, size) +
+    filterExtras(readFilters(search)) +
+    (current ? '&current=true' : '')
+  );
 }
 function documentFilterKey(search: string) {
   const params = new URLSearchParams(search);
@@ -400,6 +409,14 @@ function deadline(
     };
   return null;
 }
+/** Why a settled-looking document is still listed as current. */
+function missingStep(row: FileRow): string {
+  if (row.state !== 'final') return '';
+  if (row.kind === 'order_confirmation') return 'Rechnung fehlt';
+  return row.kind === 'offer' && row.offerStatus === 'accepted'
+    ? 'Bestätigung fehlt'
+    : '';
+}
 export function FilesPanel({
   active = true,
   revision = 0,
@@ -450,7 +467,8 @@ export function FilesPanel({
   // step re-reads exactly one source of truth.
   const search = useUrlSearch(),
     { page } = filesPage(search, pageSize),
-    criteria = activeFileCriteria(filters);
+    criteria = activeFileCriteria(filters),
+    current = documentsOnly && !showsAll(search);
   useEffect(() => {
     if (active && workRows && workFilters.current !== documentFilterKey(search))
       setWorkRows(null);
@@ -462,7 +480,13 @@ export function FilesPanel({
       // One extra row only decides whether a next page exists; it is never
       // counted as a total and never displayed.
       void loadReceivables(current);
-      const reply = await fetch(listRequest(window.location.search, pageSize));
+      const reply = await fetch(
+        listRequest(
+          window.location.search,
+          pageSize,
+          documentsOnly && !showsAll(window.location.search),
+        ),
+      );
       if (!reply.ok) throw Error('load');
       const parsed = validRows(await reply.json());
       if (!parsed) throw Error('shape');
@@ -702,6 +726,9 @@ export function FilesPanel({
         on: filters.payment === 'open' && filters.overdue === 'true',
       },
     ].filter((claim) => claim.count > 0);
+  }
+  function showAll(all: boolean) {
+    apply({ df_scope: all ? 'all' : '' });
   }
   function goToPage(next: number) {
     updateUrlSearch({ df_page: next > 0 ? String(next) : '' });
@@ -1083,7 +1110,7 @@ export function FilesPanel({
             csrfToken={csrfToken}
             active={active}
             search={search}
-            listUrl={listRequest(search, pageSize)}
+            listUrl={listRequest(search, pageSize, false)}
             onClose={() => {
               setWorkRows(null);
               void load();
@@ -1091,6 +1118,34 @@ export function FilesPanel({
           />
         )}
         <div className="files-results" hidden={!!workRows}>
+          {documentsOnly && (
+            <div className="files-scope">
+              <div
+                className="files-scope-choice"
+                role="group"
+                aria-label="Umfang"
+              >
+                {[['Aktuell', false] as const, ['Alle', true] as const].map(
+                  ([label, all]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      className="frame-chip"
+                      aria-pressed={all !== current}
+                      onClick={() => showAll(all)}
+                    >
+                      {label}
+                    </button>
+                  ),
+                )}
+              </div>
+              <p>
+                {current
+                  ? 'Alles, was noch auf einen Schritt wartet'
+                  : 'Alle Dokumente, auch erledigte'}
+              </p>
+            </div>
+          )}
           {receivables && (
             <div
               className="files-receivables"
@@ -1278,6 +1333,11 @@ export function FilesPanel({
                                   Teilweise bezahlt
                                 </span>
                               )}
+                              {current && missingStep(row) && (
+                                <span className="files-state" data-tone="todo">
+                                  {missingStep(row)}
+                                </span>
+                              )}
                               {row.mailSentAt && (
                                 <span className="files-state">Versendet</span>
                               )}
@@ -1359,16 +1419,33 @@ export function FilesPanel({
             </div>
           ) : (
             <div className="empty-state">
-              <p>{emptyText}</p>
-              {criteria > 0 ? (
+              <p>
+                {!current
+                  ? emptyText
+                  : criteria > 0
+                    ? 'Kein aktuelles Dokument passt zu diesen Filtern.'
+                    : 'Alles erledigt. Kein Dokument wartet auf den nächsten Schritt.'}
+              </p>
+              {current && (
                 <button
                   type="button"
                   className="secondary-action"
+                  onClick={() => showAll(true)}
+                >
+                  {criteria > 0
+                    ? 'In allen Dokumenten suchen'
+                    : 'Alle Dokumente zeigen'}
+                </button>
+              )}
+              {criteria > 0 && (
+                <button
+                  type="button"
+                  className={current ? 'tertiary-action' : 'secondary-action'}
                   onClick={reset}
                 >
-                  Alle Dokumente zeigen
+                  {current ? 'Filter zurücksetzen' : 'Alle Dokumente zeigen'}
                 </button>
-              ) : null}
+              )}
             </div>
           )}
           {(page > 0 || hasNext) && (

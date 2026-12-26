@@ -219,6 +219,8 @@ export type DocumentFilters = {
    * is the honest complement, so it also names the rows that can never be late.
    */
   overdue?: boolean;
+  /** DOC-CURRENT-01: only documents that still wait for something. */
+  current?: boolean;
   /**
    * BKP019.e: the derived payment state of a payable document. A row that is no
    * claim (draft, offer, confirmation, correction) is in no bucket at all.
@@ -236,19 +238,21 @@ export type DocumentFilters = {
 // or `yes` is refused instead of being coerced into a `true`.
 type DocumentListQuery = Omit<
   DocumentFilters,
-  'dueFrom' | 'dueTo' | 'overdue'
+  'dueFrom' | 'dueTo' | 'overdue' | 'current'
 > & {
+  current?: 'true';
   due_from?: string;
   due_to?: string;
   overdue?: 'true' | 'false';
 };
 function listFiltersOf(query: DocumentListQuery): DocumentFilters {
-  const { due_from, due_to, overdue, ...rest } = query;
+  const { due_from, due_to, overdue, current, ...rest } = query;
   return {
     ...rest,
     ...(due_from === undefined ? {} : { dueFrom: due_from }),
     ...(due_to === undefined ? {} : { dueTo: due_to }),
     ...(overdue === undefined ? {} : { overdue: overdue === 'true' }),
+    ...(current ? { current: true } : {}),
   };
 }
 // The business status of an offer is a second axis next to `state`: the content
@@ -406,6 +410,47 @@ const paidMinorSql = sql`(
    WHERE p.tenant_id = documents.tenant_id
      AND p.document_id = documents.id
      AND p.cancelled_at IS NULL
+)`;
+// DOC-CURRENT-01: what the overview shows first - every document that still
+// waits for a step of the operator or the customer:
+// - a draft; an offer without an answer while its event is still ahead;
+// - a yes without a confirmation or invoice, a confirmation without an invoice
+//   (an invoice written freely for the event settles both, never an offer
+//   that is still unanswered);
+// - an invoice or advance with money still open.
+// A replaced version, a cancelled or removed event and a correction ask for
+// nothing; a claim stays, whatever became of the event.
+const currentSql = (today: string) => sql`(
+  NOT EXISTS (
+    SELECT 1 FROM documents newer
+     WHERE newer.tenant_id = documents.tenant_id
+       AND newer.predecessor_document_id = documents.id
+       AND newer.state = 'final')
+  AND CASE
+    WHEN ${payableSql} THEN ${claimMinorSql} > ${paidMinorSql}
+    WHEN documents.kind = 'offer' OR (documents.kind = 'order_confirmation'
+                                      AND documents.state = 'final') THEN
+      documents.state <> 'withdrawn'
+      AND documents.offer_status IS DISTINCT FROM 'withdrawn'
+      AND NOT EXISTS (
+        SELECT 1 FROM events e
+         WHERE e.tenant_id = documents.tenant_id AND e.id = documents.event_id
+           AND (e.deleted_at IS NOT NULL OR e.status IN ('cancelled', 'unavailable')
+                OR (documents.kind = 'offer'
+                    AND documents.offer_status IS DISTINCT FROM 'accepted'
+                    AND e.event_date < ${today}::date)))
+      AND NOT EXISTS (
+        SELECT 1 FROM documents f
+         WHERE f.tenant_id = documents.tenant_id
+           AND f.state <> 'withdrawn'
+           AND ((f.source_document_id = documents.id
+                 AND f.kind IN ('order_confirmation', 'invoice'))
+                OR ((documents.kind = 'order_confirmation'
+                     OR documents.offer_status = 'accepted')
+                    AND f.source_document_id IS NULL AND f.kind = 'invoice'
+                    AND f.event_id = documents.event_id)))
+    ELSE documents.state = 'draft'
+  END
 )`;
 // Only a finalized invoice or advance is a claim; every other row answers NULL
 // to both derived axes instead of a made-up `false` or `0`.
@@ -2139,6 +2184,7 @@ export function documentRepository(
         filters.dueFrom === undefined &&
         filters.dueTo === undefined &&
         filters.overdue === undefined &&
+        !filters.current &&
         filters.payment === undefined
       )
         return db
@@ -2213,6 +2259,7 @@ export function documentRepository(
           : filters.overdue === false
             ? sql`NOT ${overdueSql(today)}`
             : undefined,
+        filters.current ? currentSql(today) : undefined,
       );
       // The offer projection adds the business status, the frozen deadline and
       // the derived expiry, and nothing else - no hashes, no artefact keys.
@@ -5123,6 +5170,7 @@ export function registerDocumentRoutes(
             due_from: { type: 'string', format: 'date' },
             due_to: { type: 'string', format: 'date' },
             overdue: { type: 'string', enum: ['true', 'false'] },
+            current: { type: 'string', enum: ['true'] },
             payment: { type: 'string', enum: [...paymentStates, 'open'] },
           },
         },

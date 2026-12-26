@@ -201,7 +201,13 @@ for (const theme of ['light', 'dark'] as const) {
       name: 'Dokumenttabelle',
     });
     // QW4: the two receivables shortcuts sit between the filter access and
-    // the table, in reading order.
+    // the table, in reading order; DOC-CURRENT-01 puts its switch first.
+    for (const name of ['Aktuell', 'Alle']) {
+      await page.keyboard.press('Tab');
+      await expect(
+        documents.getByRole('button', { name, exact: true }),
+      ).toBeFocused();
+    }
     await page.keyboard.press('Tab');
     await expect(
       documents.getByRole('button', { name: /^Offen / }),
@@ -222,6 +228,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(
       scrollRegion.getByRole('button', { name: /Weitere Aktionen/ }).first(),
     ).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Shift+Tab');

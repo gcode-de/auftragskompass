@@ -1246,6 +1246,28 @@ span.task-due {
   border-radius: 0.4rem;
 }
 
+.files-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+  margin-bottom: 1rem;
+}
+.files-scope-choice {
+  display: flex;
+  gap: 0.4rem;
+}
+.files-scope > p {
+  flex: 1 1 16rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.files-state[data-tone='todo'] {
+  background: var(--status-option-surface);
+  color: var(--status-option-ink);
+}
+
 .document-quick-dialog {
   width: min(100%, 26rem);
 }
