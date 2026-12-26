@@ -37,11 +37,11 @@ test('contact details disclosure expands on demand and cannot hide a dirty value
       contact={contact}
       csrfToken="synthetic"
       onConfirmed={vi.fn()}
-    />,
+    >
+      <p>Gespeicherte Werte</p>
+    </ContactInlineEditor>,
   );
-  const heading = screen.getByRole('heading', {
-    name: 'Kontaktdaten bearbeiten',
-  });
+  const heading = screen.getByRole('heading', { name: 'Kontaktdaten' });
   const toggle = screen.getByRole('button', {
     name: 'Kontaktdaten bearbeiten',
   });
@@ -50,8 +50,11 @@ test('contact details disclosure expands on demand and cannot hide a dirty value
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   expect(toggle.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
 
+  // DESIGN-108: read or edit, never both at once.
+  expect(screen.getByText('Gespeicherte Werte')).toBeTruthy();
   fireEvent.click(toggle);
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.queryByText('Gespeicherte Werte')).toBeNull();
   fireEvent.click(toggle);
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
 

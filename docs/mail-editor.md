@@ -318,6 +318,9 @@ die vorhandene Versandprüfung maßgeblich. Eingegangene, gesendete und
 unversandte Mails können in den Papierkorb verschoben und wiederhergestellt
 werden.
 
+`GET /api/v1/mail/messages` liefert je Mail eine kurze Textvorschau (`preview`,
+höchstens 160 Zeichen). `q` sucht in Personen, Betreff, Event und Text.
+
 Die Postfachliste verwendet `GET /api/v1/mail/messages` mit `folder`,
 `stateGroup` und `offset`. Website-Anfragen kommen über
 `GET /api/v1/website-inquiries?view=mail`. Entwürfe verwenden beim

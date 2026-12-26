@@ -973,7 +973,9 @@ test('the block management opens deliberately and keeps the existing overview re
   // The heading and the status line stay outside the disclosure, so the area
   // keeps its name and its error path without a click. DESIGN-99: a healthy
   // list offers no manual reload.
-  expect(within(region).getByText('Zeitweise Ressourcensperren')).toBeTruthy();
+  expect(
+    within(region).getByRole('heading', { name: 'Sperrzeiten' }),
+  ).toBeTruthy();
   expect(
     screen.queryByRole('button', { name: 'Sperren aktualisieren' }),
   ).toBeNull();
@@ -1418,4 +1420,56 @@ test('an incomplete period never queries the preview', async () => {
   expect(
     await screen.findByText(/Keine Überschneidungen am Zeitraum/),
   ).toBeTruthy();
+});
+
+// DESIGN-110: what is blocked now or soon needs no opened management.
+test('current and coming blocks stand in view, past and released ones do not', async () => {
+  const day = (offset: number) =>
+    new Date(Date.now() + offset * 86_400_000).toISOString();
+  const answer = (blocks: unknown[]) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ ...overview, blocks })),
+    );
+  answer([
+    {
+      ...block,
+      id: 'later',
+      reason: 'Later',
+      startsAt: day(9),
+      endsAt: day(10),
+    },
+    {
+      ...block,
+      id: 'now',
+      reason: 'Running',
+      startsAt: day(-1),
+      endsAt: day(1),
+    },
+    {
+      ...block,
+      id: 'over',
+      reason: 'Over',
+      startsAt: day(-9),
+      endsAt: day(-8),
+    },
+    {
+      ...block,
+      id: 'free',
+      reason: 'Released',
+      state: 'released',
+      startsAt: day(3),
+      endsAt: day(4),
+    },
+  ]);
+  render(<ResourceBlocks csrfToken="csrf" />);
+  const items = await screen.findAllByRole('listitem');
+  expect(items.map((item) => item.textContent)).toEqual([
+    expect.stringMatching(/^Fictional box · Einheit 1.*Running$/),
+    expect.stringMatching(/^Fictional box · Einheit 1.*Later$/),
+  ]);
+  cleanup();
+  answer([]);
+  render(<ResourceBlocks csrfToken="csrf" />);
+  expect(await screen.findByText('Zurzeit ist nichts gesperrt.')).toBeTruthy();
 });

@@ -267,7 +267,7 @@ test('resource rows keep their details readable and open as a whole in both them
 }) => {
   await page.goto('/');
   await page.evaluate(() => {
-    document.body.innerHTML = `<main class="workspace-page"><section><ul class="resource-list"><li class="resource-row"><span class="resource-summary"><a class="resource-name-link" href="#resource-fiktiv"><strong>Fiktive Ressource mit einem besonders langen Namen</strong></a><span class="sr-only"> – </span><span class="resource-meta">2 Stück – Fiktive Kategorie – Aktiv</span></span></li></ul></section></main>`;
+    document.body.innerHTML = `<main class="workspace-page"><section class="list-group"><ul class="resource-list"><li class="resource-row" data-kind="set" data-state="active"><span class="resource-cell-kind">Set</span><span class="resource-summary"><a class="resource-name-link" href="#resource-fiktiv"><strong>Fiktive Ressource mit einem besonders langen Namen</strong></a><span class="sr-only"> – </span><span class="resource-cell-quantity">2 Stück</span></span></li></ul></section></main>`;
   });
   for (const theme of ['light', 'dark']) {
     await page
@@ -278,12 +278,12 @@ test('resource rows keep their details readable and open as a whole in both them
       const values = await page.evaluate(() => {
         const row = document.querySelector('.resource-row')!;
         const name = row.querySelector('strong')!;
-        const meta = row.querySelector('.resource-meta')!;
+        const meta = row.querySelector('.resource-cell-quantity')!;
         const link = row.querySelector('a')!;
         const rowBox = row.getBoundingClientRect(),
           cover = getComputedStyle(link, '::after');
         return {
-          background: getComputedStyle(row).backgroundColor,
+          background: getComputedStyle(row.closest('section')!).backgroundColor,
           name: getComputedStyle(name).color,
           meta: getComputedStyle(meta).color,
           nameWeight: getComputedStyle(name).fontWeight,
@@ -291,7 +291,8 @@ test('resource rows keep their details readable and open as a whole in both them
           rowHeight: rowBox.height,
           // RES-REC-01: the name's overlay covers the whole row.
           coverPosition: cover.position,
-          coverInset: [cover.top, cover.right, cover.bottom, cover.left],
+          coverWidth: Number.parseFloat(cover.width) - rowBox.width,
+          coverHeight: Number.parseFloat(cover.height) - rowBox.height,
           overflow:
             document.documentElement.scrollWidth -
             document.documentElement.clientWidth,
@@ -308,7 +309,8 @@ test('resource rows keep their details readable and open as a whole in both them
       );
       expect(values.rowHeight).toBeGreaterThanOrEqual(44);
       expect(values.coverPosition).toBe('absolute');
-      expect(values.coverInset).toEqual(['0px', '0px', '0px', '0px']);
+      expect(values.coverWidth).toBeGreaterThanOrEqual(0);
+      expect(values.coverHeight).toBeGreaterThanOrEqual(-0.5);
       expect(values.overflow).toBeLessThanOrEqual(0);
       await page.screenshot({
         path: `tests/test-results/resource-hierarchy-${theme}-${width}.png`,
@@ -327,7 +329,7 @@ test('resource rows keep their details readable and open as a whole in both them
   ).toEqual(['solid', '2px']);
   // A click on the details, not the name, opens the record as well.
   // The overlay takes the pointer, so the click goes to the spot itself.
-  const meta = (await page.locator('.resource-meta').boundingBox())!;
+  const meta = (await page.locator('.resource-cell-quantity').boundingBox())!;
   await page.mouse.click(meta.x + meta.width / 2, meta.y + meta.height / 2);
   await expect(page).toHaveURL(/#resource-fiktiv$/);
 });
@@ -337,7 +339,7 @@ test('contact rows keep names and actions readable on narrow screens', async ({
 }) => {
   await page.goto('/');
   await page.evaluate(() => {
-    document.body.innerHTML = `<main class="workspace-page"><section><ul class="contact-list"><li><div class="contact-row"><a class="contact-name-link" href="#contact">Ein fiktiver Kontakt mit einem sehr langen Namen</a><span class="contact-cell-meta"><span>Fiktive Ansprechpartnerin</span></span><span class="contact-cell-mail"><a href="mailto:example@example.invalid">example@example.invalid</a></span><span class="contact-cell-phone"><a href="tel:123">0123 456789</a></span><span class="contact-cell-menu"><button class="icon-action tier-quiet-icon row-menu-toggle" aria-label="Weitere Aktionen">⋯</button></span></div></li></ul></section></main>`;
+    document.body.innerHTML = `<main class="workspace-page"><section><ul class="contact-list"><li><div class="contact-row"><span class="contact-avatar">EF</span><a class="contact-name-link" href="#contact">Ein fiktiver Kontakt mit einem sehr langen Namen</a><span class="contact-cell-meta"><span>Fiktive Ansprechpartnerin</span></span><span class="contact-cell-mail"><a href="mailto:example@example.invalid">example@example.invalid</a></span><span class="contact-cell-phone"><a href="tel:123">0123 456789</a></span><span class="contact-quick"><a class="icon-action tier-quiet-icon" href="mailto:example@example.invalid" aria-label="Mail schreiben">M</a></span><span class="contact-cell-menu"><button class="icon-action tier-quiet-icon row-menu-toggle" aria-label="Weitere Aktionen">⋯</button></span></div></li></ul></section></main>`;
   });
   for (const theme of ['light', 'dark']) {
     await page
@@ -349,13 +351,19 @@ test('contact rows keep names and actions readable on narrow screens', async ({
         const list = document.querySelector('.contact-list')!;
         const row = document.querySelector('.contact-row')!;
         const name = document.querySelector('.contact-name-link')!;
-        const mail = row.querySelector('a[href^="mailto:"]')!;
+        // DESIGN-108: narrow rows show the mail as an icon, wide ones as text.
+        const mail = Array.from(
+          row.querySelectorAll<HTMLElement>('a[href^="mailto:"]'),
+        ).find((link) => link.offsetParent)!;
+        const cover = getComputedStyle(name, '::after');
         return {
           marker: getComputedStyle(list).listStyleType,
           nameWeight: getComputedStyle(name).fontWeight,
           nameColor: getComputedStyle(name).color,
-          rowBackground: getComputedStyle(row).backgroundColor,
-          nameHeight: name.getBoundingClientRect().height,
+          rowBackground: getComputedStyle(row.closest('section')!)
+            .backgroundColor,
+          // The name's overlay is the row.
+          nameHeight: Number.parseFloat(cover.height),
           mailHeight: mail.getBoundingClientRect().height,
           overflow:
             document.documentElement.scrollWidth -
@@ -368,7 +376,7 @@ test('contact rows keep names and actions readable on narrow screens', async ({
         contrast(values.nameColor, values.rowBackground),
       ).toBeGreaterThanOrEqual(4.5);
       expect(values.nameHeight).toBeGreaterThanOrEqual(44);
-      expect(values.mailHeight).toBeGreaterThanOrEqual(44);
+      expect(values.mailHeight).toBeGreaterThanOrEqual(width < 1024 ? 44 : 28);
       expect(values.overflow).toBeLessThanOrEqual(0);
       await page.screenshot({
         path: `tests/test-results/contact-hierarchy-${theme}-${width}.png`,

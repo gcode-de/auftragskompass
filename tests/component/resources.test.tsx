@@ -98,11 +98,6 @@ test('the resource page starts with the compact toolbar and the list, without an
     ),
   );
   render(<ResourcePanel csrfToken="csrf" />);
-  expect(
-    screen.getByText(
-      'Ressourcen lassen sich Events zuweisen und auf Verfügbarkeit prüfen.',
-    ),
-  ).toBeTruthy();
   const resources = screen.getByRole('region', { name: 'Ressourcen' });
   await within(resources).findByText(
     summaryText('Synthetic box – 1 Stück – Fotobox – Aktiv'),
@@ -113,7 +108,8 @@ test('the resource page starts with the compact toolbar and the list, without an
     screen.queryByRole('button', { name: 'Ressource speichern' }),
   ).toBeNull();
   const search = screen.getByLabelText('Ressourcen suchen');
-  expect(search.closest('[aria-label="Ressourcenfilter"]')).toBeTruthy();
+  // DESIGN-110: search and categories stand in view beside the folded rest.
+  expect(search.closest('.resource-filter-column')).toBeTruthy();
   expect(
     screen
       .getByRole('button', { name: 'Ressource anlegen' })
@@ -123,17 +119,15 @@ test('the resource page starts with the compact toolbar and the list, without an
     screen.getByText('Synthetic box').closest('.resource-results'),
   ).toBeTruthy();
   expect(search.closest('form')).toBeNull();
-  expect(
-    search.closest('.resource-toolbar')!.nextElementSibling?.localName,
-  ).not.toBe('form');
   // RES-BKP-02: Bookitup's filter lists and the archive checkbox.
   expect(screen.getByRole('group', { name: 'Typ' })).toBeTruthy();
   expect(screen.getByRole('group', { name: /^Kategorie/ })).toBeTruthy();
   expect(screen.getByLabelText('Archivierte anzeigen')).toBeTruthy();
-  // DESIGN-92 (UX-Review Nr. 44): the create action carries its visible
-  // label because the empty state names it.
-  const create = screen.getByRole('button', { name: 'Ressource anlegen' });
-  expect(create.textContent).toBe('Ressource anlegen');
+  expect(
+    screen
+      .getByRole('button', { name: 'Ressource anlegen' })
+      .getAttribute('title'),
+  ).toBe('Ressource anlegen');
   expect(
     screen.queryByRole('button', { name: 'Ressourcen aktualisieren' }),
   ).toBeNull();
@@ -207,6 +201,9 @@ test('mobile filters disclose without losing selected criteria', async () => {
   });
   expect(screen.queryByText('Synthetic box')).toBeNull();
   expect(screen.getByText('Synthetic spare')).toBeTruthy();
+  // The search shows itself; the count names only what is folded away.
+  expect(toggle.getAttribute('aria-label')).toBe('Filter, aktive Kriterien: 0');
+  fireEvent.click(screen.getByLabelText('Archivierte anzeigen'));
   expect(toggle.getAttribute('aria-label')).toBe('Filter, aktive Kriterien: 1');
   fireEvent.click(toggle);
   expect(
@@ -235,8 +232,8 @@ test('resource filters preserve keyboard focus across viewport changes', async (
   await screen.findByText(
     summaryText('Synthetic box – 1 Stück – Fotobox – Aktiv'),
   );
-  const search = screen.getByLabelText('Ressourcen suchen');
-  search.focus();
+  const archived = screen.getByLabelText('Archivierte anzeigen');
+  archived.focus();
   act(() => {
     media.matches = false;
     listener();
@@ -245,13 +242,13 @@ test('resource filters preserve keyboard focus across viewport changes', async (
     name: 'Filter, aktive Kriterien: 0',
   });
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
-  expect(document.activeElement).toBe(search);
+  expect(document.activeElement).toBe(archived);
   toggle.focus();
   act(() => {
     media.matches = true;
     listener();
   });
-  await waitFor(() => expect(document.activeElement).toBe(search));
+  await waitFor(() => expect(document.activeElement).toBe(archived));
 });
 test('the plus action opens an accessible dialog with focus, focus trap, cancel and Escape return', async () => {
   vi.stubGlobal('fetch', listFetcher());
@@ -589,9 +586,9 @@ test('filters by name, code, category and state and keeps the filter state while
     within(categories)
       .getAllByRole('button')
       .map((button) => button.textContent),
-  ).toEqual(['Fotobox', 'Zubehör']);
+  ).toEqual(['Alle 2', 'Fotobox 1', 'Zubehör 1']);
   expect(
-    within(categories)
+    screen
       .getByRole('link', { name: 'Kategorien bearbeiten' })
       .getAttribute('href'),
   ).toBe('#settings-resources');
@@ -630,7 +627,7 @@ test('filters by name, code, category and state and keeps the filter state while
   expect(search.value).toBe('retired');
   expect(archived.checked).toBe(true);
   fireEvent.change(search, { target: { value: '' } });
-  const fotobox = within(categories).getByRole('button', { name: 'Fotobox' });
+  const fotobox = within(categories).getByRole('button', { name: /^Fotobox/ });
   fireEvent.click(fotobox);
   expect(fotobox.getAttribute('aria-pressed')).toBe('true');
   expect(
@@ -655,11 +652,10 @@ test('filters by name, code, category and state and keeps the filter state while
   const name = within(record).getByLabelText('Name');
   fireEvent.change(name, { target: { value: 'Synthetic retired renamed' } });
   fireEvent.blur(name);
-  await waitFor(() =>
-    expect(
-      screen.getByRole('navigation', { name: 'Ressourcen-Akte' }).textContent,
-    ).toContain('Synthetic retired renamed'),
-  );
+  await within(record).findByRole('heading', {
+    level: 2,
+    name: 'Synthetic retired renamed',
+  });
   closeRecord();
   expect(search.value).toBe('');
   expect(fotobox.getAttribute('aria-pressed')).toBe('true');
@@ -682,11 +678,15 @@ test('separates an empty inventory from a filter without matches and offers a re
   render(<ResourcePanel csrfToken="csrf" />);
   await screen.findByText(/Noch keine Ressourcen/);
   expect(screen.queryByText(/Keine Treffer/)).toBeNull();
-  // DESIGN-92: the empty state names „Ressource anlegen“ and the action it
-  // names is visibly labeled; no manual refresh sits in the healthy list.
+  // DESIGN-110: the empty inventory offers the first step itself; no manual
+  // refresh sits in the healthy list.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Erste Ressource anlegen' }),
+  );
   expect(
-    screen.getByRole('button', { name: 'Ressource anlegen' }).textContent,
-  ).toBe('Ressource anlegen');
+    screen.getByRole('dialog', { name: 'Ressource anlegen' }),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Ressource abbrechen' }));
   expect(
     screen.queryByRole('button', { name: 'Ressourcen aktualisieren' }),
   ).toBeNull();
@@ -803,7 +803,7 @@ test('the dialog chooses the type with its explanation and suggests the managed 
       within(screen.getByRole('group', { name: /^Kategorie/ }))
         .getAllByRole('button')
         .map((button) => button.textContent),
-    ).toEqual(['Fotobox', 'Hintergründe']),
+    ).toEqual(['Alle 1', 'Fotobox 1', 'Hintergründe']),
   );
   const dialog = await openCreate();
   const kind = within(dialog).getByLabelText('Typ') as HTMLSelectElement;
@@ -853,7 +853,7 @@ test('the dialog chooses the type with its explanation and suggests the managed 
     within(screen.getByRole('group', { name: /^Kategorie/ }))
       .getAllByRole('button')
       .map((button) => button.textContent),
-  ).toEqual(['Fotobox']);
+  ).toEqual(['Alle 1', 'Fotobox 1']);
   cleanup();
   categoriesAnswer = async () => {
     throw Error('offline');
@@ -863,4 +863,38 @@ test('the dialog chooses the type with its explanation and suggests the managed 
     summaryText('Synthetic box – 1 Stück – Fotobox – Aktiv'),
   );
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('one card per category names the next use, and narrowing leaves an open record', async () => {
+  vi.stubGlobal(
+    'fetch',
+    listFetcher([
+      {
+        ...row,
+        nextUse: {
+          eventId: 'event-one',
+          eventName: 'Fictional party',
+          date: '2031-07-12',
+          confirmed: false,
+        },
+      } as typeof row,
+      spare,
+    ]),
+  );
+  render(<ResourcePanel csrfToken="csrf" />);
+  const card = await screen.findByRole('region', { name: 'Fotobox' });
+  expect(within(card).getByRole('heading', { level: 3 }).textContent).toBe(
+    'Fotobox 1',
+  );
+  const next = within(card).getByRole('link', {
+    name: '12.07.2031 Fictional party',
+  });
+  expect(next.getAttribute('href')).toBe('#event-event-one');
+  expect(next.getAttribute('data-status')).toBe('option');
+  await openRecord('synthetic');
+  fireEvent.click(screen.getByRole('button', { name: 'Zubehör 1' }));
+  expect(screen.queryByRole('region', { name: 'Ressourcen-Akte' })).toBeNull();
+  expect(window.location.hash).toBe('#resources');
+  expect(screen.getByText('Synthetic spare')).toBeTruthy();
+  expect(screen.queryByText('Synthetic box')).toBeNull();
 });

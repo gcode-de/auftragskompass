@@ -241,7 +241,7 @@ test('search keeps distinct section headings and resources keep a valid outline'
   expect(
     screen.getByRole('heading', {
       level: 2,
-      name: 'Zeitweise Ressourcensperren',
+      name: 'Sperrzeiten',
     }),
   ).toBeTruthy();
   expect(screen.queryByRole('heading', { level: 3 })).toBeNull();

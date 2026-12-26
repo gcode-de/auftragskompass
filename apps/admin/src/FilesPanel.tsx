@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAutoRefresh } from './auto-refresh.js';
 import { documentStanding } from './document-standing.js';
+import { localDay } from './Tasks.js';
 import { isOpenClaim, ReceivablesWork } from './ReceivablesWork.js';
 import {
   eventTargetHref,
@@ -329,6 +330,40 @@ function dateText(day: string) {
   return `${date}.${month}.${year}`;
 }
 
+// DESIGN-109: the documents of one month form a card, like the events do.
+export function monthGroups<Row extends { issuedDate: string }>(rows: Row[]) {
+  const groups: { month: string; rows: Row[] }[] = [];
+  for (const row of rows) {
+    const month = row.issuedDate.slice(0, 7),
+      last = groups.at(-1);
+    if (last?.month === month) last.rows.push(row);
+    else groups.push({ month, rows: [row] });
+  }
+  return groups;
+}
+const monthName = new Intl.DateTimeFormat('de-DE', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const weekday = new Intl.DateTimeFormat('de-DE', {
+  weekday: 'short',
+  timeZone: 'UTC',
+});
+const utcDay = (day: string) => new Date(day + 'T00:00:00Z');
+// The ranges the books are asked for most often; any other day pair stays
+// possible below them.
+export function dateRanges(today: string): [string, string, string][] {
+  const [year, month] = today.split('-').map(Number) as [number, number];
+  const day = (y: number, m: number, d: number) =>
+    new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
+  return [
+    ['Dieser Monat', day(year, month - 1, 1), day(year, month, 0)],
+    ['Letzter Monat', day(year, month - 2, 1), day(year, month - 1, 0)],
+    ['Dieses Jahr', day(year, 0, 1), day(year, 11, 31)],
+  ];
+}
+
 // UI-BKP-05: Bookitup's deadline badge - grey while running, green once the
 // offer is accepted or the claim paid, red when it lapsed or is overdue.
 function deadline(
@@ -476,6 +511,37 @@ export function FilesPanel({
     // never touches the global search parameters.
     updateUrlSearch({ ...changes, df_page: '' }, undefined, dfKeys);
   }
+  function applyFilters(changes: Partial<FileFilters>) {
+    // Keep controlled inputs in step with keystrokes. The URL listener
+    // also updates filters, but that effect runs after React paints.
+    setFilters({ ...filters, ...changes });
+    apply(
+      Object.fromEntries(
+        (Object.keys(changes) as (keyof FileFilters)[]).map((field) => [
+          filterKeys[field],
+          changes[field]!,
+        ]),
+      ),
+    );
+  }
+  function claimViews(sums: Receivables) {
+    return [
+      {
+        label: 'Offen',
+        minor: sums.openMinor,
+        count: sums.count,
+        overdue: '',
+        on: filters.payment === 'open' && !filters.overdue,
+      },
+      {
+        label: 'Überfällig',
+        minor: sums.overdueMinor,
+        count: sums.overdueCount,
+        overdue: 'true',
+        on: filters.payment === 'open' && filters.overdue === 'true',
+      },
+    ].filter((claim) => claim.count > 0);
+  }
   function goToPage(next: number) {
     updateUrlSearch({ df_page: next > 0 ? String(next) : '' });
   }
@@ -516,21 +582,42 @@ export function FilesPanel({
     // not a draft just because the number is missing.
     return kind + ' · ' + stateLabels[row.state];
   }
+  // DESIGN-109: the search never waits behind the filter sheet; it applies
+  // with every keystroke at any width.
+  const searchField = (
+    <fieldset className="files-filter-group files-search">
+      <label>
+        Dokumente durchsuchen
+        <input
+          type="search"
+          aria-label="Dokumente durchsuchen"
+          placeholder="Nummer oder Kunde"
+          maxLength={100}
+          value={filters.q}
+          onChange={(event) => applyFilters({ q: event.target.value })}
+        />
+      </label>
+    </fieldset>
+  );
   // The same form in both frames, with opposite writing rules: the column
   // applies every choice immediately (the URL is its state), the sheet keeps one
   // draft until „Ergebnisse anzeigen“.
   function filterPanel(mobile: boolean) {
     const drafting = mobile && draft !== null,
       values = (drafting && draft) || filters;
-    function chooseOne(field: keyof FileFilters, value: string) {
-      if (drafting) setDraft({ ...values, [field]: value });
-      else {
-        // Keep controlled inputs in step with keystrokes. The URL listener
-        // also updates filters, but that effect runs after React paints.
-        setFilters({ ...filters, [field]: value });
-        apply({ [filterKeys[field]]: value });
-      }
+    function choose(changes: Partial<FileFilters>) {
+      if (drafting) setDraft({ ...values, ...changes });
+      else applyFilters(changes);
     }
+    function chooseOne(field: keyof FileFilters, value: string) {
+      choose({ [field]: value });
+    }
+    const ranges = dateRanges(localDay(new Date())),
+      ownRange =
+        Boolean(values.from || values.to) &&
+        !ranges.some(
+          ([, from, to]) => values.from === from && values.to === to,
+        );
     return (
       <form
         className="files-filter-form"
@@ -544,23 +631,7 @@ export function FilesPanel({
           closeFilters();
         }}
       >
-        <fieldset className="files-filter-group">
-          <label>
-            Dokumente durchsuchen
-            <input
-              type="search"
-              aria-label="Dokumente durchsuchen"
-              placeholder="Dokumente durchsuchen"
-              aria-describedby="files-search-hint"
-              maxLength={100}
-              value={values.q}
-              onChange={(event) => chooseOne('q', event.target.value)}
-            />
-          </label>
-          <small id="files-search-hint" className="muted">
-            Nummer, Kunde oder Betreff
-          </small>
-        </fieldset>
+        {!mobile && searchField}
         {/* UI-BKP-05: Bookitup's single choice as list rows, the chosen one
             tinted with its marker - the same rows as the event status. */}
         <fieldset className="files-filter-group files-kind-choices">
@@ -570,7 +641,7 @@ export function FilesPanel({
               key={value}
               ref={mobile && index === 0 ? firstField : undefined}
               type="button"
-              className="tertiary-action status-choice files-kind-choice"
+              className="frame-view"
               aria-pressed={values.kind === value}
               onClick={() => chooseOne('kind', value)}
             >
@@ -580,22 +651,43 @@ export function FilesPanel({
         </fieldset>
         <fieldset className="files-filter-group">
           <legend>Datumsbereich</legend>
-          <label>
-            Von
-            <input
-              type="date"
-              value={values.from}
-              onChange={(event) => chooseOne('from', event.target.value)}
-            />
-          </label>
-          <label>
-            Bis
-            <input
-              type="date"
-              value={values.to}
-              onChange={(event) => chooseOne('to', event.target.value)}
-            />
-          </label>
+          <div className="files-ranges">
+            {ranges.map(([label, from, to]) => {
+              const on = values.from === from && values.to === to;
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  className="frame-chip"
+                  aria-pressed={on}
+                  onClick={() =>
+                    choose(on ? { from: '', to: '' } : { from, to })
+                  }
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          <details className="files-own-range" open={ownRange || undefined}>
+            <summary>Eigener Zeitraum</summary>
+            <label>
+              Von
+              <input
+                type="date"
+                value={values.from}
+                onChange={(event) => chooseOne('from', event.target.value)}
+              />
+            </label>
+            <label>
+              Bis
+              <input
+                type="date"
+                value={values.to}
+                onChange={(event) => chooseOne('to', event.target.value)}
+              />
+            </label>
+          </details>
         </fieldset>
         {/* UI-BKP-05: the state as one segmented switch. */}
         <fieldset className="files-filter-group">
@@ -679,29 +771,21 @@ export function FilesPanel({
               </button>
             </>
           ) : null}
-          <button
-            type="button"
-            className="icon-action tier-quiet-icon"
-            aria-label="Filter zurücksetzen"
-            title="Filter zurücksetzen"
-            // In the sheet the reset clears the draft only; the applied filter
-            // changes when the operator completes the draft.
-            onClick={() => {
-              if (drafting) setDraft(emptyFilters);
-              else reset();
-            }}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              aria-hidden="true"
+          {/* A way back only while there is something to go back from. */}
+          {activeFileCriteria(values) > 0 && (
+            <button
+              type="button"
+              className="tertiary-action"
+              // In the sheet the reset clears the draft only; the applied
+              // filter changes when the operator completes the draft.
+              onClick={() => {
+                if (drafting) setDraft({ ...emptyFilters, q: values.q });
+                else reset();
+              }}
             >
-              <path d="M3 12a9 9 0 1 1 3 7M3 5v7h7" />
-            </svg>
-          </button>
+              Filter zurücksetzen
+            </button>
+          )}
         </div>
       </form>
     );
@@ -712,14 +796,10 @@ export function FilesPanel({
       className={
         documentsOnly ? 'files-panel documents-workspace' : 'files-panel'
       }
+      data-frame={documentsOnly ? '' : undefined}
       aria-label={documentsOnly ? 'Dokumente' : 'Dateien'}
     >
-      {documentsOnly ? (
-        <p className="files-subtitle">
-          Neue Angebote legst du im Event unter „Dateien“ an.{' '}
-          <a href="#events">Zur Eventübersicht</a>
-        </p>
-      ) : (
+      {!documentsOnly && (
         <p className="files-subtitle">
           Geschäftsdokumente aus Angeboten und Rechnungen. Hochgeladene Dateien
           stehen in der Dateibibliothek darunter.
@@ -731,6 +811,11 @@ export function FilesPanel({
             className="files-context files-filters"
             aria-label={documentsOnly ? 'Dokumentfilter' : 'Dateifilter'}
           >
+            {documentsOnly && (
+              <span className="context-title" aria-hidden="true">
+                Dokumente
+              </span>
+            )}
             {filterPanel(false)}
           </aside>
         ) : (
@@ -738,6 +823,7 @@ export function FilesPanel({
             {/* The narrow frame shows the list first; the whole filter set lives
                 behind this one access, with its applied criteria count. */}
             <div className="files-filter-access">
+              {searchField}
               <button
                 ref={trigger}
                 type="button"
@@ -845,44 +931,37 @@ export function FilesPanel({
         )}
         <div className="files-results" hidden={!!workRows}>
           {receivables && (
-            <div className="files-receivables">
+            <div
+              className="files-receivables"
+              role="group"
+              aria-label="Offene Posten"
+            >
               {receivables.count ? (
-                <p>
-                  <strong>Offene Posten:</strong> {receivables.count}{' '}
-                  {receivables.count === 1 ? 'Rechnung' : 'Rechnungen'} ·{' '}
-                  {exactMinorUnits(receivables.openMinor)} € offen
-                  {receivables.overdueCount > 0 && (
-                    <>
-                      {' · davon '}
-                      <strong className="document-overdue">
-                        {receivables.overdueCount} überfällig
-                      </strong>{' '}
-                      ({exactMinorUnits(receivables.overdueMinor)} €)
-                    </>
-                  )}
-                </p>
+                claimViews(receivables).map((claim) => (
+                  <button
+                    key={claim.label}
+                    type="button"
+                    className="files-claims"
+                    data-tone={claim.overdue ? 'late' : undefined}
+                    aria-pressed={claim.on}
+                    onClick={() =>
+                      applyFilters(
+                        claim.on
+                          ? { payment: '', overdue: '' }
+                          : { payment: 'open', overdue: claim.overdue },
+                      )
+                    }
+                  >
+                    <span>{claim.label}</span>{' '}
+                    <strong>{exactMinorUnits(claim.minor)} €</strong>{' '}
+                    <span>
+                      {claim.count}{' '}
+                      {claim.count === 1 ? 'Rechnung' : 'Rechnungen'}
+                    </span>
+                  </button>
+                ))
               ) : (
                 <p className="muted">Keine offenen Posten.</p>
-              )}
-              {receivables.count > 0 && (
-                <button
-                  type="button"
-                  className="tertiary-action"
-                  onClick={() => apply({ df_payment: 'open', df_overdue: '' })}
-                >
-                  Offene anzeigen
-                </button>
-              )}
-              {receivables.overdueCount > 0 && (
-                <button
-                  type="button"
-                  className="tertiary-action"
-                  onClick={() =>
-                    apply({ df_payment: 'open', df_overdue: 'true' })
-                  }
-                >
-                  Überfällige anzeigen
-                </button>
               )}
             </div>
           )}
@@ -893,7 +972,7 @@ export function FilesPanel({
             rows.some(isOpenClaim) && (
               <button
                 type="button"
-                className="secondary-action"
+                className="secondary-action files-work"
                 onClick={() => {
                   workFilters.current = documentFilterKey(search);
                   setWorkRows(rows.filter(isOpenClaim));
@@ -935,222 +1014,250 @@ export function FilesPanel({
               aria-label={documentsOnly ? 'Dokumenttabelle' : undefined}
               tabIndex={documentsOnly ? 0 : undefined}
             >
-              <table className="files-table">
+              <table className="documents-table">
                 <caption className="sr-only">
-                  Geschäftsdokumente mit Status, Art, Kunde, Datum, Betrag,
-                  Frist und Event
+                  Geschäftsdokumente je Monat mit Datum, Art, Kunde, Event,
+                  Status, Frist und Betrag
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">Status</th>
-                    <th scope="col">Dokument</th>
-                    <th scope="col">Kunde</th>
                     <th scope="col">Datum</th>
+                    <th scope="col">Dokument</th>
+                    <th scope="col">Kunde und Event</th>
+                    <th scope="col">Status und Frist</th>
                     <th scope="col">Betrag</th>
-                    <th scope="col">Frist</th>
-                    <th scope="col">Event</th>
-                    <th scope="col">
-                      <span className="sr-only">Aktionen</span>
-                    </th>
+                    <th scope="col">Aktionen</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {rows.map((row) => {
-                    const href = eventHref(row.eventId),
-                      due = deadline(row),
-                      standing = documentStanding(row),
-                      title = row.number ? (
-                        <>
-                          {kindLabels[row.kind]}{' '}
-                          <span className="files-number">{row.number}</span>
-                        </>
-                      ) : (
-                        rowName(row)
-                      );
-                    return (
-                      <tr key={row.id} id={'file-' + row.id}>
-                        <td>
-                          {/* DESIGN-102: what the document still needs leads;
-                              "Finalisiert" says nothing to act on. */}
-                          <span className="files-states">
-                            {standing && (
-                              <span
-                                className="files-state"
-                                data-tone={standing.tone}
-                              >
-                                {standing.label}
+                {monthGroups(rows).map((group) => (
+                  <tbody key={group.month} className="list-group">
+                    <tr className="files-month">
+                      <th scope="rowgroup" colSpan={6}>
+                        {monthName.format(utcDay(group.month + '-01'))}
+                      </th>
+                    </tr>
+                    {group.rows.map((row) => {
+                      const href = eventHref(row.eventId),
+                        due = deadline(row),
+                        standing = documentStanding(row),
+                        title = row.number ? (
+                          <>
+                            {kindLabels[row.kind]}{' '}
+                            <span className="files-number">{row.number}</span>
+                          </>
+                        ) : (
+                          rowName(row)
+                        );
+                      return (
+                        <tr key={row.id} id={'file-' + row.id}>
+                          <td className="files-day">
+                            <time dateTime={row.issuedDate}>
+                              <span className="sr-only">
+                                {dateText(row.issuedDate)}
                               </span>
-                            )}
-                            {row.paymentState === 'partial' && (
-                              <span className="files-state">
-                                Teilweise bezahlt
+                              <span aria-hidden="true">
+                                {row.issuedDate.slice(8)}
                               </span>
-                            )}
-                            {row.mailSentAt && (
-                              <span className="files-state">Versendet</span>
-                            )}
-                            {!standing && !row.mailSentAt && (
-                              <span className="muted">—</span>
-                            )}
-                          </span>
-                        </td>
-                        {/* UI-BKP-10: like Bookitup the document opens in
+                              <span aria-hidden="true">
+                                {weekday.format(utcDay(row.issuedDate))}
+                              </span>
+                            </time>
+                          </td>
+                          {/* UI-BKP-10: like Bookitup the document opens in
                             its event's "Dateien" - a draft in its editor. */}
-                        <th scope="row">
-                          {href ? (
-                            <a
-                              className="files-document-link"
-                              href={eventTargetHref(
-                                search,
-                                row.eventId!,
-                                row.id,
-                              )}
-                            >
-                              {title}
-                            </a>
-                          ) : (
-                            title
-                          )}
-                        </th>
-                        <td>
-                          {row.contactName ?? <span className="muted">—</span>}
-                        </td>
-                        <td>
-                          <time dateTime={row.issuedDate}>
-                            {dateText(row.issuedDate)}
-                          </time>
-                        </td>
-                        <td className="numeric">
-                          {exactMinorUnits(row.grossMinor)} €
-                        </td>
-                        {/* BKP019.e: the frozen due day, never a guessed one. */}
-                        <td>
-                          {due ? (
-                            <span className="files-due" data-tone={due.tone}>
-                              {due.text}{' '}
-                              <time dateTime={due.day}>
-                                {dateText(due.day)}
-                              </time>
-                            </span>
-                          ) : (
-                            <span className="muted">Keine Frist</span>
-                          )}
-                        </td>
-                        <td className="files-event-cell">
-                          {href ? (
-                            <a
-                              className="files-event-pill"
-                              data-status={row.eventStatus ?? undefined}
-                              href={href}
-                            >
-                              {[
-                                row.eventTypeName,
-                                row.eventName ?? 'Event öffnen',
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </a>
-                          ) : (
-                            <span className="muted">Kein Event</span>
-                          )}
-                        </td>
-                        {/* UI-BKP-05: the row actions behind Bookitup's ⋯ menu,
-                            a native popover in the top layer so the scrolling
-                            table shell never clips it; anchored to its toggle. */}
-                        <td className="files-menu-cell">
-                          <button
-                            type="button"
-                            className="icon-action tier-quiet-icon row-menu-toggle"
-                            popoverTarget={'file-menu-' + row.id}
-                            aria-label={'Weitere Aktionen: ' + rowName(row)}
-                            title="Weitere Aktionen"
-                          >
-                            <svg
-                              aria-hidden="true"
-                              viewBox="0 0 24 24"
-                              width="18"
-                              height="18"
-                              fill="currentColor"
-                            >
-                              <circle cx="5" cy="12" r="1.7" />
-                              <circle cx="12" cy="12" r="1.7" />
-                              <circle cx="19" cy="12" r="1.7" />
-                            </svg>
-                          </button>
-                          <div
-                            id={'file-menu-' + row.id}
-                            popover="auto"
-                            className="files-row-menu"
-                          >
-                            {row.pdfAvailable ? (
+                          <th scope="row">
+                            {href ? (
                               <a
-                                href={'/api/v1/documents/' + row.id + '/pdf'}
-                                target="_blank"
-                                rel="noreferrer"
-                                aria-label={rowName(row) + ' als PDF öffnen'}
+                                className="files-document-link"
+                                href={eventTargetHref(
+                                  search,
+                                  row.eventId!,
+                                  row.id,
+                                )}
                               >
-                                PDF öffnen
+                                {title}
                               </a>
                             ) : (
-                              <span className="muted">
-                                {row.state === 'draft'
-                                  ? 'Als Entwurf im Event'
-                                  : 'Keine PDF'}
+                              title
+                            )}
+                          </th>
+                          <td className="files-subject">
+                            {row.contactName && <span>{row.contactName}</span>}
+                            {href ? (
+                              <a
+                                className="files-event-pill"
+                                data-status={row.eventStatus ?? undefined}
+                                href={href}
+                              >
+                                {[
+                                  row.eventTypeName,
+                                  row.eventName ?? 'Event öffnen',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </a>
+                            ) : (
+                              <span className="muted">Kein Event</span>
+                            )}
+                          </td>
+                          <td className="files-status">
+                            {/* DESIGN-102: what the document still needs leads;
+                              "Finalisiert" says nothing to act on. */}
+                            <span className="files-states">
+                              {standing && (
+                                <span
+                                  className="files-state"
+                                  data-tone={standing.tone}
+                                >
+                                  {standing.label}
+                                </span>
+                              )}
+                              {row.paymentState === 'partial' && (
+                                <span className="files-state">
+                                  Teilweise bezahlt
+                                </span>
+                              )}
+                              {row.mailSentAt && (
+                                <span className="files-state">Versendet</span>
+                              )}
+                            </span>
+                            {/* BKP019.e: the frozen due day, never a guessed one. */}
+                            {due && (
+                              <span className="files-due" data-tone={due.tone}>
+                                {due.text}{' '}
+                                <time dateTime={due.day}>
+                                  {dateText(due.day)}
+                                </time>
                               </span>
                             )}
-                            {href && <a href={href}>Im Event öffnen</a>}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
+                          </td>
+                          <td className="numeric">
+                            <span>{exactMinorUnits(row.grossMinor)} €</span>
+                            {/* What is left, once a part of it arrived. */}
+                            {row.paymentState === 'partial' &&
+                              row.openMinor !== null && (
+                                <small>
+                                  {exactMinorUnits(row.openMinor)} € offen
+                                </small>
+                              )}
+                          </td>
+                          {/* UI-BKP-05: the row actions behind Bookitup's ⋯ menu,
+                            a native popover in the top layer so the scrolling
+                            table shell never clips it; anchored to its toggle. */}
+                          <td className="files-menu-cell">
+                            <button
+                              type="button"
+                              className="icon-action tier-quiet-icon row-menu-toggle"
+                              popoverTarget={'file-menu-' + row.id}
+                              aria-label={'Weitere Aktionen: ' + rowName(row)}
+                              title="Weitere Aktionen"
+                            >
+                              <svg
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                width="18"
+                                height="18"
+                                fill="currentColor"
+                              >
+                                <circle cx="5" cy="12" r="1.7" />
+                                <circle cx="12" cy="12" r="1.7" />
+                                <circle cx="19" cy="12" r="1.7" />
+                              </svg>
+                            </button>
+                            <div
+                              id={'file-menu-' + row.id}
+                              popover="auto"
+                              className="files-row-menu"
+                            >
+                              {row.pdfAvailable ? (
+                                <a
+                                  href={'/api/v1/documents/' + row.id + '/pdf'}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  aria-label={rowName(row) + ' als PDF öffnen'}
+                                >
+                                  PDF öffnen
+                                </a>
+                              ) : (
+                                <span className="muted">
+                                  {row.state === 'draft'
+                                    ? 'Als Entwurf im Event'
+                                    : 'Keine PDF'}
+                                </span>
+                              )}
+                              {href && <a href={href}>Im Event öffnen</a>}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                ))}
               </table>
             </div>
           ) : (
-            <p>{emptyText}</p>
+            <div className="empty-state">
+              <p>{emptyText}</p>
+              {criteria > 0 ? (
+                <button
+                  type="button"
+                  className="secondary-action"
+                  onClick={reset}
+                >
+                  Alle Dokumente zeigen
+                </button>
+              ) : null}
+            </div>
           )}
-          <div className="files-pager">
-            <button
-              type="button"
-              className="icon-action tier-quiet-icon"
-              aria-label="Vorherige Seite"
-              title="Vorherige Seite"
-              disabled={page === 0 || loading}
-              onClick={() => goToPage(page - 1)}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                aria-hidden="true"
+          {(page > 0 || hasNext) && (
+            <div className="files-pager">
+              <button
+                type="button"
+                className="icon-action tier-quiet-icon"
+                aria-label="Vorherige Seite"
+                title="Vorherige Seite"
+                disabled={page === 0 || loading}
+                onClick={() => goToPage(page - 1)}
               >
-                <path d="M14 6l-6 6 6 6" />
-              </svg>
-            </button>
-            <span aria-live="polite">Seite {page + 1}</span>
-            <button
-              type="button"
-              className="icon-action tier-quiet-icon"
-              aria-label="Nächste Seite"
-              title="Nächste Seite"
-              disabled={!hasNext || loading}
-              onClick={() => goToPage(page + 1)}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                aria-hidden="true"
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M14 6l-6 6 6 6" />
+                </svg>
+              </button>
+              <span aria-live="polite">Seite {page + 1}</span>
+              <button
+                type="button"
+                className="icon-action tier-quiet-icon"
+                aria-label="Nächste Seite"
+                title="Nächste Seite"
+                disabled={!hasNext || loading}
+                onClick={() => goToPage(page + 1)}
               >
-                <path d="M10 6l6 6-6 6" />
-              </svg>
-            </button>
-          </div>
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M10 6l6 6-6 6" />
+                </svg>
+              </button>
+            </div>
+          )}
+          {documentsOnly && (
+            <p className="files-subtitle">
+              Neue Angebote legst du im Event unter „Dateien“ an.{' '}
+              <a href="#events">Zur Eventübersicht</a>
+            </p>
+          )}
         </div>
       </div>
     </section>

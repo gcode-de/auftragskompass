@@ -74,6 +74,7 @@ test('contact field Escape cancels and blur saves normalized values', async ({
     name: 'Kontaktdaten direkt bearbeiten',
   });
   const email = editor.getByLabel('E-Mail-Adresse');
+  await editor.getByRole('button', { name: 'Kontaktdaten bearbeiten' }).click();
   await email.fill('discard@example.invalid');
   await email.press('Escape');
   await expect(email).toHaveValue('');
@@ -82,14 +83,16 @@ test('contact field Escape cancels and blur saves normalized values', async ({
   await email.press('Tab');
   await expect.poll(() => writes).toBe(1);
   await expect(email).toHaveValue('fictional@example.invalid');
-  await expect(
-    page.getByRole('link', { name: 'fictional@example.invalid' }),
-  ).toBeVisible();
   const related = page.getByRole('link', { name: 'Fiktive Feier' });
   const toggle = editor.getByRole('button', {
     name: 'Kontaktdaten bearbeiten',
   });
   await expect(related).toBeVisible();
+  // DESIGN-108: the stored values return as soon as the fields are closed.
+  await toggle.click();
+  await expect(
+    page.getByRole('link', { name: 'fictional@example.invalid', exact: true }),
+  ).toBeVisible();
   for (const width of [390, 320, 1280]) {
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.setViewportSize({ width, height: 900 });
@@ -100,15 +103,10 @@ test('contact field Escape cancels and blur saves normalized values', async ({
       path: test.info().outputPath(`contact-inline-${width}.png`),
       fullPage: true,
     });
-    if (width === 1280) {
-      await expect(toggle).toBeHidden();
-      await expect(email).toBeVisible();
-      continue;
-    }
     expect((await related.boundingBox())!.y).toBeLessThan(800);
     for (const link of [
-      page.locator('.contact-record a[href^="mailto:"]'),
-      page.locator('.contact-record a[href^="tel:"]'),
+      page.locator('.contact-record-reach a[href^="mailto:"]'),
+      page.locator('.contact-record-reach a[href^="tel:"]'),
     ]) {
       expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
@@ -126,6 +124,7 @@ test('contact field Escape cancels and blur saves normalized values', async ({
     await expect(email).toBeHidden();
     expect(writes).toBe(1);
   }
+  await toggle.click();
   await email.fill('invalid');
   page.once('dialog', (dialog) => dialog.dismiss());
   await page
@@ -185,14 +184,26 @@ test('contact directory exposes both numbers and clears a search', async ({
   await expect(list.getByRole('listitem')).toHaveCount(3);
   await page.screenshot({ path: 'tests/test-results/contact-directory.png' });
   const first = list.getByRole('listitem').first();
-  const calls = first.locator('a[href^="tel:"]');
-  await expect(calls).toHaveCount(2);
-  await expect(list.locator('a[href="tel:+490002002"]')).toHaveCount(1);
-  await expect(first.getByText('+49 000 2000', { exact: true })).toBeVisible();
+  // DESIGN-108: narrow rows dial with one icon, wide rows show both numbers.
+  const quick = first.getByRole('link', { name: 'Anrufen: Fiktive Festhalle' });
+  const number = first.getByText('+49 000 2000', { exact: true });
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
-    for (const action of await calls.all())
-      expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    if (width < 1024) {
+      const box = (await quick.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      await expect(number).toBeHidden();
+    } else {
+      await expect(quick).toBeHidden();
+      await expect(number).toBeVisible();
+      await expect(
+        first.getByText('+49 000 100', { exact: true }),
+      ).toBeVisible();
+      // One number stored twice in two spellings is offered once.
+      await expect(
+        list.locator('.contact-cell-phone a[href="tel:+490002002"]'),
+      ).toHaveCount(1);
+    }
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);

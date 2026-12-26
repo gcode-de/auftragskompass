@@ -13,6 +13,7 @@ import {
   type TaskAction,
 } from './TaskActions.js';
 import { updateUrlSearch } from './url-state.js';
+import { Snackbar } from './Snackbar.js';
 import { WorkflowApply } from './Workflows.js';
 import {
   menuPanelProps,
@@ -86,6 +87,17 @@ export type TaskItem = {
 type StatusFilter = Status | 'all';
 type DueFilter = 'all' | 'overdue' | 'today' | 'week';
 type Sort = 'due' | 'event' | 'title';
+// DESIGN-107: one choice instead of two selects - what is open, by when it is
+// due, and the two closed piles.
+type View = 'open' | 'overdue' | 'today' | 'week' | 'done' | 'dismissed';
+const views: readonly [View, string][] = [
+  ['open', 'Alle offenen'],
+  ['overdue', 'Überfällig'],
+  ['today', 'Heute'],
+  ['week', 'Nächste 7 Tage'],
+  ['done', 'Erledigt'],
+  ['dismissed', 'Verworfen'],
+];
 
 export function localDay(date: Date) {
   const pad = (value: number) => String(value).padStart(2, '0');
@@ -108,6 +120,20 @@ export function nextTaskDay(today: string, working: boolean) {
     date.setUTCDate(date.getUTCDate() + 1);
   } while (working && (date.getUTCDay() === 0 || date.getUTCDay() === 6));
   return date.toISOString().slice(0, 10);
+}
+function weekLater(today: string) {
+  const date = new Date(today + 'T00:00:00Z');
+  date.setUTCDate(date.getUTCDate() + 7);
+  return date.toISOString().slice(0, 10);
+}
+// The dates an operator means most often, for the form and for moving a task.
+function quickDays(today: string): [string, string][] {
+  return [
+    ['Heute', today],
+    ['Morgen', nextTaskDay(today, false)],
+    ['Nächster Werktag', nextTaskDay(today, true)],
+    ['In einer Woche', weekLater(today)],
+  ];
 }
 function fullTaskDay(date: string) {
   return new Intl.DateTimeFormat('de-DE', {
@@ -178,17 +204,13 @@ export function arrange(
 ) {
   const q = filter.q.trim().toLocaleLowerCase('de');
   const kept = items.filter((item) => {
-    const days = dayDifference(today, item.dueDate);
     return (
       (!q ||
         [item.title, item.description, item.eventName ?? '']
           .join(' ')
           .toLocaleLowerCase('de')
           .includes(q)) &&
-      (filter.due === 'all' ||
-        (filter.due === 'overdue' && days < 0) ||
-        (filter.due === 'today' && days === 0) ||
-        (filter.due === 'week' && days >= 0 && days <= 7)) &&
+      inDue(item, filter.due, today) &&
       (filter.origin === 'all' ||
         (filter.origin === 'automatic' && item.automatic) ||
         (filter.origin === 'workflow' && !!item.workflowName) ||
@@ -208,6 +230,15 @@ export function arrange(
           : 0;
     return order || due(a).localeCompare(due(b)) || a.key.localeCompare(b.key);
   });
+}
+function inDue(item: TaskItem, due: DueFilter, today: string) {
+  const days = dayDifference(today, item.dueDate);
+  return (
+    due === 'all' ||
+    (due === 'overdue' && days < 0) ||
+    (due === 'today' && days === 0) ||
+    (due === 'week' && days >= 0 && days <= 7)
+  );
 }
 function groupOf(item: TaskItem, today: string) {
   const days = dayDifference(today, item.dueDate);
@@ -270,6 +301,8 @@ export function TaskBoard({
   const [dateUndo, setDateUndo] = useState<{ task: Task; date: string } | null>(
     null,
   );
+  // The last read open tasks: they count the views, whichever is shown.
+  const [openItems, setOpenItems] = useState<TaskItem[]>([]);
   const [items, setItems] = useState<TaskItem[] | null>(null),
     [status, setStatus] = useState<StatusFilter>('open'),
     [q, setQ] = useState(''),
@@ -292,7 +325,8 @@ export function TaskBoard({
       source: null,
       sourceLabel: '',
     }),
-    [formError, setFormError] = useState('');
+    [formError, setFormError] = useState(''),
+    [moreOpen, setMoreOpen] = useState(false);
   const sequence = useRef(0),
     addButton = useRef<HTMLButtonElement>(null),
     titleField = useRef<HTMLInputElement>(null),
@@ -371,13 +405,16 @@ export function TaskBoard({
       if (current !== sequence.current) return;
       const zone = replies[0]!.headers.get('x-tenant-time-zone');
       if (zone) setTimeZone(zone);
-      setItems([
+      const next = [
         ...tasks.map(fromTask),
         ...reminders
           .flat()
           .filter((reminder) => !eventId || reminder.eventId === eventId)
           .map(fromReminder),
-      ]);
+      ];
+      setItems(next);
+      if (states.includes('open'))
+        setOpenItems(next.filter((item) => item.status === 'open'));
       setLoadError(false);
     } catch {
       if (current === sequence.current) setLoadError(true);
@@ -553,6 +590,10 @@ export function TaskBoard({
     setMoving(null);
     setEditing(item);
     setFormError('');
+    setMoreOpen(
+      item !== 'new' &&
+        !!(item.description || item.dueTime || item.task?.action),
+    );
     setDraft(
       item === 'new'
         ? prefill
@@ -609,6 +650,7 @@ export function TaskBoard({
     }
     const problem = actionProblem(draft.action);
     if (problem) {
+      setMoreOpen(true);
       setFormError(problem);
       return;
     }
@@ -674,14 +716,39 @@ export function TaskBoard({
     ),
   ].sort((a, b) => a.localeCompare(b, 'de'));
   const activeFilterCount =
-    Number(status !== 'open') +
-    Number(due !== 'all') +
-    Number(origin !== 'all') +
-    Number(type !== '') +
-    Number(sort !== 'due');
+    Number(origin !== 'all') + Number(type !== '') + Number(sort !== 'due');
   const shown = items
     ? arrange(items, today, { q, due, origin, type }, eventId ? 'due' : sort)
     : [];
+  // What was closed last is looked for first.
+  if (!eventId && status !== 'open' && sort === 'due') shown.reverse();
+  const view: View =
+    status === 'open' ? (due === 'all' ? 'open' : due) : (status as View);
+  function show(next: View) {
+    setStatus(next === 'done' || next === 'dismissed' ? next : 'open');
+    setDue(
+      next === 'overdue' || next === 'today' || next === 'week' ? next : 'all',
+    );
+  }
+  function viewCount(value: View) {
+    return value === 'done' || value === 'dismissed'
+      ? 0
+      : openItems.filter((item) =>
+          inDue(item, value === 'open' ? 'all' : value, today),
+        ).length;
+  }
+  // The next row takes the focus when a closed one leaves the list.
+  function toggleDone(item: TaskItem) {
+    const next =
+      shown[shown.indexOf(item) + 1] ?? shown[shown.indexOf(item) - 1];
+    void setItemStatus(item, item.status === 'done' ? 'open' : 'done').then(
+      () =>
+        requestAnimationFrame(() => {
+          if (document.activeElement !== document.body) return;
+          document.getElementById(id + 'check-' + (next?.key ?? ''))?.focus();
+        }),
+    );
+  }
   const grouped = status === 'open' && (eventId || sort === 'due');
   const statusLabel = useStatusLabel(
     shown.some((item) => item.task?.action?.kind === 'status'),
@@ -702,7 +769,7 @@ export function TaskBoard({
     change: (value: string) => void,
     options: [string, string][],
   ) => (
-    <div>
+    <div className="task-filter-select">
       <label htmlFor={id + key}>{label}</label>
       <select
         id={id + key}
@@ -766,9 +833,153 @@ export function TaskBoard({
     );
   }
 
+  const editingAbove =
+    editing === 'new' ||
+    (editing !== null && !shown.some((item) => item.key === editing.key));
+  const form = editing !== null && (
+    <form
+      className="task-form"
+      onSubmit={(event) => void submit(event)}
+      noValidate
+    >
+      <fieldset disabled={busy}>
+        <legend>
+          {editing === 'new' ? 'Neue Aufgabe' : 'Aufgabe bearbeiten'}
+        </legend>
+        <div className="task-form-title">
+          <label htmlFor={id + 'title'}>Titel</label>
+          <input
+            ref={titleField}
+            id={id + 'title'}
+            required
+            maxLength={200}
+            aria-invalid={formError === 'Gib einen Titel ein.' || undefined}
+            value={draft.title}
+            onChange={(event) =>
+              setDraft({ ...draft, title: event.target.value })
+            }
+          />
+        </div>
+        {draft.source && (
+          // DESIGN-58: the form names where the task came from; the text
+          // of the note or message itself is never copied in.
+          <p className="task-form-hint">
+            Quelle:{' '}
+            {draft.sourceLabel ||
+              (draft.source.kind === 'note'
+                ? 'Notiz dieser Akte'
+                : 'Nachricht im Postfach')}
+          </p>
+        )}
+        <div>
+          <label htmlFor={id + 'date'}>Fällig am</label>
+          <input
+            id={id + 'date'}
+            type="date"
+            required
+            value={draft.dueDate}
+            onChange={(event) =>
+              setDraft({ ...draft, dueDate: event.target.value })
+            }
+          />
+        </div>
+        <div
+          className="task-quick-days"
+          role="group"
+          aria-label="Fälligkeit schnell wählen"
+        >
+          {quickDays(today).map(([label, value]) => (
+            <button
+              key={label}
+              type="button"
+              className="frame-chip"
+              aria-pressed={draft.dueDate === value}
+              onClick={() => setDraft({ ...draft, dueDate: value })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <details
+          className="task-form-more"
+          open={moreOpen}
+          onToggle={(event) => setMoreOpen(event.currentTarget.open)}
+        >
+          <summary>Beschreibung, Uhrzeit und Aktion</summary>
+          <div className="task-form-more-fields">
+            <div className="task-form-description">
+              <label htmlFor={id + 'description'}>
+                Beschreibung (optional)
+              </label>
+              <textarea
+                id={id + 'description'}
+                rows={2}
+                maxLength={4000}
+                value={draft.description}
+                onChange={(event) =>
+                  setDraft({ ...draft, description: event.target.value })
+                }
+              />
+            </div>
+            <div>
+              <label htmlFor={id + 'time'}>Uhrzeit (optional)</label>
+              <input
+                id={id + 'time'}
+                type="time"
+                value={draft.dueTime}
+                onChange={(event) =>
+                  setDraft({ ...draft, dueTime: event.target.value })
+                }
+              />
+            </div>
+            <TaskActionFields
+              id={id + 'action-'}
+              value={draft.action}
+              onChange={(action) => setDraft({ ...draft, action })}
+              eventBound={
+                !!eventId || (editing !== 'new' && !!editing?.eventId)
+              }
+              invalid={formError !== '' && !!actionProblem(draft.action)}
+            />
+          </div>
+        </details>
+        {editing !== 'new' &&
+          editing?.task?.workflowName &&
+          !editing.task.pinned && (
+            <p className="task-form-hint">
+              Ein geändertes Datum bleibt fest und wandert nicht mehr mit dem
+              Event.
+            </p>
+          )}
+        {!eventId && editing === 'new' && (
+          <p className="task-form-hint">
+            Aufgaben zu einem Event legst du im Event unter „Aufgaben“ an. Dort
+            stehen auch Mail, Dokument, Status und Anruf als Aktion bereit.
+          </p>
+        )}
+        <p className="task-form-error" role="alert">
+          {formError}
+        </p>
+        <div className="task-form-actions">
+          <button className="primary-action">
+            {editing === 'new' ? 'Aufgabe anlegen' : 'Speichern'}
+          </button>
+          <button type="button" className="tertiary-action" onClick={closeForm}>
+            Abbrechen
+          </button>
+        </div>
+      </fieldset>
+    </form>
+  );
+
   return (
-    <div className="task-board">
+    <div className="task-board" data-frame={eventId ? undefined : ''}>
       <div className="task-board-head">
+        {!eventId && (
+          <span className="context-title" aria-hidden="true">
+            Aufgaben
+          </span>
+        )}
         {eventId ? (
           <label className="task-show-closed">
             <input
@@ -786,7 +997,7 @@ export function TaskBoard({
             role="group"
             aria-label="Aufgaben filtern"
           >
-            <div>
+            <div className="task-search">
               <label htmlFor={id + 'q'}>Suche</label>
               <input
                 id={id + 'q'}
@@ -816,30 +1027,6 @@ export function TaskBoard({
               </svg>
               Filter{activeFilterCount > 0 ? ` ${activeFilterCount}` : ''}
             </button>
-            {select(
-              'status',
-              'Status',
-              status,
-              (value) => setStatus(value as StatusFilter),
-              [
-                ['open', 'Offen'],
-                ['done', 'Erledigt'],
-                ['dismissed', 'Verworfen'],
-                ['all', 'Alle'],
-              ],
-            )}
-            {select(
-              'due',
-              'Fällig',
-              due,
-              (value) => setDue(value as DueFilter),
-              [
-                ['all', 'Alle'],
-                ['overdue', 'Überfällig'],
-                ['today', 'Heute'],
-                ['week', 'Nächste 7 Tage'],
-              ],
-            )}
             {select('origin', 'Herkunft', origin, setOrigin, [
               ['all', 'Alle'],
               ['manual', 'Von Hand'],
@@ -876,516 +1063,449 @@ export function TaskBoard({
             }}
           />
         )}
-        {editing !== 'new' && (
+        {!eventId && (
+          <div className="frame-views" role="group" aria-label="Ansicht">
+            {views.map(([value, label]) => {
+              const count = viewCount(value);
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  className="frame-view"
+                  data-tone={value === 'overdue' && count ? 'late' : undefined}
+                  aria-pressed={view === value}
+                  onClick={() => show(value)}
+                >
+                  {label}
+                  {count > 0 && (
+                    <>
+                      {' '}
+                      <span className="frame-count">{count}</span>
+                    </>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {(!eventId || editing !== 'new') && (
           <button
             ref={addButton}
             type="button"
-            className="secondary-action"
+            className={
+              eventId
+                ? 'secondary-action'
+                : 'icon-action tier-primary-icon task-add'
+            }
+            aria-label={eventId ? undefined : 'Aufgabe hinzufügen'}
+            title={eventId ? undefined : 'Aufgabe hinzufügen'}
             disabled={busy || editing !== null}
             onClick={() => openForm('new')}
           >
-            Aufgabe hinzufügen
+            {eventId ? (
+              'Aufgabe hinzufügen'
+            ) : (
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            )}
           </button>
         )}
       </div>
-      {editing !== null && (
-        <form
-          className="task-form"
-          onSubmit={(event) => void submit(event)}
-          noValidate
-        >
-          <fieldset disabled={busy}>
-            <legend>
-              {editing === 'new' ? 'Neue Aufgabe' : 'Aufgabe bearbeiten'}
-            </legend>
-            <div className="task-form-title">
-              <label htmlFor={id + 'title'}>Titel</label>
-              <input
-                ref={titleField}
-                id={id + 'title'}
-                required
-                maxLength={200}
-                aria-invalid={formError === 'Gib einen Titel ein.' || undefined}
-                value={draft.title}
-                onChange={(event) =>
-                  setDraft({ ...draft, title: event.target.value })
+      <div className="task-board-body">
+        {editingAbove && form}
+        <Snackbar
+          message={message}
+          action={
+            undo || dateUndo
+              ? {
+                  label: 'Rückgängig',
+                  disabled: busy,
+                  onClick: () => void revert(),
                 }
-              />
-            </div>
-            {draft.source && (
-              // DESIGN-58: the form names where the task came from; the text
-              // of the note or message itself is never copied in.
-              <p className="task-form-hint">
-                Quelle:{' '}
-                {draft.sourceLabel ||
-                  (draft.source.kind === 'note'
-                    ? 'Notiz dieser Akte'
-                    : 'Nachricht im Postfach')}
-              </p>
-            )}
-            <div className="task-form-description">
-              <label htmlFor={id + 'description'}>
-                Beschreibung (optional)
-              </label>
-              <textarea
-                id={id + 'description'}
-                rows={2}
-                maxLength={4000}
-                value={draft.description}
-                onChange={(event) =>
-                  setDraft({ ...draft, description: event.target.value })
-                }
-              />
-            </div>
-            <div>
-              <label htmlFor={id + 'date'}>Fällig am</label>
-              <input
-                id={id + 'date'}
-                type="date"
-                required
-                value={draft.dueDate}
-                onChange={(event) =>
-                  setDraft({ ...draft, dueDate: event.target.value })
-                }
-              />
-            </div>
-            <div>
-              <label htmlFor={id + 'time'}>Uhrzeit (optional)</label>
-              <input
-                id={id + 'time'}
-                type="time"
-                value={draft.dueTime}
-                onChange={(event) =>
-                  setDraft({ ...draft, dueTime: event.target.value })
-                }
-              />
-            </div>
-            <TaskActionFields
-              id={id + 'action-'}
-              value={draft.action}
-              onChange={(action) => setDraft({ ...draft, action })}
-              eventBound={
-                !!eventId || (editing !== 'new' && !!editing?.eventId)
-              }
-              invalid={formError !== '' && !!actionProblem(draft.action)}
-            />
-            {editing !== 'new' &&
-              editing?.task?.workflowName &&
-              !editing.task.pinned && (
-                <p className="task-form-hint">
-                  Ein geändertes Datum bleibt fest und wandert nicht mehr mit
-                  dem Event.
-                </p>
-              )}
-            {!eventId && editing === 'new' && (
-              <p className="task-form-hint">
-                Aufgaben zu einem Event legst du im Event unter „Aufgaben“ an.
-                Dort stehen auch Mail, Dokument, Status und Anruf als Aktion
-                bereit.
-              </p>
-            )}
-            <p className="task-form-error" role="alert">
-              {formError}
-            </p>
-            <div className="task-form-actions">
-              <button className="primary-action">
-                {editing === 'new' ? 'Aufgabe anlegen' : 'Speichern'}
-              </button>
-              <button
-                type="button"
-                className="tertiary-action"
-                onClick={closeForm}
-              >
-                Abbrechen
-              </button>
-            </div>
-          </fieldset>
-        </form>
-      )}
-      <p role="status" className="task-status">
-        {message}
-        {(undo || dateUndo) && (
-          <>
-            {' '}
+              : null
+          }
+        />
+        {loadError && (
+          <p className="task-load-error" role="alert">
+            Aufgaben konnten nicht geladen werden.{' '}
             <button
               type="button"
               className="tertiary-action"
-              disabled={busy}
-              onClick={() => void revert()}
+              onClick={() => void load()}
             >
-              Rückgängig
+              Erneut laden
             </button>
-          </>
+          </p>
         )}
-      </p>
-      {loadError && (
-        <p className="task-load-error" role="alert">
-          Aufgaben konnten nicht geladen werden.{' '}
-          <button
-            type="button"
-            className="tertiary-action"
-            onClick={() => void load()}
+        {items && shown.length === 0 && (
+          <p className="task-empty empty-state">
+            {items.length === 0 && status === 'open'
+              ? 'Keine offenen Aufgaben.'
+              : 'Keine Aufgaben für diese Auswahl.'}
+          </p>
+        )}
+        {groups.map((group, index) => (
+          <section
+            key={group.label || 'all'}
+            className="task-group list-group"
+            aria-labelledby={group.label ? id + 'group' + index : undefined}
+            aria-label={group.label ? undefined : 'Aufgaben'}
           >
-            Erneut laden
-          </button>
-        </p>
-      )}
-      {items && shown.length === 0 && (
-        <p className="task-empty">
-          {items.length === 0 && status === 'open'
-            ? 'Keine offenen Aufgaben.'
-            : 'Keine Aufgaben für diese Auswahl.'}
-        </p>
-      )}
-      {groups.map((group, index) => (
-        <section
-          key={group.label || 'all'}
-          className="task-group"
-          aria-labelledby={group.label ? id + 'group' + index : undefined}
-          aria-label={group.label ? undefined : 'Aufgaben'}
-        >
-          {group.label && (
-            <GroupHeading
-              id={id + 'group' + index}
-              className={
-                group.label === 'Überfällig' ? 'task-group-overdue' : undefined
-              }
-            >
-              {group.label}{' '}
-              <span className="task-count">{group.items.length}</span>
-            </GroupHeading>
-          )}
-          <ul className="task-list">
-            {group.items.map((item) => {
-              const overdue =
-                  item.status === 'open' &&
-                  dayDifference(today, item.dueDate) < 0,
-                action = item.task?.action ?? null,
-                open = item.status === 'open';
-              return (
-                <li key={item.key} className={'task-row task-' + item.status}>
-                  <input
-                    type="checkbox"
-                    className="task-check"
-                    aria-label={`Erledigt: ${item.title}`}
-                    checked={item.status === 'done'}
-                    disabled={busy}
-                    onChange={() =>
-                      void setItemStatus(
-                        item,
-                        item.status === 'done' ? 'open' : 'done',
-                      )
-                    }
-                  />
-                  <div className="task-body">
-                    <p className="task-title">
-                      {/* Nr. 45: the title itself opens editing; the event
+            {group.label && (
+              <GroupHeading
+                id={id + 'group' + index}
+                className={
+                  group.label === 'Überfällig'
+                    ? 'task-group-overdue'
+                    : undefined
+                }
+              >
+                {group.label}{' '}
+                <span className="frame-count">{group.items.length}</span>
+              </GroupHeading>
+            )}
+            <ul className="task-list">
+              {group.items.map((item) => {
+                const overdue =
+                    item.status === 'open' &&
+                    dayDifference(today, item.dueDate) < 0,
+                  action = item.task?.action ?? null,
+                  open = item.status === 'open';
+                if (editing !== 'new' && editing?.key === item.key)
+                  return (
+                    <li key={item.key} className="task-row-editing">
+                      {form}
+                    </li>
+                  );
+                return (
+                  <li key={item.key} className={'task-row task-' + item.status}>
+                    <input
+                      id={id + 'check-' + item.key}
+                      type="checkbox"
+                      className="task-check"
+                      aria-label={`Erledigt: ${item.title}`}
+                      checked={item.status === 'done'}
+                      disabled={busy}
+                      onChange={() => toggleDone(item)}
+                    />
+                    <div className="task-body">
+                      <div className="task-text">
+                        <p className="task-title">
+                          {/* Nr. 45: the title itself opens editing; the event
                           stays reachable once, through the meta link. */}
-                      {item.task && open ? (
-                        <button
-                          id={id + 'edit-' + item.key}
-                          type="button"
-                          className="task-title-trigger"
-                          aria-label={`Bearbeiten: ${item.title}`}
-                          disabled={busy || editing !== null}
-                          onClick={() => openForm(item)}
-                        >
-                          {item.title}
-                        </button>
-                      ) : (
-                        item.title
-                      )}
-                    </p>
-                    {item.description && (
-                      <p className="task-description">{item.description}</p>
-                    )}
-                    <p className="task-meta">
-                      {open &&
-                      item.task &&
-                      !item.workflowName &&
-                      item.task.repeatMax === null ? (
-                        <button
-                          id={id + 'date-' + item.key}
-                          type="button"
-                          className={
-                            'task-date-trigger' +
-                            (overdue ? ' task-overdue' : '')
-                          }
-                          aria-label={`${dueLabel(item, today)} · Fälligkeit ändern: ${item.title}`}
-                          aria-expanded={moving?.item.key === item.key}
-                          disabled={busy || editing !== null}
-                          onClick={() =>
-                            setMoving(
-                              moving?.item.key === item.key
-                                ? null
-                                : { item, date: item.dueDate },
-                            )
-                          }
-                        >
-                          {dueLabel(item, today)}{' '}
-                          <span aria-hidden="true">▾</span>
-                        </button>
-                      ) : (
-                        <span className={overdue ? 'task-overdue' : undefined}>
-                          {dueLabel(item, today)}
-                        </span>
-                      )}
-                      {/* Nr. 45: without an event is the normal case and
-                          stays unsaid; only an actual event is named. */}
-                      {!eventId && item.eventId && (
-                        <a href={'#event-' + item.eventId}>{item.eventName}</a>
-                      )}
-                      {item.automatic && (
-                        <span className="task-origin">Erinnerung</span>
-                      )}
-                      {item.workflowName && (
-                        <span className="task-origin">
-                          Ablauf: {item.workflowName}
-                        </span>
-                      )}
-                      {item.task?.pinned && <span>Datum fest</span>}
-                      {action?.kind === 'checklist' && (
-                        <span>
-                          {action.items!.filter((entry) => entry.done).length}{' '}
-                          von {action.items!.length} abgehakt
-                        </span>
-                      )}
-                      {item.task?.repeatMax && (
-                        <span>
-                          Runde {item.task.occurrence + 1} von{' '}
-                          {item.task.repeatMax}
-                        </span>
-                      )}
-                      {item.status === 'dismissed' && (
-                        <span>
-                          {item.task?.lapsed ? 'Entfallen' : 'Verworfen'}
-                        </span>
-                      )}
-                    </p>
-                    {moving?.item.key === item.key && (
-                      <div
-                        className="task-date-editor"
-                        aria-label={`Fälligkeit für ${item.title}`}
-                      >
-                        <div className="task-date-options">
-                          <button
-                            type="button"
-                            className="tertiary-action"
-                            onClick={() =>
-                              setMoving({
-                                ...moving,
-                                date: nextTaskDay(today, false),
-                              })
-                            }
-                          >
-                            Morgen
-                          </button>
-                          <button
-                            type="button"
-                            className="tertiary-action"
-                            onClick={() =>
-                              setMoving({
-                                ...moving,
-                                date: nextTaskDay(today, true),
-                              })
-                            }
-                          >
-                            Nächster Werktag (Mo–Fr)
-                          </button>
-                          <label>
-                            Datum
-                            <input
-                              type="date"
-                              value={moving.date}
-                              onChange={(event) =>
-                                setMoving({
-                                  ...moving,
-                                  date: event.target.value,
-                                })
-                              }
-                            />
-                          </label>
-                        </div>
-                        {moving.date &&
-                          /^\d{4}-\d{2}-\d{2}$/.test(moving.date) &&
-                          Number.isFinite(Date.parse(moving.date)) && (
-                            <p>{fullTaskDay(moving.date)}</p>
+                          {item.task && open ? (
+                            <button
+                              id={id + 'edit-' + item.key}
+                              type="button"
+                              className="task-title-trigger"
+                              aria-label={`Bearbeiten: ${item.title}`}
+                              disabled={busy || editing !== null}
+                              onClick={() => openForm(item)}
+                            >
+                              {item.title}
+                            </button>
+                          ) : (
+                            item.title
                           )}
-                        <div className="task-date-options">
-                          <button
-                            type="button"
-                            className="primary-action"
-                            disabled={
-                              busy ||
-                              !moving.date ||
-                              moving.date === item.dueDate
-                            }
-                            onClick={() =>
-                              void changeDate(item.task!, moving.date)
-                            }
-                          >
-                            Datum übernehmen
-                          </button>
-                          <button
-                            type="button"
-                            className="tertiary-action"
-                            onClick={() => {
-                              setMoving(null);
-                              focusNext.current = 'date-' + item.key;
-                            }}
-                          >
-                            Abbrechen
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                    {action?.kind === 'checklist' && (
-                      <ul
-                        className="task-checklist"
-                        aria-label={`Checkliste: ${item.title}`}
-                      >
-                        {action.items!.map((entry, index) => (
-                          <li key={index}>
-                            <label>
-                              <input
-                                type="checkbox"
-                                checked={entry.done}
-                                disabled={busy || !open}
-                                onChange={() => void tick(item, index)}
-                              />
-                              {entry.text}
-                            </label>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                  <span className="task-actions">
-                    {action && open && actionControl(item, action)}
-                    {/* Nr. 45: the row keeps the Erledigt check and one menu;
-                        Verwerfen and the source link live inside it. */}
-                    <span className="task-cell-menu">
-                      <button
-                        type="button"
-                        className="icon-action tier-quiet-icon row-menu-toggle"
-                        disabled={busy}
-                        title="Weitere Aktionen"
-                        aria-label={`Weitere Aktionen: ${item.title}`}
-                        aria-haspopup="true"
-                        {...menuToggleProps(
-                          'task-menu-' + item.key,
-                          openMenu === item,
-                          (open) => setOpenMenu(rowMenuState(item, open, null)),
+                        </p>
+                        {item.description && (
+                          <p className="task-description">{item.description}</p>
                         )}
-                      >
-                        <svg
-                          aria-hidden="true"
-                          viewBox="0 0 24 24"
-                          width="18"
-                          height="18"
-                          fill="currentColor"
+                      </div>
+                      <p className="task-meta">
+                        {open &&
+                        item.task &&
+                        !item.workflowName &&
+                        item.task.repeatMax === null ? (
+                          <button
+                            id={id + 'date-' + item.key}
+                            type="button"
+                            className={
+                              'task-due task-date-trigger' +
+                              (overdue ? ' task-overdue' : '')
+                            }
+                            aria-label={`${dueLabel(item, today)} · Fälligkeit ändern: ${item.title}`}
+                            aria-expanded={moving?.item.key === item.key}
+                            disabled={busy || editing !== null}
+                            onClick={() =>
+                              setMoving(
+                                moving?.item.key === item.key
+                                  ? null
+                                  : { item, date: item.dueDate },
+                              )
+                            }
+                          >
+                            {dueLabel(item, today)}{' '}
+                            <span aria-hidden="true">▾</span>
+                          </button>
+                        ) : (
+                          <span
+                            className={
+                              'task-due' + (overdue ? ' task-overdue' : '')
+                            }
+                          >
+                            {dueLabel(item, today)}
+                          </span>
+                        )}
+                        {/* Nr. 45: without an event is the normal case and
+                          stays unsaid; only an actual event is named. */}
+                        {!eventId && item.eventId && (
+                          <a href={'#event-' + item.eventId}>
+                            {item.eventName}
+                          </a>
+                        )}
+                        {item.automatic && (
+                          <span className="task-origin">Erinnerung</span>
+                        )}
+                        {item.workflowName && (
+                          <span className="task-origin">
+                            Ablauf: {item.workflowName}
+                          </span>
+                        )}
+                        {item.task?.pinned && <span>Datum fest</span>}
+                        {action?.kind === 'checklist' && (
+                          <span>
+                            {action.items!.filter((entry) => entry.done).length}{' '}
+                            von {action.items!.length} abgehakt
+                          </span>
+                        )}
+                        {item.task?.repeatMax && (
+                          <span>
+                            Runde {item.task.occurrence + 1} von{' '}
+                            {item.task.repeatMax}
+                          </span>
+                        )}
+                        {item.status === 'dismissed' && (
+                          <span>
+                            {item.task?.lapsed ? 'Entfallen' : 'Verworfen'}
+                          </span>
+                        )}
+                      </p>
+                      {moving?.item.key === item.key && (
+                        <div
+                          className="task-date-editor"
+                          aria-label={`Fälligkeit für ${item.title}`}
                         >
-                          <circle cx="5" cy="12" r="1.7" />
-                          <circle cx="12" cy="12" r="1.7" />
-                          <circle cx="19" cy="12" r="1.7" />
-                        </svg>
-                      </button>
-                      {menuRendered(openMenu === item) && (
-                        <span
-                          className="popover-menu"
-                          role="group"
-                          aria-label={`Aktionen für ${item.title}`}
-                          onKeyDown={(event) => {
-                            if (event.key !== 'Escape') return;
-                            event.preventDefault();
-                            setOpenMenu(null);
-                            event.currentTarget.parentElement
-                              ?.querySelector<HTMLElement>('.row-menu-toggle')
-                              ?.focus();
-                          }}
-                          {...menuPanelProps(
+                          <div className="task-date-options">
+                            {/* DESIGN-107: a named day moves the task at once;
+                              the message offers the way back. */}
+                            {quickDays(today).map(([label, value]) => (
+                              <button
+                                key={label}
+                                type="button"
+                                className="frame-chip"
+                                disabled={busy || value === item.dueDate}
+                                onClick={() =>
+                                  void changeDate(item.task!, value)
+                                }
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="task-date-options">
+                            <label>
+                              Datum
+                              <input
+                                type="date"
+                                value={moving.date}
+                                onChange={(event) =>
+                                  setMoving({
+                                    ...moving,
+                                    date: event.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                            {moving.date &&
+                              /^\d{4}-\d{2}-\d{2}$/.test(moving.date) &&
+                              Number.isFinite(Date.parse(moving.date)) && (
+                                <p>{fullTaskDay(moving.date)}</p>
+                              )}
+                            <button
+                              type="button"
+                              className="primary-action"
+                              disabled={
+                                busy ||
+                                !moving.date ||
+                                moving.date === item.dueDate
+                              }
+                              onClick={() =>
+                                void changeDate(item.task!, moving.date)
+                              }
+                            >
+                              Datum übernehmen
+                            </button>
+                            <button
+                              type="button"
+                              className="tertiary-action"
+                              onClick={() => {
+                                setMoving(null);
+                                focusNext.current = 'date-' + item.key;
+                              }}
+                            >
+                              Abbrechen
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      {action?.kind === 'checklist' && (
+                        <ul
+                          className="task-checklist"
+                          aria-label={`Checkliste: ${item.title}`}
+                        >
+                          {action.items!.map((entry, index) => (
+                            <li key={index}>
+                              <label>
+                                <input
+                                  type="checkbox"
+                                  checked={entry.done}
+                                  disabled={busy || !open}
+                                  onChange={() => void tick(item, index)}
+                                />
+                                {entry.text}
+                              </label>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <span className="task-actions">
+                      {action && open && actionControl(item, action)}
+                      {/* Nr. 45: the row keeps the Erledigt check and one menu;
+                        Verwerfen and the source link live inside it. */}
+                      <span className="task-cell-menu">
+                        <button
+                          type="button"
+                          className="icon-action tier-quiet-icon row-menu-toggle"
+                          disabled={busy}
+                          title="Weitere Aktionen"
+                          aria-label={`Weitere Aktionen: ${item.title}`}
+                          aria-haspopup="true"
+                          {...menuToggleProps(
                             'task-menu-' + item.key,
                             openMenu === item,
                             (open) =>
                               setOpenMenu(rowMenuState(item, open, null)),
                           )}
                         >
-                          {/* Only the open menu renders its actions. */}
-                          {openMenu === item && (
-                            <>
-                              <button
-                                type="button"
-                                className="tertiary-action"
-                                disabled={busy}
-                                aria-label={
-                                  item.status === 'dismissed'
-                                    ? `Wieder öffnen: ${item.title}`
-                                    : `Verwerfen: ${item.title}`
-                                }
-                                onClick={(event) => {
-                                  // The toggle, not the closing menu, gets
-                                  // the focus back.
-                                  event.currentTarget.parentElement?.parentElement
-                                    ?.querySelector<HTMLElement>(
-                                      '.row-menu-toggle',
-                                    )
-                                    ?.focus();
-                                  setOpenMenu(null);
-                                  void setItemStatus(
-                                    item,
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            width="18"
+                            height="18"
+                            fill="currentColor"
+                          >
+                            <circle cx="5" cy="12" r="1.7" />
+                            <circle cx="12" cy="12" r="1.7" />
+                            <circle cx="19" cy="12" r="1.7" />
+                          </svg>
+                        </button>
+                        {menuRendered(openMenu === item) && (
+                          <span
+                            className="popover-menu"
+                            role="group"
+                            aria-label={`Aktionen für ${item.title}`}
+                            onKeyDown={(event) => {
+                              if (event.key !== 'Escape') return;
+                              event.preventDefault();
+                              setOpenMenu(null);
+                              event.currentTarget.parentElement
+                                ?.querySelector<HTMLElement>('.row-menu-toggle')
+                                ?.focus();
+                            }}
+                            {...menuPanelProps(
+                              'task-menu-' + item.key,
+                              openMenu === item,
+                              (open) =>
+                                setOpenMenu(rowMenuState(item, open, null)),
+                            )}
+                          >
+                            {/* Only the open menu renders its actions. */}
+                            {openMenu === item && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="tertiary-action"
+                                  disabled={busy}
+                                  aria-label={
                                     item.status === 'dismissed'
-                                      ? 'open'
-                                      : 'dismissed',
-                                  );
-                                }}
-                              >
-                                {item.status === 'dismissed'
-                                  ? 'Wieder öffnen'
-                                  : 'Verwerfen'}
-                              </button>
-                              {/* DESIGN-58: a sourced task links back to its
+                                      ? `Wieder öffnen: ${item.title}`
+                                      : `Verwerfen: ${item.title}`
+                                  }
+                                  onClick={(event) => {
+                                    // The toggle, not the closing menu, gets
+                                    // the focus back.
+                                    event.currentTarget.parentElement?.parentElement
+                                      ?.querySelector<HTMLElement>(
+                                        '.row-menu-toggle',
+                                      )
+                                      ?.focus();
+                                    setOpenMenu(null);
+                                    void setItemStatus(
+                                      item,
+                                      item.status === 'dismissed'
+                                        ? 'open'
+                                        : 'dismissed',
+                                    );
+                                  }}
+                                >
+                                  {item.status === 'dismissed'
+                                    ? 'Wieder öffnen'
+                                    : 'Verwerfen'}
+                                </button>
+                                {/* DESIGN-58: a sourced task links back to its
                                   note or message; outside the record the link
                                   opens the event. */}
-                              {item.task?.source &&
-                                (onOpenSource ? (
-                                  <button
-                                    type="button"
-                                    className="tertiary-action"
-                                    aria-label={`Zur Quelle: ${item.title}`}
-                                    disabled={busy}
-                                    onClick={(event) => {
-                                      event.currentTarget.parentElement?.parentElement
-                                        ?.querySelector<HTMLElement>(
-                                          '.row-menu-toggle',
-                                        )
-                                        ?.focus();
-                                      setOpenMenu(null);
-                                      onOpenSource(item.task!.source!);
-                                    }}
-                                  >
-                                    Zur Quelle
-                                  </button>
-                                ) : item.eventId ? (
-                                  <a
-                                    className="tertiary-action"
-                                    href={'#event-' + item.eventId}
-                                    aria-label={`Zur Quelle: ${item.title}`}
-                                  >
-                                    Zur Quelle
-                                  </a>
-                                ) : null)}
-                            </>
-                          )}
-                        </span>
-                      )}
+                                {item.task?.source &&
+                                  (onOpenSource ? (
+                                    <button
+                                      type="button"
+                                      className="tertiary-action"
+                                      aria-label={`Zur Quelle: ${item.title}`}
+                                      disabled={busy}
+                                      onClick={(event) => {
+                                        event.currentTarget.parentElement?.parentElement
+                                          ?.querySelector<HTMLElement>(
+                                            '.row-menu-toggle',
+                                          )
+                                          ?.focus();
+                                        setOpenMenu(null);
+                                        onOpenSource(item.task!.source!);
+                                      }}
+                                    >
+                                      Zur Quelle
+                                    </button>
+                                  ) : item.eventId ? (
+                                    <a
+                                      className="tertiary-action"
+                                      href={'#event-' + item.eventId}
+                                      aria-label={`Zur Quelle: ${item.title}`}
+                                    >
+                                      Zur Quelle
+                                    </a>
+                                  ) : null)}
+                              </>
+                            )}
+                          </span>
+                        )}
+                      </span>
                     </span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }

@@ -1350,3 +1350,53 @@ Eventdateien bleiben als ungeprüft gekennzeichnet.
   öffentlich und widerrufbar; die „Keine“-Schalter heben eine Konfigurationsfarbe
   wieder auf die Theme-Farben zurück. Jede Anzeigestufe braucht einen Text,
   erst dann steht Speichern zur Verfügung.
+
+### Gemeinsamer Rahmen der Arbeitsbereiche (DESIGN-107 bis 111, 25.12.2026)
+
+Aufgaben, Mails, Kontakte, Dokumente und Ressourcen folgen dem Aufbau der
+Eventübersicht. Die Stile stehen in `styles/10-workspaces.css`.
+
+- `.frame-*` ist die Spalte: Titel, eine Hauptaktion als Plus, Suche,
+  Ansichten (`.frame-view`, eine Auswahl, mit Zahl). Unter 1024 px wird sie
+  zum Kopf über der Liste, die Ansichten zu einer wischbaren Zeile.
+- `.list-group` ist eine Karte je Gruppe mit Überschrift und Anzahl; Zeilen
+  trennt nur eine Linie.
+- Eine Zahl steht nur an einer Ansicht, wenn dort etwas liegt.
+
+**Aufgaben (DESIGN-107).** Status und Fälligkeit sind eine Wahl. Die Zeile
+liest sich von links: abhaken, Titel, Event, Fälligkeit. Bearbeitet wird in
+der Zeile selbst; Titel und Tag genügen, der Rest liegt hinter
+„Beschreibung, Uhrzeit und Aktion“. Benannte Tage verschieben sofort,
+„Rückgängig“ steht in der Meldung.
+
+**Kontakte (DESIGN-108).** Ein Verzeichnis mit Buchstabenbändern, Archiv am
+Ende. Die Zeile nennt, was man sucht: wer, wo, wann das nächste Event ist
+(`nextEvent` der Liste), und wie man die Person erreicht. Schmal sind Anruf
+und Mail zwei Symbole, eine zweite Nummer steht im Menü. Die Akte zeigt
+Events und Kontaktdaten nebeneinander; gelesen oder bearbeitet, nie beides.
+
+**Dokumente (DESIGN-109).** Monate gliedern die Liste, der Tag führt die
+Zeile, Zustand und Betrag schließen sie. Offene und überfällige Summen sind
+zugleich Filter. Zeiträume haben Namen; eigene Grenzen liegen dahinter.
+
+**Ressourcen (DESIGN-110).** Eine Karte je Kategorie; die Zeile nennt den
+nächsten Einsatz (`nextUse` der Liste). Die Akte ist eine Seite ohne Reiter:
+Einsätze, Stammdaten, Seltenes und Vergangenes eingeklappt.
+
+**Mails (DESIGN-111).** Ordner stehen in drei Gruppen: was kam, was geht, was
+weg ist. Ab 1280 px teilen Liste und Mail ein Blatt in Fensterhöhe und rollen
+getrennt; darunter hat die geöffnete Mail den Platz für sich. Der Kreis hakt
+wie bei den Aufgaben ab und lässt sich zurücknehmen. „Antworten“ und
+„Erledigt“ bleiben unten stehen; alles zum Event steht gesammelt am Mailende.
+
+**Anrufen (CALL-APP-01).** Nummern bleiben `tel:`-Links. Welche App sie
+öffnet, wählt jedes Gerät selbst (`call-app.ts`, `localStorage`). Android kann
+satellite gezielt ansprechen; auf iPhone und Computer entscheidet die
+Standard-App des Systems, die Einstellung nennt den Weg dorthin.
+
+**Wischen (DESIGN-112).** Nach rechts wischen führt zum zuletzt besuchten Ort,
+vom linken Rand (56 px) öffnet es das Menü, nach links schließt es sich.
+Ansichten ohne eigene Adresse tragen `data-back="view"` und schließen zuerst.
+Eine Dialogbox mit begonnener Eingabe, Eingabefelder und seitlich rollende
+Leisten reagieren nicht. Jede Geste wiederholt nur einen sichtbaren Knopf.
+Den äußersten Rand behalten Android und iOS für ihre eigene Zurück-Geste.

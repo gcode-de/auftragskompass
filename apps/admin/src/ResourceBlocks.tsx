@@ -510,12 +510,18 @@ export function ResourceBlocks({ csrfToken }: { csrfToken: string }) {
     setDraftKey((current) => current + 1);
     summary.current?.focus({ preventScroll: true });
   }
+  const current = (data?.blocks ?? [])
+    .filter(
+      (block) =>
+        block.state === 'blocked' && Date.parse(block.endsAt) > Date.now(),
+    )
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   return (
     <section
       aria-label="Zeitweise Ressourcensperren"
       aria-busy={loading || busy}
     >
-      <h2>Zeitweise Ressourcensperren</h2>
+      <h2>Sperrzeiten</h2>
       <StatusLine message={message} />
       {reloadWarning && (
         <div className="reload-warning">
@@ -551,6 +557,32 @@ export function ResourceBlocks({ csrfToken }: { csrfToken: string }) {
       {loading && <p>Sperren werden geladen …</p>}
       {/* Without a loaded overview there is nothing to disclose: the error and
           the reload control above stay the only offered next steps. */}
+      {/* DESIGN-110: what is blocked now or soon stands in view; only changing
+          it is the deliberate step below. */}
+      {data && !open && current.length > 0 && (
+        <ul className="block-list">
+          {current.map((block) => {
+            const unit = data.units.find((entry) => entry.id === block.unitId);
+            return (
+              <li key={block.id}>
+                <strong>
+                  {unit
+                    ? unit.name + ' · Einheit ' + unit.ordinal
+                    : 'Historische Einheit'}
+                </strong>
+                <span>
+                  {time(block.startsAt, block.timeZone)} bis{' '}
+                  {time(block.endsAt, block.timeZone)}
+                </span>
+                <span className="muted">{block.reason}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {data && !open && !current.length && (
+        <p className="muted">Zurzeit ist nichts gesperrt.</p>
+      )}
       {data && (
         <details className="resource-blocks" open={open} ref={details}>
           <summary
@@ -567,13 +599,8 @@ export function ResourceBlocks({ csrfToken }: { csrfToken: string }) {
           {open && (
             <>
               <p>
-                Für Wartung, Reparatur oder Eigenbedarf. Zeitzone:{' '}
-                {data.timeZone}. Beginn und Ende werden als lokale Uhrzeit in
-                dieser Zeitzone gespeichert; der Versatz wird automatisch
-                ermittelt. Nur doppelte Herbst-Uhrzeiten verlangen eine Auswahl.
-                Der genaue Sperrzeitraum gilt ohne zusätzliche Transportpuffer.
-                Das allgemeine Sperrkennzeichen im Ressourcenstamm bleibt davon
-                unabhängig.
+                Für Wartung, Reparatur oder Eigenbedarf. Die Zeiten gelten in{' '}
+                {data.timeZone} und genau so, ohne zusätzliche Transportpuffer.
               </p>
               <BlockForm
                 draftKey={draftKey}

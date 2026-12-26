@@ -3,6 +3,7 @@ import {
   EventAssignDialog,
   EventAssignSuggestions,
 } from './EventAssignDialog.js';
+import { contactInitials } from './ContactMark.js';
 import { ContactDialog } from './ContactDialog.js';
 import { mailChangedEvent } from './MailBell.js';
 import { useEffect, useRef, useState } from 'react';
@@ -42,6 +43,25 @@ const folders = [
   ['Fehlgeschlagen', 'folder=drafts&stateGroup=failed', 'failed'],
   ['Papierkorb', 'folder=trash', null],
 ] as const;
+// DESIGN-111: the column reads as three short lists - what came in, what goes
+// out, what is gone - instead of ten equal entries.
+const folderGroups: { label: string; names: readonly string[] }[] = [
+  {
+    label: 'Eingang',
+    names: [
+      'Posteingang',
+      'Unerledigt',
+      'Ohne Eventbezug',
+      'Anfragen',
+      'Sonstige',
+    ],
+  },
+  {
+    label: 'Ausgang',
+    names: ['Gesendet', 'Entwürfe', 'Geplant', 'Fehlgeschlagen'],
+  },
+  { label: 'Ablage', names: ['Papierkorb'] },
+];
 type FolderCount = NonNullable<(typeof folders)[number][2]>;
 type Folder = (typeof folders)[number][0];
 type Mail = {
@@ -66,6 +86,7 @@ type Mail = {
   eventDate?: string | null;
   hasAttachments?: boolean;
   removedFromInbox?: boolean;
+  preview?: string;
 };
 type Detail = {
   revision: string;
@@ -135,6 +156,19 @@ export function mailGroups(rows: Mail[]): Group[] {
 }
 const openMail = (row: Mail) =>
   row.direction === 'in' && row.editState === 'open';
+// DESIGN-111: the list is read by age, like the task list by due date.
+export function mailAge(value: string, now = new Date()) {
+  const start = (moment: Date) =>
+    new Date(
+      moment.getFullYear(),
+      moment.getMonth(),
+      moment.getDate(),
+    ).getTime();
+  const days = Math.round((start(now) - start(new Date(value))) / 86_400_000);
+  if (days <= 0) return 'Heute';
+  if (days === 1) return 'Gestern';
+  return days < 7 ? 'Letzte 7 Tage' : 'Älter';
+}
 
 function dateText(value: string) {
   return new Date(value).toLocaleString('de-DE', {
@@ -192,6 +226,10 @@ export function MailWorkspace({
 }) {
   const [folder, setFolder] = useState<Folder>('Posteingang');
   const [offset, setOffset] = useState(0);
+  // DESIGN-111: what is typed, and what the list was last asked for.
+  const [searchText, setSearchText] = useState('');
+  const [search, setSearch] = useState('');
+  const [undo, setUndo] = useState<{ id: string; done: boolean } | null>(null);
   const [rows, setRows] = useState<Mail[]>([]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -517,7 +555,10 @@ export function MailWorkspace({
     setLoading(true);
     try {
       const response = await fetch(
-        '/api/v1/mail/messages?' + query + (offset ? '&offset=' + offset : ''),
+        '/api/v1/mail/messages?' +
+          query +
+          (offset ? '&offset=' + offset : '') +
+          (search ? '&q=' + encodeURIComponent(search) : ''),
       );
       if (!response.ok) throw Error('list');
       const next = (await response.json()) as Mail[];
@@ -541,7 +582,15 @@ export function MailWorkspace({
     return () => {
       ++loadSequence.current;
     };
-  }, [folder, offset]);
+  }, [folder, offset, search]);
+  useEffect(() => {
+    if (searchText.trim() === search) return;
+    const timer = window.setTimeout(() => {
+      setOffset(0);
+      setSearch(searchText.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchText, search]);
   useAutoRefresh(
     () => {
       void load();
@@ -735,9 +784,12 @@ export function MailWorkspace({
     dirty.current = false;
     working.current = false;
     closeReader();
+    setUndo(null);
     setNotice(message);
     if (to && to !== folder) {
       setRows([]);
+      setSearchText('');
+      setSearch('');
       setOffset(0);
       setFolder(to);
     } else {
@@ -755,12 +807,39 @@ export function MailWorkspace({
     });
   }
 
+  // DESIGN-111: the tick in the row. The reader stays on its mail unless the
+  // ticked one is open there; one step leads back.
+  function tick(mail: { id: string }, done: boolean, undoable = true) {
+    void action(async () => {
+      await request('/messages/' + mail.id + '/done', 'POST', { done });
+      const message = done
+        ? 'Als erledigt markiert.'
+        : 'Wieder als unerledigt markiert.';
+      if (selected?.id === mail.id) await finish(message);
+      else {
+        window.dispatchEvent(new Event(mailChangedEvent));
+        setNotice(message);
+        await load();
+      }
+      setUndo(undoable ? { id: mail.id, done } : null);
+    });
+  }
+
   // MAIL-UI-04: J and K open the next and previous mail, E marks the open
   // incoming mail erledigt - only while no field, dialog or draft has focus.
   const groups = mailGroups(rows);
-  const visible = groups.flatMap(({ key, rows: members }) =>
-    expanded.has(key) ? members : members.slice(0, 1),
-  );
+  const ages: { age: string; groups: Group[] }[] = [];
+  for (const group of groups) {
+    const age = mailAge(group.rows[0]!.sentAt ?? group.rows[0]!.createdAt);
+    const last = ages.find((entry) => entry.age === age);
+    if (last) last.groups.push(group);
+    else ages.push({ age, groups: [group] });
+  }
+  const visible = ages
+    .flatMap((entry) => entry.groups)
+    .flatMap(({ key, rows: members }) =>
+      expanded.has(key) ? members : members.slice(0, 1),
+    );
   const selectedIndex = visible.findIndex((row) => row.id === selected?.id);
   function navigateRelative(delta: number) {
     if (busy || assigning || creatingContact || draft) return false;
@@ -819,6 +898,7 @@ export function MailWorkspace({
     const open = rows.filter(
       (row) => row.direction === 'in' && row.editState === 'open',
     );
+    setUndo(null);
     void action(async () => {
       let marked = 0;
       try {
@@ -988,19 +1068,31 @@ export function MailWorkspace({
     (selected.sendState === 'failed' || selected.sendState === 'uncertain')
       ? mailDeliveryFailureText(selected.sendErrorCode)
       : '';
+  const readerAddress =
+    (selected?.direction === 'in' ? selected.from : selected?.to) || '–';
+  const readerName = selected?.contactName || readerAddress;
   const failedMailboxes = (accounts ?? []).filter(
     (account) => account.imapHost && statuses[account.id]?.errorCode,
   );
   return (
-    <section className="mail-workspace" aria-label="Postfach">
+    <section
+      className="mail-workspace"
+      aria-label="Postfach"
+      data-frame=""
+      data-folder={folder}
+      data-reading={Boolean(selected || draft)}
+    >
       <nav
         className="mail-workspace-folders"
         aria-label="Mailordner"
         hidden={Boolean(draft)}
       >
+        <span className="context-title" aria-hidden="true">
+          Mails
+        </span>
         <button
           type="button"
-          className="primary-action"
+          className="primary-action mail-new"
           disabled={busy}
           onClick={(event) => beginEditing(event.currentTarget, true)}
         >
@@ -1023,27 +1115,55 @@ export function MailWorkspace({
             );
           })}
         </select>
-        {folders.map(([value, , countKey]) => {
-          const count = countKey ? counts[countKey] : undefined;
-          return (
-            <button
-              key={value}
-              type="button"
-              className="nav-action"
-              aria-current={value === folder ? 'page' : undefined}
+        {folder !== 'Anfragen' && (
+          <div className="mail-search">
+            <label htmlFor="mail-search" className="sr-only">
+              Mails durchsuchen
+            </label>
+            <input
+              id="mail-search"
+              type="search"
+              placeholder={'In ' + folder + ' suchen'}
+              value={searchText}
+              maxLength={200}
               disabled={busy}
-              onClick={() => switchFolder(value)}
-            >
-              {value}
-              {typeof count === 'number' && count > 0 && (
-                <>
-                  {' '}
-                  <span className="mail-folder-count">{count}</span>
-                </>
-              )}
-            </button>
-          );
-        })}
+              onChange={(event) => setSearchText(event.target.value)}
+            />
+          </div>
+        )}
+        {folderGroups.map(({ label, names }) => (
+          <div
+            key={label}
+            className="mail-folder-group"
+            role="group"
+            aria-label={label}
+          >
+            {folders
+              .filter(([value]) => names.includes(value))
+              .map(([value, , countKey]) => {
+                const count = countKey ? counts[countKey] : undefined;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    className="frame-view"
+                    data-tone={value === 'Fehlgeschlagen' ? 'late' : undefined}
+                    aria-current={value === folder ? 'page' : undefined}
+                    disabled={busy}
+                    onClick={() => switchFolder(value)}
+                  >
+                    {value}
+                    {typeof count === 'number' && count > 0 && (
+                      <>
+                        {' '}
+                        <span className="frame-count">{count}</span>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
+          </div>
+        ))}
         {failedMailboxes.length > 0 && (
           <div className="mailbox-accounts" role="alert">
             {failedMailboxes.map((account) => (
@@ -1121,58 +1241,113 @@ export function MailWorkspace({
         )}
         {loading && !rows.length && <p role="status">Mails werden geladen …</p>}
         {!loading && !rows.length && !error && folder !== 'Anfragen' && (
-          <p>Keine Mails in diesem Ordner.</p>
-        )}
-        {error && !selected && !draft && <p role="alert">{error}</p>}
-        <ul className="document-list event-mail-list">
-          {groups.map(({ key, rows: members }) => {
-            const [head, ...older] = members as [Mail, ...Mail[]];
-            const isOpen = expanded.has(key),
-              unread = members.filter(openMail).length;
-            const item = (row: Mail, groupOpen?: boolean) => (
+          <div className="empty-state">
+            <p>
+              {search
+                ? `Keine Mail zu „${search}“ in ${folder}.`
+                : 'Keine Mails in diesem Ordner.'}
+            </p>
+            {search && (
               <button
                 type="button"
-                className="event-mail-open mail-row"
-                data-mail-id={row.id}
-                aria-pressed={selected?.id === row.id}
-                disabled={busy}
-                onClick={(event) => void open(row, event.currentTarget)}
+                className="secondary-action"
+                onClick={() => setSearchText('')}
               >
-                <MailRow row={row} groupOpen={groupOpen} />
+                Suche zurücksetzen
               </button>
-            );
-            return (
-              <li className="event-mail" key={key}>
-                {item(head, unread > 0)}
-                {older.length > 0 && (
-                  <button
-                    type="button"
-                    className="mail-thread-toggle"
-                    aria-expanded={isOpen}
-                    aria-controls={'mail-thread-' + head.id}
-                    onClick={() =>
-                      setExpanded((current) => {
-                        const next = new Set(current);
-                        if (!next.delete(key)) next.add(key);
-                        return next;
-                      })
-                    }
+            )}
+          </div>
+        )}
+        {error && !selected && !draft && <p role="alert">{error}</p>}
+        {ages.map(({ age, groups: aged }) => (
+          <section key={age} className="mail-age" aria-label={age}>
+            <h3>{age}</h3>
+            <ul className="document-list event-mail-list">
+              {aged.map(({ key, rows: members }) => {
+                const [head, ...older] = members as [Mail, ...Mail[]];
+                const isOpen = expanded.has(key),
+                  unread = members.filter(openMail).length;
+                const item = (row: Mail, groupOpen?: boolean) => (
+                  <div
+                    className="mail-line"
+                    data-selected={selected?.id === row.id || undefined}
                   >
-                    {members.length} Mails
-                    {unread > 0 && ' · ' + unread + ' unerledigt'}
-                  </button>
-                )}
-                {older.length > 0 && isOpen && (
-                  <ul className="mail-thread" id={'mail-thread-' + head.id}>
-                    {older.map((row) => (
-                      <li key={row.id}>{item(row)}</li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                    {row.direction === 'in' && folder !== 'Papierkorb' && (
+                      <button
+                        type="button"
+                        className="mail-tick"
+                        data-done={row.editState === 'done' || undefined}
+                        aria-label={
+                          openMail(row) ? 'Mail abhaken' : 'Haken entfernen'
+                        }
+                        aria-describedby={'mail-subject-' + row.id}
+                        title={
+                          openMail(row)
+                            ? 'Als erledigt markieren'
+                            : 'Wieder als unerledigt markieren'
+                        }
+                        disabled={busy}
+                        onClick={() => tick(row, row.editState !== 'done')}
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.6"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="m5 12.5 4.5 4.5L19 7.5" />
+                        </svg>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="event-mail-open mail-row"
+                      data-mail-id={row.id}
+                      aria-pressed={selected?.id === row.id}
+                      disabled={busy}
+                      onClick={(event) => void open(row, event.currentTarget)}
+                    >
+                      <MailRow row={row} groupOpen={groupOpen} />
+                    </button>
+                  </div>
+                );
+                return (
+                  <li className="event-mail" key={key}>
+                    {item(head, unread > 0)}
+                    {older.length > 0 && (
+                      <button
+                        type="button"
+                        className="mail-thread-toggle"
+                        aria-expanded={isOpen}
+                        aria-controls={'mail-thread-' + head.id}
+                        onClick={() =>
+                          setExpanded((current) => {
+                            const next = new Set(current);
+                            if (!next.delete(key)) next.add(key);
+                            return next;
+                          })
+                        }
+                      >
+                        {members.length} Mails
+                        {unread > 0 && ' · ' + unread + ' unerledigt'}
+                      </button>
+                    )}
+                    {older.length > 0 && isOpen && (
+                      <ul className="mail-thread" id={'mail-thread-' + head.id}>
+                        {older.map((row) => (
+                          <li key={row.id}>{item(row)}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
         {(offset > 0 || rows.length === 100) && (
           <div className="form-actions">
             <button
@@ -1225,7 +1400,7 @@ export function MailWorkspace({
                 save(true);
               }}
             >
-              <BackButton disabled={busy} onClick={closeDraft} />
+              <BackButton view disabled={busy} onClick={closeDraft} />
               <h2 className="mail-composer-title">
                 {draft.replyTo
                   ? 'Antworten'
@@ -1479,6 +1654,7 @@ export function MailWorkspace({
                   visible.length > 1 ? (
                     <div className="mail-reader-navigation">
                       <BackButton
+                        view
                         disabled={busy}
                         onClick={() => closeReader()}
                       />
@@ -1528,26 +1704,38 @@ export function MailWorkspace({
                       </div>
                     </div>
                   ) : (
-                    <BackButton disabled={busy} onClick={() => closeReader()} />
+                    <BackButton
+                      view
+                      disabled={busy}
+                      onClick={() => closeReader()}
+                    />
                   )}
                 </div>
                 <h2>{selected.subject || '(ohne Betreff)'}</h2>
-                <dl className="event-mail-head">
-                  <dt>{selected.direction === 'in' ? 'Von' : 'An'}</dt>
-                  <dd>
-                    {selected.direction === 'in'
-                      ? selected.from
-                      : selected.to || '–'}
-                  </dd>
-                  {detail?.cc && (
-                    <>
-                      <dt>CC</dt>
-                      <dd>{detail.cc}</dd>
-                    </>
-                  )}
-                  <dt>Datum</dt>
-                  <dd>{dateText(selected.sentAt ?? selected.createdAt)}</dd>
-                </dl>
+                <div className="mail-reader-who">
+                  <span className="contact-avatar" aria-hidden="true">
+                    {contactInitials({ name: readerName })}
+                  </span>
+                  <dl className="event-mail-head">
+                    <dt>{selected.direction === 'in' ? 'Von' : 'An'}</dt>
+                    <dd>
+                      {selected.contactName && (
+                        <strong>{selected.contactName}</strong>
+                      )}
+                      <span>{readerAddress}</span>
+                    </dd>
+                    {detail?.cc && (
+                      <>
+                        <dt>CC</dt>
+                        <dd>{detail.cc}</dd>
+                      </>
+                    )}
+                    <dt className="sr-only">Datum</dt>
+                    <dd className="mail-reader-date">
+                      {dateText(selected.sentAt ?? selected.createdAt)}
+                    </dd>
+                  </dl>
+                </div>
                 {/* MAIL-SYNC-01: why a mail became erledigt by itself. */}
                 {selected.removedFromInbox && (
                   <p className="mail-reader-note">
@@ -1630,6 +1818,128 @@ export function MailWorkspace({
                 {selected.scheduledFor && (
                   <p>Geplant für {dateText(selected.scheduledFor)}</p>
                 )}
+                {selected.direction === 'in' && folder !== 'Papierkorb' && (
+                  <section
+                    className="mail-reader-link"
+                    aria-label="Eventbezug"
+                    data-open={!selected.eventId || undefined}
+                  >
+                    {!selected.eventId && (
+                      <p>Diese Mail gehört noch zu keinem Event.</p>
+                    )}
+                    {!selected.eventId && selected.suggestedEventId && (
+                      <EventAssignSuggestions
+                        key={selected.id}
+                        query={selected.from}
+                        suggestedId={selected.suggestedEventId}
+                        busy={busy}
+                        onAssign={assign}
+                      />
+                    )}
+                    <div className="mail-reader-link-actions">
+                      {/* DESIGN-58 (Nr. 23): an assigned message hands event,
+                      title and source to the record's task form; the due
+                      date stays empty for a deliberate choice. */}
+                      {selected.eventId && (
+                        <a
+                          className="tertiary-action"
+                          href={
+                            '?ta_taskmail=' +
+                            encodeURIComponent(selected.id) +
+                            '#event-' +
+                            selected.eventId
+                          }
+                          aria-label={
+                            'Als Aufgabe: ' +
+                            (selected.subject || '(ohne Betreff)')
+                          }
+                        >
+                          Als Aufgabe
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        className="secondary-action"
+                        disabled={busy}
+                        onClick={(event) => {
+                          assignTrigger.current = event.currentTarget;
+                          setError('');
+                          setAssigning(true);
+                        }}
+                      >
+                        {selected.eventId
+                          ? 'Anderes Event zuweisen'
+                          : selected.suggestedEventId
+                            ? 'Anderes Event suchen'
+                            : 'Event zuweisen'}
+                      </button>
+                      {!selected.eventId && (
+                        <>
+                          <button
+                            type="button"
+                            className="secondary-action"
+                            disabled={busy}
+                            onClick={(event) => {
+                              assignTrigger.current = event.currentTarget;
+                              setError('');
+                              if (selected.contactId)
+                                void action(() => createEvent(selected.id));
+                              else setCreatingContact('event');
+                            }}
+                          >
+                            Event daraus erstellen
+                          </button>
+                          {!selected.contactId && (
+                            <button
+                              type="button"
+                              className="tertiary-action"
+                              disabled={busy}
+                              onClick={(event) => {
+                                assignTrigger.current = event.currentTarget;
+                                setError('');
+                                setCreatingContact('contact');
+                              }}
+                            >
+                              Kontakt anlegen
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </section>
+                )}
+                {planning && (
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void action(async () => {
+                        await request(
+                          '/messages/' + selected.id + '/reschedule',
+                          'POST',
+                          { sendAt: new Date(sendAt).toISOString() },
+                        );
+                        await finish('Versandzeit geändert.');
+                      });
+                    }}
+                  >
+                    <label>
+                      Neue Versandzeit
+                      <input
+                        type="datetime-local"
+                        value={sendAt}
+                        required
+                        onChange={(event) => setSendAt(event.target.value)}
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      className="primary-action"
+                      disabled={busy}
+                    >
+                      Zeit speichern
+                    </button>
+                  </form>
+                )}
                 <div className="mail-reader-actions">
                   {detail &&
                     (folder === 'Entwürfe' ||
@@ -1688,7 +1998,7 @@ export function MailWorkspace({
                     detail && (
                       <button
                         type="button"
-                        className="secondary-action"
+                        className="primary-action"
                         disabled={busy}
                         onClick={beginReply}
                       >
@@ -1698,7 +2008,7 @@ export function MailWorkspace({
                   {selected.direction === 'in' && folder !== 'Papierkorb' && (
                     <button
                       type="button"
-                      className="primary-action"
+                      className="secondary-action"
                       disabled={busy}
                       aria-keyshortcuts="E"
                       onClick={() => toggleDone(selected)}
@@ -1706,46 +2016,6 @@ export function MailWorkspace({
                       {selected.editState === 'done'
                         ? 'Als unerledigt markieren'
                         : 'Erledigt'}
-                    </button>
-                  )}
-                  {/* DESIGN-58 (Nr. 23): an assigned message hands event,
-                      title and source to the record's task form; the due
-                      date stays empty for a deliberate choice. */}
-                  {selected.direction === 'in' &&
-                    selected.eventId &&
-                    folder !== 'Papierkorb' && (
-                      <a
-                        className="tertiary-action"
-                        href={
-                          '?ta_taskmail=' +
-                          encodeURIComponent(selected.id) +
-                          '#event-' +
-                          selected.eventId
-                        }
-                        aria-label={
-                          'Als Aufgabe: ' +
-                          (selected.subject || '(ohne Betreff)')
-                        }
-                      >
-                        Als Aufgabe
-                      </a>
-                    )}
-                  {selected.direction === 'in' && folder !== 'Papierkorb' && (
-                    <button
-                      type="button"
-                      className="secondary-action"
-                      disabled={busy}
-                      onClick={(event) => {
-                        assignTrigger.current = event.currentTarget;
-                        setError('');
-                        setAssigning(true);
-                      }}
-                    >
-                      {selected.eventId
-                        ? 'Anderes Event zuweisen'
-                        : selected.suggestedEventId
-                          ? 'Anderes Event suchen'
-                          : 'Event zuweisen'}
                     </button>
                   )}
                   {[
@@ -1758,7 +2028,7 @@ export function MailWorkspace({
                   ].includes(folder) && (
                     <button
                       type="button"
-                      className="tertiary-action"
+                      className="tertiary-action mail-trash"
                       disabled={busy}
                       onClick={() =>
                         void action(async () => {
@@ -1775,90 +2045,27 @@ export function MailWorkspace({
                         })
                       }
                     >
-                      {folder === 'Papierkorb'
-                        ? 'Wiederherstellen'
-                        : 'In den Papierkorb'}
+                      {folder === 'Papierkorb' ? (
+                        'Wiederherstellen'
+                      ) : (
+                        <>
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.6"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />
+                          </svg>
+                          <span>In den Papierkorb</span>
+                        </>
+                      )}
                     </button>
                   )}
                 </div>
-                {!selected.eventId &&
-                  selected.direction === 'in' &&
-                  folder !== 'Papierkorb' && (
-                    <div className="mail-reader-event">
-                      <button
-                        type="button"
-                        className="secondary-action"
-                        disabled={busy}
-                        onClick={(event) => {
-                          assignTrigger.current = event.currentTarget;
-                          setError('');
-                          if (selected.contactId)
-                            void action(() => createEvent(selected.id));
-                          else setCreatingContact('event');
-                        }}
-                      >
-                        Event daraus erstellen
-                      </button>
-                      {!selected.contactId && (
-                        <button
-                          type="button"
-                          className="tertiary-action"
-                          disabled={busy}
-                          onClick={(event) => {
-                            assignTrigger.current = event.currentTarget;
-                            setError('');
-                            setCreatingContact('contact');
-                          }}
-                        >
-                          Kontakt anlegen
-                        </button>
-                      )}
-                    </div>
-                  )}
-                {selected.direction === 'in' &&
-                  folder !== 'Papierkorb' &&
-                  !selected.eventId &&
-                  selected.suggestedEventId && (
-                    <EventAssignSuggestions
-                      key={selected.id}
-                      query={selected.from}
-                      suggestedId={selected.suggestedEventId}
-                      busy={busy}
-                      onAssign={assign}
-                    />
-                  )}
-                {planning && (
-                  <form
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void action(async () => {
-                        await request(
-                          '/messages/' + selected.id + '/reschedule',
-                          'POST',
-                          { sendAt: new Date(sendAt).toISOString() },
-                        );
-                        await finish('Versandzeit geändert.');
-                      });
-                    }}
-                  >
-                    <label>
-                      Neue Versandzeit
-                      <input
-                        type="datetime-local"
-                        value={sendAt}
-                        required
-                        onChange={(event) => setSendAt(event.target.value)}
-                      />
-                    </label>
-                    <button
-                      type="submit"
-                      className="primary-action"
-                      disabled={busy}
-                    >
-                      Zeit speichern
-                    </button>
-                  </form>
-                )}
               </>
             )
           )}
@@ -1889,7 +2096,16 @@ export function MailWorkspace({
           onSaved={(row) => contactSaved(row.id)}
         />
       )}
-      <Snackbar message={notice} />
+      <Snackbar
+        message={notice}
+        action={
+          undo && {
+            label: 'Rückgängig',
+            disabled: busy,
+            onClick: () => tick(undo, !undo.done, false),
+          }
+        }
+      />
     </section>
   );
 }
@@ -1912,7 +2128,6 @@ function MailRow({
   return (
     <>
       <span className="mail-row-top">
-        {open && <span className="mail-row-dot" aria-hidden="true" />}
         {open && <span className="sr-only">Unerledigt: </span>}
         <span className="mail-row-who">
           {row.direction === 'out' && 'An '}
@@ -1922,7 +2137,11 @@ function MailRow({
           {mailListDate(when)}
         </time>
       </span>
-      <span className="mail-row-subject" data-open={open || undefined}>
+      <span
+        className="mail-row-subject"
+        id={'mail-subject-' + row.id}
+        data-open={open || undefined}
+      >
         {row.subject || '(ohne Betreff)'}
         {row.hasAttachments && (
           <>
@@ -1942,6 +2161,12 @@ function MailRow({
           </>
         )}
       </span>
+      {row.preview && <span className="mail-row-preview">{row.preview}</span>}
+      {row.scheduledFor && (
+        <span className="mail-row-event">
+          Geht raus am {dateText(row.scheduledFor)}
+        </span>
+      )}
       {row.eventName && (
         <span className="mail-row-event">
           {row.eventName}

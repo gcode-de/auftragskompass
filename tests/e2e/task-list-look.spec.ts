@@ -58,22 +58,32 @@ test('phone tasks start with urgent work and keep filters when folded', async ({
     await expect(board.getByRole('combobox')).toHaveCount(0);
     await toggle.focus();
     await page.keyboard.press('Enter');
-    await expect(board.getByRole('combobox')).toHaveCount(5);
+    await expect(board.getByRole('combobox')).toHaveCount(3);
     await page.keyboard.press('Tab');
-    await expect(board.getByLabel('Status', { exact: true })).toBeFocused();
+    await expect(board.getByLabel('Herkunft', { exact: true })).toBeFocused();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);
-    await board.getByLabel('Fällig', { exact: true }).selectOption('overdue');
+    await board
+      .getByLabel('Herkunft', { exact: true })
+      .selectOption('workflow');
     await toggle.click();
     await expect(toggle).toHaveText(/1/);
+    await expect(urgent).toHaveCount(0);
+    await toggle.click();
+    await board.getByLabel('Herkunft', { exact: true }).selectOption('all');
+    await toggle.click();
+    // DESIGN-107: the due views stay in reach without opening the filters.
+    const views = board.getByRole('group', { name: 'Ansicht' });
+    await views.getByRole('button', { name: /^Überfällig/ }).click();
     await expect(
       board.getByText('Papier bestellen', { exact: true }),
     ).toHaveCount(0);
     await expect(urgent).toBeVisible();
-    await toggle.click();
-    await board.getByLabel('Fällig', { exact: true }).selectOption('all');
-    await toggle.click();
+    await views.getByRole('button', { name: /^Alle offenen/ }).click();
+    expect(
+      (await board.getByRole('checkbox').first().boundingBox())!.height,
+    ).toBeGreaterThanOrEqual(44);
     await expect(
       board.getByText('Papier bestellen', { exact: true }),
     ).toBeVisible();
@@ -84,5 +94,5 @@ test('phone tasks start with urgent work and keep filters when folded', async ({
   ).toEqual([]);
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(toggle).toBeHidden();
-  await expect(board.getByRole('combobox')).toHaveCount(5);
+  await expect(board.getByRole('combobox')).toHaveCount(3);
 });

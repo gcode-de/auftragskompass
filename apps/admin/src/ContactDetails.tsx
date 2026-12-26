@@ -4,6 +4,8 @@ import { addressLines, mailtoHref, telHref } from './contact-links.js';
 import { emptyEventFilters, updateUrlSearch } from './url-state.js';
 import { ContactInlineEditor } from './ContactInlineEditor.js';
 import type { Contact } from './ContactDialog.js';
+import { ContactIcon, contactInitials } from './ContactMark.js';
+import { localDay } from './Tasks.js';
 
 /** The stored contact as the list delivers it (`GET /api/v1/contacts`). */
 export type ContactRecord = {
@@ -74,10 +76,6 @@ export function ContactDetails({
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  // UI-BKP-13: Bookitup's two event tabs - dated events in date order, the
-  // undated ones on their own.
-  const [undated, setUndated] = useState(false);
-
   // Opening the record moves the focus off the now hidden name link; closing
   // hands it back. The list itself stays mounted, so search text, scroll
   // position and the anchor contract survive.
@@ -117,11 +115,79 @@ export function ContactDetails({
   const phones: [string, string][] = [];
   if (contact.phone.trim()) phones.push(['Telefon', contact.phone]);
   if (contact.mobile.trim()) phones.push(['Mobil', contact.mobile]);
-  const dated = events
-      .filter((event) => event.eventDate)
-      .sort((a, b) => a.eventDate!.localeCompare(b.eventDate!)),
-    withoutDate = events.filter((event) => !event.eventDate),
-    shownEvents = undated ? withoutDate : dated;
+  // DESIGN-108: what is still ahead leads; the past follows newest first.
+  const today = localDay(new Date()),
+    byDate = (a: LinkedEvent, b: LinkedEvent) =>
+      a.eventDate!.localeCompare(b.eventDate!),
+    dated = events.filter((event) => event.eventDate),
+    eventGroups = [
+      [
+        'Kommend',
+        dated.filter((event) => event.eventDate! >= today).sort(byDate),
+      ],
+      [
+        'Vergangen',
+        dated
+          .filter((event) => event.eventDate! < today)
+          .sort(byDate)
+          .reverse(),
+      ],
+      ['Ohne Datum', events.filter((event) => !event.eventDate)],
+    ] as const;
+  const facts = (
+    <>
+      <dl>
+        {/* MAIL-EDITOR-01a: the stored first name only; an empty one is an
+        omitted optional row, never a name guessed from the full name. */}
+        {!!contact.firstName && (
+          <Fragment>
+            <dt>Vorname</dt>
+            <dd>{contact.firstName}</dd>
+          </Fragment>
+        )}
+        {showPerson && (
+          <Fragment>
+            <dt>Ansprechpartner</dt>
+            <dd>{contact.contactPerson || 'Nicht angegeben'}</dd>
+          </Fragment>
+        )}
+        <dt>E-Mail</dt>
+        <dd>
+          {email ? <a href={email}>{contact.email}</a> : 'Nicht angegeben'}
+        </dd>
+        {phones.length ? (
+          phones.map(([label, value]) => (
+            <Fragment key={label}>
+              <dt>{label}</dt>
+              <dd>
+                <a href={telHref(value)}>{value}</a>
+              </dd>
+            </Fragment>
+          ))
+        ) : (
+          <Fragment>
+            <dt>Telefon</dt>
+            <dd>Nicht angegeben</dd>
+          </Fragment>
+        )}
+      </dl>
+      <section className="contact-record-address" aria-label="Anschrift">
+        <h3>Anschrift</h3>
+        {address.length ? (
+          <address>
+            {address.map((line) => (
+              <span key={line}>{line}</span>
+            ))}
+          </address>
+        ) : (
+          <p>Keine Anschrift hinterlegt.</p>
+        )}
+        {contact.addressAttribution && (
+          <small>{contact.addressAttribution}</small>
+        )}
+      </section>
+    </>
+  );
   return (
     <section
       className="contact-record"
@@ -134,6 +200,7 @@ export function ContactDetails({
         <button
           type="button"
           className="tertiary-action"
+          data-back="record"
           aria-label="Kontakte – Kontakt-Details schließen"
           onClick={onClose}
         >
@@ -144,11 +211,18 @@ export function ContactDetails({
       </nav>
       <div className="contact-record-card">
         <header className="contact-record-head" data-state={contact.state}>
+          <span
+            className="contact-avatar"
+            data-kind={contact.kind}
+            aria-hidden="true"
+          >
+            {contactInitials(contact)}
+          </span>
           <p className="contact-record-kind">
             <span>{kind}</span>
-            <span className="contact-record-state">
-              {contact.state === 'archived' ? 'Archiviert' : 'Aktiv'}
-            </span>
+            {contact.state === 'archived' && (
+              <span className="contact-record-state">Archiviert</span>
+            )}
           </p>
           {/* BKP011.1c: the record is a second-level heading like the event
         record (EventDetails.tsx), because the contacts route carries only the
@@ -157,153 +231,99 @@ export function ContactDetails({
           <h2 ref={heading} tabIndex={-1}>
             {contact.name}
           </h2>
-          <button
-            type="button"
-            className="icon-action tier-quiet-icon contact-record-edit"
-            aria-label={`Kontakt bearbeiten: ${contact.name}`}
-            title="Kontakt bearbeiten"
-            onClick={onEdit}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
-          </button>
-        </header>
-        <dl>
-          {/* MAIL-EDITOR-01a: the stored first name only; an empty one is an
-        omitted optional row, never a name guessed from the full name. */}
-          {!!contact.firstName && (
-            <Fragment>
-              <dt>Vorname</dt>
-              <dd>{contact.firstName}</dd>
-            </Fragment>
-          )}
-          {showPerson && (
-            <Fragment>
-              <dt>Ansprechpartner</dt>
-              <dd>{contact.contactPerson || 'Nicht angegeben'}</dd>
-            </Fragment>
-          )}
-          <dt>E-Mail</dt>
-          <dd>
-            {email ? <a href={email}>{contact.email}</a> : 'Nicht angegeben'}
-          </dd>
-          {phones.length ? (
-            phones.map(([label, value]) => (
-              <Fragment key={label}>
-                <dt>{label}</dt>
-                <dd>
-                  <a href={telHref(value)}>{value}</a>
-                </dd>
-              </Fragment>
-            ))
-          ) : (
-            <Fragment>
-              <dt>Telefon</dt>
-              <dd>Nicht angegeben</dd>
-            </Fragment>
-          )}
-        </dl>
-        <section className="contact-record-address" aria-label="Anschrift">
-          <h3>Anschrift</h3>
-          {address.length ? (
-            <address>
-              {address.map((line) => (
-                <span key={line}>{line}</span>
-              ))}
-            </address>
-          ) : (
-            <p>Keine Anschrift hinterlegt.</p>
-          )}
-          {contact.addressAttribution && (
-            <small>{contact.addressAttribution}</small>
-          )}
-        </section>
-      </div>
-      {inlineVisible && (
-        <ContactInlineEditor
-          key={contact.id + ':' + editorEpoch}
-          contact={contact}
-          csrfToken={csrfToken}
-          onConfirmed={onConfirmed}
-          onDirtyChange={onDirtyChange}
-        />
-      )}
-      <section className="contact-record-events" aria-label="Events">
-        <h3>Events</h3>
-        <div
-          className="contact-event-tabs"
-          role="group"
-          aria-label="Events zeigen"
-        >
-          <button
-            type="button"
-            className="tertiary-action"
-            aria-pressed={!undated}
-            onClick={() => setUndated(false)}
-          >
-            Chronologisch
-          </button>
-          <button
-            type="button"
-            className="tertiary-action"
-            aria-pressed={undated}
-            onClick={() => setUndated(true)}
-          >
-            Ohne Datum
-          </button>
-        </div>
-        {loading && <p>Zugeordnete Events werden geladen …</p>}
-        {!loading && failed && (
-          <div className="reload-warning">
-            <p role="alert">Zugeordnete Events konnten nicht geladen werden.</p>
-            <button
-              type="button"
-              className="tertiary-action"
-              onClick={() => setAttempt((value) => value + 1)}
-            >
-              Zugeordnete Events erneut laden
-            </button>
+          <div className="contact-record-reach">
+            {phones.length > 0 && (
+              <a
+                className="secondary-action"
+                href={telHref(phones.at(-1)![1])}
+                aria-label={'Anrufen: ' + phones.at(-1)![1]}
+              >
+                <ContactIcon kind="phone" />
+                Anrufen
+              </a>
+            )}
+            {email && (
+              <a
+                className="secondary-action"
+                href={email}
+                aria-label={'Mail schreiben: ' + contact.email}
+              >
+                <ContactIcon kind="mail" />
+                Mail schreiben
+              </a>
+            )}
           </div>
+        </header>
+      </div>
+      <div className="contact-record-columns">
+        <section className="contact-record-events" aria-label="Events">
+          <h3>Events</h3>
+          {loading && <p>Zugeordnete Events werden geladen …</p>}
+          {!loading && failed && (
+            <div className="reload-warning">
+              <p role="alert">
+                Zugeordnete Events konnten nicht geladen werden.
+              </p>
+              <button
+                type="button"
+                className="tertiary-action"
+                onClick={() => setAttempt((value) => value + 1)}
+              >
+                Zugeordnete Events erneut laden
+              </button>
+            </div>
+          )}
+          {!loading && !failed && !events.length && (
+            <p className="muted">Keine zugeordneten Events.</p>
+          )}
+          {!failed &&
+            eventGroups.map(
+              ([label, members]) =>
+                members.length > 0 && (
+                  <section key={label} aria-label={label}>
+                    <h4>{label}</h4>
+                    <ul className="contact-event-list">
+                      {members.map((event) => (
+                        <li key={event.id}>
+                          {event.eventDate && (
+                            <span className="contact-event-date">
+                              {dateText(event.eventDate)}
+                            </span>
+                          )}
+                          <a
+                            href={'#event-' + event.id}
+                            onClick={() => updateUrlSearch(emptyEventFilters)}
+                          >
+                            {event.name}
+                          </a>
+                          <span
+                            className="contact-event-status"
+                            data-status={event.status}
+                          >
+                            {statusName(event.status, event.stateId)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ),
+            )}
+        </section>
+        {inlineVisible ? (
+          <ContactInlineEditor
+            key={contact.id + ':' + editorEpoch}
+            contact={contact}
+            csrfToken={csrfToken}
+            onConfirmed={onConfirmed}
+            onDirtyChange={onDirtyChange}
+            onDialog={onEdit}
+          >
+            {facts}
+          </ContactInlineEditor>
+        ) : (
+          <section aria-label="Kontaktdaten">{facts}</section>
         )}
-        {!loading && !failed && !shownEvents.length && (
-          <p>
-            {events.length
-              ? undated
-                ? 'Keine Events ohne Datum.'
-                : 'Keine datierten Events.'
-              : 'Keine zugeordneten Events.'}
-          </p>
-        )}
-        {!failed && shownEvents.length > 0 && (
-          <ul className="contact-event-list">
-            {shownEvents.map((event) => (
-              <li key={event.id}>
-                <a
-                  href={'#event-' + event.id}
-                  onClick={() => updateUrlSearch(emptyEventFilters)}
-                >
-                  {event.name}
-                </a>
-                <span className="contact-event-date">
-                  {event.eventDate ? dateText(event.eventDate) : 'Ohne Datum'}
-                </span>
-                <span className="contact-event-status">
-                  {statusName(event.status, event.stateId)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      </div>
       {onRemove && (
         <button
           type="button"

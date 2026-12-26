@@ -886,12 +886,13 @@ async function signInScenario(
     await expect(files.getByRole('heading')).toHaveCount(0);
     await expect(files.getByText('Angebot · Entwurf')).toBeVisible();
     await expect(files.getByText('01.05.2031')).toBeVisible();
-    await expect(files.getByText('0,00 €')).toBeVisible();
+    await expect(files.getByText('0,00 €', { exact: true })).toBeVisible();
     // The largest exact amount would print ,90 if it were divided by 100.
     await expect(files.getByText('90.071.992.547.409,91 €')).toBeVisible();
+    // DESIGN-109: one page needs no pager.
     await expect(
-      files.getByRole('button', { name: 'Vorherige Seite' }),
-    ).toBeDisabled();
+      files.getByRole('button', { name: 'Nächste Seite' }),
+    ).toHaveCount(0);
     // UI-BKP-05: the row actions open from the ⋯ popover and close on Escape.
     const rowMenu = files.getByRole('button', {
       name: 'Weitere Aktionen: Rechnung RE-2031-0001',
@@ -1007,11 +1008,8 @@ async function signInScenario(
         for (const theme of ['light', 'dark'] as const) {
           await page.setViewportSize({ width, height });
           await setTheme(theme);
-          await expect(files.locator('.files-table')).toBeVisible();
+          await expect(files.locator('.documents-table')).toBeVisible();
           await expect(files.getByText('Angebot · Entwurf')).toBeVisible();
-          await expect(
-            files.getByRole('button', { name: 'Nächste Seite' }),
-          ).toBeVisible();
           if (width < 1280) {
             // Nothing but one access stands between the reader and the list.
             await expect(files.locator('.files-context')).toHaveCount(0);
@@ -3785,8 +3783,8 @@ async function signInScenario(
             : el.setAttribute('data-theme', value),
         originalTheme,
       );
-    // RES-BKP-03/04: the name opens Bookitup's resource record with its
-    // context column, its tabs and the right-hand cards.
+    // RES-BKP-03/04, DESIGN-110: the name opens the resource record, one page
+    // with its uses, its master data and the right-hand cards.
     await resources.getByRole('link', { name: 'FB1', exact: true }).click();
     await expect(page).toHaveURL(/#resource-/);
     const resourceRecord = resources.getByRole('region', {
@@ -3798,9 +3796,6 @@ async function signInScenario(
     await expect(
       resourceRecord.getByRole('heading', { name: 'Zubehör' }),
     ).toBeVisible();
-    const recordNav = resources.getByRole('navigation', {
-      name: 'Ressourcen-Akte',
-    });
     for (const theme of ['light', 'dark']) {
       await page
         .locator('html')
@@ -3819,10 +3814,7 @@ async function signInScenario(
       }
     }
     await page.setViewportSize(originalSize);
-    await recordNav.getByRole('link', { name: 'Planung' }).click();
-    await expect(
-      resourceRecord.getByText('Noch nichts eingeplant.'),
-    ).toBeVisible();
+    await expect(resourceRecord.getByText('Nichts eingeplant.')).toBeVisible();
     await page
       .locator('html')
       .evaluate(
@@ -4349,11 +4341,11 @@ async function signInScenario(
     await page.setViewportSize({ width: 1280, height: 720 });
     await navigate('Kontakte');
     const contacts = page.getByRole('region', { name: 'Kontakte' });
-    await expect(contacts.locator('ul.contact-list')).toBeAttached();
+    await expect(contacts.locator('.contacts-results')).toBeAttached();
     expect(
       await contacts.evaluate((section) => {
         const form = section.querySelector('.contacts-context form');
-        const list = section.querySelector('ul.contact-list');
+        const list = section.querySelector('.contacts-results');
         return Boolean(
           form &&
           list &&
@@ -4441,7 +4433,6 @@ async function signInScenario(
           expect(tableBox.x).toBeGreaterThanOrEqual(
             columnBox.x + columnBox.width,
           );
-          await expect(contacts.locator('.contact-list-head')).toBeVisible();
         } else
           expect(columnBox.y + columnBox.height).toBeLessThanOrEqual(
             tableBox.y,
@@ -4468,14 +4459,10 @@ async function signInScenario(
     await page.setViewportSize({ width: 1280, height: 720 });
     const contactSearch = contacts.getByLabel('Kontakte suchen');
     await contactSearch.fill('no-such-synthetic-contact');
-    await contacts
-      .getByRole('button', { name: 'Kontakte durchsuchen' })
-      .click();
+    await contactSearch.press('Enter');
     await expect(contacts.getByText('Keine Kontakte gefunden.')).toBeVisible();
     await contactSearch.fill('Synthetic browser contact');
-    await contacts
-      .getByRole('button', { name: 'Kontakte durchsuchen' })
-      .click();
+    await contactSearch.press('Enter');
     await expect(
       contacts.getByText('Synthetic browser contact', { exact: true }),
     ).toBeVisible();
@@ -4625,9 +4612,11 @@ async function signInScenario(
         exact: true,
       }),
     ).toBeVisible();
-    // The archive state is its own labelled text next to the name link.
+    // DESIGN-108: archived contacts stand in their own group at the end.
     await expect(
-      contacts.getByText('Archiviert', { exact: true }),
+      contacts
+        .getByRole('region', { name: 'Archiviert' })
+        .getByRole('link', { name: 'Synthetic browser contact', exact: true }),
     ).toBeVisible();
     await expect(contactRetry).toBeHidden();
     const download = page.waitForEvent('download');
@@ -6885,12 +6874,8 @@ async function signInScenario(
         await page.setViewportSize({ width, height: 844 });
         for (const [route, label, role, action] of [
           ['events', 'Events', 'link', /Fictional browser volume/],
-          [
-            'contacts',
-            'Kontakte',
-            'button',
-            /^Weitere Aktionen: Fictional browser volume /,
-          ],
+          // DESIGN-108: the name opens the record at every width.
+          ['contacts', 'Kontakte', 'link', /^Fictional browser volume /],
         ] as const) {
           // CI-FLAKE-02: the budget holds for the faster of at most two
           // loads. It was calibrated against measurements, not taste: the

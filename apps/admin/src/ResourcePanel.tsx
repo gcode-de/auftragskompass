@@ -3,15 +3,37 @@ import { useEffect, useRef, useState } from 'react';
 import { ModalDialog } from './ModalDialog.js';
 import {
   ResourceRecord,
-  recordTabs,
   resourceKinds as kinds,
   type RecordResource,
-  type RecordTab,
 } from './ResourceRecord.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
 import { StatusLine } from './StatusLine.js';
+import { emptyEventFilters, updateUrlSearch } from './url-state.js';
 
-type Resource = RecordResource;
+type Resource = RecordResource & {
+  /** DESIGN-110: only the list answers it; a saved resource comes without. */
+  nextUse?: {
+    eventId: string;
+    eventName: string;
+    date: string;
+    confirmed: boolean;
+  } | null;
+};
+// One card per category, in the order the categories first appear in the
+// operator's own sorting.
+export function categoryGroups<Row extends { category: string }>(rows: Row[]) {
+  const groups = new Map<string, Row[]>();
+  for (const row of rows)
+    groups.set(row.category, [...(groups.get(row.category) ?? []), row]);
+  return [...groups].map(([category, members]) => ({
+    category,
+    rows: members,
+  }));
+}
+function dateText(day: string) {
+  const [year, month, date] = day.split('-');
+  return `${date}.${month}.${year}`;
+}
 // RES-REC-01: like Bookitup a resource starts with name, type and category;
 // everything else waits in its record with sensible defaults.
 type Draft = { name: string; kind: string; category: string };
@@ -46,7 +68,7 @@ export function ResourcePanel({ csrfToken }: { csrfToken: string }) {
   const [wideFilters, setWideFilters] = useState(
     () =>
       typeof window.matchMedia !== 'function' ||
-      window.matchMedia('(min-width: 960px)').matches,
+      window.matchMedia('(min-width: 1024px)').matches,
   );
   const [filtersOpen, setFiltersOpen] = useState(false);
   // RES-BKP-03: `#resource-<id>` opens the resource's record.
@@ -55,12 +77,10 @@ export function ResourcePanel({ csrfToken }: { csrfToken: string }) {
       ? window.location.hash.slice('#resource-'.length)
       : null;
   const [recordId, setRecordId] = useState<string | null>(readRecord);
-  const [recordTab, setRecordTab] = useState<RecordTab>('details');
   const shownRecord = useRef(recordId);
   useEffect(() => {
     const changed = () => {
       const next = readRecord();
-      if (next !== shownRecord.current) setRecordTab('details');
       shownRecord.current = next;
       setRecordId(next);
     };
@@ -87,19 +107,15 @@ export function ResourcePanel({ csrfToken }: { csrfToken: string }) {
     [loading, setLoading] = useState(true),
     [loadFailed, setLoadFailed] = useState(false),
     [reloadFailed, setReloadFailed] = useState(false);
-  const filterCount =
-    Number(Boolean(search.trim())) +
-    Number(Boolean(category)) +
-    Number(Boolean(kind)) +
-    Number(showArchived);
+  // The search and the categories stand in view; the count names the rest.
+  const filterCount = Number(Boolean(kind)) + Number(showArchived);
   const dirty = open && JSON.stringify(values) !== JSON.stringify(baseline);
   const needle = search.trim().toLowerCase();
   const categories = Array.from(
     new Set([...knownCategories, ...rows.map((row) => row.category)]),
   ).sort((left, right) => left.localeCompare(right, 'de'));
   // Like Bookitup, archived resources only show on request.
-  const filtered = rows.filter((row) => {
-    if (category && row.category !== category) return false;
+  const inScope = rows.filter((row) => {
     if (kind && row.kind !== kind) return false;
     if (!showArchived && row.state === 'archived') return false;
     if (!needle) return true;
@@ -107,6 +123,18 @@ export function ResourcePanel({ csrfToken }: { csrfToken: string }) {
       value.toLowerCase().includes(needle),
     );
   });
+
+  const filtered = category
+    ? inScope.filter((row) => row.category === category)
+    : inScope;
+  /** Narrowing the list while a record is open leads back to the list. */
+  function narrow(change: () => void) {
+    change();
+    if (!recordId) return;
+    window.history.replaceState(null, '', '#resources');
+    shownRecord.current = null;
+    setRecordId(null);
+  }
 
   async function refresh() {
     const current = ++sequence.current;
@@ -158,7 +186,7 @@ export function ResourcePanel({ csrfToken }: { csrfToken: string }) {
   }, []);
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
-    const viewport = window.matchMedia('(min-width: 960px)');
+    const viewport = window.matchMedia('(min-width: 1024px)');
     const changed = () => {
       if (
         !viewport.matches &&
@@ -321,165 +349,154 @@ export function ResourcePanel({ csrfToken }: { csrfToken: string }) {
       id="resources"
       aria-label="Ressourcen"
       aria-busy={loading || busy}
+      data-frame=""
       data-record={record ? '' : undefined}
     >
       {/* UI-BKP-14: like Bookitup the page title, the plus and the filters
           form the context column beside the rail; the list fills the canvas. */}
       <div className="resource-layout">
         <div className="resource-filter-column">
-          {record && (
-            // RES-BKP-03: like Bookitup the column names the open resource
-            // and switches between its areas.
-            <nav className="record-context" aria-label="Ressourcen-Akte">
-              <p className="record-context-title">
-                <span>Ressource</span>
-                <strong>{record.name}</strong>
-              </p>
-              {recordTabs.map(([value, text]) => (
-                <a
-                  key={value}
-                  href={'#resource-' + record.id}
-                  aria-current={recordTab === value ? 'page' : undefined}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    setRecordTab(value);
-                  }}
-                >
-                  {text}
-                </a>
-              ))}
-            </nav>
-          )}
-          <div className="resource-filter-body" hidden={Boolean(record)}>
-            <div className="section-heading">
-              <h2>Ressourcen</h2>
-              <div className="section-actions">
-                {/* DESIGN-92 (UX-Review Nr. 44): the empty state names this
-                    action, so the button carries its visible label. */}
-                <button
-                  ref={createTrigger}
-                  type="button"
-                  className="primary-action"
-                  disabled={busy}
-                  onClick={openNew}
-                >
-                  Ressource anlegen
-                </button>
-              </div>
-            </div>
-            {!wideFilters && (
-              <button
-                ref={filterTrigger}
-                type="button"
-                className="secondary-action resource-filter-trigger"
-                aria-label={`Filter, aktive Kriterien: ${filterCount}`}
-                aria-expanded={filtersOpen}
-                aria-controls="resource-filter-panel"
-                onClick={() => setFiltersOpen((current) => !current)}
-              >
-                Filter <span className="event-count">{filterCount}</span>
-              </button>
-            )}
-            <div
-              ref={filterGroup}
-              id="resource-filter-panel"
-              className="resource-toolbar"
-              role="group"
-              aria-label="Ressourcenfilter"
-              hidden={!wideFilters && !filtersOpen}
+          <div className="section-heading">
+            <h2>Ressourcen</h2>
+            <button
+              ref={createTrigger}
+              type="button"
+              className="icon-action tier-primary-icon"
+              aria-label="Ressource anlegen"
+              title="Ressource anlegen"
+              disabled={busy}
+              onClick={openNew}
             >
-              <label>
-                Ressourcen suchen
-                <input
-                  value={search}
-                  maxLength={200}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
-              </label>
-              <div
-                className="resource-filter-list"
-                role="group"
-                aria-labelledby="resource-kind-filter"
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                aria-hidden="true"
               >
-                <span
-                  id="resource-kind-filter"
-                  className="resource-filter-label"
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+          </div>
+          <div className="resource-search">
+            <label>
+              Ressourcen suchen
+              <input
+                type="search"
+                value={search}
+                maxLength={200}
+                placeholder="Name oder Kategorie"
+                onChange={(event) => {
+                  const value = event.target.value;
+                  narrow(() => setSearch(value));
+                }}
+              />
+            </label>
+          </div>
+          <div
+            className="frame-views"
+            role="group"
+            aria-labelledby="resource-category-filter"
+          >
+            <span id="resource-category-filter" className="sr-only">
+              Kategorie
+            </span>
+            {['', ...categories].map((entry) => {
+              const count = entry
+                ? inScope.filter((row) => row.category === entry).length
+                : inScope.length;
+              return (
+                <button
+                  key={entry}
+                  type="button"
+                  className="frame-view"
+                  aria-pressed={category === entry}
+                  onClick={() => narrow(() => setCategory(entry))}
                 >
-                  Typ
-                </span>
-                {[...kinds]
-                  .sort(
-                    ([a], [b]) =>
-                      // Bookitup's order: Set, Case, Item.
-                      ['set', 'case', 'item'].indexOf(a) -
-                      ['set', 'case', 'item'].indexOf(b),
-                  )
-                  .map(([value, text]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      className="tertiary-action"
-                      aria-pressed={kind === value}
-                      onClick={() =>
-                        setKind((current) => (current === value ? '' : value))
-                      }
-                    >
-                      {text}
-                    </button>
-                  ))}
-              </div>
-              <div
-                className="resource-filter-list"
-                role="group"
-                aria-labelledby="resource-category-filter"
-              >
-                <span
-                  id="resource-category-filter"
-                  className="resource-filter-label"
-                >
-                  Kategorie
-                  <a
-                    className="icon-action tier-quiet-icon"
-                    href="#settings-resources"
-                    aria-label="Kategorien bearbeiten"
-                    title="Kategorien bearbeiten"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                    </svg>
-                  </a>
-                </span>
-                {categories.map((entry) => (
+                  {entry || 'Alle'}
+                  {count > 0 && (
+                    <>
+                      {' '}
+                      <span className="frame-count">{count}</span>
+                    </>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {!wideFilters && (
+            <button
+              ref={filterTrigger}
+              type="button"
+              className="secondary-action resource-filter-trigger"
+              aria-label={`Filter, aktive Kriterien: ${filterCount}`}
+              aria-expanded={filtersOpen}
+              aria-controls="resource-filter-panel"
+              onClick={() => setFiltersOpen((current) => !current)}
+            >
+              Filter
+              {filterCount > 0 && (
+                <>
+                  {' '}
+                  <span className="event-count">{filterCount}</span>
+                </>
+              )}
+            </button>
+          )}
+          <div
+            ref={filterGroup}
+            id="resource-filter-panel"
+            className="resource-toolbar"
+            role="group"
+            aria-label="Ressourcenfilter"
+            hidden={!wideFilters && !filtersOpen}
+          >
+            <div
+              className="resource-filter-list"
+              role="group"
+              aria-labelledby="resource-kind-filter"
+            >
+              <span id="resource-kind-filter" className="resource-filter-label">
+                Typ
+              </span>
+              {[...kinds]
+                .sort(
+                  ([a], [b]) =>
+                    // Bookitup's order: Set, Case, Item.
+                    ['set', 'case', 'item'].indexOf(a) -
+                    ['set', 'case', 'item'].indexOf(b),
+                )
+                .map(([value, text]) => (
                   <button
-                    key={entry}
+                    key={value}
                     type="button"
-                    className="tertiary-action"
-                    aria-pressed={category === entry}
+                    className="frame-chip"
+                    aria-pressed={kind === value}
                     onClick={() =>
-                      setCategory((current) => (current === entry ? '' : entry))
+                      narrow(() =>
+                        setKind((current) => (current === value ? '' : value)),
+                      )
                     }
                   >
-                    {entry}
+                    {text}
                   </button>
                 ))}
-              </div>
-              <label className="resource-archive-filter">
-                <input
-                  type="checkbox"
-                  checked={showArchived}
-                  onChange={(event) => setShowArchived(event.target.checked)}
-                />
-                Archivierte anzeigen
-              </label>
             </div>
+            <label className="resource-archive-filter">
+              <input
+                type="checkbox"
+                checked={showArchived}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  narrow(() => setShowArchived(checked));
+                }}
+              />
+              Archivierte anzeigen
+            </label>
+            <a className="resource-categories-link" href="#settings-resources">
+              Kategorien bearbeiten
+            </a>
           </div>
         </div>
         <div className="resource-results">
@@ -487,32 +504,38 @@ export function ResourcePanel({ csrfToken }: { csrfToken: string }) {
             <ResourceRecord
               key={record.id}
               resource={record}
-              tab={recordTab}
               candidates={rows}
               categories={categories}
               csrfToken={csrfToken}
               onSaved={(row) =>
                 setRows((current) =>
-                  current.map((entry) => (entry.id === row.id ? row : entry)),
+                  current.map((entry) =>
+                    entry.id === row.id ? { ...entry, ...row } : entry,
+                  ),
                 )
               }
               onClose={closeRecord}
             />
           )}
           <div className="resource-list-body" hidden={Boolean(record)}>
-            <p className="resource-intro">
-              Ressourcen lassen sich Events zuweisen und auf Verfügbarkeit
-              prüfen.
-            </p>
             {loading && <p role="status">Ressourcen werden geladen …</p>}
             {!loading && !loadFailed && !rows.length && (
-              <p>
-                Noch keine Ressourcen. Über „Ressource anlegen“ die erste
-                Ressource erfassen.
-              </p>
+              <div className="empty-state">
+                <p>
+                  Noch keine Ressourcen. Erfasse hier Fotoboxen und Zubehör, um
+                  sie Events zuzuweisen.
+                </p>
+                <button
+                  type="button"
+                  className="primary-action"
+                  onClick={openNew}
+                >
+                  Erste Ressource anlegen
+                </button>
+              </div>
             )}
             {!loading && rows.length > 0 && !filtered.length && (
-              <>
+              <div className="empty-state">
                 <p>Keine Treffer für die aktuellen Filter.</p>
                 <button
                   type="button"
@@ -526,54 +549,77 @@ export function ResourcePanel({ csrfToken }: { csrfToken: string }) {
                 >
                   Filter zurücksetzen
                 </button>
-              </>
-            )}
-            {filtered.length > 0 && (
-              <div className="resource-list-head" aria-hidden="true">
-                <span>Typ</span>
-                <span>Name</span>
-                <span>Bestand</span>
-                <span>Kategorie</span>
-                <span>Zustand</span>
               </div>
             )}
-            <ul className="resource-list">
-              {filtered.map((row) => (
-                <li key={row.id} className="resource-row">
-                  <span className="resource-cell-kind">
-                    {kindLabel(row.kind ?? 'item')}
-                    <span className="sr-only">: </span>
-                  </span>
-                  <span className="resource-summary">
-                    <a
-                      className="resource-name-link"
-                      href={'#resource-' + row.id}
+            {categoryGroups(filtered).map((group) => (
+              <section
+                key={group.category}
+                className="list-group"
+                aria-label={group.category}
+              >
+                <h3>
+                  {group.category}{' '}
+                  <span className="frame-count">{group.rows.length}</span>
+                </h3>
+                <ul className="resource-list">
+                  {group.rows.map((row) => (
+                    <li
+                      key={row.id}
+                      className="resource-row"
+                      data-kind={row.kind ?? 'item'}
+                      data-state={row.state}
                     >
-                      <strong>{row.name}</strong>
-                    </a>
-                    <span className="sr-only"> – </span>
-                    {/* One accessible line, shown as table cells. */}
-                    <span className="resource-cell-quantity">
-                      {String(row.quantity)} Stück
-                    </span>
-                    <span className="sr-only"> – </span>
-                    <span className="resource-cell-category">
-                      {row.category}
-                    </span>
-                    <span className="sr-only"> – </span>
-                    <span className="resource-cell-state">
-                      {label(row.state)}
-                      {row.blocked && (
-                        <>
-                          <span className="sr-only"> – </span>
-                          <span className="resource-blocked">Gesperrt</span>
-                        </>
+                      <span className="resource-cell-kind">
+                        {kindLabel(row.kind ?? 'item')}
+                        <span className="sr-only">: </span>
+                      </span>
+                      <span className="resource-summary">
+                        <a
+                          className="resource-name-link"
+                          href={'#resource-' + row.id}
+                        >
+                          <strong>{row.name}</strong>
+                        </a>
+                        <span className="sr-only"> – </span>
+                        {/* One accessible line, shown as table cells. */}
+                        <span className="resource-cell-quantity">
+                          {String(row.quantity)} Stück
+                        </span>
+                        <span className="sr-only"> – </span>
+                        <span className="resource-cell-category">
+                          {row.category}
+                        </span>
+                        <span className="sr-only"> – </span>
+                        <span className="resource-cell-state">
+                          {label(row.state)}
+                          {row.blocked && (
+                            <>
+                              <span className="sr-only"> – </span>
+                              <span className="resource-blocked">Gesperrt</span>
+                            </>
+                          )}
+                        </span>
+                      </span>
+                      {row.nextUse && (
+                        <a
+                          className="contact-next-event resource-next-use"
+                          data-status={
+                            row.nextUse.confirmed ? 'booked' : 'option'
+                          }
+                          href={'#event-' + row.nextUse.eventId}
+                          onClick={() => updateUrlSearch(emptyEventFilters)}
+                        >
+                          <time dateTime={row.nextUse.date}>
+                            {dateText(row.nextUse.date)}
+                          </time>{' '}
+                          <span>{row.nextUse.eventName}</span>
+                        </a>
                       )}
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
             <StatusLine message={message} />
             {reloadFailed ? (
               <div className="reload-warning">

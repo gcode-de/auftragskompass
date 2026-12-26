@@ -59,9 +59,7 @@ test('manual task dates can be changed and undone on phone and desktop', async (
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     await trigger.click();
-    await board
-      .getByRole('button', { name: 'Nächster Werktag (Mo–Fr)' })
-      .click();
+    await board.getByLabel('Datum', { exact: true }).fill('2031-07-14');
     await expect(board.getByText('Montag, 14. Juli 2031')).toBeVisible();
     await page.screenshot({
       path: test.info().outputPath(`task-date-${width}.png`),
@@ -73,5 +71,11 @@ test('manual task dates can be changed and undone on phone and desktop', async (
     await expect(trigger).toBeFocused();
     await board.getByRole('button', { name: 'Rückgängig' }).click();
     await expect(trigger).toBeFocused();
+    // DESIGN-107: a named day moves the task with one click.
+    await trigger.click();
+    await board.getByRole('button', { name: 'Nächster Werktag' }).click();
+    await expect(trigger).toHaveAccessibleName(/^Mo\., 14\.07\.2031/);
+    await board.getByRole('button', { name: 'Rückgängig' }).click();
+    await expect(trigger).toHaveAccessibleName(/^Heute/);
   }
 });

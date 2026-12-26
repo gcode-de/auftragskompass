@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { InlineSaveState } from './InlineSaveState.js';
 import { useRecordAutosave } from './useRecordAutosave.js';
 import type { Contact } from './ContactDialog.js';
@@ -62,11 +68,17 @@ export function ContactInlineEditor({
   csrfToken,
   onConfirmed,
   onDirtyChange,
+  onDialog,
+  children,
 }: {
   contact: Contact;
   csrfToken: string;
   onConfirmed: (row: Contact) => void;
   onDirtyChange?: (dirty: boolean) => void;
+  // DESIGN-108: address lookup and duplicate check live in the full dialog.
+  onDialog?: () => void;
+  // The stored values as read; they step aside while the fields are open.
+  children?: ReactNode;
 }) {
   const suppressed = useRef<keyof Input | null>(null);
   const dirtyCallback = useRef(onDirtyChange);
@@ -183,7 +195,7 @@ export function ContactInlineEditor({
   }
   return (
     <section aria-label="Kontaktdaten direkt bearbeiten">
-      <h3>Kontaktdaten bearbeiten</h3>
+      <h3>Kontaktdaten</h3>
       <button
         type="button"
         className="contact-inline-toggle secondary-action"
@@ -204,141 +216,156 @@ export function ContactInlineEditor({
           <path d={isExpanded ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />
         </svg>
       </button>
-      <p>
-        Änderungen werden beim Verlassen eines Feldes gespeichert. Escape
-        verwirft die aktuelle Eingabe.
-      </p>
-      <div className="contact-inline-fields">
-        <div className="inline-field">
-          <label>
-            Kontaktart{' '}
-            <select value={save.values.kind} {...handlers('kind')}>
-              <option value="private">Privatperson</option>
-              <option value="company">Firma</option>
-            </select>
-          </label>
-          <InlineSaveState state={save.fieldStatus(['kind'])} />
-        </div>
-        {fields.map(([key, label, max]) => (
-          <div className="inline-field" key={key}>
-            <label>
-              {label}
-              <input
-                value={save.values[key]}
-                maxLength={max}
-                required={key === 'name' || key === 'country'}
-                aria-invalid={Boolean(invalid[key])}
-                aria-describedby={
-                  invalid[key] ? 'contact-inline-invalid' : undefined
-                }
-                {...handlers(key)}
-              />
-            </label>
-            <InlineSaveState state={save.fieldStatus([key])} />
-          </div>
-        ))}
-        <div className="inline-field">
-          <label>
-            Kontaktzustand{' '}
-            <select value={save.values.state} {...handlers('state')}>
-              <option value="active">Aktiv</option>
-              <option value="archived">Archiviert</option>
-            </select>
-          </label>
-          <InlineSaveState state={save.fieldStatus(['state'])} />
-        </div>
-      </div>
-      <ContactSalutationFields
-        idPrefix={'contact-inline-' + contact.id}
-        values={save.values}
-        control={handlers}
-        firstName={save.values.firstName}
-        fieldState={(key) => save.fieldStatus([key])}
-        onPick={(salutation) => {
-          save.setField('salutation', salutation);
-          save.commitFields(['salutation']);
-        }}
-      />
-      {Object.values(invalid).some(Boolean) && (
-        <p id="contact-inline-invalid" role="alert">
-          Bitte die markierten Felder prüfen.
+      {!isExpanded && children}
+      <div className="contact-inline-body" hidden={!isExpanded}>
+        <p className="field-hint">
+          Änderungen werden beim Verlassen eines Feldes gespeichert. Escape
+          verwirft die aktuelle Eingabe.
         </p>
-      )}
-      <p role="status">
-        {save.status === 'saving'
-          ? 'Wird gespeichert …'
-          : save.status === 'checking'
-            ? 'Aktueller Stand wird geladen …'
-            : save.status === 'idle'
-              ? save.dirty
-                ? 'Eingaben noch nicht gespeichert.'
-                : 'Alle Änderungen gespeichert.'
-              : ''}
-      </p>
-      {save.status === 'paused' && (
-        <div role="alert">
-          <p>
-            {save.error ||
-              'Die Änderung konnte nicht bestätigt werden. Eingaben bleiben erhalten.'}
-          </p>
-          <button
-            type="button"
-            className="secondary-action"
-            onClick={() => void save.reconcile()}
-          >
-            Aktuellen Stand laden
-          </button>
+        <div className="contact-inline-fields">
+          <div className="inline-field">
+            <label>
+              Kontaktart{' '}
+              <select value={save.values.kind} {...handlers('kind')}>
+                <option value="private">Privatperson</option>
+                <option value="company">Firma</option>
+              </select>
+            </label>
+            <InlineSaveState state={save.fieldStatus(['kind'])} />
+          </div>
+          {fields.map(([key, label, max]) => (
+            <div className="inline-field" key={key}>
+              <label>
+                {label}
+                <input
+                  value={save.values[key]}
+                  maxLength={max}
+                  required={key === 'name' || key === 'country'}
+                  aria-invalid={Boolean(invalid[key])}
+                  aria-describedby={
+                    invalid[key] ? 'contact-inline-invalid' : undefined
+                  }
+                  {...handlers(key)}
+                />
+              </label>
+              <InlineSaveState state={save.fieldStatus([key])} />
+            </div>
+          ))}
+          <div className="inline-field">
+            <label>
+              Kontaktzustand{' '}
+              <select value={save.values.state} {...handlers('state')}>
+                <option value="active">Aktiv</option>
+                <option value="archived">Archiviert</option>
+              </select>
+            </label>
+            <InlineSaveState state={save.fieldStatus(['state'])} />
+          </div>
         </div>
-      )}
-      {save.status === 'review' && save.remote && (
-        <div className="contact-inline-conflicts">
-          <p>
-            Der aktuelle Stand unterscheidet sich von deiner Eingabe. Bitte
-            auswählen:
+        <ContactSalutationFields
+          idPrefix={'contact-inline-' + contact.id}
+          values={save.values}
+          control={handlers}
+          firstName={save.values.firstName}
+          fieldState={(key) => save.fieldStatus([key])}
+          onPick={(salutation) => {
+            save.setField('salutation', salutation);
+            save.commitFields(['salutation']);
+          }}
+        />
+        {Object.values(invalid).some(Boolean) && (
+          <p id="contact-inline-invalid" role="alert">
+            Bitte die markierten Felder prüfen.
           </p>
-          <dl>
-            {keys
-              .filter((key) => save.values[key] !== save.remote![key])
-              .map((key) => (
-                <div key={key}>
-                  <dt>
-                    {fields.find(([field]) => field === key)?.[1] ??
-                      (key in salutationLabels
-                        ? salutationLabels[key as keyof typeof salutationLabels]
-                        : key === 'kind'
-                          ? 'Kontaktart'
-                          : 'Kontaktzustand')}
-                  </dt>
-                  <dd>
-                    Deine Eingabe: {save.values[key] || 'Leer'}; Serverstand:{' '}
-                    {save.remote![key] || 'Leer'}
-                  </dd>
-                </div>
-              ))}
-          </dl>
+        )}
+        <p role="status">
+          {save.status === 'saving'
+            ? 'Wird gespeichert …'
+            : save.status === 'checking'
+              ? 'Aktueller Stand wird geladen …'
+              : save.status === 'idle'
+                ? save.dirty
+                  ? 'Eingaben noch nicht gespeichert.'
+                  : 'Alle Änderungen gespeichert.'
+                : ''}
+        </p>
+        {save.status === 'paused' && (
+          <div role="alert">
+            <p>
+              {save.error ||
+                'Die Änderung konnte nicht bestätigt werden. Eingaben bleiben erhalten.'}
+            </p>
+            <button
+              type="button"
+              className="secondary-action"
+              onClick={() => void save.reconcile()}
+            >
+              Aktuellen Stand laden
+            </button>
+          </div>
+        )}
+        {save.status === 'review' && save.remote && (
+          <div className="contact-inline-conflicts">
+            <p>
+              Der aktuelle Stand unterscheidet sich von deiner Eingabe. Bitte
+              auswählen:
+            </p>
+            <dl>
+              {keys
+                .filter((key) => save.values[key] !== save.remote![key])
+                .map((key) => (
+                  <div key={key}>
+                    <dt>
+                      {fields.find(([field]) => field === key)?.[1] ??
+                        (key in salutationLabels
+                          ? salutationLabels[
+                              key as keyof typeof salutationLabels
+                            ]
+                          : key === 'kind'
+                            ? 'Kontaktart'
+                            : 'Kontaktzustand')}
+                    </dt>
+                    <dd>
+                      Deine Eingabe: {save.values[key] || 'Leer'}; Serverstand:{' '}
+                      {save.remote![key] || 'Leer'}
+                    </dd>
+                  </div>
+                ))}
+            </dl>
+            <button
+              type="button"
+              className="secondary-action"
+              onClick={() => {
+                if (
+                  window.confirm('Deine ungespeicherten Änderungen verwerfen?')
+                ) {
+                  setInvalid({});
+                  save.useRemote();
+                }
+              }}
+            >
+              Serverstand übernehmen
+            </button>
+            <button
+              type="button"
+              className="secondary-action"
+              onClick={save.reapply}
+            >
+              Meine abgeschlossenen Änderungen anwenden
+            </button>
+          </div>
+        )}
+        {onDialog && (
           <button
             type="button"
-            className="secondary-action"
-            onClick={() => {
-              if (
-                window.confirm('Deine ungespeicherten Änderungen verwerfen?')
-              ) {
-                setInvalid({});
-                save.useRemote();
-              }
-            }}
+            className="tertiary-action"
+            disabled={protectedContent}
+            onClick={onDialog}
           >
-            Serverstand übernehmen
+            Adresse suchen oder Dubletten prüfen
           </button>
-          <button
-            type="button"
-            className="secondary-action"
-            onClick={save.reapply}
-          >
-            Meine abgeschlossenen Änderungen anwenden
-          </button>
-        </div>
-      )}
+        )}
+      </div>
     </section>
   );
 }

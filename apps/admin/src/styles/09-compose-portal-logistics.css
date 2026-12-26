@@ -95,64 +95,6 @@
   }
 }
 
-@media (max-width: 900px) {
-  .mail-workspace {
-    grid-template-columns: minmax(8rem, 10rem) minmax(0, 1fr);
-  }
-
-  .mail-workspace-list[data-reading='true'] {
-    display: none;
-  }
-
-  .mail-workspace-reader {
-    grid-column: 2;
-  }
-
-  .mail-reader-empty {
-    display: none;
-  }
-}
-
-@media (max-width: 540px) {
-  .mail-workspace {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .mail-workspace > * {
-    width: 100%;
-  }
-
-  .workspace-page > .mail-workspace {
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    overflow: visible;
-  }
-  .mail-workspace-folders {
-    position: static;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0.75rem;
-    padding: 0;
-    margin: 0;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-  .mail-workspace-folders .nav-action {
-    display: none;
-  }
-  .mail-workspace-folders .mailbox-accounts {
-    grid-column: 1 / -1;
-  }
-  .mail-folder-select {
-    display: block;
-    min-width: 0;
-    min-height: 44px;
-  }
-}
-
 /* PORTAL-01: the customer link card in the event aside. The link is a
    read-only field to select and copy; the document releases are plain
    checkboxes with their amount in muted figures. */
@@ -786,43 +728,6 @@
   .receivables-work-actions {
     flex-direction: column;
   }
-}
-
-.task-date-trigger {
-  color: var(--quiet-ink);
-  background: transparent;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-  cursor: pointer;
-}
-.task-date-trigger.task-overdue {
-  color: var(--alert-ink);
-}
-.task-date-editor {
-  display: grid;
-  gap: 0.65rem;
-  margin-top: 0.6rem;
-  padding: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-field);
-  background: var(--surface);
-}
-.task-date-options {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 0.5rem;
-}
-.task-date-options label {
-  display: grid;
-  gap: 0.25rem;
-  min-width: 0;
-}
-.task-date-options input {
-  max-width: 100%;
 }
 
 .mail-options {
