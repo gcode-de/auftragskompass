@@ -1387,6 +1387,13 @@ steht als `df_scope=all` in der Adresse. In „Aktuell“ nennt die Zeile den
 fehlenden Schritt („Bestätigung fehlt“, „Rechnung fehlt“). Findet eine Suche
 dort nichts, führt „In allen Dokumenten suchen“ mit einem Druck weiter.
 
+**Zahlungserinnerung (PAY-REMIND-01).** Nur eine überfällige Rechnung mit PDF
+bietet „Zahlungserinnerung senden“. Der Dialog zeigt die ganze Mail: Empfänger
+aus dem Kontakt, Anrede und Du/Sie aus dessen Angaben, offener Betrag, alte
+Fälligkeit und eine neue Frist von sieben Tagen. Alles bleibt änderbar; die
+Standardsignatur folgt, und ihre Grußformel steht nicht doppelt. Eine verlorene
+Antwort wird mit derselben Auftragsnummer wiederholt, nie doppelt gesendet.
+
 **Dokumente in der Suche (SEARCH-DOC-01).** Die globale Suche zeigt zwischen
 Events und Kontakten bis zu fünf Dokumente mit Art, Nummer, Kunde, Event, Stand
 und Betrag. Ein Treffer öffnet das Dokument in seinem Event; weitere Treffer

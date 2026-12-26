@@ -71,7 +71,7 @@ export function DocumentHits() {
         <p>Keine Dokumente gefunden.</p>
       ) : (
         <>
-          <ul className="list-group">
+          <ul>
             {rows.slice(0, shown).map((row) => {
               const standing = documentStanding(row),
                 only = new URLSearchParams({

@@ -1286,8 +1286,8 @@ span.task-due {
 }
 
 .document-hits > ul {
-  margin: 0 0 0.75rem;
-  padding: 0.25rem 1.25rem;
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 .document-hits li + li {
@@ -1358,6 +1358,10 @@ span.task-due {
 .document-quick-result[data-settled='true'] {
   background: var(--status-booked-surface);
   color: var(--status-booked-ink);
+}
+
+.document-quick-dialog.payment-reminder-dialog {
+  width: min(100%, 36rem);
 }
 
 .payment-choice {

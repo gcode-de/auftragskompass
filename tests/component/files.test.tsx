@@ -1889,3 +1889,146 @@ test('the global search lists documents and leads to their event', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Erneut suchen' }));
   await screen.findByText('Keine Dokumente gefunden.');
 });
+
+// PAY-REMIND-01: an overdue invoice is asked for with one finished mail.
+test('an overdue invoice is reminded with a finished mail', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const late = {
+    ...finalRow,
+    overdue: true,
+    paymentState: 'partial',
+    openMinor: 23456,
+    contactId: orphan.id,
+    contactName: 'Fiktive Kundin',
+    mailSentAt: '2031-05-02T10:00:00.000Z',
+  };
+  const posts: Post[] = [];
+  let answer = () => Response.json({ error: 'x' }, { status: 502 });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as Post['body'];
+        if (url.endsWith('/preview'))
+          return Response.json({
+            bodyText: String(body.bodyText)
+              .replace('{{greeting}}', 'Hallo Alex')
+              .replace('{{closing}}', 'Viele Grüße'),
+          });
+        posts.push({ url, body });
+        return answer();
+      }
+      if (url.includes('/contacts/'))
+        return Response.json({
+          email: 'kundin@example.invalid',
+          addressForm: 'informal',
+        });
+      if (url.includes('signatures'))
+        return Response.json([
+          {
+            id: orphan.id,
+            name: 'Standard',
+            isDefault: true,
+            bodyHtml: '<p>Viele Grüße<br>Fiktiv</p>',
+          },
+        ]);
+      return Response.json(
+        url.includes('receivables')
+          ? null
+          : [late, { ...finalRow, id: draft.id, number: 'RE-2' }],
+      );
+    }),
+  );
+  render(<FilesPanel csrfToken="csrf" />);
+  await screen.findByText('RE-2031-0001');
+  // Not yet due: nobody is reminded early.
+  expect(labels('Rechnung RE-2')).not.toContain('Zahlungserinnerung senden');
+  press('Rechnung RE-2031-0001', 'Zahlungserinnerung senden');
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Zahlungserinnerung',
+  });
+  const field = (name: string) =>
+    within(dialog).getByLabelText<HTMLTextAreaElement>(name);
+  await waitFor(() =>
+    expect(field('Empfänger').value).toBe('kundin@example.invalid'),
+  );
+  expect(field('Betreff').value).toBe(
+    'Zahlungserinnerung: Rechnung RE-2031-0001',
+  );
+  const text = field('Text').value;
+  expect(text).toMatch(/^Hallo Alex,\n\n/);
+  expect(text).toContain('noch ein Rest von 234,56 € offen');
+  expect(text).toContain('Fällig war sie am 16.05.2031.');
+  expect(text).toContain('Bitte überweise den Betrag bis zum');
+  // The signature already closes the mail.
+  expect(text).not.toContain('Viele Grüße');
+  expect(
+    within(dialog).getByText(/zuletzt gemailt am 02.05.2031/),
+  ).toBeTruthy();
+  fireEvent.change(field('Text'), { target: { value: 'A & B\nC\n\nD' } });
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Erinnerung senden' }),
+  );
+  await within(dialog).findByText(/nicht doppelt/);
+  answer = () => Response.json({ messageId: 'm' }, { status: 201 });
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Erneut prüfen' }),
+  );
+  await screen.findByText(
+    'Zahlungserinnerung wird versendet: Rechnung RE-2031-0001',
+  );
+  expect(posts).toHaveLength(2);
+  expect(posts[1]).toEqual(posts[0]);
+  expect(posts[0]).toMatchObject({
+    url: '/api/v1/mail/document-send',
+    body: {
+      documentId: late.id,
+      to: 'kundin@example.invalid',
+      bodyHtml: '<p>A &amp; B<br>C</p><p>D</p>',
+      attachDocument: true,
+      signatureId: orphan.id,
+    },
+  });
+});
+test('a reminder without a known contact asks for the address', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  let refused = false;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST' && !url.endsWith('/preview')) {
+        refused = true;
+        return Response.json({ error: 'invalid_account' }, { status: 409 });
+      }
+      if (url.startsWith('/api/v1/documents'))
+        return Response.json(
+          url.includes('receivables') ? null : [{ ...finalRow, overdue: true }],
+        );
+      return Response.json({}, { status: 500 });
+    }),
+  );
+  render(<FilesPanel csrfToken="csrf" />);
+  await screen.findByText('RE-2031-0001');
+  press('Rechnung RE-2031-0001', 'Zahlungserinnerung senden');
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Zahlungserinnerung',
+  });
+  const text = within(dialog).getByLabelText<HTMLTextAreaElement>('Text');
+  await waitFor(() => expect(text.value).toMatch(/^Guten Tag,\n/));
+  expect(text.value).toContain('Bitte überweisen Sie den Betrag');
+  expect(text.value).toMatch(/Mit freundlichen Grüßen$/);
+  const send = () =>
+    fireEvent.submit(
+      within(dialog)
+        .getByRole('button', { name: 'Erinnerung senden' })
+        .closest('form')!,
+    );
+  send();
+  await within(dialog).findByText('Bitte eine Empfängeradresse eingeben.');
+  expect(refused).toBe(false);
+  fireEvent.change(within(dialog).getByLabelText('Empfänger'), {
+    target: { value: 'neu@example.invalid' },
+  });
+  send();
+  await within(dialog).findByText(/kein aktives E-Mail-Konto/);
+});

@@ -8,6 +8,7 @@
 
 ## Nutzertrag 26.12.2026 (Dokumente und Wischen)
 
+- [x] **PAY-REMIND-01 — `feat: remind of an overdue invoice from the overview`** Überfällige Rechnungen bieten im Zeilenmenü eine fertige Erinnerungsmail mit offenem Betrag, neuer Frist und PDF; gesendet wird erst nach Durchsicht.
 - [x] **MAIL-THREAD-02 — `feat: show received mails in the event`** Der Reiter „E-Mails“ zeigt gesendete und empfangene Mails als einen Verlauf; Mails eines bekannten Absenders ohne sicheres Event lassen sich dort zuordnen.
 - [x] **SEARCH-DOC-01 — `feat: find documents in the global search`** Die Suche in der Kopfzeile findet neben Events und Kontakten auch Dokumente nach Nummer, Betreff oder Kunde und führt direkt zum Dokument im Event.
 - [x] **DOC-CURRENT-01 — `feat: open the documents with what still waits`** Die Dokumentenübersicht startet mit „Aktuell“: Entwürfe, offene Angebote, Aufträge ohne Bestätigung oder Rechnung, unbezahlte Rechnungen; „Alle“ zeigt den ganzen Bestand.

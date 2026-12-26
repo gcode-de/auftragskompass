@@ -32,7 +32,7 @@ import type {
 // step. Nothing here repeats a document or a customer address. MAIL-UX-02:
 // every code the server can answer has its own line, and an unknown code is
 // quoted verbatim - the cause is never unclear again.
-function documentSendFailureMessage(error: string) {
+export function documentSendFailureMessage(error: string) {
   switch (error) {
     case 'not_found':
       return 'Das Dokument wurde nicht gefunden.';
@@ -87,7 +87,7 @@ function documentSendFailureMessage(error: string) {
 }
 // MAIL-UX-02: a refusal body that is not JSON or carries no code is still
 // named honestly - by HTTP class, never silently as an input problem.
-async function failureCode(reply: Response): Promise<string> {
+export async function failureCode(reply: Response): Promise<string> {
   const body = (await reply.json().catch(() => null)) as {
     error?: string;
   } | null;
