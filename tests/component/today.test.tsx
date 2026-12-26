@@ -330,3 +330,100 @@ test('an address without an area opens the start page', () => {
     'in 3 Tagen',
   ]);
 });
+
+test('sparse rows stay readable and lead somewhere sensible', async () => {
+  const answers = full();
+  delete answers['/api/v1/locations'];
+  delete answers['/api/v1/website-inquiries'];
+  answers['/api/v1/events?from=2031-05-20'] = {
+    timeZone: 'Europe/Berlin',
+    events: [
+      event(1, { resources: undefined, name: 'Ohne Uhrzeit' }),
+      event(2, { startsAt: '2031-05-20T08:00:00Z', name: 'Mit Beginn' }),
+      event(3, { eventDate: null }),
+    ],
+  };
+  answers['/api/v1/tasks?status=open'] = [
+    { ...task, eventId: null, eventName: null, dueTime: '12:00' },
+    { ...task, id: uuid(22), title: 'Früher', dueTime: '08:00' },
+  ];
+  answers['/api/v1/reminders?state=open'] = [
+    { ...reminder, since: '2031-05-19T09:00:00.000Z' },
+  ];
+  answers['/api/v1/mail/open-inbound'] = {};
+  answers['/api/v1/documents/receivables'] = null;
+  answers[
+    '/api/v1/documents?include=metadata&payment=open&overdue=true&limit=50'
+  ] = [
+    {
+      ...claim,
+      eventId: null,
+      contactName: null,
+      dueDate: null,
+      pdfAvailable: false,
+    },
+    { ...claim, id: uuid(31), number: 'RE-2', dueDate: '2031-05-20' },
+    { ...claim, id: uuid(32), number: 'RE-3', dueDate: '2031-05-19' },
+  ];
+  serve(answers);
+  render(<TodayPanel csrfToken="csrf" />);
+  await screen.findByText('Ohne Uhrzeit');
+  // The event with a start comes after the one that has none that day.
+  expect(
+    card('Nächste Events')
+      .getAllByRole('listitem')
+      .map((row) => row.textContent),
+  ).toEqual([
+    expect.stringMatching(/Ohne UhrzeitHeute$/),
+    expect.stringMatching(/Mit BeginnHeute · ab 10:00 UhrFiktivbox$/),
+  ]);
+  expect(
+    card('Fällige Aufgaben')
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href')),
+  ).toEqual(['#event-' + uuid(1), '#tasks', '#tasks']);
+  const inquiries = card('Offene Anfragen');
+  expect(inquiries.queryByText(/von der Website/)).toBeNull();
+  expect(inquiries.getByText(/unbeantwortet seit gestern/)).toBeTruthy();
+  const claims = card('Überfällige Rechnungen');
+  expect(claims.getAllByRole('button')).toHaveLength(2);
+  expect(claims.getByText(/fällig heute/)).toBeTruthy();
+  expect(claims.getByText(/fällig seit gestern/)).toBeTruthy();
+  expect(claims.getAllByRole('link')[0]!.getAttribute('href')).toBe(
+    '/?df_overdue=true#documents',
+  );
+  expect(screen.getByText('Nichts offen: Mails')).toBeTruthy();
+  fireEvent.click(claims.getByRole('button', { name: /RE-2/ }));
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+test('without any answer the page names what is missing', async () => {
+  serve({ '/api/v1/website-inquiries': { total: 1 } });
+  render(<TodayPanel csrfToken="csrf" />);
+  const alert = await screen.findByRole('alert');
+  for (const name of ['Events', 'Aufgaben', 'Anfragen', 'Mails', 'Rechnungen'])
+    expect(alert.textContent).toContain(name);
+  expect(screen.queryByRole('region', { name: 'Nächste Events' })).toBeNull();
+  expect(screen.queryByText(/^Nichts offen|^Alles erledigt/)).toBeNull();
+});
+
+test('a reminder is settled like a task', async () => {
+  const answers = full(),
+    puts: [string, Record<string, unknown>][] = [];
+  answers['/api/v1/website-inquiries'] = { total: 1 };
+  serve(answers, (url, body) => {
+    puts.push([url, body]);
+    return Response.json({});
+  });
+  render(<TodayPanel csrfToken="csrf" />);
+  await screen.findByText('1 neue Anfrage von der Website');
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Erledigt: Angebot AN-1 nachhaken' }),
+  );
+  await screen.findByText('Erledigt: Angebot AN-1 nachhaken');
+  expect(puts).toEqual([
+    ['/api/v1/reminders/offer/' + uuid(40), { state: 'done' }],
+  ]);
+});
