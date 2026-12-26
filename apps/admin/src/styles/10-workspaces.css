@@ -2130,3 +2130,24 @@ span.task-due {
 .mail-workspace > .mail-workspace-reader > .mail-composer {
   margin-inline: 0;
 }
+
+/* --- Wischen und Anrufen (DESIGN-112, CALL-APP-01) -------------------- */
+.call-app-settings {
+  margin-top: 1.5rem;
+}
+.call-app-choice {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.6rem;
+  min-height: 44px;
+}
+.call-app-settings .secondary-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.call-app-settings fieldset {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}

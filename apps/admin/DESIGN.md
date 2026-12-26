@@ -1388,3 +1388,8 @@ weg ist. Ab 1280 px teilen Liste und Mail ein Blatt in Fensterhöhe und rollen
 getrennt; darunter hat die geöffnete Mail den Platz für sich. Der Kreis hakt
 wie bei den Aufgaben ab und lässt sich zurücknehmen. „Antworten“ und
 „Erledigt“ bleiben unten stehen; alles zum Event steht gesammelt am Mailende.
+
+**Anrufen (CALL-APP-01).** Nummern bleiben `tel:`-Links. Welche App sie
+öffnet, wählt jedes Gerät selbst (`call-app.ts`, `localStorage`). Android kann
+satellite gezielt ansprechen; auf iPhone und Computer entscheidet die
+Standard-App des Systems, die Einstellung nennt den Weg dorthin.

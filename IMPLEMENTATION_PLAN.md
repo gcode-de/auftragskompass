@@ -6,6 +6,11 @@
 
 **Neue Session:** Zuerst die [Projektübergabe mit Funktionsstand und Skill-Vorgaben](docs/handoff.md) lesen und den tatsächlichen Repository-/Betriebsstand verifizieren.
 
+## Nutzertrag 26.12.2026 (Anrufen und Wischen)
+
+- [x] **CALL-APP-01 — `feat: choose the app for telephone numbers`** Je Gerät unter Einstellungen → Funktionen: Telefon-App, satellite oder eine App mit eigenem Link. Alle `tel:`-Links folgen.
+- [ ] **DESIGN-112 — `feat: swipe back and open the menu from the edge`** Nach rechts wischen führt zurück, vom linken Rand öffnet es das Menü.
+
 ## Nutzertrag 25.12.2026 (Aufgaben, Mails, Ressourcen, Dokumente, Kontakte)
 
 Betreiberwunsch: die übrigen Arbeitsbereiche auf das Niveau der
@@ -189,7 +194,7 @@ Commit, sofortigem Push und CI-Verifikation.
       Hinweissätze inventarisieren; streichen/kürzen/bei Fokus zeigen;
       Regel in DESIGN.md: höchstens ein Hinweis je Abschnitt.
 - [x] DESIGN-86 (Status ohne Speichern-Knopf) – `feat: save the event status
-  with a click on its segment`. UX-Review Nr. 38: Status als Segment,
+with a click on its segment`. UX-Review Nr. 38: Status als Segment,
       das sofort speichert; nur folgenrelevante Wechsel öffnen den
       Folgen-Dialog; DESIGN-41-Muster am Feld.
 - [x] DESIGN-85 (Eventakte öffnet als Überblick) – `feat: open the event record as an overview`.
