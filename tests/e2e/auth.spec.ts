@@ -6133,13 +6133,20 @@ async function signInScenario(
     await expect(page.getByLabel('Globale Suche')).toBeFocused();
     await page.getByLabel('Globale Suche').fill('Synthetic missing search');
     await page
-      .getByRole('button', { name: 'Events und Kontakte suchen' })
+      .getByRole('button', { name: 'Events, Kontakte und Dokumente suchen' })
       .click();
     await expect(events.getByText('Keine Events gefunden.')).toBeVisible();
     await expect(contacts.getByText('Keine Kontakte gefunden.')).toBeVisible();
+    // SEARCH-DOC-01: documents are part of every global search; the synthetic
+    // index of this journey answers the same rows whatever is asked.
+    await expect(
+      page
+        .getByRole('region', { name: 'Dokumente', exact: true })
+        .getByRole('link', { name: /Rechnung RE-2031-0001/ }),
+    ).toBeVisible();
     await page.getByLabel('Globale Suche').fill('browser');
     await page
-      .getByRole('button', { name: 'Events und Kontakte suchen' })
+      .getByRole('button', { name: 'Events, Kontakte und Dokumente suchen' })
       .click();
     await expect(
       contacts.getByText('Synthetic browser contact', { exact: true }),

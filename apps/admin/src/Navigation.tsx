@@ -908,7 +908,7 @@ export function Navigation({ account }: { account?: ReactNode }) {
                 type="search"
                 name="q"
                 maxLength={200}
-                placeholder="Events und Kontakte suchen"
+                placeholder="Event, Kontakt oder Rechnungsnummer"
                 value={searchDraft}
                 onChange={(event) => setSearchDraft(event.target.value)}
                 onKeyDown={(event) => {
@@ -921,8 +921,8 @@ export function Navigation({ account }: { account?: ReactNode }) {
               <button
                 type="submit"
                 className="icon-action tier-quiet-icon"
-                aria-label="Events und Kontakte suchen"
-                title="Events und Kontakte suchen"
+                aria-label="Events, Kontakte und Dokumente suchen"
+                title="Events, Kontakte und Dokumente suchen"
               >
                 <svg
                   viewBox="0 0 24 24"

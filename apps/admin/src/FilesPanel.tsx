@@ -6,6 +6,7 @@ import {
   QuickAcceptanceDialog,
   QuickPaymentDialog,
 } from './DocumentQuickActions.js';
+import { PaymentReminderDialog } from './PaymentReminderDialog.js';
 import { PaymentCancelDialog } from './PaymentCancelDialog.js';
 import { statusChangeMessage } from './event-documents-support.js';
 import { Snackbar } from './Snackbar.js';
@@ -56,7 +57,7 @@ export const fileOverdueOptions = [
 // The label maps are only for display. Validation uses the explicit enum lists
 // below, so a row claiming `constructor` or `toString` is rejected instead of
 // matching an inherited object key.
-const kindLabels = Object.fromEntries(
+export const kindLabels = Object.fromEntries(
     fileKinds.filter(([value]) => value),
   ) as Record<string, string>,
   stateLabels = Object.fromEntries(
@@ -137,6 +138,7 @@ export type FileRow = {
   // DOCS-01: Bookitup's list names the customer and the event type. An older
   // answer without them shows no customer and the bare event name.
   contactName?: string | null;
+  contactId?: string | null;
   eventTypeName?: string | null;
   // UI-BKP-05: display-only facts for the event pill and the deadline badge.
   // An older answer without them reads as "no status, no deadline".
@@ -345,7 +347,7 @@ export function validRows(reply: unknown): FileRow[] | null {
   return rows;
 }
 
-function dateText(day: string) {
+export function dateText(day: string) {
   const [year, month, date] = day.split('-');
   return `${date}.${month}.${year}`;
 }
@@ -430,7 +432,7 @@ export function FilesPanel({
 } = {}) {
   // DOC-QUICK-01: the step taken from a row menu.
   const [quick, setQuick] = useState<{
-    kind: 'payment' | 'acceptance' | 'cancel';
+    kind: 'payment' | 'acceptance' | 'cancel' | 'reminder';
     row: FileRow;
   } | null>(null);
   const [notice, setNotice] = useState('');
@@ -572,6 +574,18 @@ export function FilesPanel({
             }}
           >
             Als bezahlt markieren
+          </button>
+        )}
+        {isOpenClaim(row) && row.overdue && row.pdfAvailable && (
+          <button
+            type="button"
+            onClick={(event) => {
+              leaveMenu(event.currentTarget, row.id);
+              setNotice('');
+              setQuick({ kind: 'reminder', row });
+            }}
+          >
+            Zahlungserinnerung senden
           </button>
         )}
         {undecided && (
@@ -1506,6 +1520,19 @@ export function FilesPanel({
           csrfToken={csrfToken}
           onClose={closeQuick}
           onStale={() => void load()}
+          onDone={(message) => {
+            closeQuick();
+            setNotice(message);
+            void load();
+          }}
+        />
+      )}
+      {quick?.kind === 'reminder' && (
+        <PaymentReminderDialog
+          row={quick.row}
+          name={rowName(quick.row)}
+          csrfToken={csrfToken}
+          onClose={closeQuick}
           onDone={(message) => {
             closeQuick();
             setNotice(message);

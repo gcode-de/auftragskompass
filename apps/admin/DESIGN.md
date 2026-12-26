@@ -711,7 +711,7 @@ Optionale Positionen (DOC-OPTION-01): Positionsgruppen zeigen unter den Preisfel
 
 ### Bereiche der Eventakte (UI-PARITY-02, 25.11.2026)
 
-Die Eventakte folgt Bookitups Aktengliederung (Screenshots vom 31.10. und 24.11.2026, Bildbeobachtung, kein REA-Beleg): **Details · Ressourcen · Dateien · E-Mails**. Notizen und Logbuch stehen unter Details, wie bei Bookitup: seit UI-PARITY-04 als Karten (`.event-detail-section`, gleiches Kartenkleid wie Termin/Allgemein, eigene Region, h4) in der Hauptspalte, Kontakt und Ort bleiben daneben. Ab 90rem: Termin Spalte 1, Allgemein Spalte 2, die Abschnitte darunter über beide, Seitenleiste Spalte 3 über die volle Höhe. „E-Mails“ beginnt mit der sekundären Aktion „Neue Mail schreiben“, darunter die Karte „Ausgehende Mails“ mit einer Ordnergruppe (`role="group"`, `aria-label="Ordner"`, `nav-action`-Knöpfe mit `aria-pressed`, aktiver Ordner fett) samt Anzahl je Ordner. Mobil bleibt die feste Bereichsleiste, jetzt mit vier gleich breiten Spalten.
+Die Eventakte folgt Bookitups Aktengliederung (Screenshots vom 31.10. und 24.11.2026, Bildbeobachtung, kein REA-Beleg): **Details · Ressourcen · Dateien · E-Mails**. Notizen und Logbuch stehen unter Details, wie bei Bookitup: seit UI-PARITY-04 als Karten (`.event-detail-section`, gleiches Kartenkleid wie Termin/Allgemein, eigene Region, h4) in der Hauptspalte, Kontakt und Ort bleiben daneben. Ab 90rem: Termin Spalte 1, Allgemein Spalte 2, die Abschnitte darunter über beide, Seitenleiste Spalte 3 über die volle Höhe. „E-Mails“ beginnt mit der sekundären Aktion „Neue Mail schreiben“, darunter die Karte „Mailverlauf“ (MAIL-THREAD-02: gesendete und empfangene Mails; „Geplant“ und „Fehlgeschlagen“ nur, wenn es solche gibt) mit einer Ordnergruppe (`role="group"`, `aria-label="Ordner"`, `nav-action`-Knöpfe mit `aria-pressed`, aktiver Ordner fett) samt Anzahl je Ordner. Mobil bleibt die feste Bereichsleiste, jetzt mit vier gleich breiten Spalten.
 
 Bis 600 px bleibt der Hintergrund der Bereichsleiste am Bildschirmrand. Die
 44 px hohen Tippflächen sitzen 5 px über dem normalen Innenabstand bzw. dem
@@ -1386,6 +1386,18 @@ Filtern; er zählt nicht als Filter, und „Zurücksetzen“ lässt ihn stehen. 
 steht als `df_scope=all` in der Adresse. In „Aktuell“ nennt die Zeile den
 fehlenden Schritt („Bestätigung fehlt“, „Rechnung fehlt“). Findet eine Suche
 dort nichts, führt „In allen Dokumenten suchen“ mit einem Druck weiter.
+
+**Zahlungserinnerung (PAY-REMIND-01).** Nur eine überfällige Rechnung mit PDF
+bietet „Zahlungserinnerung senden“. Der Dialog zeigt die ganze Mail: Empfänger
+aus dem Kontakt, Anrede und Du/Sie aus dessen Angaben, offener Betrag, alte
+Fälligkeit und eine neue Frist von sieben Tagen. Alles bleibt änderbar; die
+Standardsignatur folgt, und ihre Grußformel steht nicht doppelt. Eine verlorene
+Antwort wird mit derselben Auftragsnummer wiederholt, nie doppelt gesendet.
+
+**Dokumente in der Suche (SEARCH-DOC-01).** Die globale Suche zeigt zwischen
+Events und Kontakten bis zu fünf Dokumente mit Art, Nummer, Kunde, Event, Stand
+und Betrag. Ein Treffer öffnet das Dokument in seinem Event; weitere Treffer
+stehen unter „Dokumente“ mit derselben Suche und ohne den Filter „Aktuell“.
 
 **Schnellschritte (DOC-QUICK-01).** Das Zeilenmenü beginnt mit dem, was dem
 Dokument noch fehlt: bezahlt, angenommen, versendet, Folgedokument. Der Dialog

@@ -806,7 +806,7 @@ test('global search submitted from an open event record closes the record and sh
   });
   fireEvent.submit(
     screen
-      .getByRole('button', { name: 'Events und Kontakte suchen' })
+      .getByRole('button', { name: 'Events, Kontakte und Dokumente suchen' })
       .closest('form')!,
   );
   await vi.waitFor(() =>

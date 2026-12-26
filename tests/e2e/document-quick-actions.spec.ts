@@ -180,3 +180,102 @@ test('an invoice is paid and an offer accepted from the overview', async ({
     page.getByRole('link', { name: 'Rechnung erstellen' }),
   ).toHaveAttribute('href', new RegExp('workAction=invoice#event-' + eventId));
 });
+
+// PAY-REMIND-01, SEARCH-DOC-01: the reminder and the search on every width.
+test('an overdue invoice is found by its number and reminded', async ({
+  page,
+}, info) => {
+  const posts: Record<string, unknown>[] = [];
+  const late = {
+    ...base,
+    id: '11111111-1111-4111-8111-111111111111',
+    contactId: '55555555-5555-4555-8555-555555555555',
+    kind: 'invoice',
+    number: 'RE-2031-0001',
+    offerStatus: null,
+    dueDate: '2031-05-16',
+    paymentState: 'none',
+    openMinor: 47600,
+    overdue: true,
+  };
+  await page.route('**/api/**', (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/document-send/preview'))
+      return route.fulfill({
+        json: {
+          bodyText: String(route.request().postDataJSON().bodyText)
+            .replace('{{greeting}}', 'Hallo Fiktive Kundin')
+            .replace('{{closing}}', 'Viele Grüße'),
+        },
+      });
+    if (route.request().method() === 'POST') {
+      posts.push(route.request().postDataJSON() as Record<string, unknown>);
+      return route.fulfill({ status: 201, json: { messageId: 'm' } });
+    }
+    if (url.pathname === '/api/v1/documents')
+      return route.fulfill({ json: [late] });
+    if (url.pathname.startsWith('/api/v1/contacts/'))
+      return route.fulfill({
+        json: { email: 'kundin@example.invalid', addressForm: 'formal' },
+      });
+    if (url.pathname === '/api/v1/events')
+      return route.fulfill({ json: { events: [], timeZone: 'Europe/Berlin' } });
+    return route.fulfill({ json: [] });
+  });
+  await page.route('**/auth/me', (route) =>
+    route.fulfill({
+      headers: { 'x-auth-mode': 'password' },
+      json: { email: 'fictional@example.invalid', csrfToken: 'synthetic' },
+    }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?q=RE-2031-0001#search');
+  const hit = page.getByRole('link', { name: /Rechnung RE-2031-0001/ });
+  await expect(hit).toBeInViewport();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: info.outputPath(`search-${width}.png`) });
+  }
+  expect(
+    (await new AxeBuilder({ page }).include('.document-hits').analyze())
+      .violations,
+  ).toEqual([]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#documents');
+  await page
+    .getByRole('button', { name: 'Weitere Aktionen: Rechnung RE-2031-0001' })
+    .click();
+  await page.getByRole('button', { name: 'Zahlungserinnerung senden' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Zahlungserinnerung' });
+  const send = dialog.getByRole('button', { name: 'Erinnerung senden' });
+  await expect(send).toBeFocused();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await send.scrollIntoViewIfNeeded();
+    await expect(send).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: info.outputPath(`reminder-${width}.png`) });
+  }
+  expect(
+    (
+      await new AxeBuilder({ page })
+        .include('dialog.payment-reminder-dialog')
+        .analyze()
+    ).violations,
+  ).toEqual([]);
+  await send.click();
+  await expect(
+    page.getByText('Zahlungserinnerung wird versendet: Rechnung RE-2031-0001'),
+  ).toBeVisible();
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).toMatchObject({
+    documentId: late.id,
+    to: 'kundin@example.invalid',
+    attachDocument: true,
+  });
+});

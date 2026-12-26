@@ -1710,6 +1710,8 @@ export function mailRepository(
         folder?: string;
         contactId?: string;
         eventId?: string;
+        /** MAIL-THREAD-02: with `eventId`, also mails only suggested for it. */
+        includeSuggested?: boolean;
         accountId?: string;
         stateGroup?: string;
         unassigned?: boolean;
@@ -1735,7 +1737,13 @@ export function mailRepository(
       if (filter.contactId !== undefined)
         conditions.push(sql`m.contact_id=${filter.contactId}::uuid`);
       if (filter.eventId !== undefined)
-        conditions.push(sql`m.event_id=${filter.eventId}::uuid`);
+        conditions.push(
+          filter.includeSuggested
+            ? sql`(m.event_id=${filter.eventId}::uuid
+                OR (m.event_id IS NULL AND m.direction='in' AND m.folder='inbox'
+                    AND m.suggested_event_id=${filter.eventId}::uuid))`
+            : sql`m.event_id=${filter.eventId}::uuid`,
+        );
       if (filter.accountId !== undefined)
         conditions.push(sql`m.account_id=${filter.accountId}::uuid`);
       // IMAP-03a: Bookitup's "ohne Eventbezug" - incoming mail nobody placed.
@@ -3835,6 +3843,7 @@ export function registerMailRoutes(
       folder?: string;
       contactId?: string;
       eventId?: string;
+      includeSuggested?: boolean;
       accountId?: string;
       stateGroup?: string;
       unassigned?: boolean;
@@ -3861,6 +3870,7 @@ export function registerMailRoutes(
             },
             contactId: nullableUuidParam,
             eventId: nullableUuidParam,
+            includeSuggested: { type: 'boolean' },
             accountId: nullableUuidParam,
             unassigned: { type: 'boolean' },
             open: { type: 'boolean' },

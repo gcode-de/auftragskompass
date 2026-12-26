@@ -264,6 +264,15 @@ test('the list offers "ohne Eventbezug" with the suggestion, and assigning settl
     suggestedEventId: ids.severalSoon,
     suggestedEventName: 'Fiktives Event ' + ids.severalSoon.slice(0, 4),
   });
+  // MAIL-THREAD-02: the event asks for its own mails and the suggested ones.
+  const inEvent = async (extra: string) =>
+    (
+      (
+        await get(`/api/v1/mail/messages?eventId=${ids.severalSoon}${extra}`)
+      ).json() as { subject: string }[]
+    ).map((row) => row.subject);
+  expect(await inEvent('')).toEqual([]);
+  expect(await inEvent('&includeSuggested=true')).toEqual(['Fiktiv 3']);
   const assign = (id: string, eventId: unknown, withCookie = true) =>
     app.inject({
       method: 'POST',

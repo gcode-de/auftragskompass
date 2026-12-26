@@ -70,7 +70,7 @@ test('a scheduled mail is followed until the worker settles it', async () => {
   expect(await screen.findByText('In der Warteschlange')).toBeTruthy();
   expect(onSent).not.toHaveBeenCalled();
   expect(String(fetcher.mock.calls[0]![0])).toBe(
-    '/api/v1/mail/messages?eventId=' + eventId,
+    `/api/v1/mail/messages?eventId=${eventId}&includeSuggested=true`,
   );
   await act(async () => {
     await vi.advanceTimersByTimeAsync(3000);
@@ -115,7 +115,6 @@ test('a failed mail names its cause and opens correction without sending', async
         sendState: 'failed',
         sendErrorCode: 'provider_recipient_rejected',
       }),
-      mail({ direction: 'in', subject: 'Eingang' }),
     ]),
   );
   vi.stubGlobal('fetch', fetcher);
@@ -123,7 +122,6 @@ test('a failed mail names its cause and opens correction without sending', async
     <EventMails eventId={eventId} csrfToken="csrf-token" active revision={0} />,
   );
   const row = (await screen.findByText('Nicht gesendet')).closest('li')!;
-  expect(screen.queryByText('Eingang')).toBeNull();
   expect(
     within(row).getByText(
       mailDeliveryFailureText('provider_recipient_rejected'),
@@ -179,7 +177,7 @@ test('an empty list says so and an inactive area does not load', async () => {
     <EventMails eventId={eventId} csrfToken="csrf" active revision={0} />,
   );
   expect(
-    await screen.findByText('Noch keine Mail zu diesem Event gesendet.'),
+    await screen.findByText('Noch keine Mail zu diesem Event.'),
   ).toBeTruthy();
 });
 
@@ -278,7 +276,12 @@ test('the folders filter the mails by their delivery state', async () => {
     within(folders)
       .getAllByRole('button')
       .map((button) => button.textContent),
-  ).toEqual(['Alle (3)', 'Geplant (0)', 'Fehlgeschlagen (2)', 'Gesendet (1)']);
+  ).toEqual([
+    'Alle (3)',
+    'Empfangen (0)',
+    'Fehlgeschlagen (2)',
+    'Gesendet (1)',
+  ]);
   fireEvent.click(
     within(folders).getByRole('button', { name: 'Fehlgeschlagen (2)' }),
   );
@@ -290,7 +293,9 @@ test('the folders filter the mails by their delivery state', async () => {
   expect(screen.queryByText('Unterwegs')).toBeNull();
   expect(screen.getByText('Klappte nicht')).toBeTruthy();
   expect(screen.getByText('Unklar')).toBeTruthy();
-  fireEvent.click(within(folders).getByRole('button', { name: 'Geplant (0)' }));
+  fireEvent.click(
+    within(folders).getByRole('button', { name: 'Empfangen (0)' }),
+  );
   expect(screen.getByText('Keine Mail in diesem Ordner.')).toBeTruthy();
 });
 
@@ -468,4 +473,90 @@ test('delivery problems lead to correction or sent-folder review without sending
   ).toBe('#postfach?folder=sent');
   expect(screen.queryByRole('button', { name: 'Erneut senden' })).toBeNull();
   expect(fetcher.mock.calls.every((call: unknown[]) => !call[1])).toBe(true);
+});
+
+// MAIL-THREAD-02: the customer's answers stand in the same history.
+test('received mails are read, answered and assigned in the event', async () => {
+  const answer = mail({
+      id: 'b1111111-1111-4111-8111-111111111111',
+      direction: 'in',
+      folder: 'inbox',
+      sendState: 'none',
+      subject: 'AW: Fiktives Angebot',
+      from: 'synthetic.contact@example.invalid',
+      contactName: 'Fiktive Kundin',
+    }),
+    loose = mail({
+      ...answer,
+      id: 'b2222222-2222-4222-8222-222222222222',
+      subject: 'Noch eine Frage',
+      eventId: null,
+    }),
+    trashed = mail({
+      ...answer,
+      id: 'b3333333-3333-4333-8333-333333333333',
+      subject: 'Gelöscht',
+      folder: 'trash',
+    });
+  let assigned = false,
+    refuse = true;
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') {
+      if (refuse) return Response.json({ error: 'x' }, { status: 409 });
+      assigned = true;
+      return Response.json({});
+    }
+    if (url.endsWith(String(answer.id)))
+      return Response.json({
+        bodyText: 'Wir nehmen das Angebot an.',
+        cc: '',
+        inboundAttachments: [
+          { id: 'f1', filename: 'plan.pdf', state: 'available' },
+          { id: 'f2', filename: 'liste.xyz', state: 'blocked_type' },
+        ],
+      });
+    return Response.json([
+      answer,
+      { ...loose, eventId: assigned ? eventId : null },
+      trashed,
+    ]);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  render(<EventMails eventId={eventId} csrfToken="csrf" active revision={0} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: /AW: Fiktives Angebot/ }),
+  );
+  expect(fetcher.mock.calls[0]![0]).toBe(
+    `/api/v1/mail/messages?eventId=${eventId}&includeSuggested=true`,
+  );
+  expect(screen.queryByText('Gelöscht')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Jetzt senden' })).toBeNull();
+  const reader = screen.getByRole('article', { name: 'Gewählte Mail' });
+  await within(reader).findByText('Wir nehmen das Angebot an.');
+  expect(
+    within(reader).getByText(
+      'Fiktive Kundin · synthetic.contact@example.invalid',
+    ),
+  ).toBeTruthy();
+  expect(
+    within(reader).getByRole('link', { name: 'plan.pdf' }).getAttribute('href'),
+  ).toBe(`/api/v1/mail/messages/${answer.id}/attachments/f1`);
+  expect(within(reader).getByText('liste.xyz (nicht übernommen)')).toBeTruthy();
+  expect(
+    within(reader)
+      .getByRole('link', { name: 'Im Postfach antworten' })
+      .getAttribute('href'),
+  ).toBe('#postfach?tasksource=' + answer.id);
+  // Only a known sender without a certain event asks for a decision.
+  const place = () =>
+    screen.getByRole('button', { name: 'Diesem Event zuordnen' });
+  fireEvent.click(place());
+  await screen.findByText(/konnte nicht zugeordnet werden/);
+  refuse = false;
+  fireEvent.click(place());
+  await screen.findByText('Mail diesem Event zugeordnet.');
+  expect(
+    screen.queryByRole('button', { name: 'Diesem Event zuordnen' }),
+  ).toBeNull();
+  expect(screen.getByRole('button', { name: 'Empfangen (2)' })).toBeTruthy();
 });
