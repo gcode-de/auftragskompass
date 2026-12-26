@@ -2517,6 +2517,15 @@ export function documentRepository(
           // second JavaScript comparison: what the index shows for a row is
           // literally what `overdue=true|false` selected it by.
           overdueNow: sql<boolean>`${overdueSql(today)}`.as('overdue_now'),
+          // DOC-QUICK-01: the overview offers the next document only while
+          // none follows this one.
+          hasFollowUp: sql<boolean>`EXISTS (
+            SELECT 1 FROM documents f
+             WHERE f.tenant_id = documents.tenant_id
+               AND f.source_document_id = documents.id
+               AND f.kind IN ('order_confirmation', 'invoice'))`.as(
+            'has_follow_up',
+          ),
         })
         .from(documents)
         .leftJoin(
@@ -5066,6 +5075,7 @@ export function registerDocumentRoutes(
                     'validUntil',
                     'offerExpired',
                     'issuedDate',
+                    'hasFollowUp',
                     'pdfAvailable',
                     // BKP019.e: the index fields the file page filters and shows.
                     'dueDate',
@@ -5087,6 +5097,7 @@ export function registerDocumentRoutes(
                       type: 'string',
                       pattern: '^\\d{4}-\\d{2}-\\d{2}$',
                     },
+                    hasFollowUp: { type: 'boolean' },
                     pdfAvailable: { type: 'boolean' },
                     // The four facts are answers, not options: a row that is no
                     // claim names `null` instead of omitting the key.

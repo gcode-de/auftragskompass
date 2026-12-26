@@ -498,6 +498,8 @@ Pagination, neueste zuerst (`issued_at` absteigend, dann `id` absteigend).
   sonst `null`) sowie `offerStatus`, `validUntil` und `offerExpired` mit
   denselben Werten wie `include=offer` (andere Zeilen: `null`/`false`). Die
   Übersicht zeigt daraus die Fristetiketten und den Statuspunkt der Event-Pille.
+  Seit DOC-QUICK-01 sagt `hasFollowUp`, ob bereits eine Auftragsbestätigung oder
+  Rechnung auf dieses Dokument folgt; nur sonst bietet das Zeilenmenü sie an.
 - `issued_at` ist das Dokumentdatum (Entwurf: Anlagezeitpunkt, final:
   Ausgabezeitpunkt). Ein `created_at` existiert nicht, deshalb filtern und
   sortieren Liste und Oberfläche ausschließlich über dieses Feld.

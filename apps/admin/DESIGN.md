@@ -1379,6 +1379,11 @@ Events und Kontaktdaten nebeneinander; gelesen oder bearbeitet, nie beides.
 Zeile, Zustand und Betrag schließen sie. Offene und überfällige Summen sind
 zugleich Filter. Zeiträume haben Namen; eigene Grenzen liegen dahinter.
 
+**Schnellschritte (DOC-QUICK-01).** Das Zeilenmenü beginnt mit dem, was dem
+Dokument noch fehlt: bezahlt, angenommen, versendet, Folgedokument. Der Dialog
+ist mit der üblichen Antwort vorbelegt und der Speichern-Knopf hat den Fokus;
+eine Zahlung bleibt ein eigener Schritt, weil sie sich nicht löschen lässt.
+
 **Ressourcen (DESIGN-110).** Eine Karte je Kategorie; die Zeile nennt den
 nächsten Einsatz (`nextUse` der Liste). Die Akte ist eine Seite ohne Reiter:
 Einsätze, Stammdaten, Seltenes und Vergangenes eingeklappt.

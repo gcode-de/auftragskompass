@@ -1112,6 +1112,7 @@ export function DocumentListRows({
                   (source) => source.id === entry.id,
                 ) && (
                   <button
+                    id={'confirmation-document-' + entry.id}
                     type="button"
                     className="secondary-action"
                     disabled={busy !== '' || createUncertain}
@@ -1137,6 +1138,7 @@ export function DocumentListRows({
                 (source) => source.id === entry.id,
               ) && (
                 <button
+                  id={'invoice-document-' + entry.id}
                   type="button"
                   className="secondary-action"
                   disabled={

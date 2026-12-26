@@ -1246,6 +1246,25 @@ span.task-due {
   border-radius: 0.4rem;
 }
 
+.document-quick-dialog {
+  width: min(100%, 26rem);
+}
+.document-quick-dialog .field-hint {
+  margin: 0.25rem 0 0;
+}
+.document-quick-result {
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-field);
+  background: var(--status-surface);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.document-quick-result[data-settled='true'] {
+  background: var(--status-booked-surface);
+  color: var(--status-booked-ink);
+}
+
 /* --- Ressourcen (DESIGN-110) ----------------------------------------- */
 .resource-layout {
   display: grid;

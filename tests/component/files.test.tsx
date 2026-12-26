@@ -1,3 +1,4 @@
+import { webcrypto } from 'node:crypto';
 import { afterEach, expect, test, vi } from 'vitest';
 import {
   act,
@@ -8,6 +9,8 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import { amountInput } from '../../apps/admin/src/DocumentQuickActions.js';
+import { writePendingPayment } from '../../apps/admin/src/payment-pending.js';
 import { FilesPanel } from '../../apps/admin/src/FilesPanel.js';
 import {
   filesFilterQuery,
@@ -46,6 +49,7 @@ function chosen(group: keyof typeof filterOptions) {
 }
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   window.history.replaceState(null, '', '/');
@@ -1311,4 +1315,344 @@ test('the document index displays dispatch as additional information', async () 
   expect(within(row).getByText('Versendet')).toBeTruthy();
   expect(within(row).getByText('Offen')).toBeTruthy();
   expect(within(row).queryByText('Finalisiert')).toBeNull();
+});
+
+// DOC-QUICK-01: the row menu settles a document without opening its event.
+const offer = {
+  ...draft,
+  id: '77777777-7777-4777-8777-777777777777',
+  number: 'AN-2031-0001',
+  state: 'final',
+  pdfAvailable: true,
+  offerStatus: null as string | null,
+  hasFollowUp: false,
+  version: 3,
+};
+const menuOf = (name: string) =>
+  within(
+    document.getElementById(
+      screen
+        .getByRole('button', { name: 'Weitere Aktionen: ' + name })
+        .getAttribute('popovertarget')!,
+    )!,
+  );
+const labels = (name: string) =>
+  [...menuOf(name).getAllByRole('link', { hidden: true })]
+    .concat(menuOf(name).queryAllByRole('button', { hidden: true }))
+    .map((entry) => entry.textContent);
+type Post = { url: string; body: Record<string, unknown> };
+function quickFetcher(
+  rows: () => unknown[],
+  posts: Post[],
+  answer: (post: Post) => Response | Promise<Response>,
+) {
+  vi.stubGlobal('crypto', webcrypto);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST')
+        return Response.json(url.includes('receivables') ? null : rows());
+      const post = { url, body: JSON.parse(String(init.body)) as Post['body'] };
+      posts.push(post);
+      return answer(post);
+    }),
+  );
+}
+const press = (name: string, action: string) =>
+  fireEvent.click(
+    menuOf(name).getByRole('button', { name: action, hidden: true }),
+  );
+
+test('the menu names only the steps a document still needs', async () => {
+  const rows = [
+    offer,
+    { ...offer, id: draft.id, number: 'AN-2', offerStatus: 'sent' },
+    { ...offer, id: orphan.id, number: 'AN-3', offerStatus: 'accepted' },
+    {
+      ...offer,
+      id: malformedEvent.id,
+      number: 'AN-4',
+      offerStatus: 'accepted',
+      hasFollowUp: true,
+    },
+    finalRow,
+    {
+      ...finalRow,
+      id: offer.eventId,
+      number: 'RE-2',
+      paymentState: 'paid',
+      openMinor: 0,
+    },
+  ];
+  quickFetcher(
+    () => rows,
+    [],
+    () => Response.json({}),
+  );
+  render(<FilesPanel csrfToken="csrf" />);
+  await screen.findByText('AN-2031-0001');
+  expect(labels('Angebot AN-2031-0001').sort()).toEqual([
+    'Als angenommen markieren',
+    'Als versendet markieren',
+    'Im Event öffnen',
+    'PDF öffnen',
+    'Per Mail bereitstellen',
+  ]);
+  expect(labels('Angebot AN-2')).not.toContain('Als versendet markieren');
+  expect(labels('Angebot AN-3')).toEqual(
+    expect.arrayContaining([
+      'Auftragsbestätigung erstellen',
+      'Rechnung erstellen',
+    ]),
+  );
+  expect(labels('Angebot AN-4')).not.toContain('Rechnung erstellen');
+  expect(labels('Rechnung RE-2031-0001')).toContain('Als bezahlt markieren');
+  expect(labels('Rechnung RE-2')).not.toContain('Als bezahlt markieren');
+  expect(
+    menuOf('Angebot AN-3')
+      .getByRole('link', { name: 'Rechnung erstellen', hidden: true })
+      .getAttribute('href'),
+  ).toMatch(/workAction=invoice#event-33333333/);
+});
+
+test('one press stores the whole open amount of today', async () => {
+  const posts: Post[] = [];
+  let paid = false;
+  quickFetcher(
+    () => [
+      paid ? { ...finalRow, paymentState: 'paid', openMinor: 0 } : finalRow,
+    ],
+    posts,
+    ({ body }) => {
+      paid = true;
+      return Response.json({ id: body.requestId }, { status: 201 });
+    },
+  );
+  render(<FilesPanel csrfToken="csrf" />);
+  await screen.findByText('RE-2031-0001');
+  press('Rechnung RE-2031-0001', 'Als bezahlt markieren');
+  const dialog = within(
+    await screen.findByRole('dialog', { name: 'Zahlung erfassen' }),
+  );
+  expect(dialog.getByLabelText('Betrag in €')).toHaveProperty(
+    'value',
+    '1234,56',
+  );
+  expect(dialog.getByLabelText('Eingegangen am')).toHaveProperty(
+    'value',
+    localDay(new Date()),
+  );
+  const save = await dialog.findByRole('button', {
+    name: 'Als bezahlt speichern',
+  });
+  await waitFor(() => expect(document.activeElement).toBe(save));
+  fireEvent.click(save);
+  expect(
+    await screen.findByText(
+      'Als bezahlt markiert: Rechnung RE-2031-0001 · 1.234,56 €',
+    ),
+  ).toBeTruthy();
+  expect(posts).toHaveLength(1);
+  expect(posts[0]!.url).toBe('/api/v1/documents/' + finalRow.id + '/payments');
+  expect(posts[0]!.body).toMatchObject({
+    amountMinor: 123456,
+    receivedOn: localDay(new Date()),
+    method: 'bank_transfer',
+  });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(sessionStorage).toHaveLength(0);
+  expect(
+    await screen.findByText('Bezahlt', { selector: '.files-state' }),
+  ).toBeTruthy();
+});
+
+test('a part, too much and nonsense are told before anything is sent', async () => {
+  const posts: Post[] = [];
+  quickFetcher(
+    () => [finalRow],
+    posts,
+    ({ body }) => Response.json({ id: body.requestId }, { status: 201 }),
+  );
+  render(<FilesPanel csrfToken="csrf" />);
+  await screen.findByText('RE-2031-0001');
+  press('Rechnung RE-2031-0001', 'Als bezahlt markieren');
+  const amount = await screen.findByLabelText('Betrag in €');
+  await screen.findByText('Damit ist die Rechnung vollständig bezahlt.');
+  const type = (value: string) =>
+    fireEvent.change(amount, { target: { value } });
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'Als bezahlt speichern' }),
+    ).toHaveProperty('disabled', false),
+  );
+  type('2000');
+  expect(screen.getByText(/mehr als die offenen 1\.234,56 €/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Zahlung speichern' }));
+  expect(screen.getByRole('alert').textContent).toContain('übersteigt');
+  type('abc');
+  fireEvent.click(screen.getByRole('button', { name: 'Zahlung speichern' }));
+  expect(screen.getByRole('alert').textContent).toContain('größer als 0');
+  expect(posts).toHaveLength(0);
+  type('234,56');
+  expect(screen.getByText('Danach bleiben 1.000,00 € offen.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Zahlung speichern' }));
+  expect(await screen.findByText(/^Teilzahlung erfasst/)).toBeTruthy();
+  expect(posts[0]!.body.amountMinor).toBe(23456);
+});
+
+test('a lost answer is asked again with the same request, a refusal is told', async () => {
+  const posts: Post[] = [];
+  const answers = [
+    () => Response.json({}, { status: 502 }),
+    () => Response.json({ error: 'forbidden' }, { status: 403 }),
+    () => Response.json({ error: 'overpaid' }, { status: 409 }),
+  ];
+  quickFetcher(
+    () => [finalRow],
+    posts,
+    () => answers.shift()!(),
+  );
+  render(<FilesPanel csrfToken="csrf" />);
+  await screen.findByText('RE-2031-0001');
+  press('Rechnung RE-2031-0001', 'Als bezahlt markieren');
+  const save = await screen.findByRole('button', {
+    name: 'Als bezahlt speichern',
+  });
+  await waitFor(() => expect(save).toHaveProperty('disabled', false));
+  fireEvent.click(save);
+  const again = () => screen.findByRole('button', { name: 'Erneut prüfen' });
+  await again();
+  expect(sessionStorage).toHaveLength(1);
+  expect(
+    screen.getByLabelText('Betrag in €').closest('fieldset'),
+  ).toHaveProperty('disabled', true);
+  // Closed and opened again, the same payment is still waiting.
+  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+  press('Rechnung RE-2031-0001', 'Als bezahlt markieren');
+  await screen.findByText(/schon gesendet, aber nicht bestätigt/);
+  fireEvent.click(await again());
+  await waitFor(() => expect(posts).toHaveLength(2));
+  await waitFor(async () =>
+    expect(await again()).toHaveProperty('disabled', false),
+  );
+  fireEvent.click(await again());
+  await screen.findByText(/übersteigt den offenen Restbetrag/);
+  expect(new Set(posts.map((post) => post.body.requestId)).size).toBe(1);
+  expect(sessionStorage).toHaveLength(0);
+});
+
+test('another open payment of the event blocks a new one', async () => {
+  const posts: Post[] = [];
+  quickFetcher(
+    () => [finalRow],
+    posts,
+    () => Response.json({}),
+  );
+  await writePendingPayment('ak:pending-payment:' + finalRow.eventId, 'csrf', {
+    documentId: offer.id,
+    requestId: offer.id,
+    date: '2031-05-02',
+    amount: '1,00',
+    method: 'cash',
+    note: '',
+  });
+  render(<FilesPanel csrfToken="csrf" />);
+  await screen.findByText('RE-2031-0001');
+  press('Rechnung RE-2031-0001', 'Als bezahlt markieren');
+  expect(
+    await screen.findByText(/andere Zahlung in diesem Event/),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole('button', { name: 'Als bezahlt speichern' }),
+  ).toHaveProperty('disabled', true);
+  expect(posts).toHaveLength(0);
+});
+
+test('an offer never marked as sent is sent and accepted in one step', async () => {
+  const posts: Post[] = [];
+  quickFetcher(
+    () => [offer],
+    posts,
+    ({ body }) => Response.json({ version: (body.version as number) + 1 }),
+  );
+  render(<FilesPanel csrfToken="csrf" />);
+  await screen.findByText('AN-2031-0001');
+  press('Angebot AN-2031-0001', 'Als angenommen markieren');
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Als angenommen speichern' }),
+  );
+  await screen.findByText('Als angenommen markiert: Angebot AN-2031-0001');
+  expect(posts.map((post) => post.body)).toEqual([
+    { status: 'sent', version: 3 },
+    { status: 'accepted', version: 4, channel: 'email' },
+  ]);
+});
+
+test('an earlier yes names its day; a conflict and silence keep the dialog', async () => {
+  const posts: Post[] = [];
+  const answers: (() => Response)[] = [
+    () => Response.json({ error: 'conflict' }, { status: 409 }),
+    () => {
+      throw new TypeError('offline');
+    },
+  ];
+  quickFetcher(
+    () => [{ ...offer, offerStatus: 'sent' }],
+    posts,
+    () => answers.shift()!(),
+  );
+  render(<FilesPanel csrfToken="csrf" />);
+  await screen.findByText('AN-2031-0001');
+  press('Angebot AN-2031-0001', 'Als angenommen markieren');
+  fireEvent.change(await screen.findByLabelText('Zugesagt per'), {
+    target: { value: 'phone' },
+  });
+  fireEvent.change(screen.getByLabelText('Zugesagt am'), {
+    target: { value: '2024-05-01' },
+  });
+  const save = screen.getByRole('button', { name: 'Als angenommen speichern' });
+  fireEvent.click(save);
+  await screen.findByText(/Der Stand wurde geändert/);
+  expect(posts[0]!.body).toEqual({
+    status: 'accepted',
+    version: 3,
+    channel: 'phone',
+    acceptedAt: '2024-05-01T12:00',
+  });
+  fireEvent.click(save);
+  await screen.findByText(/Keine Antwort vom Server/);
+  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('marking as sent needs no dialog and tells a refusal', async () => {
+  const posts: Post[] = [];
+  const answers: (() => Response)[] = [
+    () => Response.json({ version: 4 }),
+    () => Response.json({ error: 'conflict' }, { status: 409 }),
+    () => {
+      throw new TypeError('offline');
+    },
+  ];
+  quickFetcher(
+    () => [offer],
+    posts,
+    () => answers.shift()!(),
+  );
+  render(<FilesPanel csrfToken="csrf" />);
+  await screen.findByText('AN-2031-0001');
+  const mark = () => press('Angebot AN-2031-0001', 'Als versendet markieren');
+  mark();
+  await screen.findByText('Als versendet markiert: Angebot AN-2031-0001');
+  mark();
+  await screen.findByText(/Der Stand wurde geändert/);
+  mark();
+  await screen.findByText(/Keine Antwort vom Server/);
+  expect(posts[0]!.body).toEqual({ status: 'sent', version: 3 });
+});
+
+test('the open amount is written the way it is typed', () => {
+  expect(amountInput(123456)).toBe('1234,56');
+  expect(amountInput(5)).toBe('0,05');
+  expect(amountInput(9007199254740991)).toBe('90071992547409,91');
 });
