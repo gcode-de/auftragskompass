@@ -1213,7 +1213,7 @@ export function EventDocuments({
   // status switch can neither rewrite the PDF nor the number.
   async function changeStatus(
     id: string,
-    status: OfferStatus,
+    status: OfferStatus | 'reactivate',
     version: number,
   ) {
     if (mutating.current || editorBusy || editorDirty) return;
@@ -1222,14 +1222,21 @@ export function EventDocuments({
     setMessage('');
     setConfirmWithdrawId('');
     try {
-      const reply = await fetch('/api/v1/documents/' + id + '/offer-status', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-csrf-token': csrfToken,
+      const reply = await fetch(
+        '/api/v1/documents/' +
+          id +
+          (status === 'reactivate' ? '/reactivate' : '/offer-status'),
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-csrf-token': csrfToken,
+          },
+          body: JSON.stringify(
+            status === 'reactivate' ? { version } : { status, version },
+          ),
         },
-        body: JSON.stringify({ status, version }),
-      });
+      );
       if (!reply.ok) {
         const result = (await reply.json()) as { error: string };
         setMessage(statusChangeMessage(result.error));
@@ -1246,7 +1253,9 @@ export function EventDocuments({
       }
       await reply.json();
       setMessage(
-        'Angebotsstatus aktualisiert: ' + offerStatusLabels[status] + '.',
+        status === 'reactivate'
+          ? 'Angebot wieder aktiviert.'
+          : 'Angebotsstatus aktualisiert: ' + offerStatusLabels[status] + '.',
       );
       try {
         await load();

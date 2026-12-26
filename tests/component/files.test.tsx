@@ -1651,8 +1651,137 @@ test('marking as sent needs no dialog and tells a refusal', async () => {
   expect(posts[0]!.body).toEqual({ status: 'sent', version: 3 });
 });
 
+test('a withdrawn offer is taken back from the overview', async () => {
+  const posts: Post[] = [];
+  quickFetcher(
+    () => [{ ...offer, offerStatus: 'withdrawn' }],
+    posts,
+    () => Response.json({ version: 4 }),
+  );
+  render(<FilesPanel csrfToken="csrf" />);
+  await screen.findByText('AN-2031-0001');
+  expect(labels('Angebot AN-2031-0001').sort()).toEqual([
+    'Im Event öffnen',
+    'PDF öffnen',
+    'Wieder aktivieren',
+  ]);
+  press('Angebot AN-2031-0001', 'Wieder aktivieren');
+  await screen.findByText('Wieder aktiviert: Angebot AN-2031-0001');
+  expect(posts).toEqual([
+    {
+      url: '/api/v1/documents/' + offer.id + '/reactivate',
+      body: { version: 3 },
+    },
+  ]);
+});
+
 test('the open amount is written the way it is typed', () => {
   expect(amountInput(123456)).toBe('1234,56');
   expect(amountInput(5)).toBe('0,05');
   expect(amountInput(9007199254740991)).toBe('90071992547409,91');
+});
+
+// PAY-CANCEL-01: a slip is taken back where it was made.
+const stored = (id: string, extra: object = {}) => ({
+  id,
+  documentId: finalRow.id,
+  receivedOn: '2031-05-03',
+  amountMinor: 23456,
+  method: 'bank_transfer',
+  note: null,
+  recordedAt: '2031-05-03T08:00:00.000Z',
+  cancelledAt: null,
+  cancelNote: null,
+  ...extra,
+});
+function cancelFetcher(
+  payments: () => Response,
+  posts: Post[],
+  answers: (() => Response)[],
+) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        posts.push({
+          url,
+          body: JSON.parse(String(init.body)) as Post['body'],
+        });
+        return answers.shift()!();
+      }
+      if (url.endsWith('/payments')) return payments();
+      return Response.json(
+        url.includes('receivables')
+          ? null
+          : [{ ...finalRow, paymentState: 'partial', openMinor: 100000 }],
+      );
+    }),
+  );
+}
+
+test('the newest of several payments is chosen and cancelled with a reason', async () => {
+  const posts: Post[] = [];
+  cancelFetcher(
+    () =>
+      Response.json([
+        stored('new', { amountMinor: 500, recordedAt: '2031-05-04T08:00:00Z' }),
+        stored('old'),
+        stored('gone', { cancelledAt: '2031-05-04T09:00:00Z' }),
+      ]),
+    posts,
+    [
+      () => {
+        throw new TypeError('offline');
+      },
+      () => Response.json({ error: 'invalid_note' }, { status: 400 }),
+      () => Response.json({}, { status: 500 }),
+      () => Response.json(stored('new')),
+    ],
+  );
+  render(<FilesPanel csrfToken="csrf" />);
+  await screen.findByText('RE-2031-0001');
+  press('Rechnung RE-2031-0001', 'Zahlung stornieren');
+  const dialog = within(
+    await screen.findByRole('dialog', { name: 'Zahlung stornieren' }),
+  );
+  const choices = await dialog.findAllByRole<HTMLInputElement>('radio');
+  expect(choices.map((choice) => choice.checked)).toEqual([true, false]);
+  fireEvent.click(choices[1]!);
+  fireEvent.click(choices[0]!);
+  fireEvent.change(dialog.getByLabelText('Grund (optional)'), {
+    target: { value: ' Vertippt ' },
+  });
+  const cancel = dialog.getByRole('button', { name: 'Zahlung stornieren' });
+  fireEvent.click(cancel);
+  await dialog.findByText(/gefahrlos erneut/);
+  fireEvent.click(cancel);
+  await dialog.findByText(/Grund ist zu lang/);
+  fireEvent.click(cancel);
+  await dialog.findByText(/konnte nicht storniert werden/);
+  fireEvent.click(cancel);
+  await screen.findByText('Zahlung storniert: Rechnung RE-2031-0001 · 5,00 €');
+  expect(posts.at(-1)).toEqual({
+    url: '/api/v1/documents/' + finalRow.id + '/payments/new/cancel',
+    body: { note: 'Vertippt' },
+  });
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('nothing to cancel and an unread list never offer the step', async () => {
+  let answer = () => Response.json([]);
+  cancelFetcher(() => answer(), [], []);
+  render(<FilesPanel csrfToken="csrf" />);
+  await screen.findByText('RE-2031-0001');
+  const button = () =>
+    within(screen.getByRole('dialog')).getByRole('button', {
+      name: 'Zahlung stornieren',
+    });
+  press('Rechnung RE-2031-0001', 'Zahlung stornieren');
+  await screen.findByText('Es gibt keine Zahlung mehr.');
+  expect(button()).toHaveProperty('disabled', true);
+  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+  answer = () => Response.json({}, { status: 500 });
+  press('Rechnung RE-2031-0001', 'Zahlung stornieren');
+  await screen.findByText(/konnten nicht geladen werden/);
+  expect(button()).toHaveProperty('disabled', true);
 });

@@ -1,6 +1,7 @@
-import type { FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { parseHundredths } from './decimal.js';
 import { writePendingPayment } from './payment-pending.js';
+import { PaymentCancelDialog } from './PaymentCancelDialog.js';
 import { exactMinorUnits } from './FilesPanel.js';
 import { plainDate } from './event-document-format.js';
 import {
@@ -82,6 +83,9 @@ export function DocumentPaymentForm({
   setBusy,
   setReloadWarning,
 }: DocumentPaymentFormProps) {
+  // PAY-CANCEL-01: which stored payment is about to be taken back.
+  const [cancelling, setCancelling] = useState('');
+  const cancelTrigger = useRef<HTMLElement | null>(null);
   async function reconcilePayment(id: string) {
     if (mutating.current) return;
     mutating.current = true;
@@ -245,146 +249,199 @@ export function DocumentPaymentForm({
     }
   }
   return (
-    <form
-      className="offer-draft-editor"
-      aria-label="Zahlung erfassen"
-      onSubmit={(event) => void recordPayment(event, entry)}
-    >
-      <fieldset disabled={busy !== ''}>
-        <legend>Zahlung erfassen</legend>
-        <p className="document-hint">
-          Gespeicherte Zahlungen können nicht geändert oder gelöscht werden.
-        </p>
-        <details>
-          <summary>Hinweise zur Zahlung</summary>
+    <>
+      <form
+        className="offer-draft-editor"
+        aria-label="Zahlung erfassen"
+        onSubmit={(event) => void recordPayment(event, entry)}
+      >
+        <fieldset disabled={busy !== ''}>
+          <legend>Zahlung erfassen</legend>
           <p className="document-hint">
-            „Bezahlt“ entsteht ausschließlich aus erfassten Zahlungen, nie aus
-            einem Ausdruck oder einer Erzeugung. Der Eingang wird manuell
-            erfasst, ohne Bank- oder Kartenschnittstelle.
+            Gespeicherte Zahlungen werden nicht geändert. Eine falsche Zahlung
+            stornierst du unten in der Liste.
           </p>
-        </details>
-        <fieldset disabled={!!paymentRequest}>
-          <div className="offer-draft-fields">
-            <label>
-              Zahlungsdatum
-              <input
-                type="date"
-                required
-                value={paymentDate}
-                onChange={(event) => setPaymentDate(event.target.value)}
-              />
-            </label>
-            <label>
-              Betrag in €
-              <input
-                inputMode="decimal"
-                required
-                value={paymentAmount}
-                onChange={(event) => setPaymentAmount(event.target.value)}
-              />
-            </label>
-            <label>
-              Zahlweg
-              <select
-                value={paymentMethodValue}
-                onChange={(event) =>
-                  setPaymentMethodValue(event.target.value as PaymentMethod)
-                }
+          <details>
+            <summary>Hinweise zur Zahlung</summary>
+            <p className="document-hint">
+              „Bezahlt“ entsteht ausschließlich aus erfassten Zahlungen, nie aus
+              einem Ausdruck oder einer Erzeugung. Der Eingang wird manuell
+              erfasst, ohne Bank- oder Kartenschnittstelle.
+            </p>
+          </details>
+          <fieldset disabled={!!paymentRequest}>
+            <div className="offer-draft-fields">
+              <label>
+                Zahlungsdatum
+                <input
+                  type="date"
+                  required
+                  value={paymentDate}
+                  onChange={(event) => setPaymentDate(event.target.value)}
+                />
+              </label>
+              <label>
+                Betrag in €
+                <input
+                  inputMode="decimal"
+                  required
+                  value={paymentAmount}
+                  onChange={(event) => setPaymentAmount(event.target.value)}
+                />
+              </label>
+              <label>
+                Zahlweg
+                <select
+                  value={paymentMethodValue}
+                  onChange={(event) =>
+                    setPaymentMethodValue(event.target.value as PaymentMethod)
+                  }
+                >
+                  {paymentMethods.map((method) => (
+                    <option key={method} value={method}>
+                      {paymentMethodLabels[method]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Notiz (optional)
+                <textarea
+                  rows={2}
+                  maxLength={2000}
+                  value={paymentNote}
+                  onChange={(event) => setPaymentNote(event.target.value)}
+                />
+              </label>
+            </div>
+          </fieldset>
+          <div className="document-payment-review">
+            <PaymentPreview
+              entry={entry}
+              amount={paymentAmount}
+              date={paymentDate}
+              method={paymentMethodValue}
+              payments={payments}
+            />
+            {paymentUncertain && (
+              <div role="alert">
+                Antwort unklar. Bitte zuerst den Zahlungsstand neu laden.
+                <button
+                  type="button"
+                  className="secondary-action"
+                  onClick={() => void reconcilePayment(entry.id)}
+                >
+                  Zahlungsstand neu laden
+                </button>
+              </div>
+            )}
+            {paymentReconciled && (
+              <p className="document-hint">
+                Ein erneuter Versuch prüft denselben Vorgang.
+              </p>
+            )}
+            <div className="document-actions">
+              <button
+                className="primary-action"
+                disabled={busy !== '' || paymentUncertain}
               >
-                {paymentMethods.map((method) => (
-                  <option key={method} value={method}>
-                    {paymentMethodLabels[method]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Notiz (optional)
-              <textarea
-                rows={2}
-                maxLength={2000}
-                value={paymentNote}
-                onChange={(event) => setPaymentNote(event.target.value)}
-              />
-            </label>
-          </div>
-        </fieldset>
-        <div className="document-payment-review">
-          <PaymentPreview
-            entry={entry}
-            amount={paymentAmount}
-            date={paymentDate}
-            method={paymentMethodValue}
-            payments={payments}
-          />
-          {paymentUncertain && (
-            <div role="alert">
-              Antwort unklar. Bitte zuerst den Zahlungsstand neu laden.
+                {paymentReconciled
+                  ? 'Zahlung erneut speichern'
+                  : 'Zahlung speichern'}
+              </button>
               <button
                 type="button"
-                className="secondary-action"
-                onClick={() => void reconcilePayment(entry.id)}
+                className="tertiary-action"
+                disabled={
+                  busy !== '' || (!!paymentRequest && !paymentReconciled)
+                }
+                onClick={() => {
+                  setPaymentId('');
+                  setPaymentRequest('');
+                  setPaymentReconciled(false);
+                }}
               >
-                Zahlungsstand neu laden
+                {paymentReconciled ? 'Prüfung später fortsetzen' : 'Abbrechen'}
               </button>
             </div>
-          )}
-          {paymentReconciled && (
-            <p className="document-hint">
-              Ein erneuter Versuch prüft denselben Vorgang.
-            </p>
-          )}
-          <div className="document-actions">
-            <button
-              className="primary-action"
-              disabled={busy !== '' || paymentUncertain}
-            >
-              {paymentReconciled
-                ? 'Zahlung erneut speichern'
-                : 'Zahlung speichern'}
-            </button>
-            <button
-              type="button"
-              className="tertiary-action"
-              disabled={busy !== '' || (!!paymentRequest && !paymentReconciled)}
-              onClick={() => {
-                setPaymentId('');
-                setPaymentRequest('');
-                setPaymentReconciled(false);
-              }}
-            >
-              {paymentReconciled ? 'Prüfung später fortsetzen' : 'Abbrechen'}
-            </button>
           </div>
-        </div>
-      </fieldset>
-      {paymentListState === 'loading' && (
-        <p role="status">Zahlungen werden geladen …</p>
+        </fieldset>
+        {paymentListState === 'loading' && (
+          <p role="status">Zahlungen werden geladen …</p>
+        )}
+        {paymentListState === 'failed' && (
+          <p role="alert">
+            Zahlungen konnten nicht geladen werden. Erfasste Zahlungen bleiben
+            gespeichert; bitte erneut öffnen.
+          </p>
+        )}
+        {paymentListState === 'ready' &&
+          (payments.length ? (
+            <ul className="document-payments" aria-label="Erfasste Zahlungen">
+              {payments.map((payment) => (
+                <li
+                  key={payment.id}
+                  data-cancelled={payment.cancelledAt ? '' : undefined}
+                >
+                  <span>
+                    <time dateTime={payment.receivedOn}>
+                      {plainDate(payment.receivedOn)}
+                    </time>
+                    {' · '}
+                    {exactMinorUnits(payment.amountMinor) ?? '—'} €{' · '}
+                    {paymentMethodLabels[payment.method]}
+                    {payment.note ? ' · ' + payment.note : ''}
+                  </span>
+                  {payment.cancelledAt ? (
+                    <small>
+                      Storniert
+                      {payment.cancelNote ? ': ' + payment.cancelNote : ''}
+                    </small>
+                  ) : (
+                    <button
+                      type="button"
+                      className="tertiary-action"
+                      disabled={busy !== '' || !!paymentRequest}
+                      aria-label={
+                        'Zahlung über ' +
+                        exactMinorUnits(payment.amountMinor) +
+                        ' € stornieren'
+                      }
+                      onClick={(event) => {
+                        cancelTrigger.current = event.currentTarget;
+                        setCancelling(payment.id);
+                      }}
+                    >
+                      Stornieren
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>Noch keine Zahlung erfasst.</p>
+          ))}
+      </form>
+      {cancelling && (
+        <PaymentCancelDialog
+          documentId={entry.id}
+          name={entry.number ?? 'Rechnung'}
+          csrfToken={csrfToken}
+          paymentId={cancelling}
+          onClose={() => {
+            setCancelling('');
+            cancelTrigger.current?.focus();
+          }}
+          onDone={(message) => {
+            setCancelling('');
+            setMessage(message);
+            void loadPayments(entry.id);
+            load()
+              .then(() => setReloadWarning(false))
+              .catch(() => setReloadWarning(true));
+          }}
+        />
       )}
-      {paymentListState === 'failed' && (
-        <p role="alert">
-          Zahlungen konnten nicht geladen werden. Erfasste Zahlungen bleiben
-          gespeichert; bitte erneut öffnen.
-        </p>
-      )}
-      {paymentListState === 'ready' &&
-        (payments.length ? (
-          <ul className="document-payments" aria-label="Erfasste Zahlungen">
-            {payments.map((payment) => (
-              <li key={payment.id}>
-                <time dateTime={payment.receivedOn}>
-                  {plainDate(payment.receivedOn)}
-                </time>
-                {' · '}
-                {exactMinorUnits(payment.amountMinor) ?? '—'} €{' · '}
-                {paymentMethodLabels[payment.method]}
-                {payment.note ? ' · ' + payment.note : ''}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>Noch keine Zahlung erfasst.</p>
-        ))}
-    </form>
+    </>
   );
 }

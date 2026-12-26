@@ -885,7 +885,19 @@ test('document anchors: offer sent and accepted, invoice sent and paid', async (
       step('Anzahlung verbuchen', 'deposit_invoice_paid', 0),
     ]),
   );
+  // PAY-CANCEL-01: a cancelled payment is no payment, so the step that waits
+  // for the money does not start.
+  const cancelled = (at: string | null) =>
+    pool.query(
+      `UPDATE document_payments SET cancelled_at=$2::timestamptz,
+              cancelled_by=CASE WHEN $2::text IS NULL THEN NULL ELSE $3::uuid END
+        WHERE tenant_id=$1`,
+      [scope, at, actor],
+    );
+  await cancelled('2030-10-29T10:00:00Z');
   await repo.apply(actor, party, flow.id);
+  expect(await eventTasks(scope, party)).not.toHaveProperty('Beleg ablegen');
+  await cancelled(null);
   // The confirmation was never mailed and the deposit is only part-paid.
   expect(await eventTasks(scope, party)).toEqual({
     'Angebot nachhaken': ['2030-11-02', null],

@@ -1265,6 +1265,25 @@ span.task-due {
   color: var(--status-booked-ink);
 }
 
+.payment-choice {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.6rem;
+  min-height: 44px;
+}
+.document-payments > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+.document-payments > li[data-cancelled] > span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
 /* --- Ressourcen (DESIGN-110) ----------------------------------------- */
 .resource-layout {
   display: grid;

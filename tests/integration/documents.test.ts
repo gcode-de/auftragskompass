@@ -3503,6 +3503,43 @@ test('a final offer may be sent or withdrawn directly, a sent one also withdrawn
   ).toMatchObject({ offerStatus: 'withdrawn' });
 });
 
+// DOC-REACTIVATE-01: a withdrawal is taken back to exactly where it began.
+test('a reactivated offer stands where it stood before the withdrawal', async () => {
+  for (const path of [[], ['sent'], ['sent', 'accepted']] as const) {
+    const scope = randomUUID(),
+      offer = await seedFinalOffer(scope, new Date('2030-10-26T10:00:00Z'));
+    let version = offer.version;
+    for (const status of [...path, 'withdrawn'] as const)
+      ({ version } = await offer.repo.changeOfferStatus(offer.actor, offer.id, {
+        status,
+        version,
+        ...(status === 'accepted' ? { channel: 'phone' } : {}),
+      }));
+    const before = await offerState(scope, offer.id);
+    await expect(
+      offer.repo.reactivateOffer(offer.actor, offer.id, version - 1),
+    ).rejects.toMatchObject({ reason: 'conflict' });
+    const back = await offer.repo.reactivateOffer(
+      offer.actor,
+      offer.id,
+      version,
+    );
+    expect(back).toMatchObject({
+      offerStatus: path.at(-1) ?? null,
+      acceptanceChannel: path.includes('accepted' as never) ? 'phone' : null,
+      version: version + 1,
+    });
+    const after = await offerState(scope, offer.id);
+    for (const key of ['state', 'number', 'pdf_hash', 'gross_minor'] as const)
+      expect(after[key]).toEqual(before[key]);
+    expect(await offerAudit(scope, offer.id)).toContain('document.reactivated');
+    // It is open again: a second time there is nothing to take back.
+    await expect(
+      offer.repo.reactivateOffer(offer.actor, offer.id, version + 1),
+    ).rejects.toMatchObject({ reason: 'invalid_transition' });
+  }
+});
+
 test('an illegal offer transition is refused without changing anything', async () => {
   const scope = randomUUID(),
     offer = await seedFinalOffer(scope, new Date('2030-10-26T10:00:00Z')),
@@ -3839,6 +3876,30 @@ test('the offer status route keeps auth, CSRF, projection and error contracts', 
     });
     expect(notAnOffer.statusCode).toBe(400);
     expect(notAnOffer.json()).toEqual({ error: 'invalid_kind' });
+    const reactivate = (id: string, options: object) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/documents/' + id + '/reactivate',
+        payload: { version: 1 },
+        ...options,
+      });
+    expect((await reactivate(offer.id, {})).statusCode).toBe(401);
+    expect((await reactivate(offer.id, { cookies })).statusCode).toBe(403);
+    expect(
+      (await reactivate(randomUUID(), { cookies, headers })).statusCode,
+    ).toBe(404);
+    expect(
+      (await reactivate(draftOffer.id, { cookies, headers })).json(),
+    ).toEqual({ error: 'invalid_kind' });
+    expect(
+      (
+        await reactivate(offer.id, {
+          cookies,
+          headers,
+          payload: { version: offer.version },
+        })
+      ).json(),
+    ).toEqual({ error: 'invalid_transition' });
     const sent = await app.inject({
       method: 'POST',
       url,
@@ -12721,6 +12782,20 @@ test('RES-AUTO-01: the yes reserves linked units, a shortage is a task, revision
     version: secondAccepted.version,
   });
   expect(await auto.reserved(second)).toEqual([]);
+  // Taking the withdrawal back reserves it again, and once more gives it back.
+  const reactivated = await auto.repo.reactivateOffer(
+    auto.actor,
+    secondOffer.id,
+    secondAccepted.version + 1,
+  );
+  expect(reactivated.offerStatus).toBe('accepted');
+  expect(await auto.reserved(second)).toEqual([
+    expect.objectContaining({ code: 'AUTO-BOX', ordinal: 2, state: 'hold' }),
+  ]);
+  await auto.repo.changeOfferStatus(auto.actor, secondOffer.id, {
+    status: 'withdrawn',
+    version: reactivated.version,
+  });
 
   // A revision that swaps the bundle for the plain extra box keeps the box
   // and gives the printer back.

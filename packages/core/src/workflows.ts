@@ -148,7 +148,8 @@ function anchorsSql(tenantId: string, workflowId?: string) {
        CROSS JOIN LATERAL (
          SELECT sum(p.amount_minor) AS total, max(p.received_on) AS last_on
            FROM document_payments p
-          WHERE p.tenant_id = d.tenant_id AND p.document_id = d.id) paid
+          WHERE p.tenant_id = d.tenant_id AND p.document_id = d.id
+            AND p.cancelled_at IS NULL) paid
        WHERE d.tenant_id = ${tenantId} AND d.state = 'final'
          AND d.kind IN ('deposit_invoice', 'invoice')
          AND paid.total >= ${payableMinorSql('d')}

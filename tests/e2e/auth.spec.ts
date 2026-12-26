@@ -2528,9 +2528,7 @@ async function signInScenario(
       name: 'Zahlung erfassen',
     });
     await expect(paymentForm).toBeVisible();
-    await expect(
-      paymentForm.getByText(/können nicht geändert oder gelöscht/),
-    ).toBeVisible();
+    await expect(paymentForm.getByText(/Eine falsche Zahlung/)).toBeVisible();
     await paymentForm.getByText('Hinweise zur Zahlung').click();
     await expect(paymentForm.getByText(/nie aus einem Ausdruck/)).toBeVisible();
     await expect(paymentForm.getByLabel('Zahlungsdatum')).toHaveValue(

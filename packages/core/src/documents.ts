@@ -255,8 +255,8 @@ function listFiltersOf(query: DocumentListQuery): DocumentFilters {
 // stays final and byte-identical while the offer is sent, accepted or withdrawn.
 export type OfferStatus = 'sent' | 'accepted' | 'withdrawn';
 export const offerStatuses = ['sent', 'accepted', 'withdrawn'] as const;
-// `null` is "no claim yet" (final, never sent). `withdrawn` is terminal: a
-// correction is a new document, exactly like a corrected final document.
+// `null` is "no claim yet" (final, never sent). `withdrawn` allows no further
+// status; the one way on is `reactivateOffer`, which takes the withdrawal back.
 // `expired` is deliberately absent - it is a date comparison, not an event.
 // BKP019.a: how the customer said yes. AG-06 names the four channels; the
 // internal codes are ours, the wording on screen is German.
@@ -405,6 +405,7 @@ const paidMinorSql = sql`(
   SELECT coalesce(sum(p.amount_minor), 0) FROM document_payments p
    WHERE p.tenant_id = documents.tenant_id
      AND p.document_id = documents.id
+     AND p.cancelled_at IS NULL
 )`;
 // Only a finalized invoice or advance is a claim; every other row answers NULL
 // to both derived axes instead of a made-up `false` or `0`.
@@ -1393,6 +1394,7 @@ export function documentRepository(
                 JOIN documents pd
                   ON pd.tenant_id = p.tenant_id AND pd.id = p.document_id
                WHERE p.tenant_id = ${tenantId}
+                 AND p.cancelled_at IS NULL
                  AND pd.source_document_id = ${sourceId}::uuid
                  AND pd.kind = 'deposit_invoice'
                  AND pd.state = 'final') AS paid
@@ -2292,6 +2294,7 @@ export function documentRepository(
                 JOIN documents pd
                   ON pd.tenant_id = p.tenant_id AND pd.id = p.document_id
                WHERE p.tenant_id = documents.tenant_id
+                 AND p.cancelled_at IS NULL
                  AND pd.source_document_id = documents.source_document_id
                  AND pd.kind = 'deposit_invoice'
                  AND pd.state = 'final'
@@ -4052,6 +4055,48 @@ export function documentRepository(
         return await offerRowOf(tx, id, at, zone);
       });
     },
+    // DOC-REACTIVATE-01: a withdrawal is taken back. The offer returns to where
+    // it stood - accepted if the customer had said yes, else sent or not yet
+    // sent - and reserves again what the withdrawal gave back. Number, PDF and
+    // the acceptance record were never touched.
+    async reactivateOffer(actorId: string, id: string, version: number) {
+      return db.transaction(async (tx) => {
+        await lockTenant(tx, tenantId);
+        await requireAdministrator(tx, tenantId, actorId);
+        const [document] = await tx
+          .select()
+          .from(documents)
+          .where(and(scope, eq(documents.id, id)))
+          .for('update');
+        if (!document) throw new DocumentError('not_found');
+        if (document.kind !== 'offer' || document.state !== 'final')
+          throw new DocumentError('invalid_kind');
+        if (document.version !== version) throw new DocumentError('conflict');
+        if ((await offerStateOf(tx, id)).offerStatus !== 'withdrawn')
+          throw new DocumentError('invalid_transition');
+        const zone = await tenantTimeZone(tx),
+          at = now();
+        await tx.execute(sql`
+          UPDATE documents d
+             SET offer_status = back.status,
+                 status_changed_at = CASE WHEN back.status IS NULL THEN NULL
+                                          ELSE ${at}::timestamptz END,
+                 version = d.version + 1
+            FROM (SELECT o.id, CASE
+                    WHEN o.accepted_at IS NOT NULL THEN 'accepted'
+                    WHEN o.mail_sent_at IS NOT NULL OR EXISTS (
+                      SELECT 1 FROM audit_events a
+                       WHERE a.tenant_id = o.tenant_id AND a.record_id = o.id
+                         AND a.action = 'document.sent') THEN 'sent'
+                  END AS status
+                    FROM documents o
+                   WHERE o.tenant_id = ${tenantId} AND o.id = ${id}) back
+           WHERE d.tenant_id = ${tenantId} AND d.id = back.id`);
+        await appendAudit(tx, tenantId, 'document.reactivated', actorId, id);
+        await syncDocumentReservations(tx, tenantId, actorId, id);
+        return await offerRowOf(tx, id, at, zone);
+      });
+    },
     // DOC-ACCEPT-FIX-01: the documented remedy for a record entered wrongly - an
     // explicit, versioned correction instead of a silently overwritten repeat.
     // Only the acceptance columns and the version move: the offer status, the
@@ -4889,6 +4934,32 @@ export function registerDocumentRoutes(
           request.authSession!.userId,
           request.params.id,
           request.body,
+        );
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  app.post<{ Params: { id: string }; Body: { version: number } }>(
+    '/api/v1/documents/:id/reactivate',
+    {
+      schema: {
+        params,
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['version'],
+          properties: { version: { type: 'integer', minimum: 1 } },
+        },
+        response: { 200: offerRow },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await repo.reactivateOffer(
+          request.authSession!.userId,
+          request.params.id,
+          request.body.version,
         );
       } catch (error) {
         return failure(error, reply);

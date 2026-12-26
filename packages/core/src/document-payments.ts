@@ -67,6 +67,9 @@ export type PaymentRow = {
   method: PaymentMethod;
   note: string | null;
   recordedAt: string;
+  /** PAY-CANCEL-01: set once the payment no longer counts. */
+  cancelledAt: string | null;
+  cancelNote: string | null;
 };
 /** What one finalized invoice is owed under its final corrections. */
 export type PaymentBalance = {
@@ -210,7 +213,8 @@ export async function paymentBalance(
                AND c.correction_direction = 'debit') AS debited,
            (SELECT coalesce(sum(p.amount_minor), 0)::text FROM document_payments p
              WHERE p.tenant_id = d.tenant_id
-               AND p.document_id = d.id) AS paid
+               AND p.document_id = d.id
+               AND p.cancelled_at IS NULL) AS paid
       FROM documents d
      WHERE d.tenant_id = ${tenantId} AND d.id = ${documentId}::uuid`)) as {
     rows: {
@@ -277,6 +281,7 @@ export async function orderPaidMinorOf(
       JOIN documents d
         ON d.tenant_id = p.tenant_id AND d.id = p.document_id
      WHERE p.tenant_id = ${tenantId}
+       AND p.cancelled_at IS NULL
        AND d.source_document_id = ${confirmationId}::uuid
        AND d.kind IN ('deposit_invoice', 'invoice')
        AND d.state = 'final'`)) as { rows: { paid: string }[] };
@@ -291,6 +296,8 @@ type PaymentQueryRow = {
   method: PaymentMethod;
   note: string | null;
   recorded_at: string;
+  cancelled_at: string | null;
+  cancel_note: string | null;
 };
 function toPaymentRow(row: PaymentQueryRow): PaymentRow {
   return {
@@ -302,6 +309,10 @@ function toPaymentRow(row: PaymentQueryRow): PaymentRow {
     method: row.method,
     note: row.note,
     recordedAt: new Date(row.recorded_at).toISOString(),
+    cancelledAt: row.cancelled_at
+      ? new Date(row.cancelled_at).toISOString()
+      : null,
+    cancelNote: row.cancel_note,
   };
 }
 // `date` is cast to text and the instant to UTC text, so no driver guess can
@@ -310,7 +321,10 @@ const paymentColumns = sql`p.id, p.document_id,
   to_char(p.received_on, 'YYYY-MM-DD') AS received_on,
   p.amount_minor::text AS amount_minor, p.method, p.note,
   to_char(p.recorded_at AT TIME ZONE 'UTC',
-          'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS recorded_at`;
+          'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS recorded_at,
+  to_char(p.cancelled_at AT TIME ZONE 'UTC',
+          'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS cancelled_at,
+  p.cancel_note`;
 
 export function documentPaymentRepository(
   pool: Pool,
@@ -383,7 +397,9 @@ export function documentPaymentRepository(
               row.receivedOn !== receivedOn ||
               row.amountMinor !== amountMinor ||
               row.method !== method ||
-              row.note !== note
+              row.note !== note ||
+              // A late repeat never brings a cancelled payment back.
+              row.cancelledAt !== null
             )
               throw new DocumentPaymentError('request_conflict');
             return row;
@@ -417,6 +433,42 @@ export function documentPaymentRepository(
           id,
         );
         return toPaymentRow(inserted.rows[0]!);
+      });
+    },
+    // PAY-CANCEL-01: the one way back. The row stays, it only stops counting;
+    // asking twice answers the same row, so a lost answer can be repeated.
+    async cancel(
+      actorId: string,
+      documentId: string,
+      paymentId: string,
+      input: { note?: string | null } = {},
+    ) {
+      const at = now();
+      return db.transaction(async (tx) => {
+        await lockTenant(tx, tenantId);
+        await requireAdministrator(tx, tenantId, actorId);
+        const note = noteOf(input.note);
+        const found = (await reviewed(tx).execute(sql`
+          SELECT ${paymentColumns} FROM document_payments p
+           WHERE p.tenant_id = ${tenantId} AND p.id = ${paymentId}::uuid
+             AND p.document_id = ${documentId}::uuid
+             FOR UPDATE`)) as { rows: PaymentQueryRow[] };
+        if (!found.rows[0]) throw new DocumentPaymentError('not_found');
+        if (found.rows[0].cancelled_at) return toPaymentRow(found.rows[0]);
+        const updated = (await reviewed(tx).execute(sql`
+          UPDATE document_payments AS p
+             SET cancelled_at = ${at}, cancelled_by = ${actorId}::uuid,
+                 cancel_note = ${note}
+           WHERE p.tenant_id = ${tenantId} AND p.id = ${paymentId}::uuid
+          RETURNING ${paymentColumns}`)) as { rows: PaymentQueryRow[] };
+        await appendAudit(
+          tx,
+          tenantId,
+          'payment.cancelled',
+          actorId,
+          paymentId,
+        );
+        return toPaymentRow(updated.rows[0]!);
       });
     },
     // The payments of one document, oldest first. A foreign document is missing;
@@ -457,6 +509,8 @@ export function registerDocumentPaymentRoutes(
         'method',
         'note',
         'recordedAt',
+        'cancelledAt',
+        'cancelNote',
       ],
       properties: {
         id: { type: 'string', format: 'uuid' },
@@ -467,6 +521,8 @@ export function registerDocumentPaymentRoutes(
         method: { type: 'string', enum: [...paymentMethods] },
         note: nullableText,
         recordedAt: { type: 'string', format: 'date-time' },
+        cancelledAt: nullableText,
+        cancelNote: nullableText,
       },
     };
   // One wording per rejected payment, so the client never has to guess.
@@ -526,8 +582,44 @@ export function registerDocumentPaymentRoutes(
       }
     },
   );
-  // Read-only: there is deliberately no PATCH and no DELETE in this slice. A
-  // recorded payment is immutable; a mistake needs its own later concept.
+  app.post<{
+    Params: { id: string; paymentId: string };
+    Body: { note?: string };
+  }>(
+    '/api/v1/documents/:id/payments/:paymentId/cancel',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['id', 'paymentId'],
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            paymentId: { type: 'string', format: 'uuid' },
+          },
+        },
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          properties: { note: { type: 'string' } },
+        },
+        response: { 200: paymentRow },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await repo.cancel(
+          request.authSession!.userId,
+          request.params.id,
+          request.params.paymentId,
+          request.body,
+        );
+      } catch (error) {
+        return failure(error, reply);
+      }
+    },
+  );
+  // There is deliberately no PATCH and no DELETE: a recorded payment is
+  // immutable, and a mistake is cancelled where everyone can see it.
   app.get<{ Params: { id: string } }>(
     '/api/v1/documents/:id/payments',
     {

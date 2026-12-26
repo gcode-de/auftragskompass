@@ -81,7 +81,7 @@ export type DocumentListRowsProps = {
   setMessage: (message: string) => void;
   changeStatus: (
     id: string,
-    status: OfferStatus,
+    status: OfferStatus | 'reactivate',
     version: number,
   ) => Promise<void>;
   confirmWithdrawId: string;
@@ -1009,8 +1009,29 @@ export function DocumentListRows({
                     Zahlung erfassen
                   </button>
                 )}
+              {/* DOC-REACTIVATE-01: back to where the offer stood before. */}
+              {entry.state === 'final' &&
+                entry.kind === 'offer' &&
+                entry.offerStatus === 'withdrawn' && (
+                  <button
+                    type="button"
+                    className="secondary-action"
+                    disabled={busy !== ''}
+                    aria-label={
+                      kindName(entry) +
+                      ' ' +
+                      (entry.number ?? '') +
+                      ' wieder aktivieren'
+                    }
+                    onClick={() =>
+                      void changeStatus(entry.id, 'reactivate', entry.version)
+                    }
+                  >
+                    Wieder aktivieren
+                  </button>
+                )}
               {/* Only a legal next step is offered: no button invents a jump
-                  such as final → accepted or a reopened withdrawn offer. */}
+                  such as final → accepted. */}
               {entry.state === 'final' &&
                 entry.kind === 'offer' &&
                 entry.offerStatus !== 'withdrawn' && (

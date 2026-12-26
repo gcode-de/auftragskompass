@@ -6,6 +6,7 @@ import {
   QuickAcceptanceDialog,
   QuickPaymentDialog,
 } from './DocumentQuickActions.js';
+import { PaymentCancelDialog } from './PaymentCancelDialog.js';
 import { statusChangeMessage } from './event-documents-support.js';
 import { Snackbar } from './Snackbar.js';
 import { actionHref, isOpenClaim, ReceivablesWork } from './ReceivablesWork.js';
@@ -412,7 +413,7 @@ export function FilesPanel({
 } = {}) {
   // DOC-QUICK-01: the step taken from a row menu.
   const [quick, setQuick] = useState<{
-    kind: 'payment' | 'acceptance';
+    kind: 'payment' | 'acceptance' | 'cancel';
     row: FileRow;
   } | null>(null);
   const [notice, setNotice] = useState('');
@@ -487,29 +488,32 @@ export function FilesPanel({
     setQuick(null);
     quickTrigger.current?.focus();
   }
-  async function markSent(row: FileRow) {
+  /** A change without a question; the list and the message tell the result. */
+  async function change(
+    row: FileRow,
+    path: 'offer-status' | 'reactivate',
+    body: { status?: 'sent' },
+    done: string,
+  ) {
     if (marking.current) return;
     marking.current = true;
     setNotice('');
     try {
-      const reply = await fetch(
-        '/api/v1/documents/' + row.id + '/offer-status',
-        {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            'x-csrf-token': csrfToken,
-          },
-          body: JSON.stringify({ status: 'sent', version: row.version }),
+      const reply = await fetch('/api/v1/documents/' + row.id + '/' + path, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-csrf-token': csrfToken,
         },
-      );
+        body: JSON.stringify({ ...body, version: row.version }),
+      });
       const failure = reply.ok
         ? null
         : ((await reply.json()) as { error?: string });
       setNotice(
         failure
           ? statusChangeMessage(failure.error ?? '')
-          : 'Als versendet markiert: ' + rowName(row),
+          : done + ': ' + rowName(row),
       );
     } catch {
       setNotice('Keine Antwort vom Server. Bitte den Stand prüfen.');
@@ -564,12 +568,31 @@ export function FilesPanel({
             onClick={(event) => {
               leaveMenu(event.currentTarget, row.id);
               quickTrigger.current?.focus();
-              void markSent(row);
+              void change(
+                row,
+                'offer-status',
+                { status: 'sent' },
+                'Als versendet markiert',
+              );
             }}
           >
             Als versendet markieren
           </button>
         )}
+        {row.kind === 'offer' &&
+          row.offerStatus === 'withdrawn' &&
+          Number.isSafeInteger(row.version) && (
+            <button
+              type="button"
+              onClick={(event) => {
+                leaveMenu(event.currentTarget, row.id);
+                quickTrigger.current?.focus();
+                void change(row, 'reactivate', {}, 'Wieder aktiviert');
+              }}
+            >
+              Wieder aktivieren
+            </button>
+          )}
         {row.hasFollowUp === false &&
           row.kind === 'offer' &&
           row.offerStatus === 'accepted' &&
@@ -581,6 +604,18 @@ export function FilesPanel({
         {row.pdfAvailable &&
           row.offerStatus !== 'withdrawn' &&
           step('delivery', 'Per Mail bereitstellen')}
+        {(row.paymentState === 'partial' || row.paymentState === 'paid') && (
+          <button
+            type="button"
+            onClick={(event) => {
+              leaveMenu(event.currentTarget, row.id);
+              setNotice('');
+              setQuick({ kind: 'cancel', row });
+            }}
+          >
+            Zahlung stornieren
+          </button>
+        )}
       </>
     );
   }
@@ -1394,6 +1429,19 @@ export function FilesPanel({
           csrfToken={csrfToken}
           onClose={closeQuick}
           onStale={() => void load()}
+          onDone={(message) => {
+            closeQuick();
+            setNotice(message);
+            void load();
+          }}
+        />
+      )}
+      {quick?.kind === 'cancel' && (
+        <PaymentCancelDialog
+          documentId={quick.row.id}
+          name={rowName(quick.row)}
+          csrfToken={csrfToken}
+          onClose={closeQuick}
           onDone={(message) => {
             closeQuick();
             setNotice(message);

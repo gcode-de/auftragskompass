@@ -282,7 +282,7 @@ export function QuickPaymentDialog({
         )}
         {message && <p role="alert">{message}</p>}
         <p className="field-hint">
-          Eine gespeicherte Zahlung lässt sich nicht mehr ändern oder löschen.
+          Vertippt? Eine Zahlung lässt sich später wieder stornieren.
         </p>
         <div className="form-dialog-footer">
           <button
