@@ -24,6 +24,9 @@ export async function migrate(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // START-MIGRATE-01: the limit of the pool is meant for requests. A start
+    // that waits for its neighbour or runs a long step must not give up.
+    await client.query('SET LOCAL statement_timeout = 0');
     await client.query('SELECT pg_advisory_xact_lock(814021)');
     await client.query(
       'CREATE TABLE IF NOT EXISTS ak_migrations (name text PRIMARY KEY, checksum text NOT NULL)',
