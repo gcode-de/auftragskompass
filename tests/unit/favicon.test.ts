@@ -42,3 +42,37 @@ test('PNG fallback and touch icon are real PNGs of their declared size', () => {
     expect(png.readUInt32BE(20)).toBe(size);
   }
 });
+
+// APP-INSTALL-01: what a browser needs to offer the installation.
+test('the manifest describes an installable app whose icons are real', () => {
+  const manifest = JSON.parse(
+    read('../../apps/admin/public/manifest.json').toString('utf8'),
+  ) as {
+    display: string;
+    start_url: string;
+    scope: string;
+    icons: { src: string; sizes: string; purpose?: string }[];
+  };
+  expect(html()).toContain('rel="manifest" href="/manifest.json"');
+  expect(manifest).toMatchObject({
+    display: 'standalone',
+    start_url: '/',
+    scope: '/',
+  });
+  expect(manifest.icons.map(({ sizes }) => sizes)).toEqual([
+    '192x192',
+    '512x512',
+    '512x512',
+  ]);
+  for (const icon of manifest.icons) {
+    const png = read('../../apps/admin/public' + icon.src),
+      size = Number(icon.sizes.split('x')[0]);
+    expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+    expect(png.readUInt32BE(16)).toBe(size);
+    expect(png.readUInt32BE(20)).toBe(size);
+  }
+  // The delivered page may load the manifest under its own content policy.
+  expect(read('../../infrastructure/nginx.conf').toString('utf8')).toContain(
+    "manifest-src 'self'",
+  );
+});

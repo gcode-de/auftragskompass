@@ -10,6 +10,7 @@
     "**/*.ts",
     "**/*.tsx",
     "../apps/admin/src/**/*.tsx",
+    "../apps/admin/src/**/*.d.ts",
     "../packages/core/src/**/*.ts"
   ]
 }

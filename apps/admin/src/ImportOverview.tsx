@@ -1,5 +1,6 @@
 import { ImportPromiseReview } from './ImportPromiseReview.js';
 import { useEffect, useState } from 'react';
+import { showFile } from './file-view.js';
 import { StatusLine } from './StatusLine.js';
 export const sectionLabels: Record<string, string> = {
   contacts: 'Kontakte',
@@ -95,14 +96,15 @@ export function ImportOverview({
     };
   }, [revision, refresh]);
   function download() {
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(overview, null, 2)], {
+    const name = 'auftragskompass-importbericht.json',
+      blob = new Blob([JSON.stringify(overview, null, 2)], {
         type: 'application/json',
-      }),
-    );
+      });
+    if (showFile({ blob, name })) return;
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'auftragskompass-importbericht.json';
+    link.download = name;
     link.click();
     URL.revokeObjectURL(url);
   }

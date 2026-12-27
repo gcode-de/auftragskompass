@@ -11,6 +11,7 @@ import { registerUnsavedChanges } from './unsaved-changes.js';
 import { exactMinorUnits } from './FilesPanel.js';
 import { formatHundredths, parseHundredths } from './decimal.js';
 import { convertMinor } from './price-basis.js';
+import { isAppleApp, showFile } from './file-view.js';
 import { Snackbar } from './Snackbar.js';
 import { DiscountField } from './DiscountField.js';
 import { ModalDialog } from './ModalDialog.js';
@@ -850,6 +851,8 @@ export function OfferDraftEditor({
   }, [needsSave]);
 
   function previewWindow() {
+    // The installed app shows the PDF itself and needs no window.
+    if (isAppleApp()) return null;
     const popup = window.open('', '_blank');
     if (popup) popup.opener = null;
     return popup;
@@ -880,7 +883,7 @@ export function OfferDraftEditor({
       const url = URL.createObjectURL(blob);
       previewObject.current = url;
       if (popup && !popup.closed) popup.location.href = url;
-      else setPreviewUrl(url);
+      else if (!showFile({ blob, name: 'Vorschau.pdf' })) setPreviewUrl(url);
     } catch {
       popup?.close();
       setPreviewFailed(true);

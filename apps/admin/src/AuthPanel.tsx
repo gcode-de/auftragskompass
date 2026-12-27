@@ -50,6 +50,7 @@ import { AccessPanel } from './AccessPanel.js';
 import { SmallBusinessProvider } from './small-business.js';
 import { StatusNamesProvider } from './status-names.js';
 import { FeatureSettingsProvider } from './feature-settings.js';
+import { AppInstallSettings } from './AppInstallSettings.js';
 import { PhoneTapSettings } from './PhoneTapSettings.js';
 import { FeatureSettingsPanel } from './FeatureSettingsPanel.js';
 import { useEffect, useState } from 'react';
@@ -280,6 +281,7 @@ export function AuthPanel() {
                   <div>
                     <FeatureSettingsPanel />
                     <PhoneTapSettings />
+                    <AppInstallSettings />
                   </div>
                 )}
                 {route === 'availability' && (
