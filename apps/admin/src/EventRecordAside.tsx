@@ -5,7 +5,8 @@ import {
   type RefObject,
   type SetStateAction,
 } from 'react';
-import { addressFormSuffix } from './contact-links.js';
+import { addressFormSuffix, telHref } from './contact-links.js';
+import { navigationHref } from './EventRecordHead.js';
 import {
   menuPanelProps,
   menuRendered,
@@ -41,45 +42,22 @@ type EventRecordAsideProps = {
   setContactFieldsTarget: Dispatch<SetStateAction<HTMLDivElement | null>>;
 };
 
-// DESIGN-98: on the road calling and writing are the point, so a phone gets two
-// real buttons and the plain values below them.
-function ContactLinks({
-  person,
-  wide,
-}: {
-  person: Detail['contacts'][number];
-  wide: boolean;
-}) {
-  const numbers = [person.phone, person.mobile].filter(Boolean),
-    call = (number: string) => 'tel:' + number.replace(/[^+0-9]/g, ''),
-    mail = 'mailto:' + encodeURIComponent(person.email);
-  if (wide)
-    return (
-      <>
-        {numbers.map((number, index) => (
-          <a key={index} href={call(number)}>
-            {number}
-          </a>
-        ))}
-        {person.email && <a href={mail}>{person.email}</a>}
-      </>
-    );
-  if (!numbers.length && !person.email) return null;
+// Every stored number and address of a contact. On a phone the head already
+// calls and writes (RECORD-MOBILE-01), so the values stay quiet lines here.
+function ContactLinks({ person }: { person: Detail['contacts'][number] }) {
   return (
-    <div className="event-contact-actions">
-      {numbers.map((number, index) => (
-        <a key={index} href={call(number)}>
-          Anrufen
-          <small>{number}</small>
+    <>
+      {[person.phone, person.mobile].filter(Boolean).map((number, index) => (
+        <a key={index} href={telHref(number)}>
+          {number}
         </a>
       ))}
       {person.email && (
-        <a href={mail}>
-          Mail schreiben
-          <small>{person.email}</small>
+        <a href={'mailto:' + encodeURIComponent(person.email)}>
+          {person.email}
         </a>
       )}
-    </div>
+    </>
   );
 }
 
@@ -241,7 +219,7 @@ export function EventRecordAside({
                 {person.detailsUnavailable && (
                   <p>Kontaktdaten noch nicht geladen.</p>
                 )}
-                <ContactLinks person={person} wide={wideRecord} />
+                <ContactLinks person={person} />
               </li>
             ))}
           </ul>
@@ -308,10 +286,7 @@ export function EventRecordAside({
           {place && (
             <a
               className="event-navigation"
-              href={
-                'https://www.google.com/maps/search/?api=1&query=' +
-                encodeURIComponent(place)
-              }
+              href={navigationHref(place)}
               target="_blank"
               rel="noopener noreferrer"
             >

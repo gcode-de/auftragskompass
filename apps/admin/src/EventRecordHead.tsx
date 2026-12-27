@@ -8,6 +8,7 @@ import {
 } from './popover-menu.js';
 import { stateLabel, type EventState } from './EventStatesPanel.js';
 import type { EventRow } from './EventPanel.js';
+import { telHref } from './contact-links.js';
 import type { Area, Detail } from './event-record-types.js';
 
 type EventRecordHeadProps = {
@@ -25,7 +26,96 @@ type EventRecordHeadProps = {
   loading: boolean;
   editingDocument: boolean;
   removeEvent: () => Promise<void>;
+  wide: boolean;
+  place: string;
+  writeMail: () => void;
 };
+
+/** Google Maps finds a plain address and starts from where the phone is. */
+export const navigationHref = (place: string) =>
+  'https://www.google.com/maps/search/?api=1&query=' +
+  encodeURIComponent(place);
+
+// RECORD-MOBILE-01: on the road calling, driving and writing are the point. The
+// head carries them in every area; what is not stored has no dead button.
+function QuickActions({
+  data,
+  place,
+  disabled,
+  writeMail,
+}: {
+  data: Detail;
+  place: string;
+  disabled: boolean;
+  writeMail: () => void;
+}) {
+  const people = data.contacts
+      .filter((person) => !person.removed)
+      // The main contact first; another one only when that has no number.
+      .sort(
+        (a, b) => Number(b.role === 'primary') - Number(a.role === 'primary'),
+      ),
+    caller = people.find((person) => telHref(person.mobile || person.phone)),
+    writer = people[0]?.email.trim() ? people[0] : undefined;
+  if (!caller && !place && !writer) return null;
+  const icon = (path: string) => (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="22"
+      height="22"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={path} />
+    </svg>
+  );
+  return (
+    <div
+      className="event-quick-actions"
+      role="group"
+      aria-label="Schnell erledigen"
+    >
+      {caller && (
+        <a
+          href={telHref(caller.mobile || caller.phone)}
+          aria-label={'Anrufen: ' + caller.name}
+        >
+          {icon(
+            'M6.5 3.75h3l1.5 4-2 1.5a11 11 0 0 0 5.75 5.75l1.5-2 4 1.5v3a1.75 1.75 0 0 1-1.9 1.75A16 16 0 0 1 4.75 5.65 1.75 1.75 0 0 1 6.5 3.75Z',
+          )}
+          Anrufen
+        </a>
+      )}
+      {place && (
+        <a
+          href={navigationHref(place)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {icon(
+            'M12 21s7-6.2 7-11.25a7 7 0 1 0-14 0C5 14.8 12 21 12 21Zm0-8.75a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
+          )}
+          Navigation
+        </a>
+      )}
+      {writer && (
+        <button
+          type="button"
+          aria-label={'Mail schreiben: ' + writer.name}
+          disabled={disabled}
+          onClick={writeMail}
+        >
+          {icon('M3.75 5.75h16.5v12.5H3.75zM4.25 6.5 12 12.25 19.75 6.5')}
+          Mail
+        </button>
+      )}
+    </div>
+  );
+}
 
 // DESIGN-95 (UX-Review Nr. 47): the record head (Kopf) - date/time, title and
 // status, the area navigation, the rare "Mehr" actions and the removal
@@ -46,6 +136,9 @@ export function EventRecordHead({
   loading,
   editingDocument,
   removeEvent,
+  wide,
+  place,
+  writeMail,
 }: EventRecordHeadProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   // DESIGN-64 (Nr. 29): the removal confirmation is a dialog of its own that
@@ -100,6 +193,14 @@ export function EventRecordHead({
             <span className="event-source-quiet">Website</span>
           )}
         </p>
+        {!wide && (
+          <QuickActions
+            data={data}
+            place={place}
+            disabled={editingDocument}
+            writeMail={writeMail}
+          />
+        )}
       </header>
       <nav className="record-navigation" aria-label="Bereiche des Events">
         {visibleAreas.map((entry) => (

@@ -434,7 +434,9 @@ test('the narrow frame shows contact and place without a disclosure', async () =
       ),
   ).toEqual(['Überblick', 'Kontakt', 'Ort', 'Notizen', 'Logbuch']);
   expect(
-    details.getByRole('link', { name: /^Mail schreiben/ }).getAttribute('href'),
+    details
+      .getByRole('link', { name: 'record@example.invalid' })
+      .getAttribute('href'),
   ).toBe('mailto:record%40example.invalid');
   // Only the rarer cards fold away.
   const rest = details
@@ -442,6 +444,81 @@ test('the narrow frame shows contact and place without a disclosure', async () =
     .closest('details')!;
   expect(rest.open).toBe(false);
   expect(rest.querySelector('.event-aside-contact')).toBeNull();
+});
+
+// RECORD-MOBILE-01: calling, driving and writing stand in the phone's head.
+test('the narrow head calls, navigates and writes in every area', async () => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  const person = (change: object) => ({
+    id: 'person-' + JSON.stringify(change).length,
+    name: 'Fiktive Person',
+    contactPerson: '',
+    email: '',
+    phone: '',
+    mobile: '',
+    role: 'additional',
+    ...change,
+  });
+  mockRecord({
+    detail: {
+      ...detail,
+      contacts: [
+        person({ name: 'Fiktiver Entfernter', phone: '030 1', removed: true }),
+        person({ name: 'Fiktiver DJ', phone: '030 2', mobile: '+49 170 3' }),
+        person({
+          name: 'Fiktive Kundin',
+          role: 'primary',
+          email: 'kundin@example.invalid',
+        }),
+      ],
+      location: {
+        id: 'place',
+        name: 'Musterhof',
+        street: 'Musterweg 1',
+        postalCode: '12345',
+        city: 'Beispielstadt',
+        country: 'DE',
+      },
+    },
+  });
+  const { area, panel } = await open();
+  const quick = within(
+    within(panel).getByRole('group', { name: 'Schnell erledigen' }),
+  );
+  // The main contact has no number, so the next one with a number is called.
+  expect(
+    quick
+      .getByRole('link', { name: 'Anrufen: Fiktiver DJ' })
+      .getAttribute('href'),
+  ).toBe('tel:+491703');
+  expect(
+    quick.getByRole('link', { name: 'Navigation' }).getAttribute('href'),
+  ).toContain('query=Musterhof');
+  // Writing opens the app's own editor, so the mail joins the history.
+  fireEvent.click(
+    quick.getByRole('button', { name: 'Mail schreiben: Fiktive Kundin' }),
+  );
+  expect(area('E-Mails').hidden).toBe(false);
+  expect(
+    await screen.findByRole('dialog', { name: 'Neue Mail schreiben' }),
+  ).toBeTruthy();
+});
+
+test('without a number, a place or an address the head has no dead button', async () => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  mockRecord({ detail: { ...detail, contacts: [], location: null } });
+  const { panel } = await open();
+  expect(
+    within(panel).queryByRole('group', { name: 'Schnell erledigen' }),
+  ).toBeNull();
 });
 
 test('creates a reusable location in the record and assigns it using the current event version', async () => {
