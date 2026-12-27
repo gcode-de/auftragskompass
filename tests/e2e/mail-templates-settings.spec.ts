@@ -235,7 +235,15 @@ test('mail templates are managed in the settings in Chromium', async ({
       .click();
     await section.getByLabel('Name').fill('Fictionale Erinnerung');
     await section.getByLabel('Betreff').fill('Erinnerung für {{contact}}');
-    await section.getByRole('button', { name: 'Platzhalter einfügen' }).click();
+    // Room for the whole list first: a scroll of the runner in the moment of
+    // the press would move the entry away from under it.
+    const placeholders = section.getByRole('button', {
+      name: 'Platzhalter einfügen',
+    });
+    await placeholders.evaluate((button) =>
+      button.scrollIntoView({ block: 'start' }),
+    );
+    await placeholders.click();
     const placeholderMenu = page.getByRole('menu', {
       name: 'Platzhalter für den Begleittext',
     });
