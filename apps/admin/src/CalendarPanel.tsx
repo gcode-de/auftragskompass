@@ -77,12 +77,9 @@ const labels: Record<string, string> = {
   hold: 'Vormerkung',
   blocked: 'Sperre',
 };
+// The states of a resource; events carry the status colours of the list.
 const colors: Record<string, string> = {
-  inquiry: '#f3f4f6',
-  option: '#fff3cd',
   booked: '#dbeafe',
-  unavailable: '#f3f4f6',
-  cancelled: '#f3f4f6',
   hold: '#fff3cd',
   blocked: '#e5e7eb',
   conflict: '#fee2e2',
@@ -173,7 +170,8 @@ export function CalendarPanel() {
     [data, setData] = useState<Calendar | null>(null),
     [loading, setLoading] = useState(true),
     [loadFailed, setLoadFailed] = useState(false),
-    [revision, setRevision] = useState(0);
+    [revision, setRevision] = useState(0),
+    [legendOpen, setLegendOpen] = useState(false);
   const sequence = useRef(0);
   async function refresh() {
     const current = ++sequence.current;
@@ -310,7 +308,7 @@ export function CalendarPanel() {
       <article
         className="calendar-state calendar-chip"
         key={event.id}
-        style={{ backgroundColor: colors[event.status] }}
+        data-state={event.status}
       >
         <a
           className="calendar-chip-link"
@@ -518,6 +516,17 @@ export function CalendarPanel() {
             onChange={(e) => setDate(e.target.value)}
           />
         </label>
+        {data && (
+          <button
+            type="button"
+            className="tertiary-action calendar-legend-toggle"
+            aria-expanded={legendOpen}
+            aria-controls="calendar-legend"
+            onClick={() => setLegendOpen((open) => !open)}
+          >
+            Legende
+          </button>
+        )}
       </div>
       {loading && <p>Kalender wird geladen …</p>}
       {data && (
@@ -534,8 +543,23 @@ export function CalendarPanel() {
             className="calendar-legend"
             role="group"
             aria-label="Kalenderlegende"
+            id="calendar-legend"
+            data-open={legendOpen}
           >
-            <ul>
+            {/* CAL-MOBILE-02: the marks of the events and the colours of the
+                resources mean different things, so each has its own row. */}
+            <ul aria-label="Events">
+              {['inquiry', 'option', 'booked', 'unavailable', 'cancelled'].map(
+                (status) => (
+                  <li key={status}>
+                    <StatusMark status={status} />
+                    {statusName(status)}
+                  </li>
+                ),
+              )}
+            </ul>
+            <ul aria-label="Ressourcen">
+              <li aria-hidden="true">Ressourcen:</li>
               {[
                 [
                   data.pendingPromises ? 'hold' : 'free',

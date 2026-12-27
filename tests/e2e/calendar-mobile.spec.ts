@@ -283,7 +283,8 @@ test('the month grid stays readable and the day agenda complete at every width',
           path: test.info().outputPath(`month-${width}-${theme}.png`),
         });
         const first = region.locator('.calendar-day-button').first();
-        expect((await first.boundingBox())!.y).toBeLessThan(440);
+        // CAL-MOBILE-02: the month starts in the upper third.
+        expect((await first.boundingBox())!.y).toBeLessThan(310);
         const context = (await region
           .locator('.calendar-context')
           .boundingBox())!;
@@ -297,9 +298,38 @@ test('the month grid stays readable and the day agenda complete at every width',
           expect(rect.y).toBeLessThan(context.y + context.height);
           expect(rect.y + rect.height).toBeGreaterThan(context.y);
         }
-        await expect(region.locator('.calendar-legend')).toBeVisible();
+        const legend = region.getByRole('group', { name: 'Kalenderlegende' }),
+          toggle = region.getByRole('button', { name: 'Legende' });
+        await expect(legend).toBeHidden();
+        await toggle.click();
+        await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        await expect(legend.getByText('Gebucht').first()).toBeVisible();
+        await page.screenshot({
+          path: test.info().outputPath(`legend-${width}-${theme}.png`),
+        });
+        await toggle.click();
+        await expect(legend).toBeHidden();
         await expect(region.locator(':scope > .calendar-hint')).toBeVisible();
       }
+      if (width >= 1280)
+        await page.screenshot({
+          path: test.info().outputPath(`month-${width}-${theme}.png`),
+        });
+      // The marks carry the colours of the event list.
+      expect(
+        await region
+          .locator('.calendar-day-mark[data-state="booked"]')
+          .first()
+          .evaluate((mark) => {
+            const probe = document.createElement('i');
+            probe.style.color = 'var(--status-booked)';
+            document.body.append(probe);
+            const same =
+              getComputedStyle(probe).color === getComputedStyle(mark).color;
+            probe.remove();
+            return same;
+          }),
+      ).toBe(true);
       const grid = await readGrid(page);
       const where = `@${width} ${theme}`;
       expect(grid.theme, where).toBe(theme);

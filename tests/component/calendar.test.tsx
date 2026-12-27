@@ -1,5 +1,11 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import { CalendarPanel } from '../../apps/admin/src/CalendarPanel.js';
 afterEach(() => {
   cleanup();
@@ -93,7 +99,24 @@ test('calendar displays events, soft conflicts and resource periods and changes 
   vi.stubGlobal('fetch', fetcher);
   render(<CalendarPanel />);
   await openOccupancy();
-  expect(screen.getByRole('group', { name: 'Kalenderlegende' })).toBeTruthy();
+  // CAL-MOBILE-02: event marks and resource colours are explained apart.
+  const legend = within(screen.getByRole('group', { name: 'Kalenderlegende' }));
+  expect(
+    within(legend.getByRole('list', { name: 'Events' }))
+      .getAllByRole('listitem')
+      .map((item) => item.textContent),
+  ).toEqual([
+    'Anfrage',
+    'Option',
+    'Gebucht',
+    'Nicht verfügbar',
+    expect.any(String),
+  ]);
+  expect(legend.getByText('Konflikt mit Vormerkung')).toBeTruthy();
+  const toggle = screen.getByRole('button', { name: 'Legende' });
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
   expect(
     screen.getAllByText(/Fictional calendar event/).length,
   ).toBeGreaterThan(0);

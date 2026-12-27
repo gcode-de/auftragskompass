@@ -9,6 +9,7 @@ import {
 import { stateLabel, type EventState } from './EventStatesPanel.js';
 import type { EventRow } from './EventPanel.js';
 import { telHref } from './contact-links.js';
+import { mapLink } from './map-link.js';
 import type { Area, Detail } from './event-record-types.js';
 
 type EventRecordHeadProps = {
@@ -30,11 +31,6 @@ type EventRecordHeadProps = {
   place: string;
   writeMail: () => void;
 };
-
-/** Google Maps finds a plain address and starts from where the phone is. */
-export const navigationHref = (place: string) =>
-  'https://www.google.com/maps/search/?api=1&query=' +
-  encodeURIComponent(place);
 
 // RECORD-MOBILE-01: on the road calling, driving and writing are the point. The
 // head carries them in every area; what is not stored has no dead button.
@@ -91,11 +87,7 @@ function QuickActions({
         </a>
       )}
       {place && (
-        <a
-          href={navigationHref(place)}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
+        <a {...mapLink(place)}>
           {icon(
             'M12 21s7-6.2 7-11.25a7 7 0 1 0-14 0C5 14.8 12 21 12 21Zm0-8.75a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
           )}
