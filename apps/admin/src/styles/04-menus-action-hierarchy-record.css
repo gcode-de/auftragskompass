@@ -603,29 +603,6 @@
 .event-location-name + .event-venue {
   margin-block-start: 0;
 }
-.event-contact-actions {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
-  gap: 0.5rem;
-}
-.event-contact-actions > a {
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  min-width: 0;
-  min-height: 52px;
-  padding: 0.35rem 0.5rem;
-  border: 1px solid var(--quiet-action-border);
-  border-radius: var(--radius-field);
-  color: var(--quiet-ink);
-  font-weight: 600;
-  text-align: center;
-  text-decoration: none;
-}
-.event-contact-actions small {
-  color: var(--muted);
-  font-weight: 400;
-}
 .event-navigation {
   display: flex;
   align-items: center;
@@ -836,11 +813,67 @@
   .event-record-side {
     display: contents;
   }
-  /* DESIGN-90 (UX-Review Nr. 42): the record's "Mehr" menu takes the place
-     the free action links had at the foot of the stacked record column. */
+  /* RECORD-MOBILE-01: date, time and status share one line, the "Mehr" menu
+     stands beside them and the quick actions close the head. */
+  .event-record > .event-record-top-actions {
+    margin-top: -0.9rem;
+  }
+  .event-record-layout {
+    position: relative;
+    /* Room for the last field above the save bar and the fixed areas. */
+    padding-bottom: 4.25rem;
+  }
   .event-record-menu {
-    order: 1;
-    margin-top: 1.5rem;
+    position: absolute;
+    top: -0.4rem;
+    right: 0;
+  }
+  .event-record-head {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    padding-block: 0.2rem 0.9rem;
+    border: 0;
+  }
+  .event-record-head > .event-record-when {
+    order: -2;
+  }
+  .event-record-head > .event-record-facts {
+    order: -1;
+    padding-right: 2.75rem;
+  }
+  .event-record-head > h2 {
+    flex: 1 0 100%;
+  }
+  .event-quick-actions {
+    display: flex;
+    flex: 1 0 100%;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+  .event-quick-actions > :is(a, button) {
+    display: grid;
+    flex: 1 1 0;
+    place-content: center;
+    justify-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+    min-height: 60px;
+    margin: 0;
+    padding: 0.4rem 0.25rem;
+    border: 1px solid var(--quiet-action-border);
+    border-radius: var(--radius-field);
+    background: var(--surface);
+    color: var(--quiet-ink);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+  }
+  .event-aside-contact li > a:is([href^='tel:'], [href^='mailto:']) {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
   }
 }
 /* UI-BKP-03: from 64rem the record column stands left of the work area, the

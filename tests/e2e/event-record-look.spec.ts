@@ -309,11 +309,10 @@ test('the event record reads like Bookitup in both themes', async ({
   }
   for (const width of [1280, 1216, 1024, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    // DESIGN-90: at the phone width the record's "Mehr" menu takes the foot
-    // the free action links had, below the areas' content.
+    // RECORD-MOBILE-01: on a phone the "Mehr" menu stands beside the date.
     if (width === 390)
-      expect((await menuToggle.boundingBox())!.y).toBeGreaterThan(
-        (await record.locator('.event-detail-aside').boundingBox())!.y,
+      expect((await menuToggle.boundingBox())!.y).toBeLessThan(
+        (await record.locator('.event-record-head h2').boundingBox())!.y,
       );
     expect(
       await page.evaluate(
@@ -726,10 +725,6 @@ test('the list clears old deep links and opens the top of a simpler mobile event
     const start = (await record.getByLabel('Terminbeginn').boundingBox())!;
     const dock = (await record.locator('.record-navigation').boundingBox())!;
     expect(start.y + start.height).toBeLessThanOrEqual(dock.y);
-    if (width === 390) {
-      const end = (await record.getByLabel('Terminende').boundingBox())!;
-      expect(end.y + end.height).toBeLessThanOrEqual(dock.y);
-    }
   }
   // WebKit on macOS uses Option-Tab for links and buttons by default.
   // DESIGN-85: the form toggle took focus inside the loop; the tab order is
@@ -1053,6 +1048,8 @@ test('a phone reads facts, contact and place first and covers no action', async 
   const record = page.getByRole('region', { name: 'Event-Details' });
   const phone = record.getByRole('link', { name: /Anrufen/ });
   const navigation = record.getByRole('link', { name: 'Navigation starten' });
+  // RECORD-MOBILE-01: calling, driving and writing stand in the head.
+  const quick = record.getByRole('group', { name: 'Schnell erledigen' });
   const dock = record.locator('.record-navigation');
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
@@ -1074,17 +1071,24 @@ test('a phone reads facts, contact and place first and covers no action', async 
     await expect(phone).toHaveAttribute('href', 'tel:+4930000000');
     const call = (await phone.boundingBox())!;
     expect(call.height).toBeGreaterThanOrEqual(44);
-    if (width === 390)
-      expect(call.y + call.height).toBeLessThanOrEqual(
-        (await dock.boundingBox())!.y,
-      );
+    for (const action of [
+      quick.getByRole('link', { name: 'Navigation' }),
+      quick.getByRole('button', { name: 'Mail schreiben: Fiktive Kundin' }),
+    ])
+      expect((await action.boundingBox())!.y).toBeCloseTo(call.y, 0);
+    expect(call.y + call.height).toBeLessThanOrEqual(
+      (await record.locator('.event-detail-overview').boundingBox())!.y,
+    );
+    // Everything a phone needs on the road fits the upper third.
+    expect(call.y + call.height).toBeLessThanOrEqual(300);
+    await page.screenshot({
+      path: test.info().outputPath(`record-top-${width}.png`),
+    });
     await navigation.scrollIntoViewIfNeeded();
     expect((await navigation.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    // At the very end the last action still stands above the bar.
+    // At the very end the last block still stands above the bar.
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    const last = (await record
-      .locator('.event-record-menu .row-menu-toggle')
-      .boundingBox())!;
+    const last = (await record.locator('.event-detail-stack').boundingBox())!;
     expect(last.y + last.height).toBeLessThanOrEqual(
       (await dock.boundingBox())!.y,
     );

@@ -1241,6 +1241,16 @@ export function EventDetails({
             loading={loading}
             editingDocument={editingDocument}
             removeEvent={removeEvent}
+            wide={wideRecord}
+            place={place}
+            // The app's own editor keeps the mail in the event's history.
+            writeMail={() => {
+              setArea('mails');
+              setComposeRequest({
+                id: Date.now(),
+                trigger: newMailButton.current!,
+              });
+            }}
           />
           <div className="event-record-body">
             <div
