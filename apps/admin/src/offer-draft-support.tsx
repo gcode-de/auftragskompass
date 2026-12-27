@@ -10,6 +10,8 @@ import {
   menuToggleProps,
 } from './popover-menu.js';
 import { formatHundredths, parseHundredths } from './decimal.js';
+import { exactMinorUnits } from './FilesPanel.js';
+import { zeroRate } from './small-business.js';
 import {
   PositionProductStatus,
   usePositionProduct,
@@ -575,6 +577,51 @@ export function valueFieldsInvalid(line: DraftItemValues) {
       ? percentInvalid(line.discount)
       : decimalInvalid(line.discountAmount))
   );
+}
+
+// EDITOR-MOBILE-02: a position may only be folded into one line while every
+// field of it would be accepted by a save.
+export function positionInvalid(line: DraftLineValues) {
+  try {
+    lineDraft(line);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * The folded line in the German spelling of the document. It names the typed
+ * values and computes nothing; a discount appears only when there is one.
+ */
+export function positionPreview(
+  line: DraftLineValues,
+  { quantityOnly, untaxed }: { quantityOnly: boolean; untaxed: boolean },
+) {
+  if (line.kind === 'info') return '';
+  const percent = line.discountMode === 'percent',
+    discount = percent ? line.discount : line.discountAmount,
+    euro = (value: string) =>
+      exactMinorUnits(parseHundredths(value)) + '\u00a0€',
+    share = (value: string) =>
+      formatHundredths(parseHundredths(value))
+        .replace(/\.?0+$/, '')
+        .replace('.', ',') + '\u00a0%';
+  return [
+    `${line.quantity} ${line.unit}`.trim(),
+    ...(quantityOnly
+      ? []
+      : [
+          euro(line.unitPrice),
+          untaxed && zeroRate(line.tax) ? '' : share(line.tax) + '\u00a0USt.',
+          parseHundredths(discount) > 0
+            ? 'Rabatt\u00a0' + (percent ? share(discount) : euro(discount))
+            : '',
+        ]),
+    line.optional ? 'Optional' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 // BKP019.b2: the same editor edits an offer, an order confirmation and an

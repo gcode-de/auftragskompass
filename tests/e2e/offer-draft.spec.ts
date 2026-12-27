@@ -509,11 +509,9 @@ async function offerDraftScenario(browser: Browser) {
       name: 'Aktionen für Position 1',
     });
     const positionList = positions.locator('.offer-draft-position-list');
-    // EDITOR-MOBILE-01: the six value fields of a position are one disclosure.
-    // Its summary is only offered below 44rem; above it the group is open and
-    // the summary is not part of the layout.
-    const priceGroup = position1.locator('.offer-draft-position-price-group');
-    const priceSummary = priceGroup.locator('summary');
+    // EDITOR-MOBILE-02: below 44rem a position is one line; above it every
+    // field is open and the line is not part of the layout.
+    const fold = position1.locator('.offer-draft-position-fold');
     const pageTheme = page.locator('html');
     const positionOriginalTheme = await pageTheme.getAttribute('data-theme');
     const positionThemeToggle = page.getByRole('button', {
@@ -531,21 +529,15 @@ async function offerDraftScenario(browser: Browser) {
         [320, ''],
       ] as const) {
         await page.setViewportSize({ width, height: 900 });
-        // EDITOR-MOBILE-01: below 44rem the value group folds. The geometry
-        // below still measures every field, so the group is opened through its
-        // own summary first - exactly what an operator on a phone does.
+        // The geometry below measures every field, so a folded position is
+        // opened first - exactly what an operator on a phone does.
         if (width <= 390) {
-          await expect(priceSummary).toBeVisible();
-          if (
-            !(await priceGroup.evaluate(
-              (element) => (element as HTMLDetailsElement).open,
-            ))
-          )
-            await priceSummary.click();
+          if ((await fold.getAttribute('aria-expanded')) === 'false')
+            await fold.click();
+          await expect(fold).toHaveAttribute('aria-expanded', 'true');
         } else {
-          await expect(priceSummary).toBeHidden();
+          await expect(fold).toHaveCount(0);
         }
-        await expect(priceGroup).toHaveAttribute('open', '');
         // EDITOR-LAYOUT-01: the grouped form and the wrapping position fields
         // never push the page sideways at any of these widths.
         expect(
@@ -640,34 +632,29 @@ async function offerDraftScenario(browser: Browser) {
         }
       }
     }
-    // EDITOR-MOBILE-01: at phone width the folded group closes and reopens
-    // without losing a value, keeps its 44px touch target and stays reachable by
-    // keyboard. The wide tab walk below is unchanged because the summary is not
-    // displayed there.
+    // EDITOR-MOBILE-02: at phone width the position folds and reopens without
+    // losing a value, keeps its 44px touch target and stays reachable by
+    // keyboard. The sum and the save stay in view meanwhile.
     for (const phoneWidth of [390, 320] as const) {
-      await page.setViewportSize({ width: phoneWidth, height: 900 });
-      await expect(priceSummary).toBeVisible();
-      await expect(priceGroup).toHaveAttribute('open', '');
-      await expect(priceSummary).toContainText('1 Tag · 100.00 € · 19.00 %');
-      expect((await priceSummary.boundingBox())!.height).toBeGreaterThanOrEqual(
-        44,
-      );
-      await priceSummary.click();
-      await expect(priceGroup).not.toHaveAttribute('open', '');
+      await page.setViewportSize({ width: phoneWidth, height: 700 });
+      const bar = page.locator('.offer-draft-actions[data-bar]');
+      await fold.click();
+      await expect(fold).toContainText('1 Tag · 100,00 € · 19 % USt.');
+      expect((await fold.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await expect(position1.getByLabel('Menge')).toBeHidden();
+      await expect(bar).toBeInViewport({ ratio: 1 });
+      await expect(bar).toContainText('€');
+      await page.screenshot({
+        path: test.info().outputPath(`offer-folded-${phoneWidth}.png`),
+      });
+      await fold.focus();
+      await page.keyboard.press('Enter');
       await expect(position1.getByLabel('Menge')).toHaveValue('1');
-      await priceSummary.click();
-      await expect(priceGroup).toHaveAttribute('open', '');
       await expect(position1.getByLabel('Menge')).toBeVisible();
-      await expect(position1.getByLabel('Menge')).toHaveValue('1');
-      await priceSummary.focus();
-      await expect(priceSummary).toBeFocused();
-      await page.keyboard.press('Enter');
-      await expect(priceGroup).not.toHaveAttribute('open', '');
-      await page.keyboard.press('Enter');
-      await expect(priceGroup).toHaveAttribute('open', '');
-      await page.keyboard.press('Tab');
-      await expect(position1.getByLabel('Menge')).toBeFocused();
+      await expect(bar).toBeInViewport({ ratio: 1 });
+      await page.screenshot({
+        path: test.info().outputPath(`offer-open-${phoneWidth}.png`),
+      });
     }
     if ((await pageTheme.getAttribute('data-theme')) !== positionOriginalTheme)
       await positionThemeToggle.click();
@@ -983,6 +970,14 @@ async function offerDraftScenario(browser: Browser) {
         ),
       ).toBeLessThanOrEqual(1);
     }
+    // EDITOR-MOBILE-02: a phone saves in the bar that stays in view.
+    await expect(saveAtTop).toHaveCount(0);
+    await expect(
+      editor
+        .locator('.offer-draft-actions[data-bar]')
+        .getByRole('button', { name: 'Speichern', exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 1280, height: 900 });
     await expect(saveAtTop).toBeEnabled({ timeout: 3000 });
     expect((await saveAtTop.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     const draftSaveRequest = page.waitForRequest(
@@ -2371,6 +2366,12 @@ async function offerDraftScenario(browser: Browser) {
         .getByRole('group', { name: 'Position 2' })
         .getByLabel('Infotext (optional)'),
     ).toHaveValue(note);
+    // EDITOR-MOBILE-02: the folded line names the choice; one tap shows it.
+    const optionalLine = editor
+      .getByRole('group', { name: 'Position 1' })
+      .locator('.offer-draft-position-fold');
+    await expect(optionalLine).toContainText('Optional');
+    await optionalLine.click();
     await expect(
       editor
         .getByRole('group', { name: 'Position 1' })

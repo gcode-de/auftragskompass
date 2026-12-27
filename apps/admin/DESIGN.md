@@ -584,9 +584,25 @@ die Tab-Reihenfolge folgt dem Formular. Die Zeilenaktionen der Position stehen
 seit EDITOR-VISUAL-02 als EIN Menü am rechten Ende der Kopfzeile (siehe
 „Positionsaktionen“); unter den Eingaben bleibt nur der Infotext.
 
+### Dokument am Handy bearbeiten (EDITOR-MOBILE-02)
+
+Im Dokumenteditor ist unter 44rem jede Position eine Zeile: Name, Menge,
+Einzelpreis, Steuersatz, ein vorhandener Rabatt und „Optional“. Ein Tipp öffnet
+alle Felder auf einmal; die Feldknoten bleiben beim Zuklappen bestehen. Eine
+Position mit einem Fehler lässt sich nicht zuklappen, und eine Korrektur klappt
+sie nie von selbst zu. Neue Positionen öffnen sich. Gerechnet wird in der Zeile
+nichts.
+
+Summe, „Vorschau“ und „Speichern“ stehen in einer Leiste am unteren Bildrand.
+Solange die neue Summe noch berechnet wird, heißt die alte „Gespeichert“.
+Erfolg und Fehler des Speicherns erscheinen in dieser Leiste. Sie ersetzt
+während der Bearbeitung die feste Bereichsnavigation des Events; zurück führt
+„Dateien“ im Kopf. Ab 44rem ist der Editor unverändert.
+
 ### Mobiles Akkordion der Preisfelder (EDITOR-MOBILE-01)
 
-Unterhalb von 44rem Viewportbreite – derselbe Schwellwert, an dem das Feldraster
+Gilt seit EDITOR-MOBILE-02 nur noch im Vorlageneditor. Unterhalb von 44rem
+Viewportbreite – derselbe Schwellwert, an dem das Feldraster
 zuletzt umbricht – fasst je Position ein natives `<details>` die fünf
 Werteingaben zusammen: Menge, Einheit, Einzelpreis, Steuer, Rabattart und
 Rabatt. Die Positionsüberschrift mit ihrer Icon-Gruppe und die Beschreibung
