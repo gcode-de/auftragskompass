@@ -50,6 +50,7 @@ import { AccessPanel } from './AccessPanel.js';
 import { SmallBusinessProvider } from './small-business.js';
 import { StatusNamesProvider } from './status-names.js';
 import { FeatureSettingsProvider } from './feature-settings.js';
+import { PhoneTapSettings } from './PhoneTapSettings.js';
 import { FeatureSettingsPanel } from './FeatureSettingsPanel.js';
 import { useEffect, useState } from 'react';
 export type CurrentUser = { email: string; csrfToken: string };
@@ -275,7 +276,12 @@ export function AuthPanel() {
                 hidden={!inSettings}
               >
                 <SettingsNavigation />
-                {route === 'features' && <FeatureSettingsPanel />}
+                {route === 'features' && (
+                  <div>
+                    <FeatureSettingsPanel />
+                    <PhoneTapSettings />
+                  </div>
+                )}
                 {route === 'availability' && (
                   /* One grid cell per route: #settings places every direct
                   child into the same cell at desktop width, so the two

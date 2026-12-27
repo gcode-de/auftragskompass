@@ -9,6 +9,7 @@ import {
 import { stateLabel, type EventState } from './EventStatesPanel.js';
 import type { EventRow } from './EventPanel.js';
 import { telHref } from './contact-links.js';
+import { useCopiesPhone } from './phone-tap.js';
 import { mapLink } from './map-link.js';
 import type { Area, Detail } from './event-record-types.js';
 
@@ -45,7 +46,8 @@ function QuickActions({
   disabled: boolean;
   writeMail: () => void;
 }) {
-  const people = data.contacts
+  const copies = useCopiesPhone(),
+    people = data.contacts
       .filter((person) => !person.removed)
       // The main contact first; another one only when that has no number.
       .sort(
@@ -78,12 +80,14 @@ function QuickActions({
       {caller && (
         <a
           href={telHref(caller.mobile || caller.phone)}
-          aria-label={'Anrufen: ' + caller.name}
+          aria-label={
+            (copies ? 'Nummer kopieren: ' : 'Anrufen: ') + caller.name
+          }
         >
           {icon(
             'M6.5 3.75h3l1.5 4-2 1.5a11 11 0 0 0 5.75 5.75l1.5-2 4 1.5v3a1.75 1.75 0 0 1-1.9 1.75A16 16 0 0 1 4.75 5.65 1.75 1.75 0 0 1 6.5 3.75Z',
           )}
-          Anrufen
+          {copies ? 'Nummer' : 'Anrufen'}
         </a>
       )}
       {place && (

@@ -234,6 +234,8 @@ Ein eigener Anwendungskopf mit Marken-Hero existiert nicht mehr; die Seitenleist
 
 **Kopf der Eventakte am Handy (RECORD-MOBILE-01)** Unter 64 rem stehen Datum, Uhrzeit und Status in einer Zeile über dem Namen, das Aktionsmenü rechts daneben. Darunter folgen in jedem Bereich drei gleich große Knöpfe: „Anrufen“ (Hauptkontakt, Mobilnummer zuerst; ohne Nummer der nächste Kontakt), „Navigation“ und „Mail“. „Mail“ öffnet den eigenen Maileditor, damit die Nachricht im Mailverlauf steht. Fehlt eine Angabe, fehlt der Knopf. In der Kontaktkarte stehen Nummern und Adresse als ruhige Zeilen.
 
+**Telefonnummern antippen (PHONE-TAP-01)** Jede Nummer bleibt ein `tel:`-Link. Unter „Funktionen“ wählt jedes Gerät für sich „Anrufen“ (Vorgabe) oder „Nummer kopieren“. Beim Kopieren bestätigt eine Meldung die Nummer; verweigert der Browser die Zwischenablage, nennt die Meldung die Nummer zum Abschreiben. Die Knöpfe heißen dann „Nummer kopieren“, im Kopf der Eventakte kurz „Nummer“.
+
 **Orte öffnen (MAP-LINK-01)** Ein Ort öffnet die Karten-App des Geräts: Apple-Geräte über `maps.apple.com`, Android über `geo:` mit der Auswahl des Systems, andere Rechner die Webkarte. Am Handy entsteht dabei kein leerer Tab.
 
 **Entwurf per Tastatur (DESIGN-20)** In den Formularfeldern speichert Strg+S oder ⌘S gültige Änderungen. Die Speichertasten geben den Kurzbefehl als Titel und über aria-keyshortcuts an. Eine kurze Bestätigung erscheint auch mitten in langen Entwürfen. Wenn die Eingabe während des Speicherns den Fokus verliert, erhält sie ihn ohne Scrollen zurück, sofern der Nutzer kein anderes Element gewählt hat.

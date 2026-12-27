@@ -5,6 +5,7 @@ import { ContactDetails, type ContactRecord } from './ContactDetails.js';
 import { ContactDialog } from './ContactDialog.js';
 import { PositionRemoveDialog } from './PositionRemoveDialog.js';
 import { mailtoHref, telHref } from './contact-links.js';
+import { useCopiesPhone } from './phone-tap.js';
 import { ContactIcon, contactInitials } from './ContactMark.js';
 import { emptyEventFilters, updateUrlSearch } from './url-state.js';
 import {
@@ -76,6 +77,8 @@ export function ContactPanel({
   csrfToken: string;
   showHeading?: boolean;
 }) {
+  const copies = useCopiesPhone(),
+    callLabel = copies ? 'Nummer kopieren' : 'Anrufen';
   const sequence = useRef(0);
   const deleting = useRef(false);
   const inlineDirty = useRef(false);
@@ -661,8 +664,8 @@ export function ContactPanel({
                             <a
                               className="icon-action tier-quiet-icon"
                               href={telHref(phones.at(-1)!.value)}
-                              aria-label={'Anrufen: ' + row.name}
-                              title="Anrufen"
+                              aria-label={callLabel + ': ' + row.name}
+                              title={callLabel}
                             >
                               <ContactIcon kind="phone" />
                             </a>
@@ -736,7 +739,9 @@ export function ContactPanel({
                                       className="tertiary-action"
                                       href={telHref(phone.value)}
                                     >
-                                      {phone.label} anrufen: {phone.value}
+                                      {phone.label}{' '}
+                                      {copies ? 'kopieren' : 'anrufen'}:{' '}
+                                      {phone.value}
                                     </a>
                                   ))}
                                   <button
