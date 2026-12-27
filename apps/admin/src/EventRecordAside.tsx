@@ -6,7 +6,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { addressFormSuffix, telHref } from './contact-links.js';
-import { navigationHref } from './EventRecordHead.js';
+import { mapLink } from './map-link.js';
 import {
   menuPanelProps,
   menuRendered,
@@ -284,12 +284,7 @@ export function EventRecordAside({
             <p>Ort offen.</p>
           )}
           {place && (
-            <a
-              className="event-navigation"
-              href={navigationHref(place)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
+            <a className="event-navigation" {...mapLink(place)}>
               Navigation starten
             </a>
           )}
