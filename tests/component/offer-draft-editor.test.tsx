@@ -428,6 +428,11 @@ async function openCompactDraft() {
     await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
   );
   const position = await screen.findByRole('group', { name: 'Position 1' });
+  // The editor first puts the focus on the subject; a step taken before that
+  // would lose its own focus again on a busy machine.
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByLabelText('Betreff')),
+  );
   return {
     calls,
     position,
