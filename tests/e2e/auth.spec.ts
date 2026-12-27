@@ -1689,7 +1689,7 @@ async function signInScenario(
     await invoiceEditor.getByLabel(/Zahlungsziel in Tagen/).fill('14');
     await expect(invoiceEditor.getByLabel(/Bankverbindung/)).toHaveCount(0);
     await invoiceEditor
-      .getByRole('button', { name: 'Änderungen speichern' })
+      .getByRole('button', { name: 'Speichern', exact: true })
       .click();
     await expect(
       invoiceEditor.getByText('Änderungen gespeichert.'),
