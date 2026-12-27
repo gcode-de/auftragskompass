@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useAutoRefresh } from './auto-refresh.js';
 import { telHref } from './contact-links.js';
+import { useCopiesPhone } from './phone-tap.js';
 import { reminderText } from './Reminders.js';
 import {
   actionLabel,
@@ -321,6 +322,7 @@ export function TaskBoard({
   onCreated?: (item: TaskItem) => void;
   onOpenSource?: (source: TaskSource) => void;
 }) {
+  const copiesPhone = useCopiesPhone();
   const id = useId();
   const [timeZone, setTimeZone] = useState<string | null>(null);
   const today =
@@ -794,15 +796,16 @@ export function TaskBoard({
     if (!label) return null;
     const named = `${label}: ${item.title}`;
     if (action.kind === 'call') {
+      const shown = copiesPhone ? 'Nummer kopieren' : label;
       const href = telHref(item.task!.contactPhone ?? '');
       return href ? (
         <a
           className="secondary-action"
           href={href}
-          aria-label={named}
+          aria-label={`${shown}: ${item.title}`}
           onClick={() => runAction(item, action)}
         >
-          {label}
+          {shown}
         </a>
       ) : (
         <span className="task-action-missing">Keine Telefonnummer</span>

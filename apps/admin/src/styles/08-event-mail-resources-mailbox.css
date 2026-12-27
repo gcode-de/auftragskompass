@@ -986,7 +986,8 @@ input[type='checkbox'].switch:disabled {
   height: 18px;
 }
 @media (max-width: 600px) {
-  .event-record .snackbar {
+  .event-record .snackbar,
+  :root:has(.event-record .record-navigation) .snackbar {
     bottom: calc(4.25rem + var(--record-nav-bottom-padding));
   }
 }

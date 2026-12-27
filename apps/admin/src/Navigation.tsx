@@ -15,6 +15,8 @@ import {
 import { appVersionLabel } from './revision.js';
 import { useFeatureSettings } from './feature-settings.js';
 import { installSwipeNavigation } from './swipe-navigation.js';
+import { installPhoneTap } from './phone-tap.js';
+import { Snackbar } from './Snackbar.js';
 import { ThemeToggle } from './ThemeToggle.js';
 import { MailBell } from './MailBell.js';
 import { resourceSettingsEvent } from './resource-settings-event.js';
@@ -173,6 +175,13 @@ const settingsSearchGoals: Record<
   string,
   ReadonlyArray<{ id: string; label: string; terms: string }>
 > = {
+  'settings-features': [
+    {
+      id: 'phone-tap',
+      label: 'Telefonnummern',
+      terms: 'telefon anrufen nummer kopieren zwischenablage satellite',
+    },
+  ],
   'settings-mail': [
     {
       id: 'mail-accounts',
@@ -608,6 +617,15 @@ function useHiddenResources() {
 }
 export function Navigation({ account }: { account?: ReactNode }) {
   useEffect(installUnsavedNavigationGuard, []);
+  // PHONE-TAP-01: a new key shows the same number again when it is copied twice.
+  const [phoneNotice, setPhoneNotice] = useState({ id: 0, message: '' });
+  useEffect(
+    () =>
+      installPhoneTap((message) =>
+        setPhoneNotice(({ id }) => ({ id: id + 1, message })),
+      ),
+    [],
+  );
   const swipeMark = useRef<HTMLDivElement>(null);
   // After the guard above, so a refused navigation is no step of the way.
   useEffect(
@@ -1038,6 +1056,9 @@ export function Navigation({ account }: { account?: ReactNode }) {
         {brand()}
         {menu(open)}
       </dialog>
+      {phoneNotice.id > 0 && (
+        <Snackbar key={phoneNotice.id} message={phoneNotice.message} />
+      )}
       <div ref={swipeMark} className="swipe-mark" aria-hidden="true" hidden>
         <svg
           viewBox="0 0 24 24"

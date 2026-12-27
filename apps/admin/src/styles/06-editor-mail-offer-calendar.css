@@ -873,7 +873,7 @@ section:has(.offer-draft-actions[data-bar]) {
   border-color: var(--selected-ink);
 }
 @media (max-width: 600px) {
-  .event-record {
+  :root {
     --record-nav-bottom-padding: calc(
       max(0.5rem, env(safe-area-inset-bottom, 0px)) + 5px
     );

@@ -1127,3 +1127,49 @@ test('website inquiry and booking controls share the full working width', async 
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(1280);
 });
+
+// PHONE-TAP-01: the choice made in the settings copies every number.
+test('a phone set to copy puts the number into the clipboard', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openRecord(page);
+  await page.goto('/#settings-features');
+  const settings = page.getByRole('region', { name: 'Telefonnummern' });
+  await settings.getByRole('radio', { name: /^Nummer kopieren/ }).check();
+  await expect(
+    settings.getByText('Für dieses Gerät gespeichert.'),
+  ).toBeVisible();
+  for (const choice of await settings.locator('.phone-tap-choice').all())
+    expect((await choice.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(
+    (await new AxeBuilder({ page }).include('.phone-tap-settings').analyze())
+      .violations,
+  ).toEqual([]);
+  await page.screenshot({
+    path: test.info().outputPath('phone-settings-390.png'),
+  });
+  await page.goBack();
+  const quick = page.getByRole('link', {
+    name: 'Nummer kopieren: Fiktive Kundin',
+  });
+  await quick.click();
+  await expect(
+    page.getByText('Telefonnummer kopiert: +4930000000'),
+  ).toBeInViewport();
+  // The note stays above the areas at the foot of the record.
+  const note = (await page
+      .locator('.snackbar[data-open="true"]')
+      .boundingBox())!,
+    areas = (await page.locator('.record-navigation').boundingBox())!;
+  expect(note.y + note.height).toBeLessThanOrEqual(areas.y);
+  expect(areas.y - (note.y + note.height)).toBeLessThan(24);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    '+4930000000',
+  );
+  await page.screenshot({
+    path: test.info().outputPath('phone-copied-390.png'),
+  });
+});

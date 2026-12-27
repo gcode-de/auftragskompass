@@ -1,6 +1,7 @@
 import { useStatusNames } from './status-names.js';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { addressLines, mailtoHref, telHref } from './contact-links.js';
+import { useCopiesPhone } from './phone-tap.js';
 import { emptyEventFilters, updateUrlSearch } from './url-state.js';
 import { ContactInlineEditor } from './ContactInlineEditor.js';
 import type { Contact } from './ContactDialog.js';
@@ -70,6 +71,7 @@ export function ContactDetails({
   inlineVisible: boolean;
   onDirtyChange: (dirty: boolean) => void;
 }) {
+  const callLabel = useCopiesPhone() ? 'Nummer kopieren' : 'Anrufen';
   const statusName = useStatusNames();
   const heading = useRef<HTMLHeadingElement>(null);
   const [events, setEvents] = useState<LinkedEvent[]>([]);
@@ -236,10 +238,10 @@ export function ContactDetails({
               <a
                 className="secondary-action"
                 href={telHref(phones.at(-1)![1])}
-                aria-label={'Anrufen: ' + phones.at(-1)![1]}
+                aria-label={callLabel + ': ' + phones.at(-1)![1]}
               >
                 <ContactIcon kind="phone" />
-                Anrufen
+                {callLabel}
               </a>
             )}
             {email && (
