@@ -711,6 +711,127 @@ a.offer-draft-preview {
 .offer-draft-actions {
   margin-top: 0.75rem;
 }
+/* EDITOR-MOBILE-02: on a phone the sum and the way to save stay in view, and
+   every field keeps clear of the bar when it takes the focus. */
+.offer-draft-actions[data-bar] {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+  padding-block: 0.65rem max(0.65rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+/* The surrounding frame scrolls wide tables; as a scroll container it would
+   hold the bar at its own end instead of the screen's. */
+@media (max-width: 43.99rem) {
+  /* While a document is edited its own bar takes the place of the event's
+     fixed areas; „Dateien“ in the head leads back to them. */
+  :root:has(.offer-draft-actions[data-bar]) .record-navigation {
+    display: none;
+  }
+  /* Dragging needs a mouse; the row menu moves a position on a phone. */
+  .offer-draft-position-grip {
+    display: none;
+  }
+}
+section:has(.offer-draft-actions[data-bar]) {
+  overflow: visible;
+}
+.offer-draft-actions[data-bar] > [role='status']:empty {
+  display: none;
+}
+.offer-draft-actions[data-bar] > :is(p[role], .document-hint) {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.offer-draft-actions[data-bar] > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.offer-draft-actions[data-bar] > :is(button, a) {
+  margin: 0;
+  padding-inline: 0.75rem;
+}
+.offer-draft-bar-total {
+  display: grid;
+  flex: 1 1 4.5rem;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.offer-draft-bar-total > span {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.offer-draft-bar-total > strong {
+  font-size: 1.125rem;
+  white-space: nowrap;
+}
+.offer-draft-editor:has([data-bar])
+  :is(input, select, textarea, .offer-draft-position-fold) {
+  scroll-margin-block: 6rem 8rem;
+}
+.offer-draft-position-fold {
+  display: grid;
+  flex: 1 1 0;
+  gap: 0.15rem;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 0.35rem 0.25rem 0.35rem 1.5rem;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 400;
+  text-align: left;
+  position: relative;
+  overflow-wrap: anywhere;
+}
+.offer-draft-position-fold:is(:hover, :focus, :active):not(:disabled) {
+  background: transparent;
+  color: var(--ink);
+}
+.offer-draft-position-fold::before {
+  content: '';
+  position: absolute;
+  top: 1rem;
+  left: 0.35rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.offer-draft-position-fold[aria-expanded='true']::before {
+  transform: rotate(45deg);
+}
+.offer-draft-position-fold[aria-expanded='false']
+  > .offer-draft-position-title {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+.offer-draft-position-fold > strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.offer-draft-position-preview {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.offer-draft-position:has(> [hidden]) > .offer-draft-position-head {
+  margin: 0;
+  padding-block-end: 0;
+  border: 0;
+}
 .record-navigation {
   position: static;
   border: 0;

@@ -979,7 +979,11 @@ test('a finalized offer can be invoiced from the mobile event record', async ({
   await recipient.locator('..').screenshot({
     path: info.outputPath('invoice-recipient-mobile.png'),
   });
-  await page.getByRole('button', { name: 'Änderungen speichern' }).click();
+  // EDITOR-MOBILE-02: the bar takes the place of the fixed event areas.
+  await expect(
+    page.getByRole('navigation', { name: 'Bereiche des Events' }),
+  ).toBeHidden();
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(
     page.getByText('Änderungen gespeichert.', { exact: true }),
   ).toBeVisible();

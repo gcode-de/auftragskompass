@@ -420,17 +420,19 @@ function compactViewport() {
     dispatchEvent: () => false,
   }));
 }
-function priceGroup(position: HTMLElement) {
-  const group = position.querySelector<HTMLDetailsElement>(
-    'details.offer-draft-position-price-group',
+async function openCompactDraft() {
+  compactViewport();
+  const calls = setup();
+  render(<EventDocuments {...props} />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
   );
-  if (!group) throw new Error('price group missing');
-  return group;
-}
-function priceSummary(group: HTMLElement) {
-  const summary = group.querySelector<HTMLElement>('summary');
-  if (!summary) throw new Error('summary missing');
-  return summary;
+  const position = await screen.findByRole('group', { name: 'Position 1' });
+  return {
+    calls,
+    position,
+    fold: within(position).getByRole('button', { name: /^Position 1/ }),
+  };
 }
 
 // EDITOR-VISUAL-01: the price basis is one compact Brutto/Netto switch in the
@@ -4040,127 +4042,133 @@ test('removing a position asks first and cancelling keeps it', async () => {
   expect(screen.getAllByLabelText('Beschreibung')).toHaveLength(1);
 });
 
-// EDITOR-MOBILE-01: on a phone the six value fields of one position are one
-// native disclosure. The heading and the description stay visible; the summary
-// names the typed values even while the fields are folded away.
-test('a narrow position folds its value fields into a summary with the typed values', async () => {
-  compactViewport();
-  setup();
-  render(<EventDocuments {...props} />);
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
+// EDITOR-MOBILE-02: on a phone a position is one line with its name, quantity
+// and price. One tap opens every field of it.
+test('a narrow position is one line that opens all of its fields', async () => {
+  const { position, fold } = await openCompactDraft();
+  expect(fold.getAttribute('aria-expanded')).toBe('false');
+  expect(fold.textContent).toMatch(
+    /^Position 1.+1 Pauschale · 249,00\s€ · 19\s%\sUSt\.$/,
   );
-  const position = await screen.findByRole('group', { name: 'Position 1' });
-  const group = priceGroup(position);
-  expect(group).toHaveProperty('open', false);
-  const summary = priceSummary(group);
-  expect(summary.textContent).toBe(
-    'Preis und Rabatt 1 Pauschale · 249.00 € · 19.00 %',
-  );
-  // The description is not part of the folded group and stays readable.
-  expect(within(group).queryByLabelText('Beschreibung')).toBeNull();
-  const description = within(position).getByLabelText('Beschreibung');
-  expect(group.contains(description)).toBe(false);
-  // EDITOR-MOBILE-01 / EDITOR-VISUAL-01: the five value fields of the position
-  // belong to the disclosure. The Brutto/Netto switch is not a value field any
-  // more; it stays in the row header at every width.
+  const quantity = within(position).getByLabelText<HTMLInputElement>('Menge');
+  const body = document.getElementById(fold.getAttribute('aria-controls')!)!;
+  expect(body.hidden).toBe(true);
   for (const label of [
+    'Beschreibung',
     'Menge',
     'Einheit',
     'Einzelpreis (Brutto) in Euro',
     'Steuer in Prozent',
-    'Rabattart',
     'Rabatt in Prozent',
+    'Optionale Position',
+    'Infotext (optional)',
   ])
-    expect(within(group).getByLabelText(label)).toBeTruthy();
-  expect(within(position).queryByRole('radiogroup')).toBeNull();
-});
+    expect(body.contains(within(position).getByLabelText(label))).toBe(true);
 
-// EDITOR-MOBILE-01: opening is one deliberate act of the operator. The group
-// keeps its values and its field nodes while it is closed, so nothing is
-// remounted and no state can be lost between the two states.
-test('folding keeps every value and every field node of the position', async () => {
-  compactViewport();
-  setup();
-  render(<EventDocuments {...props} />);
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
-  );
-  const position = await screen.findByRole('group', { name: 'Position 1' });
-  const group = priceGroup(position);
-  const summary = priceSummary(group);
-  const quantity = within(group).getByLabelText('Menge');
-  const unit = within(group).getByLabelText('Einheit');
-
-  fireEvent.click(summary);
-  expect(group).toHaveProperty('open', true);
+  fireEvent.click(fold);
+  expect(body.hidden).toBe(false);
+  expect(fold.textContent).toBe('Position 1');
   fireEvent.change(quantity, { target: { value: '2' } });
-  fireEvent.change(unit, { target: { value: 'Tag' } });
-  expect(hasUnsavedChanges()).toBe(true);
-
-  fireEvent.click(summary);
-  expect(group).toHaveProperty('open', false);
-  // The same nodes survive the closed state with their typed values.
-  expect(within(group).getByLabelText('Menge')).toBe(quantity);
-  expect(within(group).getByLabelText('Einheit')).toBe(unit);
-  expect((quantity as HTMLInputElement).value).toBe('2');
-  expect((unit as HTMLInputElement).value).toBe('Tag');
-  expect(priceSummary(group).textContent).toBe(
-    'Preis und Rabatt 2 Tag · 249.00 € · 19.00 %',
+  fireEvent.change(within(position).getByLabelText('Rabatt in Prozent'), {
+    target: { value: '10.00' },
+  });
+  fireEvent.click(within(position).getByLabelText('Optionale Position'));
+  fireEvent.click(fold);
+  // The same nodes survive the folded state with their typed values.
+  expect(body.hidden).toBe(true);
+  expect(within(position).getByLabelText('Menge')).toBe(quantity);
+  expect(quantity.value).toBe('2');
+  expect(fold.textContent!.replaceAll('\u00a0', ' ')).toContain(
+    '2 Pauschale · 249,00 € · 19 % USt. · Rabatt 10 % · Optional',
   );
-
-  fireEvent.click(summary);
-  expect(group).toHaveProperty('open', true);
-  expect(within(group).getByLabelText('Menge')).toBe(quantity);
-  expect((quantity as HTMLInputElement).value).toBe('2');
   expect(hasUnsavedChanges()).toBe(true);
 });
 
-// EDITOR-MOBILE-01: an invalid field may never hide behind the summary, so the
-// group refuses to close while one of its values is aria-invalid.
-test('an invalid value keeps the folded group open', async () => {
-  compactViewport();
-  setup();
-  render(<EventDocuments {...props} />);
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
-  );
-  const position = await screen.findByRole('group', { name: 'Position 1' });
-  const group = priceGroup(position);
-  const summary = priceSummary(group);
-
-  fireEvent.click(summary);
-  const quantity = within(group).getByLabelText('Menge');
+test('an invalid value keeps the narrow position open while it is corrected', async () => {
+  const { position, fold } = await openCompactDraft();
+  fireEvent.click(fold);
+  const quantity = within(position).getByLabelText('Menge');
   fireEvent.change(quantity, { target: { value: '0' } });
-  expect(quantity.getAttribute('aria-invalid')).toBe('true');
-
-  fireEvent.click(summary);
-  expect(group).toHaveProperty('open', true);
-  expect(quantity.getAttribute('aria-invalid')).toBe('true');
-
+  fireEvent.click(fold);
+  expect(fold.getAttribute('aria-expanded')).toBe('true');
+  expect(fold.getAttribute('aria-disabled')).toBe('true');
+  // Correcting the value never folds the position under the cursor.
   fireEvent.change(quantity, { target: { value: '3' } });
-  expect(quantity.getAttribute('aria-invalid')).toBe('false');
-  fireEvent.click(summary);
-  expect(group).toHaveProperty('open', false);
+  expect(fold.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(fold);
+  expect(fold.getAttribute('aria-expanded')).toBe('false');
 });
 
-// EDITOR-MOBILE-01: a wide view is unchanged. The value fields are open, no
-// summary is offered as an extra stop and the fields keep their natural order.
-test('a wide view keeps the value fields open without a summary step', async () => {
+test('a new narrow position opens and a removal leads to the next line', async () => {
+  await openCompactDraft();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Freie Position hinzufügen' }),
+  );
+  const added = await screen.findByRole('group', { name: 'Position 2' });
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      within(added).getByLabelText('Beschreibung'),
+    ),
+  );
+  fireEvent.click(
+    within(added).getByRole('button', { name: 'Aktionen für Position 2' }),
+  );
+  fireEvent.click(
+    within(added).getByRole('button', {
+      name: 'Position 2: Position entfernen',
+    }),
+  );
+  fireEvent.click(
+    within(await screen.findByRole('dialog')).getByRole('button', {
+      name: /^(Löschen|Entfernen)$/,
+    }),
+  );
+  await waitFor(() =>
+    expect(document.activeElement?.className).toBe('offer-draft-position-fold'),
+  );
+});
+
+// EDITOR-MOBILE-02: the sum, the preview and the save share one bar in view.
+test('the narrow action bar shows the sum and answers a save', async () => {
+  await openCompactDraft();
+  const bar = document.querySelector<HTMLElement>('[data-bar]')!;
+  expect(bar.textContent).toMatch(/Gesamt[\d.]+,\d\d €/);
+  // One place to save: the head offers no second pair of buttons.
+  expect(screen.getAllByRole('button', { name: 'Speichern' })).toHaveLength(1);
+  expect(
+    within(bar).getByRole('link', { name: 'Vorschau öffnen' }),
+  ).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Betreff'), {
+    target: { value: 'Fiktiver neuer Betreff' },
+  });
+  // The old sum is named as the stored one until the new one is known.
+  expect(bar.textContent).toContain('Gespeichert');
+  expect(
+    within(bar).getByRole('button', { name: 'Speichern und Vorschau' })
+      .textContent,
+  ).toBe('Vorschau');
+  fireEvent.click(within(bar).getByRole('button', { name: 'Speichern' }));
+  expect(await within(bar).findByText('Änderungen gespeichert.')).toBeTruthy();
+  expect(screen.getAllByText('Änderungen gespeichert.')).toHaveLength(1);
+});
+
+test('a wide view keeps every field open without a folded line', async () => {
   setup();
   render(<EventDocuments {...props} />);
   fireEvent.click(
     await screen.findByRole('button', { name: 'Angebot Entwurf bearbeiten' }),
   );
   const position = await screen.findByRole('group', { name: 'Position 1' });
-  const group = priceGroup(position);
-  expect(group).toHaveProperty('open', true);
-  fireEvent.click(priceSummary(group));
-  expect(group).toHaveProperty('open', true);
-  const labels = Array.from(group.querySelectorAll<HTMLElement>('label')).map(
-    (label) => label.firstChild?.textContent?.trim(),
-  );
-  expect(labels).toEqual([
+  expect(
+    within(position).queryByRole('button', { name: /^Position 1/ }),
+  ).toBeNull();
+  expect(position.querySelector('[hidden] input')).toBeNull();
+  expect(document.querySelector('[data-bar]')).toBeNull();
+  expect(
+    Array.from(
+      position.querySelectorAll('.offer-draft-position-price-fields label'),
+    ).map((label) => label.firstChild?.textContent?.trim()),
+  ).toEqual([
     'Menge',
     'Einheit',
     'Einzelpreis (Brutto) in Euro',

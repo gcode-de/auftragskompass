@@ -8,6 +8,7 @@
 
 ## Nutzertrag 26.12.2026 (Dokumente und Wischen)
 
+- [x] **EDITOR-MOBILE-02 — `feat: edit a document on the phone without scrolling`** Unter 44rem klappt jede Position zu einer Zeile zusammen; Summe, Vorschau und Speichern stehen in einer Leiste, die im Bild bleibt.
 - [x] **TODAY-01 — `feat: start with what matters today`** Startseite „Heute“ mit nächsten Events, fälligen Aufgaben, offenen Anfragen, unerledigten Mails und überfälligen Rechnungen; Aufgaben abhaken und Zahlungen erinnern geht direkt dort.
 - [x] **PAY-REMIND-01 — `feat: remind of an overdue invoice from the overview`** Überfällige Rechnungen bieten im Zeilenmenü eine fertige Erinnerungsmail mit offenem Betrag, neuer Frist und PDF; gesendet wird erst nach Durchsicht.
 - [x] **MAIL-THREAD-02 — `feat: show received mails in the event`** Der Reiter „E-Mails“ zeigt gesendete und empfangene Mails als einen Verlauf; Mails eines bekannten Absenders ohne sicheres Event lassen sich dort zuordnen.

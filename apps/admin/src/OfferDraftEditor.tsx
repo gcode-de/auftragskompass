@@ -49,15 +49,17 @@ import {
   percentInvalid,
   priceLabel,
   useCompactFields,
-  priceFieldsPreview,
+  positionInvalid,
+  positionPreview,
   quantityInvalid,
   unitInvalid,
-  valueFieldsInvalid,
   editorHeading,
   showsInvoiceDates,
   editorDiscardMessage,
   PositionRowActions,
 } from './offer-draft-support.js';
+const savedMessage = 'Änderungen gespeichert.';
+
 export function OfferDraftEditor({
   documentId,
   csrfToken,
@@ -103,10 +105,10 @@ export function OfferDraftEditor({
     [simulation, setSimulation] = useState<ReservationExample | null>(null),
     [simulationFailed, setSimulationFailed] = useState(false),
     [dropTarget, setDropTarget] = useState(''),
-    // EDITOR-MOBILE-01: the folded price group of a position is opened by its
-    // key and stays open until the operator closes it. A visible field error
-    // opens it regardless, so a mistake can never hide behind the summary.
-    [openPriceFields, setOpenPriceFields] = useState<string[]>([]),
+    // EDITOR-MOBILE-02: on a phone a position is one line. It is opened by its
+    // key and stays open until the operator closes it. A field error opens it
+    // regardless, so a mistake can never hide behind the line.
+    [openPositions, setOpenPositions] = useState<string[]>([]),
     // EDITOR-ACTIONS-01: the row that waits for its removal confirmation. No
     // position changes until the question is answered.
     [removeCandidate, setRemoveCandidate] = useState<{
@@ -133,6 +135,7 @@ export function OfferDraftEditor({
     dirtyRef = useRef(false),
     subjectInput = useRef<HTMLInputElement | null>(null),
     productButtonRef = useRef<HTMLButtonElement | null>(null),
+    foldRefs = useRef(new Map<string, HTMLButtonElement>()),
     lineInputRefs = useRef(
       new Map<string, HTMLInputElement | HTMLTextAreaElement>(),
     ),
@@ -356,7 +359,10 @@ export function OfferDraftEditor({
       pendingMoveFocus.current = null;
     }
     if (!pendingLineFocus.current) return;
-    const input = lineInputRefs.current.get(pendingLineFocus.current);
+    const input =
+      // A folded position is reached through its line, never a hidden field.
+      foldRefs.current.get(pendingLineFocus.current) ??
+      lineInputRefs.current.get(pendingLineFocus.current);
     if (input) {
       input.scrollIntoView?.({ block: 'nearest' });
       input.focus();
@@ -412,6 +418,7 @@ export function OfferDraftEditor({
     value: DraftItemValues[K],
   ) {
     if (finalizing) return;
+    openPosition(key);
     setLineValues((current) =>
       current.map((line) =>
         line.key === key && field in line ? { ...line, [field]: value } : line,
@@ -561,15 +568,25 @@ export function OfferDraftEditor({
     );
   }
 
-  // EDITOR-MOBILE-01: opening and closing is one deliberate act of the operator.
+  // EDITOR-MOBILE-02: opening and closing is one deliberate act of the operator.
   // The state survives blur, save and re-renders, so nothing folds away while
-  // someone is still working in the group.
-  function togglePriceFields(key: string) {
-    setOpenPriceFields((current) =>
-      current.includes(key)
-        ? current.filter((entry) => entry !== key)
-        : [...current, key],
+  // someone is still working in the position.
+  const isFolded = (line: DraftLineValues) =>
+    compactFields &&
+    !openPositions.includes(line.key) &&
+    !positionInvalid(line);
+  function openPosition(key: string) {
+    setOpenPositions((current) =>
+      current.includes(key) ? current : [...current, key],
     );
+  }
+  function togglePosition(line: DraftLineValues) {
+    if (positionInvalid(line)) return;
+    if (isFolded(line)) openPosition(line.key);
+    else
+      setOpenPositions((current) =>
+        current.filter((entry) => entry !== line.key),
+      );
   }
 
   function registerLineInput(
@@ -586,6 +603,7 @@ export function OfferDraftEditor({
     lineSequence.current += 1;
     const key = `free-${lineSequence.current}`;
     pendingLineFocus.current = key;
+    openPosition(key);
     setLineValues((current) => [
       ...current,
       {
@@ -1035,7 +1053,7 @@ export function OfferDraftEditor({
       });
       confirmed = true;
       setSavedByKey(Boolean(shortcutFocus.current));
-      setMessage('Änderungen gespeichert.');
+      setMessage(savedMessage);
       if (withPreview) await openPreview(saved.version, popup);
     } catch {
       setUncertain(true);
@@ -1092,6 +1110,13 @@ export function OfferDraftEditor({
     close();
   }
 
+  // EDITOR-MOBILE-02: on a phone the action bar stays in view, so the answer to
+  // a save is read there and not above the fold.
+  const messageInBar =
+    compactFields &&
+    detail !== null &&
+    (error || (message === savedMessage && !needsSave));
+
   let itemNumber = 0;
   return (
     <section
@@ -1114,7 +1139,7 @@ export function OfferDraftEditor({
           <span aria-hidden="true">/</span>
         </p>
         <h5 id={'offer-editor-' + documentId}>{editorHeading(kind)}</h5>
-        {detail && needsSave ? (
+        {detail && compactFields ? null : detail && needsSave ? (
           <div className="offer-draft-heading-actions">
             <button
               type="submit"
@@ -1160,12 +1185,12 @@ export function OfferDraftEditor({
           </a>
         )}
       </div>
-      {savedByKey && !error && !needsSave ? (
+      {messageInBar ? null : savedByKey && !error && !needsSave ? (
         <Snackbar message={message} />
       ) : (
         <StatusLine message={message} error={error} />
       )}
-      {previewUrl && !needsSave && (
+      {previewUrl && !needsSave && !compactFields && (
         <a
           className="document-download"
           href={previewUrl}
@@ -1385,7 +1410,7 @@ export function OfferDraftEditor({
                     oben eine Preisbasis für das ganze Dokument.
                   </p>
                 )}
-              {!quantityOnly && (
+              {!quantityOnly && !compactFields && (
                 <>
                   <p>Änderungen werden beim Speichern neu berechnet.</p>
                   <p className="document-hint">
@@ -1411,17 +1436,8 @@ export function OfferDraftEditor({
                       : `Position ${++itemNumber}`;
                   const canReorder =
                     lineValues.length > 1 && !busy && !loading && !isBlocked;
-                  // EDITOR-MOBILE-01: the folded summary shows the typed values
-                  // even while the fields are closed.
-                  const pricePreview =
-                    line.kind === 'info'
-                      ? ''
-                      : priceFieldsPreview(
-                          line.quantity,
-                          line.unit,
-                          line.unitPrice,
-                          line.tax,
-                        );
+                  const folded = isFolded(line),
+                    bodyId = `offer-draft-body-${formId}-${line.key}`;
                   // DESIGN-65 (Nr. 30): a linked product names the resources
                   // it would reserve; an optional position says it stays out
                   // of the reservation until the customer decides.
@@ -1515,12 +1531,43 @@ export function OfferDraftEditor({
                             </svg>
                           </span>
                         )}
-                        <span
-                          className="offer-draft-position-title"
-                          aria-hidden="true"
-                        >
-                          {title}
-                        </span>
+                        {compactFields ? (
+                          <button
+                            ref={(element) => {
+                              if (element && folded)
+                                foldRefs.current.set(line.key, element);
+                              else foldRefs.current.delete(line.key);
+                            }}
+                            type="button"
+                            className="offer-draft-position-fold"
+                            aria-expanded={!folded}
+                            aria-controls={bodyId}
+                            aria-disabled={positionInvalid(line) || undefined}
+                            onClick={() => togglePosition(line)}
+                          >
+                            <span className="offer-draft-position-title">
+                              {title}
+                            </span>
+                            {folded && (
+                              <>
+                                <strong>{line.description}</strong>
+                                <span className="offer-draft-position-preview">
+                                  {positionPreview(line, {
+                                    quantityOnly,
+                                    untaxed: smallBusiness,
+                                  })}
+                                </span>
+                              </>
+                            )}
+                          </button>
+                        ) : (
+                          <span
+                            className="offer-draft-position-title"
+                            aria-hidden="true"
+                          >
+                            {title}
+                          </span>
+                        )}
                         {/* EDITOR-VISUAL-02: one compact menu per position
                             replaces the four unnamed icons. The toggle stays
                             the single visible row action; the group holds the
@@ -1563,48 +1610,26 @@ export function OfferDraftEditor({
                           }}
                         />
                       </div>
-                      {reservationNote && (
-                        <p className="offer-draft-position-reservation">
-                          {reservationNote}
-                        </p>
-                      )}
-                      {line.kind === 'info' ? (
-                        <label className="offer-draft-info-field">
-                          Text
-                          <textarea
-                            ref={(element) =>
-                              registerLineInput(line.key, element)
-                            }
-                            value={line.description}
-                            maxLength={infoTextLimit}
-                            rows={3}
-                            required
-                            aria-invalid={invalidInfoText(line.description)}
-                            onChange={(event) =>
-                              changeLine(
-                                line.key,
-                                'description',
-                                event.target.value,
-                              )
-                            }
-                          />
-                        </label>
-                      ) : (
-                        <div className="offer-draft-position-fields">
-                          <label className="offer-draft-position-wide-field">
-                            Beschreibung
+                      {/* The same field nodes stay mounted while a position is
+                          folded, so no typed value can be lost. */}
+                      <div id={bodyId} hidden={folded}>
+                        {reservationNote && (
+                          <p className="offer-draft-position-reservation">
+                            {reservationNote}
+                          </p>
+                        )}
+                        {line.kind === 'info' ? (
+                          <label className="offer-draft-info-field">
+                            Text
                             <textarea
                               ref={(element) =>
                                 registerLineInput(line.key, element)
                               }
                               value={line.description}
-                              maxLength={300}
-                              rows={2}
+                              maxLength={infoTextLimit}
+                              rows={3}
                               required
-                              aria-invalid={
-                                !line.description.trim() ||
-                                line.description.length > 300
-                              }
+                              aria-invalid={invalidInfoText(line.description)}
                               onChange={(event) =>
                                 changeLine(
                                   line.key,
@@ -1614,197 +1639,198 @@ export function OfferDraftEditor({
                               }
                             />
                           </label>
-                          {/* EDITOR-MOBILE-01: the five value fields keep exactly
-                              this DOM at every width. Above the breakpoint the
-                              summary is not displayed and the group is always
-                              open; below it the same group folds behind "Preis
-                              und Rabatt" and keeps a short value preview. The
-                              Brutto/Netto switch of the header (EDITOR-VISUAL-01)
-                              stays outside the group. */}
-                          <details
-                            className="offer-draft-position-price-group"
-                            open={
-                              !compactFields ||
-                              valueFieldsInvalid(line) ||
-                              openPriceFields.includes(line.key)
-                            }
-                          >
-                            <summary
-                              className="offer-draft-position-price-summary"
-                              onClick={(event) => {
-                                // The open state belongs to this component. The
-                                // native toggle is suppressed so an invalid
-                                // group cannot be closed and React never falls
-                                // out of sync with the attribute.
-                                event.preventDefault();
-                                if (valueFieldsInvalid(line)) return;
-                                togglePriceFields(line.key);
-                              }}
-                            >
-                              {quantityOnly
-                                ? 'Menge und Einheit'
-                                : 'Preis und Rabatt'}{' '}
-                              {!quantityOnly && pricePreview && (
-                                <span className="offer-draft-position-price-preview">
-                                  {pricePreview}
-                                </span>
-                              )}
-                            </summary>
-                            <div className="offer-draft-position-price-fields">
-                              <label>
-                                Menge
-                                <input
-                                  type="text"
-                                  inputMode="numeric"
-                                  value={line.quantity}
-                                  required
-                                  aria-invalid={quantityInvalid(line.quantity)}
-                                  onChange={(event) =>
-                                    changeLine(
-                                      line.key,
-                                      'quantity',
-                                      event.target.value,
-                                    )
-                                  }
-                                />
-                              </label>
-                              <label>
-                                Einheit
-                                <input
-                                  value={line.unit}
-                                  maxLength={40}
-                                  required
-                                  aria-invalid={unitInvalid(line.unit)}
-                                  onChange={(event) =>
-                                    changeLine(
-                                      line.key,
-                                      'unit',
-                                      event.target.value,
-                                    )
-                                  }
-                                />
-                              </label>
-                              {!quantityOnly && (
-                                <>
-                                  <label className="offer-draft-position-wide-field">
-                                    {smallBusiness && zeroRate(line.tax)
-                                      ? 'Einzelpreis in Euro'
-                                      : priceLabel(line.priceBasis)}
-                                    <input
-                                      type="text"
-                                      inputMode="decimal"
-                                      value={line.unitPrice}
-                                      required
-                                      aria-invalid={decimalInvalid(
-                                        line.unitPrice,
-                                      )}
-                                      onChange={(event) =>
-                                        changeLine(
-                                          line.key,
-                                          'unitPrice',
-                                          event.target.value,
-                                        )
-                                      }
-                                    />
-                                  </label>
-                                  {/* EDITOR-VISUAL-01: the basis is the switch of the
-                                  row header; only the price label keeps naming
-                                  the stored basis here. */}
-                                  {!(smallBusiness && zeroRate(line.tax)) && (
-                                    <label>
-                                      Steuer in Prozent
+                        ) : (
+                          <div className="offer-draft-position-fields">
+                            <label className="offer-draft-position-wide-field">
+                              Beschreibung
+                              <textarea
+                                ref={(element) =>
+                                  registerLineInput(line.key, element)
+                                }
+                                value={line.description}
+                                maxLength={300}
+                                rows={2}
+                                required
+                                aria-invalid={
+                                  !line.description.trim() ||
+                                  line.description.length > 300
+                                }
+                                onChange={(event) =>
+                                  changeLine(
+                                    line.key,
+                                    'description',
+                                    event.target.value,
+                                  )
+                                }
+                              />
+                            </label>
+                            <div className="offer-draft-position-price-group">
+                              <div className="offer-draft-position-price-fields">
+                                <label>
+                                  Menge
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    value={line.quantity}
+                                    required
+                                    aria-invalid={quantityInvalid(
+                                      line.quantity,
+                                    )}
+                                    onChange={(event) =>
+                                      changeLine(
+                                        line.key,
+                                        'quantity',
+                                        event.target.value,
+                                      )
+                                    }
+                                  />
+                                </label>
+                                <label>
+                                  Einheit
+                                  <input
+                                    value={line.unit}
+                                    maxLength={40}
+                                    required
+                                    aria-invalid={unitInvalid(line.unit)}
+                                    onChange={(event) =>
+                                      changeLine(
+                                        line.key,
+                                        'unit',
+                                        event.target.value,
+                                      )
+                                    }
+                                  />
+                                </label>
+                                {!quantityOnly && (
+                                  <>
+                                    <label className="offer-draft-position-wide-field">
+                                      {smallBusiness && zeroRate(line.tax)
+                                        ? 'Einzelpreis in Euro'
+                                        : priceLabel(line.priceBasis)}
                                       <input
                                         type="text"
                                         inputMode="decimal"
-                                        value={line.tax}
+                                        value={line.unitPrice}
                                         required
-                                        aria-invalid={percentInvalid(line.tax)}
+                                        aria-invalid={decimalInvalid(
+                                          line.unitPrice,
+                                        )}
                                         onChange={(event) =>
                                           changeLine(
                                             line.key,
-                                            'tax',
+                                            'unitPrice',
                                             event.target.value,
                                           )
                                         }
                                       />
                                     </label>
-                                  )}
-                                  {/* DOC-PRODUCT-01.4 / EDITOR-LAYOUT-01: one
+                                    {/* EDITOR-VISUAL-01: the basis is the switch of the
+                                  row header; only the price label keeps naming
+                                  the stored basis here. */}
+                                    {!(smallBusiness && zeroRate(line.tax)) && (
+                                      <label>
+                                        Steuer in Prozent
+                                        <input
+                                          type="text"
+                                          inputMode="decimal"
+                                          value={line.tax}
+                                          required
+                                          aria-invalid={percentInvalid(
+                                            line.tax,
+                                          )}
+                                          onChange={(event) =>
+                                            changeLine(
+                                              line.key,
+                                              'tax',
+                                              event.target.value,
+                                            )
+                                          }
+                                        />
+                                      </label>
+                                    )}
+                                    {/* DOC-PRODUCT-01.4 / EDITOR-LAYOUT-01: one
                                   number field with its unit switch beside it.
                                   The mode decides which stored value the core
                                   uses and the inactive one keeps its value
                                   untouched. */}
-                                  <DiscountField
-                                    mode={line.discountMode}
-                                    value={
-                                      line.discountMode === 'percent'
-                                        ? line.discount
-                                        : line.discountAmount
-                                    }
-                                    valueLabel={
-                                      line.discountMode === 'percent'
-                                        ? 'Rabatt in Prozent'
-                                        : 'Rabatt in Euro'
-                                    }
-                                    valueInvalid={
-                                      line.discountMode === 'percent'
-                                        ? percentInvalid(line.discount)
-                                        : decimalInvalid(line.discountAmount)
-                                    }
-                                    required
-                                    onValueChange={(value) =>
-                                      changeLine(
-                                        line.key,
+                                    <DiscountField
+                                      mode={line.discountMode}
+                                      value={
                                         line.discountMode === 'percent'
-                                          ? 'discount'
-                                          : 'discountAmount',
-                                        value,
-                                      )
-                                    }
-                                    onModeChange={(mode) =>
-                                      changeLine(line.key, 'discountMode', mode)
-                                    }
-                                  />
-                                </>
-                              )}
+                                          ? line.discount
+                                          : line.discountAmount
+                                      }
+                                      valueLabel={
+                                        line.discountMode === 'percent'
+                                          ? 'Rabatt in Prozent'
+                                          : 'Rabatt in Euro'
+                                      }
+                                      valueInvalid={
+                                        line.discountMode === 'percent'
+                                          ? percentInvalid(line.discount)
+                                          : decimalInvalid(line.discountAmount)
+                                      }
+                                      required
+                                      onValueChange={(value) =>
+                                        changeLine(
+                                          line.key,
+                                          line.discountMode === 'percent'
+                                            ? 'discount'
+                                            : 'discountAmount',
+                                          value,
+                                        )
+                                      }
+                                      onModeChange={(mode) =>
+                                        changeLine(
+                                          line.key,
+                                          'discountMode',
+                                          mode,
+                                        )
+                                      }
+                                    />
+                                  </>
+                                )}
+                              </div>
                             </div>
-                          </details>
-                        </div>
-                      )}
-                      {line.kind !== 'info' && (
-                        <label className="offer-draft-position-option">
-                          <input
-                            type="checkbox"
-                            checked={line.optional}
-                            onChange={(event) =>
-                              changeLine(
-                                line.key,
-                                'optional',
-                                event.target.checked,
-                              )
-                            }
-                          />
-                          Optionale Position
-                        </label>
-                      )}
-                      {line.kind !== 'info' && (
-                        <label className="offer-draft-info-field offer-draft-item-info">
-                          Infotext (optional)
-                          <textarea
-                            value={line.infoText}
-                            maxLength={infoTextLimit}
-                            rows={3}
-                            aria-invalid={line.infoText.length > infoTextLimit}
-                            onChange={(event) =>
-                              changeLine(
-                                line.key,
-                                'infoText',
-                                event.target.value,
-                              )
-                            }
-                          />
-                        </label>
-                      )}
+                          </div>
+                        )}
+                        {line.kind !== 'info' && (
+                          <label className="offer-draft-position-option">
+                            <input
+                              type="checkbox"
+                              checked={line.optional}
+                              onChange={(event) =>
+                                changeLine(
+                                  line.key,
+                                  'optional',
+                                  event.target.checked,
+                                )
+                              }
+                            />
+                            Optionale Position
+                          </label>
+                        )}
+                        {line.kind !== 'info' && (
+                          <label className="offer-draft-info-field offer-draft-item-info">
+                            Infotext (optional)
+                            <textarea
+                              value={line.infoText}
+                              maxLength={infoTextLimit}
+                              rows={3}
+                              aria-invalid={
+                                line.infoText.length > infoTextLimit
+                              }
+                              onChange={(event) =>
+                                changeLine(
+                                  line.key,
+                                  'infoText',
+                                  event.target.value,
+                                )
+                              }
+                            />
+                          </label>
+                        )}
+                      </div>
                     </fieldset>
                   );
                 })}
@@ -2018,7 +2044,47 @@ export function OfferDraftEditor({
                 onChange={(event) => change('outroText', event.target.value)}
               />
             </label>
-            <div className="document-actions offer-draft-actions">
+            <div
+              className="document-actions offer-draft-actions"
+              data-bar={compactFields || undefined}
+            >
+              {compactFields && (
+                <>
+                  <StatusLine
+                    message={messageInBar ? message : ''}
+                    error={error}
+                  />
+                  {previewUrl && !needsSave && (
+                    <a
+                      className="document-download"
+                      href={previewUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      PDF-Vorschau öffnen
+                    </a>
+                  )}
+                  {!quantityOnly && (
+                    <p className="offer-draft-bar-total">
+                      {/* Until the new sum is known the bar names the old one
+                          as what it is. */}
+                      <span>
+                        {dirty && !liveTotals
+                          ? 'Gespeichert'
+                          : shownDiscount
+                            ? 'Zu zahlen'
+                            : 'Gesamt'}
+                      </span>
+                      <strong>
+                        {exactMinorUnits(
+                          shownDiscount?.payableMinor ?? shownTotals.grossMinor,
+                        )}{' '}
+                        €
+                      </strong>
+                    </p>
+                  )}
+                </>
+              )}
               <button
                 type="submit"
                 className="primary-action"
@@ -2026,16 +2092,21 @@ export function OfferDraftEditor({
                 aria-keyshortcuts="Control+S Meta+S"
                 title="Speichern (Strg+S oder ⌘+S)"
               >
-                {saving ? 'Wird gespeichert …' : 'Änderungen speichern'}
+                {saving
+                  ? 'Wird gespeichert …'
+                  : compactFields
+                    ? 'Speichern'
+                    : 'Änderungen speichern'}
               </button>
               {needsSave ? (
                 <button
                   type="submit"
                   value="preview"
                   className="secondary-action"
+                  aria-label="Speichern und Vorschau"
                   disabled={saveDisabled}
                 >
-                  Speichern und Vorschau
+                  {compactFields ? 'Vorschau' : 'Speichern und Vorschau'}
                 </button>
               ) : previewFailed ? (
                 <button
@@ -2052,8 +2123,13 @@ export function OfferDraftEditor({
                 loading ||
                 isBlocked ||
                 !validLines ? (
-                <button type="button" className="secondary-action" disabled>
-                  Vorschau öffnen
+                <button
+                  type="button"
+                  className="secondary-action"
+                  aria-label="Vorschau öffnen"
+                  disabled
+                >
+                  {compactFields ? 'Vorschau' : 'Vorschau öffnen'}
                 </button>
               ) : (
                 <a
@@ -2061,8 +2137,9 @@ export function OfferDraftEditor({
                   href={'/api/v1/documents/' + documentId + '/preview'}
                   target="_blank"
                   rel="noreferrer"
+                  aria-label="Vorschau öffnen"
                 >
-                  Vorschau öffnen
+                  {compactFields ? 'Vorschau' : 'Vorschau öffnen'}
                 </a>
               )}
               {needsSave && saveDisabled && !busy && (
