@@ -1150,6 +1150,7 @@ test('a phone set to copy puts the number into the clipboard', async ({
   ).toEqual([]);
   await page.screenshot({
     path: test.info().outputPath('phone-settings-390.png'),
+    fullPage: true,
   });
   await page.goBack();
   const quick = page.getByRole('link', {
@@ -1172,4 +1173,51 @@ test('a phone set to copy puts the number into the clipboard', async ({
   await page.screenshot({
     path: test.info().outputPath('phone-copied-390.png'),
   });
+});
+
+// APP-INSTALL-01: the installed app on an iPhone has no browser bar.
+test('the installed app shows a PDF with a way back', async ({ page }) => {
+  const paper = await page.context().newPage();
+  await paper.setContent('<h1>Fiktives Angebot</h1><p>Seite eins</p>');
+  const body = await paper.pdf({ format: 'A4' });
+  await paper.close();
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'standalone', { value: true }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openRecord(page);
+  await page.route('**/api/v1/documents/fictional/pdf', (route) =>
+    route.fulfill({
+      contentType: 'application/pdf',
+      headers: { 'content-disposition': 'inline; filename="AN-2031-0001.pdf"' },
+      body,
+    }),
+  );
+  await page.evaluate(() => {
+    const link = document.createElement('a');
+    link.href = '/api/v1/documents/fictional/pdf';
+    link.target = '_blank';
+    link.textContent = 'Fiktives PDF';
+    document.querySelector('main')!.prepend(link);
+  });
+  await page.getByText('Fiktives PDF').click();
+  const view = page.getByRole('dialog', { name: 'AN-2031-0001.pdf' });
+  await expect(view.getByRole('img', { name: 'Seite 1 von 1' })).toBeVisible();
+  await expect(view.getByText('Fiktives Angebot')).toBeAttached();
+  // The page is really drawn, not an empty sheet.
+  expect(
+    await view.locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+      const { data } = canvas
+        .getContext('2d')!
+        .getImageData(0, 0, canvas.width, canvas.height);
+      return data.some((value, index) => index % 4 === 0 && value < 100);
+    }),
+  ).toBe(true);
+  expect(
+    (await new AxeBuilder({ page }).include('.file-view').analyze()).violations,
+  ).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath('phone-pdf-390.png') });
+  await view.getByRole('button', { name: 'Schließen' }).click();
+  await expect(view).toHaveCount(0);
+  expect(page.url()).not.toContain('/pdf');
 });

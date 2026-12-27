@@ -15,6 +15,9 @@ import {
 import { appVersionLabel } from './revision.js';
 import { useFeatureSettings } from './feature-settings.js';
 import { installSwipeNavigation } from './swipe-navigation.js';
+import { installFileView, type FileRequest } from './file-view.js';
+import { FileView } from './FileView.js';
+import { installUpdateCheck } from './app-update.js';
 import { installPhoneTap } from './phone-tap.js';
 import { Snackbar } from './Snackbar.js';
 import { ThemeToggle } from './ThemeToggle.js';
@@ -24,6 +27,7 @@ import {
   discardForHomeMessage,
   discardForSearchMessage,
   confirmNavigation,
+  hasUnsavedChanges,
   installUnsavedNavigationGuard,
 } from './unsaved-changes.js';
 
@@ -180,6 +184,11 @@ const settingsSearchGoals: Record<
       id: 'phone-tap',
       label: 'Telefonnummern',
       terms: 'telefon anrufen nummer kopieren zwischenablage satellite',
+    },
+    {
+      id: 'app-install',
+      label: 'Als App installieren',
+      terms: 'app installieren home bildschirm dock symbol iphone',
     },
   ],
   'settings-mail': [
@@ -626,6 +635,11 @@ export function Navigation({ account }: { account?: ReactNode }) {
       ),
     [],
   );
+  // APP-INSTALL-01: what the browser bar did, the installed app does itself.
+  const [file, setFile] = useState<FileRequest | null>(null);
+  useEffect(() => installFileView(setFile), []);
+  const [outdated, setOutdated] = useState(false);
+  useEffect(() => installUpdateCheck(() => setOutdated(true)), []);
   const swipeMark = useRef<HTMLDivElement>(null);
   // After the guard above, so a refused navigation is no step of the way.
   useEffect(
@@ -1056,9 +1070,28 @@ export function Navigation({ account }: { account?: ReactNode }) {
         {brand()}
         {menu(open)}
       </dialog>
+      {outdated && (
+        <Snackbar
+          lasting
+          message="Neue Version verfügbar"
+          action={{
+            label: 'Neu laden',
+            onClick: () => {
+              if (
+                !hasUnsavedChanges() ||
+                window.confirm(
+                  'Ungespeicherte Eingaben verwerfen und die neue Version laden?',
+                )
+              )
+                window.location.reload();
+            },
+          }}
+        />
+      )}
       {phoneNotice.id > 0 && (
         <Snackbar key={phoneNotice.id} message={phoneNotice.message} />
       )}
+      {file && <FileView request={file} onClose={() => setFile(null)} />}
       <div ref={swipeMark} className="swipe-mark" aria-hidden="true" hidden>
         <svg
           viewBox="0 0 24 24"

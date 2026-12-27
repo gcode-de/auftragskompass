@@ -2452,3 +2452,69 @@ html {
   color: var(--muted);
   font-weight: 400;
 }
+
+/* --- Installierte App (APP-INSTALL-01) -------------------------------- */
+.app-install-settings {
+  margin-top: 1.5rem;
+}
+.app-install-settings dt {
+  font-weight: 650;
+}
+.app-install-settings dd {
+  margin: 0 0 0.75rem;
+}
+.file-view[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(60rem, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: var(--surface);
+  color: var(--ink);
+}
+.file-view::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+.file-view > header,
+.file-view > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+}
+.file-view > footer {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+}
+.file-view > footer > button {
+  flex: 1;
+}
+.file-view h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.file-view-pages {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem;
+  background: var(--canvas);
+}
+.file-view-pages > [role='status']:empty {
+  display: none;
+}
+.file-view-pages :is(canvas, img) {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 0.75rem;
+  background: #fff;
+}

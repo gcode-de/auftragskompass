@@ -3,18 +3,21 @@ import { useEffect, useState } from 'react';
 export function Snackbar({
   message,
   action,
+  lasting = false,
 }: {
   message: string;
   // DESIGN-107: one way back beside the message, e.g. „Rückgängig“.
   action?: { label: string; disabled?: boolean; onClick: () => void } | null;
+  /** Stays until it is closed. */
+  lasting?: boolean;
 }) {
   const [shown, setShown] = useState('');
   useEffect(() => {
     setShown(message);
-    if (!message) return;
+    if (!message || lasting) return;
     const timer = window.setTimeout(() => setShown(''), 8000);
     return () => window.clearTimeout(timer);
-  }, [message]);
+  }, [message, lasting]);
   return (
     <div className="snackbar" data-open={Boolean(shown)}>
       <span role="status">{shown}</span>

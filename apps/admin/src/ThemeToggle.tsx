@@ -38,6 +38,10 @@ export function ThemeToggle() {
   }, []);
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
+    // The system bar of the installed app takes the colour of the page.
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', theme === 'dark' ? '#101216' : '#f5f6f8');
   }, [theme]);
   const nextAction =
     theme === 'dark' ? 'Hellmodus aktivieren' : 'Dunkelmodus aktivieren';

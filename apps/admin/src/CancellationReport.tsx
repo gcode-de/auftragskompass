@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { showFile } from './file-view.js';
 import { StatusLine } from './StatusLine.js';
 
 // AB-06..AB-09: how many events were lost, and why, in a period of event
@@ -110,12 +111,13 @@ export function CancellationReport({
     .filter((group) => group.rows.length > 0);
 
   function download() {
-    const url = URL.createObjectURL(
-      new Blob([reportCsv(rows!)], { type: 'text/csv;charset=utf-8' }),
-    );
+    const name = `absagen-${from}-bis-${to}.csv`,
+      blob = new Blob([reportCsv(rows!)], { type: 'text/csv;charset=utf-8' });
+    if (showFile({ blob, name })) return;
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `absagen-${from}-bis-${to}.csv`;
+    link.download = name;
     link.click();
     URL.revokeObjectURL(url);
   }
