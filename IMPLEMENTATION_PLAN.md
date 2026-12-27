@@ -8,6 +8,7 @@
 
 ## Nutzertrag 26.12.2026 (Dokumente und Wischen)
 
+- [x] **START-MIGRATE-01 — `fix: let a start wait for the schema update`** Das Zeitlimit für Anfragen gilt nicht mehr für das Schema-Update beim Start; API und Worker warten aufeinander, statt abzubrechen und neu zu starten.
 - [x] **APP-INSTALL-01 — `feat: install the app on the home screen`** Manifest und Symbole machen die Oberfläche installierbar; die installierte App zeigt PDFs mit Rückweg, meldet neue Versionen und erklärt die Installation unter Einstellungen → Funktionen.
 - [x] **PHONE-TAP-01 — `feat: copy telephone numbers on request`** Unter Einstellungen → Funktionen wählt jedes Gerät, ob ein Tipp auf eine Telefonnummer anruft oder die Nummer in die Zwischenablage legt.
 - [x] **CAL-MOBILE-02 — `feat: show the month first on the phone`** Der Kalender am Handy beginnt im oberen Drittel; Ansicht und Datum sind kompakt, die Legende klappt auf, Punkte und Eventkarten tragen die Statusfarben der Liste.

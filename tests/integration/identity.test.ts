@@ -574,3 +574,36 @@ test('repositories isolate tenants, enforce uniqueness and compound foreign keys
   );
   expect(await a.findAdministrator('synthetic-subject')).toBeUndefined();
 });
+
+// START-MIGRATE-01: api and worker start together and both bring the schema up
+// to date, so one waits for the other. Their pools give a request 800 ms.
+test('a start waits for the schema update of its neighbour', async () => {
+  const strict = new Pool({
+      connectionString: container.getConnectionUri(),
+      statement_timeout: 300,
+    }),
+    neighbour = await pool.connect();
+  try {
+    await neighbour.query('BEGIN');
+    await neighbour.query('SELECT pg_advisory_xact_lock(814021)');
+    const waiting = migrate(strict, [
+      {
+        name: 'fictional_slow_step.sql',
+        sql: 'SELECT pg_sleep(0.6); CREATE TABLE fictional_slow_step (id int)',
+      },
+    ]);
+    await Promise.all([
+      waiting,
+      new Promise((resolve) => setTimeout(resolve, 700)).then(() =>
+        neighbour.query('COMMIT'),
+      ),
+    ]);
+    // Requests on the same pool keep their limit afterwards.
+    await expect(strict.query('SELECT pg_sleep(1)')).rejects.toThrow(
+      /statement timeout/,
+    );
+  } finally {
+    neighbour.release();
+    await strict.end();
+  }
+});
