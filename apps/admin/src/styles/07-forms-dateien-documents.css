@@ -726,12 +726,48 @@ fieldset.inquiry-style-group > legend {
     white-space: nowrap;
     border: 0;
   }
+  /* CAL-MOBILE-02: the month comes first. The view stands beside „Liste“ and
+     „Kalender“, both fields name themselves by their value, and the legend
+     opens on demand. */
+  #calendar {
+    position: relative;
+  }
+  .calendar-view-field {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 7.5rem;
+  }
+  .calendar-toolbar .calendar-view-field,
+  .calendar-toolbar .calendar-date-field {
+    gap: 0;
+    font-size: 0;
+  }
   .calendar-view-field select,
   .calendar-date-field input {
     width: 100%;
+    margin: 0;
+    font-size: 1rem;
+  }
+  .calendar-legend-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-self: end;
+    min-height: 44px;
+    margin: 0;
   }
   .calendar-legend {
-    margin: 0.2rem 0 0.4rem;
+    margin: 0.2rem 0 0.6rem;
+  }
+  .calendar-legend[data-open='false'] {
+    display: none;
+  }
+  #calendar > .calendar-events-heading {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
   }
   .calendar-legend ul {
     gap: 0.15rem 0.45rem;

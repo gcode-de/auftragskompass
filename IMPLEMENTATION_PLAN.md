@@ -8,6 +8,8 @@
 
 ## Nutzertrag 26.12.2026 (Dokumente und Wischen)
 
+- [x] **CAL-MOBILE-02 — `feat: show the month first on the phone`** Der Kalender am Handy beginnt im oberen Drittel; Ansicht und Datum sind kompakt, die Legende klappt auf, Punkte und Eventkarten tragen die Statusfarben der Liste.
+- [x] **MAP-LINK-01 — `feat: open places in the map app of the device`** Orte öffnen auf Apple-Geräten in Apple Karten, auf Android in der gewählten Karten-App, sonst in der Webkarte.
 - [x] **RECORD-MOBILE-01 — `feat: call, navigate and write from the event head`** Der Kopf der Eventakte am Handy ist flacher und trägt in jedem Bereich „Anrufen“, „Navigation“ und „Mail“; das Aktionsmenü steht oben rechts.
 - [x] **EDITOR-MOBILE-02 — `feat: edit a document on the phone without scrolling`** Unter 44rem klappt jede Position zu einer Zeile zusammen; Summe, Vorschau und Speichern stehen in einer Leiste, die im Bild bleibt.
 - [x] **TODAY-01 — `feat: start with what matters today`** Startseite „Heute“ mit nächsten Events, fälligen Aufgaben, offenen Anfragen, unerledigten Mails und überfälligen Rechnungen; Aufgaben abhaken und Zahlungen erinnern geht direkt dort.
