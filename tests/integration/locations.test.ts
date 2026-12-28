@@ -135,6 +135,9 @@ test('location API validates, authorizes and keeps audit atomic', async () => {
         payload: { query },
       });
     const upstream = vi.spyOn(globalThis, 'fetch');
+    // One search asks for named places and addresses; both get this answer.
+    const answer = (response: Response) =>
+      upstream.mockImplementation(async () => response.clone());
     try {
       expect((await sendSearch('Fiktiver Saal', false)).statusCode).toBe(401);
       expect((await sendSearch('Fiktiver Saal', true, false)).statusCode).toBe(
@@ -143,7 +146,7 @@ test('location API validates, authorizes and keeps audit atomic', async () => {
       expect((await sendSearch('ab')).statusCode).toBe(400);
       expect((await sendSearch('   ')).json()).toEqual([]);
       expect(upstream).not.toHaveBeenCalled();
-      upstream.mockResolvedValueOnce(
+      answer(
         Response.json({
           results: [
             {
@@ -187,13 +190,13 @@ test('location API validates, authorizes and keeps audit atomic', async () => {
       expect(called.origin).toBe('https://api.geoapify.com');
       expect(called.searchParams.get('text')).toBe('Fiktiver Saal & Ort');
       expect(called.searchParams.get('apiKey')).toBe('synthetic-geoapify-key');
-      upstream.mockResolvedValueOnce(
+      answer(
         Response.json({ error: 'synthetic private detail' }, { status: 429 }),
       );
       expect((await sendSearch('Fiktiver Saal')).json()).toEqual({
         error: 'address_suggestions_unavailable',
       });
-      upstream.mockResolvedValueOnce(Response.json({ results: null }));
+      answer(Response.json({ results: null }));
       expect((await sendSearch('Fiktiver Saal')).statusCode).toBe(502);
     } finally {
       upstream.mockRestore();

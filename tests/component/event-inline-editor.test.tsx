@@ -442,6 +442,9 @@ test('a changed repeated fall-back time requires an explicit choice before the g
       onConfirmed={() => {}}
     />,
   );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Genauen Zeitraum angeben' }),
+  );
   const schedule = screen.getByRole('group', { name: 'Termin' });
   fireEvent.change(within(schedule).getByLabelText('Terminbeginn'), {
     target: { value: '2026-10-25T02:30' },
@@ -483,7 +486,7 @@ test('a changed repeated fall-back time requires an explicit choice before the g
   });
 });
 
-test('Escape from a repeated-time choice restores focus to its time input', () => {
+test('Escape from a repeated-time choice returns to the day and keeps focus', () => {
   vi.stubGlobal('fetch', vi.fn());
   render(
     <EventInlineEditor
@@ -498,6 +501,9 @@ test('Escape from a repeated-time choice restores focus to its time input', () =
       onConfirmed={() => {}}
     />,
   );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Genauen Zeitraum angeben' }),
+  );
   const schedule = screen.getByRole('group', { name: 'Termin' });
   const start = within(schedule).getByLabelText('Terminbeginn');
   fireEvent.change(start, { target: { value: '2026-10-25T02:30' } });
@@ -505,7 +511,7 @@ test('Escape from a repeated-time choice restores focus to its time input', () =
   fireEvent.keyDown(choice, { key: 'Escape' });
   expect(document.activeElement).toBe(
     within(screen.getByRole('group', { name: 'Termin' })).getByLabelText(
-      'Terminbeginn',
+      'Eventdatum',
     ),
   );
   expect(hasUnsavedChanges()).toBe(false);

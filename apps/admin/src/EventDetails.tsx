@@ -20,7 +20,9 @@ import {
   canonicalEventRow,
   eventInput,
   validEventRow,
+  type ChoiceField,
   type EventInlineHandle,
+  type InPlaceField,
   type ConfirmedContact,
 } from './EventInlineEditor.js';
 import type { VenueChoice } from './venue.js';
@@ -75,6 +77,12 @@ const areas: { value: Area; label: string; icon: string }[] = [
 ];
 // UNDO-01: changes between these move no reservation.
 const reversibleStatuses = new Set(['inquiry', 'option']);
+const savedMessages: Record<'schedule' | ChoiceField, string> = {
+  schedule: 'Termin gespeichert.',
+  locationId: 'Ort gespeichert.',
+  packageId: 'Paket gespeichert.',
+  eventTypeId: 'Eventart gespeichert.',
+};
 const correctableStatusConflicts = new Set([
   'import_review_required',
   'reservations_need_review',
@@ -301,7 +309,8 @@ export function EventDetails({
   function locationCreated(location: VenueChoice) {
     createdLocations.current.push(location);
     onLocationCreated?.(location);
-    const assigning = inline.current?.assignLocation(location.id);
+    const assigning = inline.current?.chooseField('locationId', location.id);
+    setInPlace(null);
     setLocationNotice(
       assigning
         ? ''
@@ -376,6 +385,9 @@ export function EventDetails({
     ((root: HTMLElement) => HTMLElement | null) | null
   >(null);
   const primaryColumn = useRef<HTMLDivElement | null>(null);
+  // EDIT-PLACE-01: one value at a time opens where it stands.
+  const [inPlace, setInPlace] = useState<InPlaceField | null>(null),
+    [inPlaceTarget, setInPlaceTarget] = useState<HTMLElement | null>(null);
   useEffect(() => {
     const resolve = overviewFocus.current;
     if (!detailsFormOpen || !resolve || !primaryColumn.current) return;
@@ -1368,6 +1380,14 @@ export function EventDetails({
                   metadataChanged={metadataChanged}
                   applyConfirmed={applyConfirmed}
                   wideRecord={wideRecord}
+                  inPlace={inPlace}
+                  setInPlace={setInPlace}
+                  inPlaceTarget={inPlaceTarget}
+                  setScheduleTarget={setInPlaceTarget}
+                  onSaved={(field) => {
+                    setStatusUndo(null);
+                    setMessage(savedMessages[field] ?? '');
+                  }}
                   attention={
                     <EventAttention
                       data={data}
@@ -1397,6 +1417,26 @@ export function EventDetails({
                   locationCreated={locationCreated}
                   load={load}
                   setContactFieldsTarget={setContactFieldsTarget}
+                  editingPlace={inPlace === 'place'}
+                  onEditPlace={() => {
+                    setMessage('');
+                    setDetailsFormOpen(false);
+                    setInPlace('place');
+                  }}
+                  places={availableLocations}
+                  locationUpdated={(location) => {
+                    createdLocations.current = createdLocations.current.map(
+                      (item) => (item.id === location.id ? location : item),
+                    );
+                    onLocationCreated?.(location);
+                    setMessage('Anschrift gespeichert.');
+                    void load(true).catch(() => {});
+                  }}
+                  onPlaceClose={() => setInPlace(null)}
+                  onPlaceChoose={(id) => {
+                    inline.current?.chooseField('locationId', id);
+                    setInPlace(null);
+                  }}
                 />
                 <EventRecordJournal
                   data={data}

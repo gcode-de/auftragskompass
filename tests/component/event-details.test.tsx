@@ -1525,6 +1525,15 @@ test('details name a date-only booking instead of inventing a start time', async
     level: 2,
   });
   expect(screen.getByText('Tagesbuchung, ohne Uhrzeit')).toBeTruthy();
+  // SCHEDULE-DAY-01: a day is enough; times appear on request.
+  expect(screen.getByLabelText('Eventdatum')).toBeTruthy();
+  expect(screen.queryByLabelText('Terminbeginn')).toBeNull();
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: 'Genauen Zeitraum angeben',
+      hidden: true,
+    }),
+  );
   const start = screen.getByLabelText('Terminbeginn');
   expect(start.getAttribute('step')).toBe('60');
   expect(screen.queryByRole('heading', { name: 'Zeitplan' })).toBeNull();
