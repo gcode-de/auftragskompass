@@ -41,6 +41,7 @@ type EventRecordAsideProps = {
   onPlaceClose: () => void;
   onPlaceChoose: (id: string | null) => void;
   places: VenueChoice[];
+  locationUpdated: (location: VenueChoice) => void;
   locationTrigger: HTMLButtonElement | null;
   setLocationTrigger: Dispatch<SetStateAction<HTMLButtonElement | null>>;
   closeLocationDialog: () => void;
@@ -96,9 +97,34 @@ export function EventRecordAside({
   onPlaceClose,
   onPlaceChoose,
   places,
+  locationUpdated,
 }: EventRecordAsideProps) {
   // CONTACT-EDIT-01: each event contact has its own ⋯ menu; "Bearbeiten" loads
   // the current contact (with its version) and edits it in the shared dialog.
+  // A place taken over by name alone gets its address here.
+  const [editedPlace, setEditedPlace] = useState<
+      (VenueChoice & { version: number }) | null
+    >(null),
+    [placeError, setPlaceError] = useState('');
+  const placeButton = useRef<HTMLButtonElement>(null);
+  async function editPlace(place: { id: string; name: string }) {
+    setPlaceError('');
+    try {
+      const response = await fetch(
+        '/api/v1/locations?q=' + encodeURIComponent(place.name),
+      );
+      const rows = (await response.json()) as (VenueChoice & {
+        version: number;
+      })[];
+      const row = response.ok && rows.find((item) => item.id === place.id);
+      if (!row) throw Error();
+      setEditedPlace(row);
+    } catch {
+      setPlaceError(
+        'Der Ort konnte nicht geladen werden. Bitte erneut versuchen.',
+      );
+    }
+  }
   const [contactMenu, setContactMenu] = useState(''),
     [editedContact, setEditedContact] = useState<Contact | null>(null),
     [contactNotice, setContactNotice] = useState(''),
@@ -303,7 +329,9 @@ export function EventRecordAside({
                   [data.location.postalCode, data.location.city]
                     .filter(Boolean)
                     .join(' '),
-                  data.location.country,
+                  // A country alone is no address.
+                  (data.location.street || data.location.city) &&
+                    data.location.country,
                 ]
                   .filter(Boolean)
                   .join('\n')}
@@ -315,6 +343,22 @@ export function EventRecordAside({
           ) : (
             <p>Ort offen.</p>
           )}
+          {!editingPlace &&
+            data.location &&
+            !data.event.venueOverride &&
+            !data.location.street &&
+            !data.location.city && (
+              <button
+                ref={placeButton}
+                type="button"
+                className="tertiary-action event-schedule-mode"
+                disabled={metaBlocked || loading}
+                onClick={() => void editPlace(data.location!)}
+              >
+                Anschrift ergänzen
+              </button>
+            )}
+          {placeError && <p role="alert">{placeError}</p>}
           {place && !editingPlace && (
             <a className="event-navigation" {...mapLink(place)}>
               Navigation starten
@@ -378,6 +422,20 @@ export function EventRecordAside({
             closeContactDialog();
             setContactNotice('Kontakt gespeichert.');
             void load(true).catch(() => {});
+          }}
+        />
+      )}
+      {editedPlace && (
+        <EventLocationDialog
+          csrfToken={csrfToken}
+          location={editedPlace}
+          onClose={() => {
+            setEditedPlace(null);
+            placeButton.current?.focus();
+          }}
+          onCreated={(location) => {
+            setEditedPlace(null);
+            locationUpdated(location);
           }}
         />
       )}

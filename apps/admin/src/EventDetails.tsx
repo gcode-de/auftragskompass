@@ -1424,6 +1424,14 @@ export function EventDetails({
                     setInPlace('place');
                   }}
                   places={availableLocations}
+                  locationUpdated={(location) => {
+                    createdLocations.current = createdLocations.current.map(
+                      (item) => (item.id === location.id ? location : item),
+                    );
+                    onLocationCreated?.(location);
+                    setMessage('Anschrift gespeichert.');
+                    void load(true).catch(() => {});
+                  }}
                   onPlaceClose={() => setInPlace(null)}
                   onPlaceChoose={(id) => {
                     inline.current?.chooseField('locationId', id);

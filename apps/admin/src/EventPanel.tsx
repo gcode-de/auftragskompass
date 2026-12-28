@@ -2369,7 +2369,12 @@ export function EventPanel({
                             packages={packages}
                             locations={locations}
                             onLocationCreated={(location) => {
-                              setLocations((current) => [...current, location]);
+                              setLocations((current) => [
+                                ...current.filter(
+                                  (item) => item.id !== location.id,
+                                ),
+                                location,
+                              ]);
                             }}
                             onRecordConfirmed={(confirmed) => {
                               ++resourceProjectionSequence.current;

@@ -12,21 +12,26 @@ const addressFields = [
 
 export function EventLocationDialog({
   csrfToken,
+  location: edited,
   onClose,
   onCreated,
 }: {
   csrfToken: string;
+  /** A saved place whose address is added or corrected. */
+  location?: VenueChoice & { version: number };
   onClose: () => void;
   onCreated: (location: VenueChoice) => void;
 }) {
   const [address, setAddress] = useState({
-    name: '',
-    street: '',
-    postalCode: '',
-    city: '',
-    country: 'DE',
+    name: edited?.name ?? '',
+    street: edited?.street ?? '',
+    postalCode: edited?.postalCode ?? '',
+    city: edited?.city ?? '',
+    country: edited?.country || 'DE',
   });
-  const [addressAttribution, setAddressAttribution] = useState<string>();
+  const [addressAttribution, setAddressAttribution] = useState(
+    edited?.addressAttribution ?? undefined,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const changed = useRef(false);
@@ -57,30 +62,38 @@ export function EventLocationDialog({
     setBusy(true);
     setError('');
     try {
-      const response = await fetch('/api/v1/locations', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-csrf-token': csrfToken,
+      const response = await fetch(
+        '/api/v1/locations' + (edited ? '/' + edited.id : ''),
+        {
+          method: edited ? 'PUT' : 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-csrf-token': csrfToken,
+          },
+          body: JSON.stringify({
+            name,
+            ...Object.fromEntries(
+              addressFields.map(([key]) => [
+                key,
+                (fields.get(key) as string).trim(),
+              ]),
+            ),
+            country: (fields.get('country') as string).toUpperCase(),
+            state: edited?.state ?? 'active',
+            ...(edited && { version: edited.version }),
+            ...(addressAttribution && { addressAttribution }),
+          }),
         },
-        body: JSON.stringify({
-          name,
-          ...Object.fromEntries(
-            addressFields.map(([key]) => [
-              key,
-              (fields.get(key) as string).trim(),
-            ]),
-          ),
-          country: (fields.get('country') as string).toUpperCase(),
-          state: 'active',
-          ...(addressAttribution && { addressAttribution }),
-        }),
-      });
+      );
       if (!response.ok) {
         setError(
           response.status === 403
             ? 'Du hast keine Berechtigung, Locations anzulegen.'
-            : 'Location konnte nicht angelegt werden. Bitte versuche es erneut.',
+            : edited
+              ? response.status === 409
+                ? 'Der Ort wurde inzwischen geändert. Bitte schließe das Fenster und öffne ihn erneut.'
+                : 'Die Anschrift konnte nicht gespeichert werden. Bitte versuche es erneut.'
+              : 'Location konnte nicht angelegt werden. Bitte versuche es erneut.',
         );
         return;
       }
@@ -90,7 +103,9 @@ export function EventLocationDialog({
       onCreated(location);
     } catch {
       setError(
-        'Anlage nicht bestätigt. Bitte prüfe vor einem neuen Versuch, ob die Location bereits gespeichert wurde.',
+        edited
+          ? 'Speichern nicht bestätigt. Bitte öffne das Event neu und prüfe die Anschrift.'
+          : 'Anlage nicht bestätigt. Bitte prüfe vor einem neuen Versuch, ob die Location bereits gespeichert wurde.',
       );
     } finally {
       busyRef.current = false;
@@ -106,7 +121,9 @@ export function EventLocationDialog({
       onDismiss={dismiss}
     >
       <header className="form-dialog-header">
-        <h2 id="event-location-dialog-title">Location anlegen</h2>
+        <h2 id="event-location-dialog-title">
+          {edited ? 'Anschrift ergänzen' : 'Location anlegen'}
+        </h2>
       </header>
       <form
         onChange={() => {
@@ -181,7 +198,13 @@ export function EventLocationDialog({
             Abbrechen
           </button>
           <button type="submit" className="primary-action" disabled={busy}>
-            {busy ? 'Wird angelegt …' : 'Anlegen und zuordnen'}
+            {edited
+              ? busy
+                ? 'Wird gespeichert …'
+                : 'Anschrift speichern'
+              : busy
+                ? 'Wird angelegt …'
+                : 'Anlegen und zuordnen'}
           </button>
         </div>
       </form>
