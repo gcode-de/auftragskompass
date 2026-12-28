@@ -425,7 +425,7 @@ test('editing from the record reuses the dialog and a conflict keeps draft and r
   );
   fireEvent.click(
     within(record()).getByRole('button', {
-      name: 'Adresse suchen oder Dubletten prüfen',
+      name: 'Dubletten prüfen',
     }),
   );
   const dialog = await screen.findByRole('dialog', {

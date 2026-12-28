@@ -32,6 +32,7 @@ async function suggest(
   query: string,
   answer: (url: URL) => object[] | number,
   home?: () => Promise<string | null>,
+  scope?: 'address',
 ) {
   const app = server();
   registerAddressSuggestionRoute(app, 'synthetic-key', home);
@@ -50,7 +51,7 @@ async function suggest(
     const reply = await app.inject({
       method: 'POST',
       url: '/api/v1/address-suggestions',
-      payload: { query },
+      payload: { query, ...(scope && { scope }) },
     });
     return { status: reply.statusCode, body: reply.json(), urls };
   } finally {
@@ -148,4 +149,21 @@ test('unconfigured autocomplete leaves manual entry available without contacting
     upstream.mockRestore();
     await app.close();
   }
+});
+
+test('a street search asks once and returns addresses only', async () => {
+  const { body, urls } = await suggest(
+    'Musterweg 3',
+    () => [
+      place('', 'Musterweg 3, Beispielstadt'),
+      { ...place('Musterdorf'), street: undefined },
+    ],
+    undefined,
+    'address',
+  );
+  expect(body.map((item: { formatted: string }) => item.formatted)).toEqual([
+    'Musterweg 3, Beispielstadt',
+  ]);
+  expect(urls).toHaveLength(1);
+  expect(urls[0]!.searchParams.has('type')).toBe(false);
 });

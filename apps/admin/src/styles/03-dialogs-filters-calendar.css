@@ -245,6 +245,30 @@
   align-items: center;
   gap: 0.25rem 0.75rem;
 }
+.address-ignore {
+  justify-self: start;
+}
+/* CONTACT-ADDR-01: what a chosen company did to the address, and back. */
+.inline-field .contact-picker-hit {
+  margin: 0;
+}
+.inline-field .address-pick {
+  margin-block: 0.5rem 0.25rem;
+}
+.address-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius-field);
+  background: var(--table-surface);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.address-pick > span {
+  flex: 1 1 14rem;
+}
 .contact-dialog-inline {
   margin-top: 0.75rem;
 }
