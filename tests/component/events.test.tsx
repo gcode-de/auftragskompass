@@ -133,18 +133,13 @@ test('events create without date, retain formatted notes and edit/cancel with ve
   fireEvent.submit(
     screen.getByRole('button', { name: 'Event speichern' }).closest('form')!,
   );
-  // H037/BKP014.1: the card names the real start and end time in its meta
-  // line instead of only the date. A newly dated row moves into its month
+  // H037/BKP014.1: the card names the real start and end time. A newly dated row moves into its month
   // group, so the card is queried again after the refresh.
   await vi.waitFor(() => {
     const timed = screen.getByRole('link', { name: /Synthetic new event/ });
-    expect(timed.querySelector('.event-time')?.textContent).toBe(
-      '18:00–01:00 Uhr',
-    );
+    expect(timed.querySelector('.event-when')?.textContent).toBe('18–01 Uhr');
     expect(timed.querySelector('.event-date-day')?.textContent).toBe('1');
-    expect(timed.querySelector('.event-date-label')?.textContent).toBe(
-      'Mi / Jul',
-    );
+    expect(timed.querySelector('.event-date-label')?.textContent).toBe('Mi');
   });
   expect(fetcher).toHaveBeenCalledWith(
     '/api/v1/events/synthetic',
@@ -2809,7 +2804,7 @@ test('a preset without a tenant zone neither writes nor marks anything', async (
   expect(screen.queryByText(/Zeitzone:/)).toBeNull();
 });
 
-test('the event list carries website options with a quiet origin label and no exceptions queue', async () => {
+test('the event list carries website options like every event and no exceptions queue', async () => {
   const websiteRow = {
     ...row,
     id: 'fictional-website',
@@ -2858,12 +2853,8 @@ test('the event list carries website options with a quiet origin label and no ex
   const link = await screen.findByRole('link', {
     name: /Fictional website option/,
   });
-  const badge = screen.getByText('Website');
-  // A quiet origin label, not a status: plain text in the row meta.
-  expect(badge.getAttribute('class')).toBe('event-source-quiet');
-  expect(badge.getAttribute('role')).toBeNull();
-  expect(badge.closest('.event-meta')).not.toBeNull();
-  expect(badge.closest('.event-title')).toBeNull();
+  // EVENT-ROW-01: where it came from stands in the record, not in the list.
+  expect(screen.queryByText('Website')).toBeNull();
   // A contactless option opens like every other event.
   fireEvent.click(link);
   const card = await screen.findByRole('region', { name: 'Event-Details' });

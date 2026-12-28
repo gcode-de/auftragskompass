@@ -1,16 +1,24 @@
 import { readStylesheet } from '../helpers/stylesheet.js';
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { EventPanel } from '../../apps/admin/src/EventPanel.js';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { EventPanel, type EventRow } from '../../apps/admin/src/EventPanel.js';
+import { eventOpenPoints } from '../../apps/admin/src/event-open-points.js';
 import { openRowMenu } from '../helpers/row-menu.js';
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
 });
 // BKP014.1: the overview rows are cards, not flat name–date–status strings.
-// Every card names its date in a column, its status as marker plus written
-// label, its event type above the full title and its effective place below it.
+// Every card names its date in a column, then its full title, time, customer and
+// effective place, then its written status with the event type.
 const base = {
   version: 1,
   packageId: null,
@@ -142,22 +150,24 @@ function rem(declarations: string, property: string) {
     new RegExp(`${property}\\s*:\\s*([\\d.]+)rem`).exec(declarations)?.[1],
   );
 }
-test('a card keeps date, status, type, title and place in that reading order', async () => {
+test('a card reads date, title, time, customer, place, status and type in that order', async () => {
   vi.stubGlobal('fetch', fetcher());
   render(<EventPanel csrfToken="csrf" />);
   const link = await findRow();
   expect(link.getAttribute('href')).toBe('#event-fictional-timed');
   expectOrder(link, [
     '.event-date',
+    '.event-title',
+    '.event-when',
+    '.event-contact',
+    '.event-place',
     '.event-status',
     '.event-type',
-    '.event-title',
-    '.event-place',
   ]);
-  // Date column: the day number is the dominant element, weekday and short
-  // month stay small beside it.
+  // Date column: the day number leads, the weekday stays small below it; the
+  // month stands in the heading.
   expect(link.querySelector('.event-date-day')?.textContent).toBe('24');
-  expect(link.querySelector('.event-date-label')?.textContent).toBe('Sa / Okt');
+  expect(link.querySelector('.event-date-label')?.textContent).toBe('Sa');
   expectOrder(link, ['.event-date-day', '.event-date-label']);
   expect(rem(rule('.event-date-day'), 'font-size')).toBeGreaterThan(
     rem(rule('.event-date-label'), 'font-size'),
@@ -165,13 +175,10 @@ test('a card keeps date, status, type, title and place in that reading order', a
   expect(
     Number(/font-weight\s*:\s*(\d+)/.exec(rule('.event-date-day'))?.[1]),
   ).toBe(700);
-  // Status: a visible marker plus the written name, never colour alone.
-  const marker = link.querySelector('.event-status-mark');
-  expect(marker?.getAttribute('aria-hidden')).toBe('true');
+  // Status: the written name, never colour alone.
   expect(link.querySelector('.event-status')?.textContent?.trim()).toBe(
     'Gebucht',
   );
-  // Type above the title, the title complete and the effective place below it.
   expect(link.querySelector('.event-type')?.textContent).toBe('Hochzeit');
   expect(link.querySelector('.event-title')?.textContent).toBe(
     'Fiktive Hochzeit mit einem sehr langen Titel ohne Kürzung',
@@ -179,14 +186,13 @@ test('a card keeps date, status, type, title and place in that reading order', a
   expect(link.querySelector('.event-place')?.textContent).toBe(
     'Fiktive Scheune am See',
   );
-  // The timed slot stays with its date, separate from the title.
-  expect(link.querySelector('.event-date .event-time')?.textContent).toBe(
+  expect(link.querySelector('.event-when')?.textContent).toBe(
     '18:00–23:30 Uhr',
   );
   expect(link.querySelector('.event-title')?.textContent).not.toContain(
     '18:00',
   );
-  expect(link.querySelector('.event-meta')?.textContent).toContain(
+  expect(link.querySelector('.event-contact')?.textContent).toContain(
     'Fiktive Kontaktperson',
   );
 });
@@ -267,32 +273,28 @@ test('an undated card states the gap instead of inventing a date', async () => {
   vi.stubGlobal('fetch', fetcher());
   render(<EventPanel csrfToken="csrf" />);
   const card = cardOf(await findRow(/Fiktive Anfrage ohne Termin/));
-  expect(card.querySelector('.event-date-day')?.textContent).toBe('–');
-  expect(card.querySelector('.event-date-label')?.textContent).toBe(
-    'ohne Datum',
-  );
+  expect(card.querySelector('.event-date-day')).toBeNull();
+  expect(card.querySelector('.event-date')?.textContent).toBe('Datum offen');
   expect(card.textContent).not.toMatch(/\d{2}:\d{2}/);
-  expect(card.querySelector('.event-type')?.textContent).toBe('Art offen');
-  expect(card.querySelector('.event-place')?.textContent).toBe('Ort offen');
+  // A missing occasion or place of an inquiry is no news in the list.
+  expect(card.querySelector('.event-type')).toBeNull();
+  expect(card.querySelector('.event-place')).toBeNull();
   expect(
     screen.getByRole('heading', { name: /^Ohne Datum/ }).closest('section'),
   ).toBe(card.closest('section'));
 });
-test('a date-only card keeps the existing honest wording', async () => {
+test('a date-only card invents no time', async () => {
   vi.stubGlobal('fetch', fetcher());
   render(<EventPanel csrfToken="csrf" />);
   const card = cardOf(await findRow(/Fiktive Tagesbuchung/));
-  expect(card.querySelector('.event-meta')?.textContent).toContain(
-    'Tagesbuchung, ohne Uhrzeit',
-  );
-  expect(card.textContent).not.toMatch(/00:00/);
-  expect(card.querySelector('.event-type')?.textContent).toBe('Art offen');
+  expect(card.querySelector('.event-when')).toBeNull();
+  expect(card.textContent).not.toMatch(/\d:|Uhr/);
 });
 test('the shipped title rule wraps instead of clipping', () => {
   const title = rule('.event-title');
   expect(title).not.toMatch(/text-overflow/);
   expect(title).not.toMatch(/line-clamp|overflow\s*:\s*hidden/);
-  expect(title).toMatch(/white-space\s*:\s*normal/);
+  expect(title).not.toMatch(/nowrap/);
   expect(title).toMatch(/overflow-wrap\s*:\s*anywhere/);
   for (const match of css.matchAll(/[^}]*\.event-title[^{]*\{([^}]*)\}/g))
     expect(match[1]).not.toMatch(/text-overflow\s*:\s*ellipsis/);
@@ -301,7 +303,7 @@ test('an open end names the start without inventing an end', async () => {
   vi.stubGlobal('fetch', fetcher());
   render(<EventPanel csrfToken="csrf" />);
   const card = cardOf(await findRow(/Fiktiver Beginn ohne Ende/));
-  expect(card.querySelector('.event-time')?.textContent).toBe('ab 18:00 Uhr');
+  expect(card.querySelector('.event-when')?.textContent).toBe('ab 18 Uhr');
   expect(card.textContent).not.toMatch(/–.*Uhr/);
 });
 test('an empty answer still says so instead of rendering a bare frame', async () => {
@@ -311,8 +313,8 @@ test('an empty answer still says so instead of rendering a bare frame', async ()
   expect(document.querySelector('.event-card')).toBeNull();
 });
 // BKP014.2: the card also names the physical units the event holds, as the
-// server projected them. The text only repeats stored facts: a lapsed hold and
-// an archived unit are marked, an overlap is named, nothing claims availability.
+// server projected them. EVENT-ROW-01: what is wrong with a unit stands among
+// the open points, nothing claims availability.
 type ProjectedUnit = {
   unitId: string;
   name: string;
@@ -361,136 +363,148 @@ const resourceRow = (id: string, name: string, resources?: unknown) => ({
   endsAt: null,
   resources,
 });
-async function resourceText(
-  rowsToServe: Record<string, unknown>[],
-  name: RegExp,
-) {
+// The clock stands on 20.11.2026, so 01.12. is eleven days ahead.
+async function cardText(row: Record<string, unknown>, tasks: unknown[] = []) {
   cleanup();
-  vi.stubGlobal('fetch', fetcher(rowsToServe));
-  render(<EventPanel csrfToken="csrf" />);
-  const card = cardOf(await screen.findByRole('link', { name }));
-  return card.querySelector('.event-resources')?.textContent ?? '';
-}
-test('a card names its assigned unit and otherwise says there is none', async () => {
-  const rowsToServe = [
-    resourceRow(
-      'fictional-no-unit',
-      'Fiktives Event ohne Einheit',
-      projected([]),
-    ),
-    resourceRow(
-      'fictional-one-box',
-      'Fiktives Event mit Box',
-      projected([projectedUnit()]),
-    ),
-    // A payload from before this projection stays an honest empty answer.
-    resourceRow('fictional-no-projection', 'Fiktives Event ohne Projektion'),
-  ];
-  expect(await resourceText(rowsToServe, /Fiktives Event ohne Einheit/)).toBe(
-    'Noch keine Ressource',
+  vi.useFakeTimers({
+    toFake: ['Date'],
+    now: Date.parse('2026-11-20T10:00:00Z'),
+  });
+  const events = fetcher([row]);
+  vi.stubGlobal('fetch', async (url: string) =>
+    url.startsWith('/api/v1/tasks') ? Response.json(tasks) : events(url),
   );
-  expect(
-    await resourceText(rowsToServe, /Fiktives Event ohne Projektion/),
-  ).toBe('Noch keine Ressource');
-  cleanup();
-  vi.stubGlobal('fetch', fetcher(rowsToServe));
   render(<EventPanel csrfToken="csrf" />);
   const card = cardOf(
-    await screen.findByRole('link', { name: /Fiktives Event mit Box/ }),
+    await screen.findByRole('link', { name: new RegExp(String(row.name)) }),
   );
-  // The resource line belongs to the meta block, below the place, and stays
-  // plain text: no second link, no new column.
-  const resources = card.querySelector('.event-resources');
-  expect(resources?.textContent).toBe('FB9 · Einheit 1 · Gebucht');
-  expect(resources?.closest('.event-meta')).not.toBeNull();
-  expectOrder(card, ['.event-place', '.event-resources']);
-  expect(resources?.querySelector('a, button')).toBeNull();
-});
-test('a card with two units names both in the plan order', async () => {
-  const text = await resourceText(
-    [
-      resourceRow(
+  if (tasks.length)
+    await waitFor(() =>
+      expect(card.querySelector('.event-open-points')).not.toBeNull(),
+    );
+  const text = (part: string) =>
+    card.querySelector('.' + part)?.textContent ?? '';
+  return { units: text('event-resources'), points: text('event-open-points') };
+}
+const complete = {
+  startsAt: '2026-12-01T17:00:00.000Z',
+  endsAt: '2026-12-01T21:00:00.000Z',
+  venue: 'Fiktivhalle',
+  venueOverride: true,
+};
+test('a card names its units in plan order and stays quiet when all is well', async () => {
+  expect(
+    await cardText({
+      ...resourceRow(
         'fictional-two-units',
         'Fiktives Event mit zwei Einheiten',
         projected([
-          projectedUnit({ unitId: 'unit-a', ordinal: 2 }),
-          projectedUnit({
-            unitId: 'unit-b',
-            name: 'LAMP9',
-            code: 'LAMP9',
-            state: 'hold',
-          }),
+          projectedUnit(),
+          projectedUnit({ unitId: 'unit-b', name: 'LAMP9', code: 'LAMP9' }),
         ]),
       ),
-    ],
-    /Fiktives Event mit zwei Einheiten/,
-  );
-  expect(text).toBe(
-    'FB9 · Einheit 2 · Gebucht, LAMP9 · Einheit 1 · Vormerkung',
+      ...complete,
+    }),
+  ).toEqual({ units: 'FB9, LAMP9', points: '' });
+});
+test('a booking close to its day names what is missing, a far one waits', async () => {
+  const bare = resourceRow('fictional-bare', 'Fiktives Event', projected([]));
+  expect(await cardText(bare)).toEqual({
+    units: '',
+    points: 'Keine Ressource · Uhrzeit fehlt · Ort fehlt',
+  });
+  // Fourteen days are close, fifteen are not; a past day is over.
+  const on = async (eventDate: string, change = {}) =>
+    (await cardText({ ...bare, eventDate, ...change })).points;
+  expect(await on('2026-12-04')).not.toBe('');
+  expect(await on('2026-12-05')).toBe('');
+  expect(await on('2026-11-19')).toBe('');
+  // Only a booking has to be complete.
+  expect(await on('2026-12-01', { status: 'option' })).toBe('');
+  // An answer without the projection claims nothing about units.
+  expect(await on('2026-12-01', { ...complete, resources: undefined })).toBe(
+    '',
   );
 });
-test('a lapsed hold and an archived unit are marked instead of reading current', async () => {
-  expect(
-    await resourceText(
-      [
-        resourceRow(
-          'fictional-stale',
-          'Fiktives Event mit abgelaufener Vormerkung',
-          projected([
-            projectedUnit({
-              state: 'hold',
-              stale: true,
-              name: 'LAMP9',
-              code: 'LAMP9',
-            }),
-          ]),
+test('a clash, a lapsed hold and an unusable unit are named at any distance', async () => {
+  const far = async (units: ProjectedUnit[], conflict = false, change = {}) =>
+    (
+      await cardText({
+        ...resourceRow(
+          'fictional-far',
+          'Fiktives Event',
+          projected(units, conflict),
         ),
-      ],
-      /Fiktives Event mit abgelaufener Vormerkung/,
-    ),
-  ).toBe('LAMP9 · Einheit 1 · Vormerkung (abgelaufen)');
-  cleanup();
+        ...complete,
+        eventDate: '2027-06-01',
+        ...change,
+      })
+    ).points;
+  expect(await far([projectedUnit({ conflict: true })], true)).toBe(
+    'Ressource doppelt belegt',
+  );
+  expect(await far([projectedUnit({ resourceBlocked: true })])).toBe(
+    'FB9 nicht einsatzbereit',
+  );
   expect(
-    await resourceText(
-      [
-        resourceRow(
-          'fictional-archived',
-          'Fiktives Event auf archivierter Einheit',
-          projected([
-            projectedUnit({ unitEnabled: false, resourceState: 'archived' }),
-          ]),
-        ),
-      ],
-      /Fiktives Event auf archivierter Einheit/,
+    await far([
+      projectedUnit({ unitEnabled: false, resourceState: 'archived' }),
+    ]),
+  ).toBe('FB9 nicht einsatzbereit');
+  expect(
+    await far([projectedUnit({ state: 'hold', stale: true })], false, {
+      status: 'option',
+    }),
+  ).toBe('Vormerkung abgelaufen: FB9');
+  // Nothing is left to do on a day that is not for hire.
+  expect(
+    eventOpenPoints(
+      {
+        ...resourceRow('fictional-off', 'Fiktiv belegt'),
+        status: 'unavailable',
+        resources: projected([projectedUnit({ conflict: true })], true),
+      } as unknown as EventRow,
+      '2026-11-20',
+      '',
+      [{ title: 'Fiktiv' }],
     ),
-  ).toBe('FB9 · Einheit 1 · Gebucht (archiviert)');
+  ).toEqual([]);
 });
-test('an overlap is named only where the answer reports one', async () => {
-  expect(
-    await resourceText(
-      [
-        resourceRow(
-          'fictional-overlap',
-          'Fiktives Event mit Ueberschneidung',
-          projected([projectedUnit({ conflict: true })], true),
-        ),
-      ],
-      /Fiktives Event mit Ueberschneidung/,
+test('overdue tasks speak up on their event only', async () => {
+  const task = (
+    title: string,
+    dueDate: string,
+    eventId = 'fictional-task',
+  ) => ({
+    title,
+    dueDate,
+    eventId,
+  });
+  const row = {
+    ...resourceRow(
+      'fictional-task',
+      'Fiktives Event',
+      projected([projectedUnit()]),
     ),
-  ).toBe('FB9 · Einheit 1 · Gebucht · Überschneidung offen');
-  cleanup();
+    ...complete,
+    eventDate: '2027-06-01',
+  };
+  const others = [
+    task('Heute fällig', '2026-11-20'),
+    task('Anderes Event', '2026-11-01', 'other'),
+  ];
   expect(
-    await resourceText(
-      [
-        resourceRow(
-          'fictional-clear',
-          'Fiktives Event ohne Konflikt',
-          projected([projectedUnit()]),
-        ),
-      ],
-      /Fiktives Event ohne Konflikt/,
-    ),
-  ).toBe('FB9 · Einheit 1 · Gebucht');
+    (await cardText(row, [...others, task('Anzahlung prüfen', '2026-11-19')]))
+      .points,
+  ).toBe('Überfällig: Anzahlung prüfen');
+  expect(
+    (
+      await cardText(row, [
+        task('Eins', '2026-11-18'),
+        task('Zwei', '2026-11-19'),
+      ])
+    ).points,
+  ).toBe('2 Aufgaben überfällig');
 });
 
 // TASKS-01: a task or reminder may link to an event the loaded list does not

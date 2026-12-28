@@ -872,19 +872,6 @@ input[type='checkbox'].switch:disabled {
   :is(#calendar, #events) > .event-view-choice a {
     padding-inline: 0.625rem;
   }
-  .event-row {
-    gap: 0.25rem;
-  }
-  .event-date {
-    align-content: start;
-  }
-  .event-actions {
-    align-self: start;
-    margin-top: 0.5rem;
-  }
-  .event-body {
-    overflow-wrap: anywhere;
-  }
 }
 @media (max-width: 767px) {
   .event-month:has(> :is(h2, h3):not([hidden])) {
@@ -894,19 +881,6 @@ input[type='checkbox'].switch:disabled {
     margin-inline: -0.875rem;
     padding-inline: 0.875rem;
   }
-  .event-summary {
-    grid-template-columns: 4.5rem minmax(0, 1fr);
-    column-gap: 0.75rem;
-  }
-  .event-date {
-    padding-right: 0.5rem;
-  }
-  .event-date-day {
-    font-size: 1.625rem;
-  }
-  .event-date > .event-time {
-    text-wrap: balance;
-  }
 }
 @media (max-width: 360px) {
   .event-month:has(> :is(h2, h3):not([hidden])) {
@@ -915,10 +889,6 @@ input[type='checkbox'].switch:disabled {
   .event-month > :is(h2, h3) {
     margin-inline: -0.625rem;
     padding-inline: 0.625rem;
-  }
-  .event-summary {
-    grid-template-columns: 4.5rem minmax(0, 1fr);
-    column-gap: 0.55rem;
   }
 }
 @media (max-width: 360px) {

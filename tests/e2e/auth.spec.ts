@@ -4637,19 +4637,19 @@ async function signInScenario(
     ).toBeVisible();
     await navigate('Events');
     const events = page.getByRole('region', { name: 'Events' });
-    // BKP014.1: a dated card names its day, its short month and its real time
+    // BKP014.1: a dated card names its day, its weekday and its real time
     // window. These assertions replace the former flat name–date–status string.
     const expectEventCard = async (
       day: string,
-      month: string,
-      time = '18:00–01:00 Uhr',
+      weekday: string,
+      time = '18–01 Uhr',
     ) => {
       const card = events.getByRole('link', {
         name: /Synthetic browser event/,
       });
       await expect(card.locator('.event-date-day')).toHaveText(day);
-      await expect(card.locator('.event-date-label')).toHaveText(month);
-      await expect(card.locator('.event-time')).toHaveText(time);
+      await expect(card.locator('.event-date-label')).toHaveText(weekday);
+      await expect(card.locator('.event-when')).toHaveText(time);
     };
     // UI-BKP-02: edit and duplicate sit behind the card's row menu.
     const editEvent = async () => {
@@ -4806,7 +4806,7 @@ async function signInScenario(
         '<strong>Fictional browser note</strong><script>window.syntheticBad=true</script>',
       );
     await createSave.click();
-    await expectEventCard('16', 'Fr / Okt');
+    await expectEventCard('16', 'Fr');
     await expect(
       events.getByRole('link', {
         name: /Synthetic browser event/,
@@ -4871,24 +4871,21 @@ async function signInScenario(
       const [dayBox, statusBox, typeBox, nameBox, placeBox] = await Promise.all(
         [day, status, type, name, place].map((part) => part.boundingBox()),
       );
-      // The date column sits left of the text block; status, type and name
-      // stack above the place instead of being one glued string.
+      // EVENT-ROW-01: the date sits left of the name; the place and the
+      // occasion of the state stand below it on every width.
       expect(dayBox!.x + dayBox!.width).toBeLessThanOrEqual(nameBox!.x);
-      expect(statusBox!.y).toBeLessThan(typeBox!.y);
-      expect(typeBox!.y).toBeLessThan(nameBox!.y);
+      expect(typeBox!.y).toBeGreaterThanOrEqual(nameBox!.y + nameBox!.height);
+      expect(statusBox!.x).toBeGreaterThanOrEqual(nameBox!.x - 1);
       expect(nameBox!.y + nameBox!.height).toBeLessThanOrEqual(placeBox!.y);
       await expect(name).toHaveText('Synthetic browser event');
       await expect(name).toHaveCSS('white-space', 'normal');
       await expect(status).toHaveText('Anfrage');
       await expect(day).toHaveText('16');
-      await expect(card.locator('.event-date-label')).toHaveText('Fr / Okt');
+      await expect(card.locator('.event-date-label')).toHaveText('Fr');
       await expect(type).toHaveText('Hochzeit');
       await expect(place).toContainText('Synthetic Browser Hall');
-      // BKP014.2: this event holds no unit, and the card says so instead of
-      // leaving the reader with an unanswered question.
-      await expect(card.locator('.event-resources')).toHaveText(
-        'Noch keine Ressource',
-      );
+      // An inquiry without a unit is no news.
+      await expect(card.locator('.event-resources')).toHaveCount(0);
       // No technical resource instruction survives in a row.
       await expect(events.locator('.event-resource-hint')).toHaveCount(0);
       await expect(
@@ -5472,7 +5469,7 @@ async function signInScenario(
     await events.getByLabel('Eventstatus').selectOption('cancelled');
     await events.getByRole('button', { name: 'Event speichern' }).click();
     await ensureStatus('Annulliert');
-    await expectEventCard('16', 'Fr / Okt');
+    await expectEventCard('16', 'Fr');
     // Real DST change: 16.10. is CEST, 16.11. is CET. The browser only edits
     // wall-clock fields; the instant must follow the tenant timezone.
     await editEvent();
@@ -5487,7 +5484,7 @@ async function signInScenario(
     await events.getByLabel('Eventende').fill('2026-11-17T01:00');
     await expect(events.getByLabel(/UTC-Versatz/)).toHaveCount(0);
     await events.getByRole('button', { name: 'Event speichern' }).click();
-    await expectEventCard('16', 'Mo / Nov');
+    await expectEventCard('16', 'Mo');
     await editEvent();
     await expect(events.getByLabel('Eventbeginn')).toHaveValue(
       /^2026-11-16T18:00/,
@@ -5498,7 +5495,7 @@ async function signInScenario(
     await events.getByLabel('Eventbeginn').fill('2026-10-16T18:00');
     await events.getByLabel('Eventende').fill('2026-10-17T01:00');
     await events.getByRole('button', { name: 'Event speichern' }).click();
-    await expectEventCard('16', 'Fr / Okt');
+    await expectEventCard('16', 'Fr');
     await events.getByRole('button', { name: 'Event anlegen' }).click();
     await events.getByText('Weitere Angaben', { exact: true }).click();
     await events
@@ -5567,17 +5564,12 @@ async function signInScenario(
       .locator('li.event-card')
       .filter({ hasText: 'Fictional resource booking' });
     await expect(resourceRow.locator('.event-date-day')).toHaveText('16');
-    await expect(resourceRow.locator('.event-date-label')).toHaveText(
-      'Mi / Okt',
-    );
-    await expect(resourceRow.locator('.event-time')).toHaveText(
-      '18:00–20:00 Uhr',
-    );
+    await expect(resourceRow.locator('.event-date-label')).toHaveText('Mi');
+    await expect(resourceRow.locator('.event-when')).toHaveText('18–20 Uhr');
     // BKP014.2: the same card names the stored assignment without leaving the
-    // list, in the wording of the assignment view — both the box and the
-    // package unit that this scenario assigned.
+    // list: both the box and the package unit that this scenario assigned.
     await expect(resourceRow.locator('.event-resources')).toHaveText(
-      'FB2 · Einheit 1 · Gebucht, Glamour-Paket · Einheit 1 · Gebucht',
+      'FB2, Glamour-Paket',
     );
     await record
       .getByRole('button', { name: 'Ressourcen', exact: true })
@@ -5801,7 +5793,7 @@ async function signInScenario(
       .evaluate((el) => (el as HTMLInputElement).focus());
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/statuses=[^&]*cancelled/);
-    await expectEventCard('16', 'Fr / Okt');
+    await expectEventCard('16', 'Fr');
     // The column is the desktop frame, the compact access with its sheet the
     // narrow one; both read the same applied filter, and neither overflows.
     for (const width of [1280, 1024, 768, 390, 320]) {
@@ -5969,7 +5961,7 @@ async function signInScenario(
         await expect(darkSheet).toHaveCount(0);
         await expect(filterAccess).toBeFocused();
         expect(page.url()).toBe(darkDraftUrl);
-        await expectEventCard('16', 'Fr / Okt');
+        await expectEventCard('16', 'Fr');
       }
     }
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -6003,7 +5995,7 @@ async function signInScenario(
     await expect(filterAccess).toBeFocused();
     expect(page.url()).toBe(appliedBeforeDraft);
     // The results never listened to the draft.
-    await expectEventCard('16', 'Fr / Okt');
+    await expectEventCard('16', 'Fr');
     // Reopening starts from the applied filter, not from the abandoned draft.
     await filterAccess.click();
     await expect(draftSheet.getByLabel('Events suchen')).toHaveValue('browser');
@@ -6040,7 +6032,7 @@ async function signInScenario(
     // A single back returns to exactly the URL applied before the draft.
     await page.goBack();
     await expect(page).toHaveURL(appliedBeforeDraft);
-    await expectEventCard('16', 'Fr / Okt');
+    await expectEventCard('16', 'Fr');
     await expect(events).toHaveAttribute('aria-busy', 'false');
     expect(
       await page.evaluate(
@@ -6103,7 +6095,7 @@ async function signInScenario(
     await expect(page).toHaveURL(/statuses=[^&]*cancelled/);
     await page.goBack();
     await page.goBack();
-    await expectEventCard('16', 'Fr / Okt');
+    await expectEventCard('16', 'Fr');
     await page.reload();
     await expect(events.getByLabel('Filter von')).toHaveValue('2026-10-16');
     await expect(
@@ -7051,7 +7043,7 @@ async function signInScenario(
       "INSERT INTO contacts(tenant_id,id,kind,name,contact_person,street,postal_code,city,country,email,phone,mobile,phone_key,mobile_key,state) VALUES ($1::uuid,$2::uuid,'private','Fictional later contact','','','','','DE','fictional.later@example.invalid','','','','','active')",
       [config.tenantId, laterContact],
     );
-    // The option itself is a normal event row; its origin is a quiet label.
+    // The option itself is a normal event row; its origin stands in the record.
     await navigate('Events');
     await page.goto(origin + '/?q=Fictional%20Website%20Browser#events');
     const eventList = page.getByRole('region', {
@@ -7062,9 +7054,6 @@ async function signInScenario(
       name: /Fictional Website Browser/,
     });
     await expect(websiteOptionLink).toBeVisible();
-    const originLabel = eventList.locator('.event-source-quiet');
-    await expect(originLabel).toHaveCount(1);
-    await expect(originLabel).toHaveText('Website');
     // No exceptions queue survives under Events.
     await expect(eventList.getByText('Website-Eingänge')).toHaveCount(0);
     if (mode === 'password') {
