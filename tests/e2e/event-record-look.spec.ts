@@ -1221,3 +1221,48 @@ test('the installed app shows a PDF with a way back', async ({ page }) => {
   await expect(view).toHaveCount(0);
   expect(page.url()).not.toContain('/pdf');
 });
+
+// UNDO-01: a slip on the phone is one press away from where it was.
+test('a status change on the phone can be taken back', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openRecord(page);
+  const path = `/api/v1/events/${id}`,
+    detail = (await page.evaluate(
+      async (url) => (await fetch(url)).json(),
+      path,
+    )) as { event: { status: string; version: number } };
+  detail.event.status = 'inquiry';
+  const saved: string[] = [];
+  await page.route('**' + path, (route) => {
+    if (route.request().method() !== 'PUT')
+      return route.fulfill({ json: detail });
+    const body = route.request().postDataJSON() as { status: string };
+    expect(route.request().postDataJSON()).toMatchObject({
+      version: detail.event.version,
+    });
+    saved.push(body.status);
+    detail.event = {
+      ...detail.event,
+      ...body,
+      version: detail.event.version + 1,
+    };
+    return route.fulfill({ json: detail.event });
+  });
+  await page.reload();
+  await page.locator('.event-status-toggle').first().click();
+  await page.locator('[data-status-choice="option"]').click();
+  const undo = page.getByRole('button', { name: 'Rückgängig' });
+  await expect(undo).toBeEnabled();
+  const box = (await undo.boundingBox())!,
+    areas = (await page.locator('.record-navigation').boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(box.y + box.height).toBeLessThanOrEqual(areas.y);
+  expect(
+    (await new AxeBuilder({ page }).include('.event-record').analyze())
+      .violations,
+  ).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath('undo-390.png') });
+  await undo.click();
+  await expect.poll(() => saved).toEqual(['option', 'inquiry']);
+  await expect(undo).toHaveCount(0);
+});

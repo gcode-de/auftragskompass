@@ -67,6 +67,14 @@ function appliedFilterValues(search: string): FilterValues {
     values[key] = source.get(key) ?? '';
   return values;
 }
+export type RemovedEvent = {
+  id: string;
+  name: string;
+  status: string;
+  eventDate: string | null;
+  version: number;
+  deletedAt: string;
+};
 export type EventRow = {
   id: string;
   version: number;
@@ -241,16 +249,12 @@ export function EventPanel({
   // taken from the applied URL on open and thrown away on close.
   const [filterDraft, setFilterDraft] = useState<FilterValues | null>(null);
   const [rows, setRows] = useState<EventRow[]>([]),
-    [removedRows, setRemovedRows] = useState<
-      {
-        id: string;
-        name: string;
-        status: string;
-        eventDate: string | null;
-        version: number;
-        deletedAt: string;
-      }[]
-    >([]),
+    [removedRows, setRemovedRows] = useState<RemovedEvent[]>([]),
+    // UNDO-01: the event removed last, offered beside its own message.
+    [removedLast, setRemovedLast] = useState<{
+      row: RemovedEvent;
+      message: string;
+    } | null>(null),
     [viewingRemoved, setViewingRemoved] = useState(false),
     [removedBusy, setRemovedBusy] = useState(false),
     // BKP007.2: the two filter counters are the server's tenant-wide aggregate of
@@ -1960,7 +1964,19 @@ export function EventPanel({
               )}
             </details>
           )}
-          <Snackbar message={showingDetail ? '' : message} />
+          <Snackbar
+            message={showingDetail ? '' : message}
+            action={
+              // Not „Rückgängig“: released resources stay released.
+              removedLast?.message === message
+                ? {
+                    label: 'Wiederherstellen',
+                    disabled: removedBusy,
+                    onClick: () => void restoreRemoved(removedLast.row),
+                  }
+                : null
+            }
+          />
           {reloadWarning && (
             <div className="reload-warning">
               <p role="alert">
@@ -2447,6 +2463,7 @@ export function EventPanel({
                             }}
                             onRemoved={(
                               removalMessage = 'Event entfernt. Finale Dokumente und Historie bleiben erhalten.',
+                              removed,
                             ) => {
                               recordDirty.current = false;
                               detailIdRef.current = null;
@@ -2454,6 +2471,11 @@ export function EventPanel({
                               setDetailId(null);
                               window.history.replaceState(null, '', '#events');
                               setMessage(removalMessage);
+                              setRemovedLast(
+                                removed
+                                  ? { row: removed, message: removalMessage }
+                                  : null,
+                              );
                               void Promise.all([
                                 refresh()
                                   .then(() => true)

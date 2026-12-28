@@ -28,7 +28,8 @@ import type { ContactHit } from './ContactPicker.js';
 import { useAutoRefresh } from './auto-refresh.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
 import { useEffect, useRef, useState } from 'react';
-import type { EventRow } from './EventPanel.js';
+import { activeState } from './status-names.js';
+import type { EventRow, RemovedEvent } from './EventPanel.js';
 import type { EventState } from './EventStatesPanel.js';
 import type { OpenPoint } from './event-next-action.js';
 import { EventAttention } from './EventAttention.js';
@@ -72,6 +73,8 @@ const areas: { value: Area; label: string; icon: string }[] = [
     icon: 'M3 7.5h9v9H3zM12 10.5h3.75l2.25 2.25v3.75H12M7.5 18.4a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8Zm9 0a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8Z',
   },
 ];
+// UNDO-01: changes between these move no reservation.
+const reversibleStatuses = new Set(['inquiry', 'option']);
 const correctableStatusConflicts = new Set([
   'import_review_required',
   'reservations_need_review',
@@ -161,7 +164,7 @@ export function EventDetails({
   onChanged: (message?: string) => Promise<void>;
   onDuplicate?: (event: EventRow) => void;
   onClose: () => void;
-  onRemoved?: (message?: string) => void;
+  onRemoved?: (message?: string, removed?: RemovedEvent) => void;
   types?: VenueChoice[];
   packages?: VenueChoice[];
   locations?: VenueChoice[];
@@ -343,6 +346,10 @@ export function EventDetails({
   // DESIGN-86 (UX-Review Nr. 38): the status segment saves on the click;
   // only consequential changes confirm first, and cancelling keeps the old
   // status. The saved state shows at the field (DESIGN-41 pattern).
+  const [statusUndo, setStatusUndo] = useState<{
+    status: string;
+    stateId: string | null;
+  } | null>(null);
   const [statusSaveState, setStatusSaveState] = useState<
     'saving' | 'saved' | 'error' | undefined
   >();
@@ -850,28 +857,44 @@ export function EventDetails({
   }) {
     if (!data || busy || loading) return;
     const current = data.event.status;
-    if (choice.code === current) return;
+    if (
+      choice.code === current &&
+      (!choice.stateId ||
+        choice.stateId === activeState(states, current, data.event.stateId)?.id)
+    )
+      return;
     setStatusSaveState(undefined);
     setStatusResourceCorrection(false);
     if (
-      choice.code === 'booked' ||
-      choice.code === 'cancelled' ||
-      current === 'booked' ||
-      current === 'cancelled'
+      choice.code !== current &&
+      (choice.code === 'booked' ||
+        choice.code === 'cancelled' ||
+        current === 'booked' ||
+        current === 'cancelled')
     ) {
       setStatusConfirm(choice);
       setCancelReasonDraft(data.event.cancellationReasonId ?? '');
       return;
     }
-    void saveStatus({ status: choice.code, stateId: choice.stateId });
+    void saveStatus({
+      status: choice.code,
+      stateId: choice.stateId,
+      // Another name for the same status keeps what belongs to that status.
+      ...(choice.code === 'cancelled' && data.event.cancellationReasonId
+        ? { cancellationReasonId: data.event.cancellationReasonId }
+        : {}),
+    });
   }
   // DESIGN-86 (UX-Review Nr. 38): the status saves like every other field –
   // the menu choices hand their choice straight to this versioned save.
-  async function saveStatus(choice: {
-    status: string;
-    stateId?: string | undefined;
-    cancellationReasonId?: string;
-  }) {
+  async function saveStatus(
+    choice: {
+      status: string;
+      stateId?: string | null | undefined;
+      cancellationReasonId?: string;
+    },
+    undoable = true,
+  ) {
     if (
       saving.current ||
       statusUncertainRef.current ||
@@ -888,6 +911,8 @@ export function EventDetails({
     legacyChanged();
     setBusy(true);
     setMessage('');
+    setStatusUndo(null);
+    const before = data!.event;
     try {
       // STATUS-01: a chosen tenant status names its base status too.
       const chosen = choice.stateId
@@ -905,7 +930,11 @@ export function EventDetails({
           ...eventInput(data!.event),
           version: data!.event.version,
           status,
-          ...(chosen ? { stateId: chosen.id } : {}),
+          ...(chosen
+            ? { stateId: chosen.id }
+            : choice.stateId === null
+              ? { stateId: null }
+              : {}),
           ...(status === 'cancelled'
             ? { cancellationReasonId: reason || null }
             : {}),
@@ -957,6 +986,19 @@ export function EventDetails({
       // never mistaken for a failed save.
       setStatusSaveState('saved');
       setMessage('Status gespeichert.');
+      // UNDO-01: booking and cancelling move reservations, which a second
+      // change would not bring back; they ask beforehand instead. A closed
+      // task would stay closed as well.
+      if (
+        undoable &&
+        reversibleStatuses.has(before.status) &&
+        reversibleStatuses.has(status) &&
+        statusTask.current?.status !== status
+      )
+        setStatusUndo({
+          status: before.status,
+          stateId: before.stateId ?? null,
+        });
       if (statusTask.current?.status === status) {
         void completeTaskAction(statusTask.current.taskId, csrfToken);
         statusTask.current = null;
@@ -1032,7 +1074,14 @@ export function EventDetails({
         );
         return;
       }
-      onRemoved?.();
+      onRemoved?.(undefined, {
+        id,
+        name: data.event.name,
+        status: data.event.status,
+        eventDate: data.event.eventDate,
+        version: result.version,
+        deletedAt: result.deletedAt,
+      });
     } catch {
       onRemoved?.(
         'Verbindung unklar. Bitte den Eintrag in aktiver und entfernter Eventliste abgleichen.',
@@ -1165,7 +1214,18 @@ export function EventDetails({
           }}
         />
       </div>
-      <Snackbar message={message} />
+      <Snackbar
+        message={message}
+        action={
+          statusUndo && message === 'Status gespeichert.'
+            ? {
+                label: 'Rückgängig',
+                disabled: busy || loading,
+                onClick: () => void saveStatus(statusUndo, false),
+              }
+            : null
+        }
+      />
       {statusUncertain && (
         <button type="button" onClick={() => void reconcileStatus()}>
           Serverstand prüfen und Eingaben verwerfen

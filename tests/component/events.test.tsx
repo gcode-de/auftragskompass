@@ -4042,6 +4042,61 @@ test('a delayed PUT confirmation cannot replace a newer event from the list', as
   expect(screen.queryByRole('link', { name: /Synthetic older/ })).toBeNull();
 });
 
+// UNDO-01: the message of a removal leads straight back to the event.
+test('a removed event comes back from its own message', async () => {
+  window.history.replaceState(null, '', '/#event-synthetic');
+  const base = mocker(),
+    restores: unknown[] = [];
+  let removed = false;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, options?: RequestInit) => {
+      if (options?.method === 'DELETE') {
+        removed = true;
+        return Response.json({
+          id: row.id,
+          version: 2,
+          deletedAt: '2032-01-01T00:00:00Z',
+        });
+      }
+      if (url === '/api/v1/events/synthetic/restore') {
+        restores.push(JSON.parse(String(options!.body)));
+        removed = false;
+        return Response.json({ ...row, version: 3 });
+      }
+      if (url === '/api/v1/events/removed') return Response.json([]);
+      if (url === '/api/v1/events/synthetic')
+        return Response.json({
+          event: row,
+          contacts: [],
+          location: null,
+          eventType: null,
+          package: null,
+          activities: [],
+        });
+      if (url.endsWith('/availability')) return Response.json([]);
+      return base(url, options);
+    }),
+  );
+  render(<EventPanel csrfToken="csrf" />);
+  await screen.findByRole('heading', { name: 'Synthetic event' });
+  await openRecordMenu();
+  fireEvent.click(screen.getByRole('button', { name: 'Event löschen' }));
+  fireEvent.click(
+    within(
+      await screen.findByRole('dialog', { name: 'Event löschen' }),
+    ).getByRole('button', { name: 'Event löschen' }),
+  );
+  await screen.findByText(/^Event entfernt\. Finale Dokumente/);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Wiederherstellen' }),
+  );
+  await screen.findByText(/^Event wiederhergestellt\./);
+  expect(restores).toEqual([{ version: 2 }]);
+  expect(removed).toBe(false);
+  expect(screen.queryByRole('button', { name: 'Wiederherstellen' })).toBeNull();
+});
+
 test('removed events can be restored without silently restoring old bookings', async () => {
   let activeRows: Record<string, unknown>[] = [];
   let removedRows = [

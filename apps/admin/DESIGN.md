@@ -234,6 +234,8 @@ Ein eigener Anwendungskopf mit Marken-Hero existiert nicht mehr; die Seitenleist
 
 **Kopf der Eventakte am Handy (RECORD-MOBILE-01)** Unter 64 rem stehen Datum, Uhrzeit und Status in einer Zeile über dem Namen, das Aktionsmenü rechts daneben. Darunter folgen in jedem Bereich drei gleich große Knöpfe: „Anrufen“ (Hauptkontakt, Mobilnummer zuerst; ohne Nummer der nächste Kontakt), „Navigation“ und „Mail“. „Mail“ öffnet den eigenen Maileditor, damit die Nachricht im Mailverlauf steht. Fehlt eine Angabe, fehlt der Knopf. In der Kontaktkarte stehen Nummern und Adresse als ruhige Zeilen.
 
+**Rückgängig (UNDO-01)** Wer etwas löscht, archiviert oder umstellt, liest das Ergebnis unten in der Snackbar. „Rückgängig“ steht nur daneben, wenn der Server den Schritt vollständig zurücknimmt: Mail abhaken, zuordnen oder in den Papierkorb legen, Angebot zurückziehen, Produkt archivieren, Ablauf umstellen, Status zwischen Anfrage und Option wechseln. Ein gelöschtes Event bietet „Wiederherstellen“, weil freigegebene Ressourcen frei bleiben. Buchen und Absagen bewegen Reservierungen und fragen deshalb vorher. Endgültiges Löschen fragt ebenfalls vorher und verspricht nichts. In den Einstellungen und bei den Erinnerungen bleiben Fehler stehen, bis die nächste Aktion beginnt.
+
 **Installierte App (APP-INSTALL-01)** `manifest.json` und eigene Symbole machen die Oberfläche installierbar. Es gibt bewusst keinen Service Worker: Die App braucht eine Verbindung und zeigt nie einen alten Stand aus einem Zwischenspeicher. Auf Apple-Geräten öffnet die installierte App Dateien der eigenen API in einer Ansicht mit „Schließen“ und „Teilen oder sichern“, weil ein PDF sonst die ganze App ersetzt. Seiten zeichnet `pdfjs-dist`, erst beim Öffnen geladen. Kommt die App nach mindestens fünf Minuten wieder in den Vordergrund, prüft sie auf eine neue Version und bietet „Neu laden“ an.
 
 **Telefonnummern antippen (PHONE-TAP-01)** Jede Nummer bleibt ein `tel:`-Link. Unter „Funktionen“ wählt jedes Gerät für sich „Anrufen“ (Vorgabe) oder „Nummer kopieren“. Beim Kopieren bestätigt eine Meldung die Nummer; verweigert der Browser die Zwischenablage, nennt die Meldung die Nummer zum Abschreiben. Die Knöpfe heißen dann „Nummer kopieren“, im Kopf der Eventakte kurz „Nummer“.
@@ -885,8 +887,8 @@ sagt – als archiviert markiert, über die Oberfläche nicht wiederherstellbar,
 für die Bibliothek danach nicht mehr downloadbar; bestehende
 Eventzuordnungen bleiben bestehen, neue sind nicht möglich. Irreversible
 Aktionen (Datei-Archiv, Produkt-Löschung) bieten kein „Rückgängig“ an;
-Rückgängig gibt es nur bei tatsächlich reversiblen Aktionen (Aufgabentermin
-und -status, Reminder-Entscheidung) – beidseitige Tests fixen die Regel.
+Rückgängig gibt es nur bei tatsächlich reversiblen Aktionen (Liste unter
+UNDO-01) – beidseitige Tests fixen die Regel.
 
 ## Bookitup-Angleichung (UI-BKP, 25.11.2026)
 

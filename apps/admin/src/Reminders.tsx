@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { useAutoRefresh } from './auto-refresh.js';
+import { Snackbar } from './Snackbar.js';
 import { StatusLine } from './StatusLine.js';
 
 // ER-01..ER-03: due reminders above the event list. Each one leads to its
@@ -34,6 +35,7 @@ export function DueReminders({ csrfToken }: { csrfToken: string }) {
   const [rows, setRows] = useState<Reminder[]>([]),
     [last, setLast] = useState<Decision | null>(null),
     [busy, setBusy] = useState(false),
+    [failed, setFailed] = useState(false),
     [message, setMessage] = useState('');
   async function load() {
     try {
@@ -54,6 +56,8 @@ export function DueReminders({ csrfToken }: { csrfToken: string }) {
   async function decide(reminder: Reminder, state: 'open' | Decision['state']) {
     setBusy(true);
     setMessage('');
+    setLast(null);
+    setFailed(false);
     try {
       const reply = await fetch(
         `/api/v1/reminders/${reminder.kind}/${reminder.subjectId}`,
@@ -77,13 +81,13 @@ export function DueReminders({ csrfToken }: { csrfToken: string }) {
       );
       await load();
     } catch {
-      setMessage('Speichern fehlgeschlagen. Bitte erneut versuchen.');
+      setFailed(true);
     } finally {
       setBusy(false);
     }
   }
 
-  if (!rows.length && !message) return null;
+  if (!rows.length && !message && !failed) return null;
   return (
     <section className="due-reminders" aria-labelledby={id}>
       <h2 id={id}>
@@ -126,22 +130,22 @@ export function DueReminders({ csrfToken }: { csrfToken: string }) {
           ))}
         </ul>
       )}
-      <p role="status" className="due-reminders-status">
-        {message}
-        {last && (
-          <>
-            {' '}
-            <button
-              type="button"
-              className="tertiary-action"
-              disabled={busy}
-              onClick={() => void decide(last.reminder, 'open')}
-            >
-              Rückgängig
-            </button>
-          </>
-        )}
-      </p>
+      {failed && (
+        <StatusLine
+          message="Speichern fehlgeschlagen. Bitte erneut versuchen."
+          error
+        />
+      )}
+      <Snackbar
+        message={message}
+        action={
+          last && {
+            label: 'Rückgängig',
+            disabled: busy,
+            onClick: () => void decide(last.reminder, 'open'),
+          }
+        }
+      />
     </section>
   );
 }

@@ -443,6 +443,16 @@ test('duplicate, activate, archive and restore act from the list', async () => {
     await screen.findByRole('button', { name: 'Aktivieren: Hochzeit' }),
   );
   expect(await screen.findByText('„Hochzeit“ aktiviert.')).toBeTruthy();
+  // UNDO-01: the message leads back to the state before, once.
+  fireEvent.click(await screen.findByRole('button', { name: 'Rückgängig' }));
+  expect(
+    await screen.findByText('„Hochzeit“ ist wieder inaktiv.'),
+  ).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Rückgängig' })).toBeNull();
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Aktivieren: Hochzeit' }),
+  );
+  await screen.findByText('„Hochzeit“ aktiviert.');
   fireEvent.click(
     await screen.findByRole('button', { name: 'Deaktivieren: Hochzeit' }),
   );
@@ -471,6 +481,8 @@ test('duplicate, activate, archive and restore act from the list', async () => {
       .filter((call) => call.method === 'PUT')
       .map((call) => [call.url, call.body!.state]),
   ).toEqual([
+    ['/api/v1/workflows/flow-wedding', 'active'],
+    ['/api/v1/workflows/flow-wedding', 'inactive'],
     ['/api/v1/workflows/flow-wedding', 'active'],
     ['/api/v1/workflows/flow-wedding', 'inactive'],
     ['/api/v1/workflows/flow-wedding-copy', 'archived'],

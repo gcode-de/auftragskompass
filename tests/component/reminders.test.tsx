@@ -78,15 +78,12 @@ test('lists due reminders with their event, closes one and can undo it', async (
       headers: expect.objectContaining({ 'x-csrf-token': 'csrf' }),
     }),
   );
-  expect(screen.getByRole('status').textContent).toContain(
-    'Als erledigt markiert.',
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Rückgängig' }));
+  // The note opens one render after the change it reports.
+  await screen.findByText('Als erledigt markiert.');
+  fireEvent.click(await screen.findByRole('button', { name: 'Rückgängig' }));
   await screen.findByRole('region', { name: '2 fällige Erinnerungen' });
   expect(fetcher).toHaveBeenLastCalledWith('/api/v1/reminders');
-  expect(screen.getByRole('status').textContent).toBe(
-    'Erinnerung wieder geöffnet.',
-  );
+  await screen.findByText('Erinnerung wieder geöffnet.');
   expect(screen.queryByRole('button', { name: 'Rückgängig' })).toBeNull();
 });
 
@@ -108,11 +105,10 @@ test('dismissing names its result, a failed save keeps the reminder', async () =
     name: 'Verwerfen: Fictional fair',
   });
   fireEvent.click(button);
-  expect(
-    await screen.findByText(
-      'Speichern fehlgeschlagen. Bitte erneut versuchen.',
-    ),
-  ).toBeTruthy();
+  // A failure stays in place instead of leaving with the note.
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Speichern fehlgeschlagen. Bitte erneut versuchen.',
+  );
   expect(
     screen.getByRole('button', { name: 'Verwerfen: Fictional fair' }),
   ).toBeTruthy();

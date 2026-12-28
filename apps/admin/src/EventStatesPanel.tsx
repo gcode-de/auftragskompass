@@ -7,6 +7,7 @@ import {
   useSetStatusNames,
   type EventState,
 } from './status-names.js';
+import { Snackbar } from './Snackbar.js';
 import { StatusLine } from './StatusLine.js';
 
 export { activeState, baseStatuses, stateLabel, type EventState };
@@ -46,6 +47,7 @@ export function EventStatesPanel({ csrfToken }: { csrfToken: string }) {
     [removing, setRemoving] = useState<EventState | null>(null),
     [replacement, setReplacement] = useState(''),
     [message, setMessage] = useState(''),
+    [notice, setNotice] = useState(''),
     [busy, setBusy] = useState(false),
     [loadFailed, setLoadFailed] = useState(false);
   const baseline: Draft = editing ?? empty;
@@ -80,6 +82,7 @@ export function EventStatesPanel({ csrfToken }: { csrfToken: string }) {
     saving.current = true;
     setBusy(true);
     setMessage('');
+    setNotice('');
     try {
       const response = await fetch(url, {
         method,
@@ -127,7 +130,7 @@ export function EventStatesPanel({ csrfToken }: { csrfToken: string }) {
     setEditing(null);
     setDraft(empty);
     if (editor.current) editor.current.open = false;
-    setMessage('Gespeichert.');
+    setNotice('Gespeichert.');
   }
   async function remove(state: EventState) {
     const query =
@@ -136,7 +139,7 @@ export function EventStatesPanel({ csrfToken }: { csrfToken: string }) {
       (replacement ? '&replacementId=' + replacement : '');
     if (await send('/api/v1/event-states/' + state.id + query, 'DELETE')) {
       setRemoving(null);
-      setMessage('„' + state.name + '“ gelöscht.');
+      setNotice('„' + state.name + '“ gelöscht.');
     }
   }
   return (
@@ -148,6 +151,7 @@ export function EventStatesPanel({ csrfToken }: { csrfToken: string }) {
       </p>
       {loadFailed && <p role="alert">Status konnten nicht geladen werden.</p>}
       <StatusLine message={message} />
+      <Snackbar message={notice} />
       {baseStatuses.map(([code, label]) => {
         const group = rows.filter((row) => row.baseStatus === code);
         return (

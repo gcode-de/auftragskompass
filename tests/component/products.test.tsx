@@ -996,6 +996,12 @@ test('archiving sends the versioned PUT, updates only that row and keeps its tri
       name: 'Produkt duplizieren: Synthetic product',
     }),
   ).toBeNull();
+  // UNDO-01: the message leads back with the version just stored.
+  fireEvent.click(screen.getByRole('button', { name: 'Rückgängig' }));
+  expect(await screen.findByText('Produkt wiederhergestellt.')).toBeTruthy();
+  expect(writes[1]!.body).toMatchObject({ state: 'active', version: 2 });
+  expect(screen.getByText(summaryText(rowText))).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Rückgängig' })).toBeNull();
 });
 
 test('a version conflict while archiving explains it and keeps the row and its actions visible', async () => {
