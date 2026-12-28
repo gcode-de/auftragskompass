@@ -701,7 +701,7 @@ test('settings navigation sits beside content on desktop and above it on mobile'
 }) => {
   await page.goto('/');
   await page.evaluate(() => {
-    document.body.innerHTML = `<main class="workspace"><section id="settings"><nav class="settings-navigation" aria-label="Einstellungen"><div class="settings-navigation-links"><a href="#settings">Stammdaten</a><a href="#settings-products">Produkte</a></div><label class="settings-navigation-select">Einstellungsbereich<select aria-label="Einstellungsbereich"><option>Stammdaten</option></select></label></nav><div><section><h2>Fiktiver Inhalt</h2></section></div></section></main>`;
+    document.body.innerHTML = `<main class="workspace"><section id="settings"><nav class="settings-navigation" aria-label="Einstellungen"><div class="settings-navigation-links"><a href="#settings">Stammdaten</a><a href="#settings-products">Produkte</a></div><div class="settings-navigation-tools" data-overview="false"><a class="settings-back" href="#settings-overview">Alle Einstellungen</a></div></nav><div><section><h2>Fiktiver Inhalt</h2></section></div></section></main>`;
   });
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 800 });

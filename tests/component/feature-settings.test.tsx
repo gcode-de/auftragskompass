@@ -118,14 +118,6 @@ test('DESIGN-89: switched-off website inquiries leave navigation and search', as
       within(nav).queryByRole('link', { name: 'Kontaktformulare' }),
     ).toBeNull(),
   );
-  const select = within(nav).getByRole('combobox', {
-    name: 'Einstellungsbereich',
-  }) as HTMLSelectElement;
-  expect(
-    Array.from(select.options).some(
-      (option) => option.value === '#settings-inquiry',
-    ),
-  ).toBe(false);
   // The search no longer offers it either: only the inquiry area matched it.
   fireEvent.click(screen.getByRole('button', { name: 'Einstellungen suchen' }));
   const dialog = screen.getByRole('dialog', { name: 'Einstellungen suchen' });

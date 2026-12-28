@@ -1266,3 +1266,56 @@ test('a status change on the phone can be taken back', async ({ page }) => {
   await expect.poll(() => saved).toEqual(['option', 'inquiry']);
   await expect(undo).toHaveCount(0);
 });
+
+// SET-LIST-01: every settings area is one press away on the phone.
+test('the settings start with a list of all areas on the phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openRecord(page);
+  await page.getByRole('button', { name: 'Menü öffnen' }).click();
+  await page
+    .getByRole('dialog', { name: 'Menü' })
+    .getByRole('link', { name: 'Einstellungen' })
+    .click();
+  const list = page.locator('.settings-overview');
+  await expect(list.getByRole('link')).toHaveCount(19);
+  for (const link of await list.getByRole('link').all())
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  expect(
+    (await new AxeBuilder({ page }).include('#settings').analyze()).violations,
+  ).toEqual([]);
+  await page.screenshot({
+    path: test.info().outputPath('settings-list-390.png'),
+    fullPage: true,
+  });
+  // A page opened from far down the list starts at its top.
+  await list.getByRole('link', { name: /^Datenexport/ }).click();
+  const back = page.getByRole('link', { name: 'Alle Einstellungen' });
+  const bar = (await page.locator('.workspace-toolbar').boundingBox())!;
+  await expect
+    .poll(async () => (await back.boundingBox())!.y)
+    .toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+  await expect(
+    page.getByRole('heading', { name: 'Daten exportieren' }),
+  ).toBeInViewport();
+  await page.screenshot({
+    path: test.info().outputPath('settings-page-390.png'),
+  });
+  await back.click();
+  await expect(list).toBeVisible();
+  // Turned to a wide screen, the areas stand beside a page again.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page).toHaveURL(/#settings$/);
+  await expect(list).toHaveCount(0);
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Einstellungen', exact: true })
+      .getByRole('link', { name: 'Stammdaten' }),
+  ).toHaveAttribute('aria-current', 'page');
+});

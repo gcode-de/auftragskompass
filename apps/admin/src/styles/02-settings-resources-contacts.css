@@ -159,22 +159,6 @@ button:focus-visible {
   .settings-navigation-links {
     display: none;
   }
-  .settings-navigation-select {
-    display: grid;
-    gap: 0.35rem;
-    padding: 0;
-  }
-  .settings-navigation-select select {
-    width: 100%;
-    min-width: 0;
-    min-height: 44px;
-    padding: 0.55rem 0.65rem;
-    color: var(--ink);
-    font: inherit;
-    background: var(--field-surface);
-    border: 1px solid var(--field-border);
-    border-radius: 0.4rem;
-  }
   .login-card {
     margin-top: 2rem;
   }

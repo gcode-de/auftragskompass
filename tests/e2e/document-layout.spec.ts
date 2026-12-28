@@ -230,10 +230,8 @@ test('document layout setup, preview, conflict recovery, and persistence work in
       name: 'Einstellungen',
       exact: true,
     });
-    const settingsSelect = settingsNavigation.locator(
-      'select[aria-label="Einstellungsbereich"]',
-    );
-    await expect(settingsSelect).toBeHidden();
+    const settingsBack = settingsNavigation.locator('.settings-back');
+    await expect(settingsBack).toBeHidden();
     await settingsNavigation
       .getByRole('link', { name: 'Dokument-Layout', exact: true })
       .click();
@@ -587,20 +585,7 @@ test('document layout setup, preview, conflict recovery, and persistence work in
           await page.evaluate(() => window.scrollTo(0, 0));
         }
         if (width <= 900) {
-          await expect(settingsSelect).toBeVisible();
-          await expect(
-            settingsNavigation.getByRole('combobox', {
-              name: 'Einstellungsbereich',
-              exact: true,
-            }),
-          ).toBeVisible();
-          await expect(settingsSelect).toHaveValue('#settings-document-layout');
-          // UI-PARITY-01: the areas in Bookitup's groups, since UI-BKP-09
-          // the file library under Dokumente, since TASKS-02 the workflows,
-          // since MAIL-SET-01 one mail page instead of three, since
-          // DESIGN-89 the module switches as their own area and since C029.1
-          // the availability area under Integrationen.
-          await expect(settingsSelect.locator('option')).toHaveCount(19);
+          await expect(settingsBack).toBeVisible();
           await expect(
             settingsNavigation.getByRole('link', {
               name: 'Dokument-Layout',
@@ -608,7 +593,7 @@ test('document layout setup, preview, conflict recovery, and persistence work in
             }),
           ).toHaveCount(0);
           if (width === 320) {
-            const selectBox = await settingsSelect.boundingBox();
+            const backBox = await settingsBack.boundingBox();
             const navBox = await settingsNavigation.boundingBox();
             const headingBox = await layout
               .getByRole('heading', { name: 'Dokumentlayout', exact: true })
@@ -616,14 +601,14 @@ test('document layout setup, preview, conflict recovery, and persistence work in
             const senderBox = await layout
               .getByLabel('Absendername')
               .boundingBox();
-            expect(selectBox).not.toBeNull();
+            expect(backBox).not.toBeNull();
             expect(navBox).not.toBeNull();
             expect(headingBox).not.toBeNull();
             expect(senderBox).not.toBeNull();
-            expect(selectBox!.height).toBeGreaterThanOrEqual(44);
+            expect(backBox!.height).toBeGreaterThanOrEqual(44);
             expect(navBox!.height).toBeLessThan(110);
             expect(headingBox!.y).toBeLessThan(350);
-            expect(selectBox!.y + selectBox!.height).toBeLessThanOrEqual(844);
+            expect(backBox!.y + backBox!.height).toBeLessThanOrEqual(844);
             expect(senderBox!.y + senderBox!.height).toBeLessThanOrEqual(844);
             await testInfo.attach(`settings-navigation-${theme}-320-geometry`, {
               body: JSON.stringify(
@@ -631,7 +616,7 @@ test('document layout setup, preview, conflict recovery, and persistence work in
                   width,
                   theme,
                   navigationHeight: navBox!.height,
-                  selectHeight: selectBox!.height,
+                  backHeight: backBox!.height,
                   headingY: headingBox!.y,
                   senderFieldBottom: senderBox!.y + senderBox!.height,
                 },
@@ -642,7 +627,7 @@ test('document layout setup, preview, conflict recovery, and persistence work in
             });
           }
         } else {
-          await expect(settingsSelect).toBeHidden();
+          await expect(settingsBack).toBeHidden();
           await expect(
             settingsNavigation.getByRole('link', {
               name: 'Dokument-Layout',
@@ -704,15 +689,15 @@ test('document layout setup, preview, conflict recovery, and persistence work in
         'Fictional Layout Studio',
       );
       // UI-PARITY-01: the grouped link column needs 1100px; below it the
-      // labeled select carries the same groups.
+      // way back to the list takes its place.
       await page.setViewportSize({ width: 1099, height: 844 });
-      await expect(settingsSelect).toBeVisible();
-      await expect(settingsNavigation.getByRole('link')).toHaveCount(0);
+      await expect(settingsBack).toBeVisible();
+      await expect(settingsNavigation.getByRole('link')).toHaveCount(1);
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
         .toBeLessThanOrEqual(1100);
       await page.setViewportSize({ width: 1100, height: 844 });
-      await expect(settingsSelect).toBeHidden();
+      await expect(settingsBack).toBeHidden();
       await expect(
         settingsNavigation.getByRole('link', {
           name: 'Dokument-Layout',
@@ -730,10 +715,17 @@ test('document layout setup, preview, conflict recovery, and persistence work in
     await page.unroute('**/api/v1/document-layout');
     await page.setViewportSize({ width: 390, height: 844 });
     await layout.getByLabel('Absendername').fill('Unsaved Fictional Preview');
-    await settingsSelect.selectOption('#settings-products');
+    const area = async (name: RegExp) => {
+      await settingsBack.click();
+      await page
+        .getByRole('navigation', { name: 'Alle Einstellungen' })
+        .getByRole('link', { name })
+        .click();
+    };
+    await area(/^Produkte/);
     await expect(page).toHaveURL(/#settings-products$/);
     await expect(page.getByRole('region', { name: 'Produkte' })).toBeVisible();
-    await settingsSelect.selectOption('#settings-document-layout');
+    await area(/^Dokument-Layout/);
     await expect(page).toHaveURL(/#settings-document-layout$/);
     await expect(layout.getByLabel('Absendername')).toHaveValue(
       'Unsaved Fictional Preview',

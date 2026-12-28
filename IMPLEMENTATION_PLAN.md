@@ -8,6 +8,7 @@
 
 ## Nutzertrag 26.12.2026 (Dokumente und Wischen)
 
+- [x] **SET-LIST-01 — `feat: start the settings with a list on narrow screens`** Auf schmalen Bildschirmen öffnet „Einstellungen“ eine gruppierte Liste aller Bereiche mit kurzer Erklärung; jede Seite führt mit „Alle Einstellungen“ dorthin zurück. Das Auswahlfeld entfällt.
 - [x] **TG-TEST-01 — `feat: send a Telegram test message`** Einstellungen → Telegram schickt auf Wunsch eine feste Testnachricht über die gespeicherten Angaben und nennt bei einer Ablehnung das Feld, das zu ändern ist.
 - [x] **UNDO-01 — `feat: lead back from every reversible change`** Papierkorb, Erledigt und Zuordnung von Mails, Angebotsrückzug, Produktarchiv, Abläufe, einfache Statuswechsel und Event-Löschung bieten den Rückweg in ihrer Meldung an; Bestätigungen stehen überall an derselben Stelle.
 - [x] **START-MIGRATE-01 — `fix: let a start wait for the schema update`** Das Zeitlimit für Anfragen gilt nicht mehr für das Schema-Update beim Start; API und Worker warten aufeinander, statt abzubrechen und neu zu starten.
