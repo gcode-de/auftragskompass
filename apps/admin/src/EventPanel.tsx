@@ -1,3 +1,6 @@
+import { eventOpenPoints, type DueTask } from './event-open-points.js';
+import { todayInZone } from './event-phase.js';
+import type { Task } from './Tasks.js';
 import { addressFormSuffix } from './contact-links.js';
 import { EventViewNavigation } from './EventViewNavigation.js';
 import { useBuiltinFields } from './EventFields.js';
@@ -159,6 +162,9 @@ export function eventCardTime(
   // The stored schedule decides; a date-only booking keeps its honest label.
   return eventDateLabel(event) ?? '';
 }
+/** Full hours need no minutes: „17–22 Uhr“, but „17:30–22:00 Uhr“. */
+const shortHours = (time: string) =>
+  /:(?!00)\d\d/.test(time) ? time : time.replaceAll(':00', '');
 // BKP014.2: the card names the stored units in the wording of the assignment
 // view. Three rules keep it honest: an unanswered assignment says so, a lapsed
 // hold and a retired unit are marked instead of reading current, and an overlap
@@ -264,6 +270,7 @@ export function EventPanel({
     [editing, setEditing] = useState(false),
     [detailId, setDetailId] = useState<string | null>(null),
     [timeZone, setTimeZone] = useState(''),
+    [overdue, setOverdue] = useState(new Map<string, DueTask[]>()),
     [types, setTypes] = useState<Choice[]>([]),
     [packages, setPackages] = useState<Choice[]>([]),
     [locations, setLocations] = useState<Choice[]>([]),
@@ -539,6 +546,26 @@ export function EventPanel({
         resourceProjectionActive.current = null;
     }
   }
+  // Overdue tasks belong to their event; without them the list stays complete.
+  useEffect(() => {
+    if (!timeZone) return;
+    let current = true;
+    void fetch('/api/v1/tasks?status=open')
+      .then((reply) => (reply.ok ? reply.json() : []))
+      .then((value: unknown) => {
+        if (!current || !Array.isArray(value)) return;
+        const today = todayInZone(timeZone),
+          next = new Map<string, DueTask[]>();
+        for (const task of value as Task[])
+          if (task.eventId && task.dueDate < today)
+            next.set(task.eventId, [...(next.get(task.eventId) ?? []), task]);
+        setOverdue(next);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [rows, timeZone]);
   function deferRecordList() {
     deferredList.current = true;
   }
@@ -996,6 +1023,51 @@ export function EventPanel({
     ) as (Choice & { addressForm?: string }) | undefined;
     if (!contact) return undefined;
     return contact.name + addressFormSuffix(contact.addressForm);
+  }
+  // EVENT-ROW-01: name, time and place, state. Who and with what stands beside
+  // it where there is room; a problem gets a line of its own.
+  function rowBody(row: EventRow) {
+    const projection = resourceProjections[row.id],
+      stale = projection
+        ? !projection.resources || row.version > projection.version
+        : Boolean(row.resources) && !validResources(row.resources),
+      resources =
+        projection?.resources ??
+        (validResources(row.resources) ? row.resources : undefined),
+      place = shownVenue(
+        row,
+        locations.find((location) => location.id === row.locationId),
+      ),
+      points = eventOpenPoints(
+        { ...row, ...(resources ? { resources } : {}) },
+        todayInZone(timeZone || 'Europe/Berlin'),
+        place,
+        overdue.get(row.id),
+      ),
+      contact = cardContact(row);
+    if (stale) points.unshift('Ressourcenstand nicht aktualisiert');
+    return (
+      <span className="event-body">
+        <span className="event-title">{row.name}</span>
+        <span className="event-when">
+          {[row.startsAt && shortHours(cardTime(row)), place.split('\n')[0]]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+        <span className="event-status">{cardStatus(row)}</span>
+        <span className="event-meta">
+          {contact && <span className="event-contact">{contact}</span>}
+          {Boolean(resources?.units.length) && (
+            <span className="event-resources">
+              {resources!.units.map((unit) => unit.name).join(', ')}
+            </span>
+          )}
+        </span>
+        {points.length > 0 && (
+          <span className="event-open-points">{points.join(' · ')}</span>
+        )}
+      </span>
+    );
   }
   const MonthHeading = showHeading ? 'h3' : 'h2';
   const showingDetail = rows.some((row) => row.id === detailId);
@@ -2203,93 +2275,14 @@ export function EventPanel({
                                   {calendarDayNumber(row.eventDate)}
                                 </span>
                                 <span className="event-date-label">
-                                  {calendarWeekdayShort(row.eventDate) +
-                                    ' / ' +
-                                    calendarMonthShort(row.eventDate)}
+                                  {calendarWeekdayShort(row.eventDate)}
                                 </span>
-                                {row.startsAt && cardTime(row) && (
-                                  <span className="event-time">
-                                    {cardTime(row)}
-                                  </span>
-                                )}
                               </>
                             ) : (
-                              <>
-                                <span
-                                  className="event-date-day"
-                                  aria-hidden="true"
-                                >
-                                  –
-                                </span>
-                                <span className="event-date-label">
-                                  ohne Datum
-                                </span>
-                              </>
+                              <span className="event-date-label">offen</span>
                             )}
                           </span>
-                          <span className="event-body">
-                            <span className="event-status">
-                              <span
-                                className="event-status-mark"
-                                aria-hidden="true"
-                              />
-                              {cardStatus(row)}
-                            </span>
-                            <span
-                              className="event-type"
-                              data-empty={
-                                types.some(
-                                  (type) => type.id === row.eventTypeId,
-                                )
-                                  ? undefined
-                                  : 'true'
-                              }
-                            >
-                              {cardType(row)}
-                            </span>
-                            <span className="event-title">{row.name}</span>
-                            <span className="event-place">
-                              {cardPlace(row)}
-                            </span>
-                            <span className="event-meta">
-                              {/* H037: a date-only booking keeps its date
-                              without an invented clock time. */}
-                              {!row.startsAt && cardTime(row) && (
-                                <span className="event-day-label">
-                                  {cardTime(row)}
-                                </span>
-                              )}
-                              {cardContact(row) && (
-                                <span className="event-contact">
-                                  {cardContact(row)}
-                                </span>
-                              )}
-                              {/* BKP014.2: the assigned units stay plain
-                              text within the single event link. */}
-                              <span className="event-resources">
-                                {resourceProjections[row.id] &&
-                                (!resourceProjections[row.id]!.resources ||
-                                  row.version >
-                                    resourceProjections[row.id]!.version)
-                                  ? 'Ressourcenstand nicht aktualisiert'
-                                  : row.resources &&
-                                      !validResources(row.resources) &&
-                                      !resourceProjections[row.id]?.resources
-                                    ? 'Ressourcenstand nicht aktualisiert'
-                                    : eventResourcesText(
-                                        resourceProjections[row.id]
-                                          ?.resources ?? row.resources,
-                                      )}
-                              </span>
-                              {/* A quiet origin label, not a status: the automatic
-                              website option stays an ordinary event card. */}
-                              {row.source.startsWith('Website:') && (
-                                <span className="event-source-quiet">
-                                  Website
-                                </span>
-                              )}
-                            </span>
-                          </span>
+                          {rowBody(row)}
                         </a>
                         {/* UI-BKP-02: like Bookitup, the card itself is the
                             open action; the rarer actions sit behind one
