@@ -1247,7 +1247,7 @@ test('a contact deep link opens the matching record and keeps its editor reachab
   );
   fireEvent.click(
     within(details).getByRole('button', {
-      name: 'Adresse suchen oder Dubletten prüfen',
+      name: 'Dubletten prüfen',
     }),
   );
   const dialog = await screen.findByRole('dialog', {

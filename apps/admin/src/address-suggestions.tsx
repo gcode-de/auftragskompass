@@ -5,7 +5,7 @@ export type SuggestionState =
   'idle' | 'loading' | 'done' | 'failed' | 'unconfigured';
 
 /** Asks for places while the operator types; every new query drops the old. */
-export function useAddressSuggestions(csrfToken: string) {
+export function useAddressSuggestions(csrfToken: string, scope?: 'address') {
   const [query, setQuery] = useState(''),
     [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]),
     [state, setState] = useState<SuggestionState>('idle');
@@ -35,7 +35,7 @@ export function useAddressSuggestions(csrfToken: string) {
             'content-type': 'application/json',
             'x-csrf-token': csrfToken,
           },
-          body: JSON.stringify({ query }),
+          body: JSON.stringify({ query, ...(scope && { scope }) }),
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
@@ -56,8 +56,87 @@ export function useAddressSuggestions(csrfToken: string) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [csrfToken, query]);
+  }, [csrfToken, query, scope]);
   return { query, suggestions, state, search, clear };
+}
+
+export type AddressParts = Pick<
+  AddressSuggestion,
+  'street' | 'postalCode' | 'city' | 'country'
+>;
+export function addressParts(row: AddressParts): AddressParts {
+  const { street, postalCode, city, country } = row;
+  return { street, postalCode, city, country };
+}
+const line = (row: AddressParts) =>
+  [row.street, [row.postalCode, row.city].filter(Boolean).join(' ')]
+    .filter(Boolean)
+    .join(', ');
+
+/**
+ * CONTACT-ADDR-01: a street typed with its number keeps the number when the
+ * service only knows the street.
+ */
+export function suggestedStreet(
+  suggestion: AddressSuggestion,
+  typed: string,
+): AddressParts {
+  const number = /\s(\d+\s?[a-z]?(?:\s?[-/]\s?\d+\s?[a-z]?)?)\s*$/i.exec(typed);
+  return {
+    ...addressParts(suggestion),
+    street:
+      number && !/\d/.test(suggestion.street)
+        ? `${suggestion.street} ${number[1]}`
+        : suggestion.street,
+  };
+}
+
+export type NamePick = {
+  suggestion: AddressSuggestion;
+  previous: AddressParts;
+  /** Whether the suggested address stands in the form right now. */
+  applied: boolean;
+};
+/** A name brings its address only where none stands yet. */
+export function pickName(
+  suggestion: AddressSuggestion,
+  current: AddressParts,
+): NamePick {
+  return {
+    suggestion,
+    previous: addressParts(current),
+    applied: !line(current),
+  };
+}
+export function PickNotice({
+  pick,
+  disabled,
+  onToggle,
+}: {
+  pick: NamePick;
+  disabled?: boolean;
+  onToggle: () => void;
+}) {
+  const suggested = line(pick.suggestion);
+  if (!suggested || (!pick.applied && suggested === line(pick.previous)))
+    return null;
+  return (
+    <div className="address-pick" role="status">
+      <span>
+        {pick.applied
+          ? 'Anschrift aus dem Vorschlag eingetragen.'
+          : `Deine Anschrift bleibt. Vorgeschlagen ist: ${suggested}`}
+      </span>
+      <button
+        type="button"
+        className="secondary-action"
+        disabled={disabled}
+        onClick={onToggle}
+      >
+        {pick.applied ? 'Nur den Namen übernehmen' : 'Anschrift übernehmen'}
+      </button>
+    </div>
+  );
 }
 
 /** Says why no suggestion is there; silence looked like a broken search. */

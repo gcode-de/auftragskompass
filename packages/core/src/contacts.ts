@@ -30,7 +30,7 @@ export type ContactInput = {
   postalCode: string;
   city: string;
   country: string;
-  addressAttribution?: string;
+  addressAttribution?: string | null;
   email: string;
   phone: string;
   mobile: string;
@@ -448,7 +448,12 @@ export function registerContactRoutes(
           type: 'object',
           additionalProperties: false,
           required: [...writeRequired, 'version'],
-          properties: { ...fields, version, addressAttribution: attribution },
+          properties: {
+            ...fields,
+            version,
+            // CONTACT-ADDR-01: null when the earlier address returns.
+            addressAttribution: { anyOf: [attribution, { type: 'null' }] },
+          },
         },
         response: { 200: row },
       },

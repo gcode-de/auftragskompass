@@ -71,8 +71,12 @@ export function registerAddressSuggestionRoute(
   }
   // Named places (schools, halls, companies) are asked for on their own;
   // the plain address search ranks streets and towns above them.
-  async function lookUp(query: string) {
+  async function lookUp(query: string, addressOnly: boolean) {
     const { town, bias } = await nearby();
+    if (addressOnly)
+      return (
+        await ask('autocomplete', { text: query, limit: '6', bias })
+      ).filter((item) => clean(item.street, fields.street));
     const answers = await Promise.allSettled([
       ask('autocomplete', { text: query, type: 'amenity', limit: '5', bias }),
       ask('autocomplete', { text: query, limit: '5', bias }),
@@ -103,7 +107,7 @@ export function registerAddressSuggestionRoute(
       ...found,
     ];
   }
-  app.post<{ Body: { query: string } }>(
+  app.post<{ Body: { query: string; scope?: 'address' } }>(
     '/api/v1/address-suggestions',
     {
       bodyLimit: 2048,
@@ -115,6 +119,8 @@ export function registerAddressSuggestionRoute(
           required: ['query'],
           properties: {
             query: { type: 'string', minLength: 3, maxLength: 200 },
+            // CONTACT-ADDR-01: a street is looked up without place names.
+            scope: { type: 'string', enum: ['address'] },
           },
         },
         response: {
@@ -143,7 +149,7 @@ export function registerAddressSuggestionRoute(
           .send({ error: 'address_suggestions_not_configured' });
       try {
         const seen = new Set<string>();
-        return (await lookUp(query))
+        return (await lookUp(query, request.body.scope === 'address'))
           .map((item) => ({
             formatted: clean(item.formatted, fields.formatted),
             attribution: [

@@ -1,4 +1,5 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
+import type React from 'react';
 import {
   SuggestionNote,
   SuggestionSource,
@@ -15,12 +16,20 @@ export type AddressSuggestion = {
   country: string;
 };
 
+/**
+ * A text field with address suggestions. Typing never touches another field;
+ * only a chosen suggestion does, and what it changes is up to `onSelect`.
+ */
 export function AddressNameField({
   label,
   value,
   csrfToken,
   onChange,
   onSelect,
+  onLeave,
+  name = 'name',
+  scope,
+  input: inputProps,
   autoFocus,
 }: {
   label: string;
@@ -28,21 +37,38 @@ export function AddressNameField({
   csrfToken: string;
   onChange: (value: string) => void;
   onSelect: (suggestion: AddressSuggestion) => void;
+  /** The focus left the field together with its suggestions. */
+  onLeave?: (input: HTMLInputElement) => void;
+  name?: string;
+  /** Looks for streets only, instead of places by their name. */
+  scope?: 'address' | undefined;
+  input?: Omit<
+    React.ComponentProps<'input'>,
+    'value' | 'onChange' | 'onBlur' | 'ref' | 'name'
+  >;
   autoFocus?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const [ignored, setIgnored] = useState(false);
   const {
     suggestions,
     state,
     search,
     clear: clearSearch,
-  } = useAddressSuggestions(csrfToken);
+  } = useAddressSuggestions(csrfToken, scope);
+  function dismiss() {
+    input.current?.focus();
+    clearSearch();
+  }
 
   return (
     <div
       className="contact-picker"
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) clearSearch();
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        clearSearch();
+        setIgnored(false);
+        onLeave?.(input.current!);
       }}
       onKeyDown={(event) => {
         if (!suggestions.length) return;
@@ -56,24 +82,29 @@ export function AddressNameField({
         if (event.key !== 'Escape') return;
         event.preventDefault();
         event.stopPropagation();
-        input.current?.focus();
-        clearSearch();
+        dismiss();
       }}
     >
       <label>
         {label}
         <input
-          ref={input}
-          name="name"
+          name={name}
           required
           maxLength={200}
+          {...inputProps}
+          ref={input}
           autoFocus={autoFocus}
           autoComplete="off"
           value={value}
+          onKeyDown={(event) => {
+            // Escape closes the suggestions first, then acts on the field.
+            if (event.key === 'Escape' && suggestions.length) return;
+            inputProps?.onKeyDown?.(event);
+          }}
           onChange={(event) => {
-            const name = event.currentTarget.value;
-            onChange(name);
-            search(name);
+            const text = event.currentTarget.value;
+            onChange(text);
+            if (!ignored) search(text);
           }}
         />
       </label>
@@ -104,6 +135,18 @@ export function AddressNameField({
               </li>
             ))}
           </ul>
+          <button
+            type="button"
+            className="secondary-action address-ignore"
+            onMouseDown={(event) => event.preventDefault()}
+            // Quiet until the field is left, so the name can be finished.
+            onClick={() => {
+              dismiss();
+              setIgnored(true);
+            }}
+          >
+            Vorschläge ignorieren
+          </button>
           <SuggestionSource />
         </>
       )}

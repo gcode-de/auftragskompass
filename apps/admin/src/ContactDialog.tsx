@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type React from 'react';
 import { AddressNameField } from './AddressNameField.js';
+import {
+  addressParts,
+  PickNotice,
+  pickName,
+  suggestedStreet,
+  type NamePick,
+} from './address-suggestions.js';
 import { ModalDialog } from './ModalDialog.js';
 import { ContactSalutationFields } from './ContactSalutationFields.js';
 import type { ContactRecord } from './ContactDetails.js';
@@ -181,6 +188,19 @@ export function ContactDialog({
     [candidates, setCandidates] = useState<Contact[]>([]),
     [busy, setBusy] = useState(false);
   const [addressAttribution, setAddressAttribution] = useState<string>();
+  // CONTACT-ADDR-01: what the last chosen company brought along.
+  const [pick, setPick] = useState<NamePick | null>(null);
+  function applyPick(next: NamePick) {
+    const { suggestion, previous, applied } = next;
+    setPick(next);
+    setAddressAttribution(applied ? suggestion.attribution : undefined);
+    setValues((current) => ({
+      ...current,
+      ...(applied ? addressParts(suggestion) : previous),
+      country:
+        (applied ? suggestion.country : previous.country) || current.country,
+    }));
+  }
   const dirty =
     Boolean(addressAttribution) ||
     JSON.stringify(values) !== JSON.stringify(baseline);
@@ -206,6 +226,9 @@ export function ContactDialog({
   }
   function update(key: keyof ContactForm, value: string) {
     setValues((current) => ({ ...current, [key]: value }));
+    // An address corrected by hand is no longer the picked one.
+    if (key === 'kind' || addressFields.some(([field]) => field === key))
+      setPick(null);
     setFormStatus('');
     setDuplicates([]);
     setCandidates([]);
@@ -368,24 +391,46 @@ export function ContactDialog({
       number,
     ])[],
   ) {
-    return list.map(([key, label, maxLength]) => (
-      <label key={key}>
-        {label}
-        <input
+    return list.map(([key, label, maxLength]) =>
+      key === 'street' ? (
+        <AddressNameField
+          key={key}
+          label={label}
           name={key}
-          maxLength={maxLength}
-          required={
-            key === 'country' ||
-            // A private contact needs a name: a first or a last name.
-            (key === 'lastName' &&
-              values.kind === 'private' &&
-              !values.firstName.trim())
-          }
-          value={values[key]}
-          onChange={(event) => update(key, event.target.value)}
+          scope="address"
+          value={values.street}
+          csrfToken={csrfToken}
+          input={{ required: false, maxLength }}
+          onChange={(value) => update(key, value)}
+          onSelect={(suggestion) => {
+            update(key, suggestion.street);
+            setAddressAttribution(suggestion.attribution);
+            setValues((current) => ({
+              ...current,
+              ...suggestedStreet(suggestion, values.street),
+              country: suggestion.country || current.country,
+            }));
+          }}
         />
-      </label>
-    ));
+      ) : (
+        <label key={key}>
+          {label}
+          <input
+            name={key}
+            maxLength={maxLength}
+            required={
+              key === 'country' ||
+              // A private contact needs a name: a first or a last name.
+              (key === 'lastName' &&
+                values.kind === 'private' &&
+                !values.firstName.trim())
+            }
+            value={values[key]}
+            onChange={(event) => update(key, event.target.value)}
+          />
+        </label>
+      ),
+    );
   }
   const body = (
     <>
@@ -432,46 +477,29 @@ export function ContactDialog({
               </label>
             ))}
           </fieldset>
-          {values.kind === 'company' &&
-            (contact ? (
-              <label>
-                Firmenname
-                <input
-                  name="name"
-                  maxLength={200}
-                  required
-                  value={values.company}
-                  onChange={(event) => update('company', event.target.value)}
-                />
-              </label>
-            ) : (
+          {values.kind === 'company' && (
+            <>
               <AddressNameField
                 label="Firmenname"
                 value={values.company}
                 csrfToken={csrfToken}
                 onChange={(value) => update('company', value)}
-                onSelect={({
-                  name,
-                  street,
-                  postalCode,
-                  city,
-                  country,
-                  attribution,
-                }) => {
-                  setAddressAttribution(attribution);
-                  setValues((current) => ({
-                    ...current,
-                    company: name || current.company,
-                    street,
-                    postalCode,
-                    city,
-                    country: country || current.country,
-                  }));
-                  setFormStatus('');
-                  setDuplicates([]);
+                onSelect={(suggestion) => {
+                  const next = pickName(suggestion, values);
+                  update('company', suggestion.name || values.company);
+                  applyPick(next);
                 }}
               />
-            ))}
+              {pick && (
+                <PickNotice
+                  pick={pick}
+                  onToggle={() =>
+                    applyPick({ ...pick, applied: !pick.applied })
+                  }
+                />
+              )}
+            </>
+          )}
           {values.kind === 'company' ? (
             <>
               {inputs(addressFields)}

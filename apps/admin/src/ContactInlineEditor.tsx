@@ -8,6 +8,15 @@ import {
 import { InlineSaveState } from './InlineSaveState.js';
 import { useRecordAutosave } from './useRecordAutosave.js';
 import type { Contact } from './ContactDialog.js';
+import { AddressNameField } from './AddressNameField.js';
+import {
+  addressParts,
+  PickNotice,
+  pickName,
+  suggestedStreet,
+  type AddressParts,
+  type NamePick,
+} from './address-suggestions.js';
 import { ContactSalutationFields } from './ContactSalutationFields.js';
 
 type Input = Required<Omit<Contact, 'id' | 'version' | 'addressAttribution'>>;
@@ -23,6 +32,7 @@ const fields = [
   ['phone', 'Festnetz', 60],
   ['mobile', 'Mobilnummer', 60],
 ] as const;
+const addressKeys = ['street', 'postalCode', 'city', 'country'] as const;
 const salutationKeys = ['salutation', 'addressForm', 'greeting'] as const;
 const keys: (keyof Input)[] = [
   'kind',
@@ -86,6 +96,11 @@ export function ContactInlineEditor({
   const [invalid, setInvalid] = useState<Partial<Record<keyof Input, boolean>>>(
     {},
   );
+  const source = useRef<{ address: string; attribution: string | null } | null>(
+    null,
+  );
+  const earlierSource = useRef<string | null>(null);
+  const [pick, setPick] = useState<NamePick | null>(null);
   const [expanded, setExpanded] = useState(false);
   function clearInvalid(key: keyof Input) {
     setInvalid((current) => ({ ...current, [key]: false }));
@@ -111,7 +126,15 @@ export function ContactInlineEditor({
           'content-type': 'application/json',
           'x-csrf-token': csrfToken,
         },
-        body: JSON.stringify({ ...cleaned, version }),
+        body: JSON.stringify({
+          ...cleaned,
+          version,
+          // The source goes along with the address it belongs to.
+          ...(source.current?.address ===
+            JSON.stringify(addressParts(cleaned)) && {
+            addressAttribution: source.current.attribution,
+          }),
+        }),
       });
     } catch {
       throw Error(
@@ -148,38 +171,70 @@ export function ContactInlineEditor({
     onDirtyChange?.(save.dirty);
   });
   useEffect(() => () => dirtyCallback.current?.(false), []);
+  function takeAddress(
+    next: AddressParts,
+    attribution: string | null,
+    more: (keyof Input)[] = [],
+  ) {
+    const address = {
+      ...addressParts(next),
+      country: next.country || save.values.country,
+    };
+    source.current = { address: JSON.stringify(address), attribution };
+    for (const key of addressKeys) {
+      save.setField(key, address[key]);
+      clearInvalid(key);
+    }
+    save.commitFields([...more, ...addressKeys]);
+  }
+  function applyPick(next: NamePick) {
+    setPick(next);
+    if (next.applied)
+      takeAddress(next.suggestion, next.suggestion.attribution ?? null, [
+        'name',
+      ]);
+    else if (pick?.applied) takeAddress(next.previous, earlierSource.current);
+    else save.commitFields(['name']);
+  }
+  function leave(
+    key: keyof Input,
+    field: HTMLInputElement | HTMLSelectElement,
+  ) {
+    if (suppressed.current === key) {
+      suppressed.current = null;
+      return;
+    }
+    const value = field.value;
+    if (
+      !field.checkValidity() ||
+      (key === 'name' && !value.trim()) ||
+      (key === 'country' && !/^[A-Z]{2}$/.test(value)) ||
+      (key === 'email' &&
+        !/^\s*$|^\s*[^\s@]+@[^\s@]+\.[^\s@]+\s*$/.test(value)) ||
+      ((key === 'phone' || key === 'mobile') && !/^[+0-9() ./-]*$/.test(value))
+    ) {
+      setInvalid((current) => ({ ...current, [key]: true }));
+      return;
+    }
+    clearInvalid(key);
+    save.commitFields([key]);
+  }
+  function change(key: keyof Input, value: string) {
+    save.setField(key, value);
+    onDirtyChange?.(true);
+    clearInvalid(key);
+    if (key === 'kind' || addressKeys.some((field) => field === key))
+      setPick(null);
+  }
   function handlers(key: keyof Input) {
     return {
       onChange: (
         event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
       ) => {
-        save.setField(key, event.currentTarget.value);
-        onDirtyChange?.(true);
-        clearInvalid(key);
+        change(key, event.currentTarget.value);
       },
-      onBlur: (
-        event: React.FocusEvent<HTMLInputElement | HTMLSelectElement>,
-      ) => {
-        if (suppressed.current === key) {
-          suppressed.current = null;
-          return;
-        }
-        const value = event.currentTarget.value;
-        if (
-          !event.currentTarget.checkValidity() ||
-          (key === 'name' && !value.trim()) ||
-          (key === 'country' && !/^[A-Z]{2}$/.test(value)) ||
-          (key === 'email' &&
-            !/^\s*$|^\s*[^\s@]+@[^\s@]+\.[^\s@]+\s*$/.test(value)) ||
-          ((key === 'phone' || key === 'mobile') &&
-            !/^[+0-9() ./-]*$/.test(value))
-        ) {
-          setInvalid((current) => ({ ...current, [key]: true }));
-          return;
-        }
-        clearInvalid(key);
-        save.commitFields([key]);
-      },
+      onBlur: (event: React.FocusEvent<HTMLInputElement | HTMLSelectElement>) =>
+        leave(key, event.currentTarget),
       onKeyDown: (
         event: React.KeyboardEvent<HTMLInputElement | HTMLSelectElement>,
       ) => {
@@ -235,19 +290,65 @@ export function ContactInlineEditor({
           </div>
           {fields.map(([key, label, max]) => (
             <div className="inline-field" key={key}>
-              <label>
-                {label}
-                <input
+              {key === 'street' ||
+              (key === 'name' && save.values.kind === 'company') ? (
+                <AddressNameField
+                  label={label}
+                  name={key}
+                  scope={key === 'street' ? 'address' : undefined}
                   value={save.values[key]}
-                  maxLength={max}
-                  required={key === 'name' || key === 'country'}
-                  aria-invalid={Boolean(invalid[key])}
-                  aria-describedby={
-                    invalid[key] ? 'contact-inline-invalid' : undefined
-                  }
-                  {...handlers(key)}
+                  csrfToken={csrfToken}
+                  input={{
+                    required: key === 'name',
+                    maxLength: max,
+                    'aria-invalid': Boolean(invalid[key]),
+                    'aria-describedby': invalid[key]
+                      ? 'contact-inline-invalid'
+                      : undefined,
+                    onKeyDown: handlers(key).onKeyDown,
+                  }}
+                  onChange={(value) => change(key, value)}
+                  onLeave={(input) => leave(key, input)}
+                  onSelect={(suggestion) => {
+                    if (key === 'street') {
+                      setPick(null);
+                      takeAddress(
+                        suggestedStreet(suggestion, save.values.street),
+                        suggestion.attribution ?? null,
+                      );
+                      return;
+                    }
+                    const next = pickName(suggestion, save.values);
+                    earlierSource.current =
+                      save.confirmed.addressAttribution ?? null;
+                    if (suggestion.name) change('name', suggestion.name);
+                    applyPick(next);
+                  }}
                 />
-              </label>
+              ) : (
+                <label>
+                  {label}
+                  <input
+                    value={save.values[key]}
+                    maxLength={max}
+                    required={key === 'name' || key === 'country'}
+                    aria-invalid={Boolean(invalid[key])}
+                    aria-describedby={
+                      invalid[key] ? 'contact-inline-invalid' : undefined
+                    }
+                    {...handlers(key)}
+                  />
+                </label>
+              )}
+              {key === 'name' && pick && (
+                <PickNotice
+                  pick={pick}
+                  disabled={save.status !== 'idle'}
+                  onToggle={() =>
+                    applyPick({ ...pick, applied: !pick.applied })
+                  }
+                />
+              )}
               <InlineSaveState state={save.fieldStatus([key])} />
             </div>
           ))}
@@ -362,7 +463,7 @@ export function ContactInlineEditor({
             disabled={protectedContent}
             onClick={onDialog}
           >
-            Adresse suchen oder Dubletten prüfen
+            Dubletten prüfen
           </button>
         )}
       </div>
