@@ -178,26 +178,20 @@ test('the event list reads like Bookitup in both themes', async ({ page }) => {
       fullPage: true,
     });
     await checkAgenda();
-    const origin = list.locator('.event-source-quiet');
-    expect((await origin.boundingBox())!.width).toBeLessThan(100);
-    const time = card.locator('.event-time');
-    await expect(time).toHaveText('17:00–22:00 Uhr');
+    const time = card.locator('.event-when');
+    await expect(time).toHaveText('17–22 Uhr');
     await expect(card.locator('.event-resources')).toContainText('Fiktivbox');
-    await expect(card.locator('.event-contact')).toContainText(
-      'Fiktiver Firmenkontakt',
-    );
+    const contact = card.locator('.event-contact');
+    await expect(contact).toContainText('Fiktiver Firmenkontakt');
+    // State and customer stand in columns that line up from row to row.
     const title = (await card.locator('.event-title').boundingBox())!;
-    const start = (await time.boundingBox())!;
-    expect(start.x + start.width).toBeLessThan(title.x);
-    const rightColumn = (await card.locator('.event-meta').boundingBox())!;
-    expect(rightColumn.x).toBeGreaterThan(title.x + title.width);
-    for (const meta of await list.locator('.event-meta').all()) {
-      const box = (await meta.boundingBox())!;
-      expect(box.x).toBeCloseTo(rightColumn.x, 0);
-      expect(
-        await meta.evaluate((el) => el.scrollWidth - el.clientWidth),
-      ).toBeLessThanOrEqual(1);
-    }
+    const state = (await card.locator('.event-status').boundingBox())!;
+    expect(state.x).toBeGreaterThan(title.x + 40);
+    expect((await contact.boundingBox())!.x).toBeGreaterThan(
+      state.x + state.width,
+    );
+    for (const other of await list.locator('.event-status').all())
+      expect((await other.boundingBox())!.x).toBeCloseTo(state.x, 0);
     for (const width of [1280, 1024]) {
       await page.setViewportSize({ width, height: 768 });
       await page.screenshot({
@@ -226,12 +220,10 @@ test('the event list reads like Bookitup in both themes', async ({ page }) => {
       const responsiveCard = list.locator('.event-card').first();
       expect((await responsiveCard.boundingBox())?.y).toBeLessThan(275);
       await checkAgenda();
-      const date = (await card.locator('.event-date-day').boundingBox())!;
-      const hour = (await card.locator('.event-time').boundingBox())!;
-      expect(
-        Math.abs(date.x + date.width / 2 - hour.x - hour.width / 2),
-      ).toBeLessThan(3);
-      expect(hour.y).toBeGreaterThan(date.y);
+      const name = (await card.locator('.event-title').boundingBox())!;
+      const hour = (await card.locator('.event-when').boundingBox())!;
+      expect(hour.x).toBeCloseTo(name.x, 0);
+      expect(hour.y).toBeGreaterThanOrEqual(name.y + name.height);
       const menuBox = await responsiveCard
         .locator('.row-menu-toggle')
         .boundingBox();
@@ -250,7 +242,7 @@ test('the event list reads like Bookitup in both themes', async ({ page }) => {
       Math.abs(
         menuBox!.y + menuBox!.height / 2 - titleBox!.y - titleBox!.height / 2,
       ),
-    ).toBeLessThan(36);
+    ).toBeLessThan(60);
     await page.setViewportSize({ width: 1440, height: 1000 });
   }
   // Choosing "Abgesagt" adds the cancelled event; the choice is in the URL.
@@ -426,16 +418,15 @@ test('long contact names stay inside event cards across layout changes', async (
   await expect(contact).toHaveText(contactName);
   for (const width of [1440, 1280, 1024, 900, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    const meta = card.locator('.event-meta');
-    const box = (await meta.boundingBox())!;
+    const box = (await contact.boundingBox())!;
     const actions = (await card.locator('.row-menu-toggle').boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(actions.x + 1);
     expect(
-      await meta.evaluate((el) => el.scrollWidth - el.clientWidth),
+      await contact.evaluate((el) => el.scrollWidth - el.clientWidth),
     ).toBeLessThanOrEqual(1);
     if (width <= 390) {
       const place = (await card.locator('.event-place').boundingBox())!;
-      expect(box.y).toBeGreaterThanOrEqual(place.y + place.height);
+      expect(place.y).toBeGreaterThanOrEqual(box.y + box.height);
     }
   }
 });

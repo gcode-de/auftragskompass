@@ -998,7 +998,7 @@ summary {
 }
 .event-list > li.event-card {
   position: relative;
-  padding: 0.875rem 0.25rem;
+  padding: 0.7rem 0.25rem;
 }
 .event-list > li.event-card:last-child,
 .event-list > li.event-card:has(.event-record) {
@@ -1035,63 +1035,39 @@ summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 1rem;
+  gap: 0.5rem;
 }
+/* EVENT-ROW-01: a row answers when, what and how it stands. */
 .event-summary {
   container: event-summary / inline-size;
   display: grid;
-  grid-template-columns: 7rem minmax(0, 1fr);
-  align-items: center;
-  gap: 0.25rem 1.25rem;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+  gap: 0 0.9rem;
   min-width: 0;
-  min-height: 70px;
+  min-height: 48px;
   color: inherit;
   text-decoration: none;
   border-radius: var(--radius-field);
 }
-/* A fixed date column keeps names aligned across single and double digits. */
 .event-date {
-  display: grid;
-  grid-template-areas: 'day' 'label' 'time';
-  place-content: center;
-  justify-items: center;
-  gap: 0.25rem;
-  align-self: stretch;
-  padding-right: 1rem;
-  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
   min-width: 0;
   font-variant-numeric: tabular-nums;
 }
 .event-date-day {
-  grid-area: day;
   white-space: nowrap;
-  font-size: 2rem;
+  font-size: 1.5rem;
   font-weight: 700;
   line-height: 1;
 }
 .event-date-label {
-  grid-area: label;
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.3;
-  text-align: center;
   color: var(--muted);
-  overflow-wrap: anywhere;
-}
-.event-date > .event-time {
-  grid-area: time;
-  color: var(--ink);
-  font-size: 0.75rem;
-  font-weight: 650;
-  line-height: 1.25;
-  text-align: center;
-  white-space: normal;
-}
-.event-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  min-width: 0;
 }
 .event-status {
   display: inline-flex;
@@ -1123,106 +1099,136 @@ summary {
   color: var(--status-option-ink);
   background: var(--status-option-surface);
 }
-.event-type {
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--muted);
+/* Narrow: name, time with customer, place, state with occasion, problems. */
+.event-body {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
 }
-.event-type:empty,
-.event-type[data-empty] {
-  display: none;
+.event-title,
+.event-place,
+.event-open-points {
+  flex: 0 0 100%;
 }
 .event-title {
-  display: block;
-  font-weight: 700;
   font-size: 1rem;
-  line-height: 1.15;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.event-when,
+.event-contact,
+.event-place,
+.event-type,
+.event-resources {
+  display: block;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 400;
   white-space: normal;
   overflow-wrap: anywhere;
 }
-/* The place with Bookitup's pin; the icon is a mask over currentColor so it
-   follows both themes. */
-.event-place {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.35rem;
-  color: var(--muted);
-  font-size: 0.875rem;
-  white-space: pre-line;
+.event-when {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.event-contact,
+.event-type {
+  flex: 1 1 3.75rem;
+  min-width: 0;
+}
+/* Time and customer fill their line, so the state always starts a new one. */
+.event-contact,
+.event-when:not(:has(+ .event-contact)) {
+  flex-basis: 100%;
+}
+.event-when + .event-contact {
+  flex-basis: calc(100% - 7.5rem);
+}
+.event-when ~ .event-contact {
+  margin-left: -0.25rem;
+}
+.event-when ~ .event-contact::before {
+  content: '· ';
+}
+.event-resources {
+  display: none;
+}
+.event-open-points {
+  position: relative;
+  padding-left: 1.4rem;
+  color: var(--status-option-ink);
+  font-size: 0.8125rem;
+  font-weight: 650;
   overflow-wrap: anywhere;
 }
-.event-place:not(:empty)::before {
+.event-open-points::before {
   content: '';
-  flex: none;
-  width: 1rem;
-  height: 1rem;
-  margin-top: 0.1rem;
+  position: absolute;
+  top: 0.1rem;
+  left: 0;
+  width: 1.05rem;
+  height: 1.05rem;
   background: currentColor;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z'/%3E%3Ccircle cx='12' cy='10' r='2'/%3E%3C/svg%3E")
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 2.8 20h18.4zM12 10v4m0 3v.01'/%3E%3C/svg%3E")
     center / contain no-repeat;
 }
-.event-meta {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 0.75rem;
-  row-gap: 0.1rem;
-  color: var(--muted);
-  font-size: 0.75rem;
-}
-
+/* Wide: the same details in columns that line up from row to row. */
 @container event-summary (min-width: 42rem) {
   .event-body {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(14rem, 0.65fr);
-    grid-template-areas:
-      'status meta'
-      'type meta'
-      'title meta'
-      'place meta';
-    align-items: start;
-    gap: 0.2rem 1rem;
-  }
-  .event-body > .event-status {
-    grid-area: status;
-  }
-  .event-body > .event-type {
-    grid-area: type;
+    grid-template-columns: auto minmax(0, 1fr) 9rem 12rem;
+    align-items: center;
+    gap: 0.2rem 0.35rem;
   }
   .event-body > .event-title {
-    grid-area: title;
+    grid-area: 1 / 1 / 2 / 3;
+  }
+  .event-body > .event-when {
+    grid-area: 2 / 1;
   }
   .event-body > .event-place {
-    grid-area: place;
+    grid-area: 2 / 1 / 3 / 3;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .event-body > .event-meta {
-    display: grid;
-    grid-area: meta;
-    grid-template-columns: minmax(0, 1fr);
-    align-self: center;
-    gap: 0.3rem;
-    min-width: 0;
-    font-size: 0.8125rem;
-    line-height: 1.35;
+  .event-body > .event-when ~ .event-place {
+    grid-area: 2 / 2;
   }
-  .event-meta > * {
-    min-width: 0;
-    overflow-wrap: anywhere;
+  .event-body > .event-when ~ .event-place::before {
+    content: '· ';
   }
-  .event-meta .event-day-label {
-    color: var(--ink);
-    font-size: 0.875rem;
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
+  .event-body > .event-status {
+    grid-area: 1 / 3;
+    margin-left: 0.75rem;
   }
-  .event-meta .event-source-quiet {
-    justify-self: start;
+  .event-body > .event-type {
+    grid-area: 2 / 3;
+    /* Below the word inside the state, not below its rounded edge. */
+    margin-left: 1.3rem;
   }
-}
-.event-meta:empty {
-  display: none;
-}
-.event-time {
-  font-variant-numeric: tabular-nums;
+  .event-body > .event-contact {
+    grid-area: 1 / 4;
+    margin-left: 0;
+  }
+  /* Without units a long customer name may use both lines. */
+  .event-body > .event-contact:not(:has(~ .event-resources)) {
+    grid-area: 1 / 4 / 3 / 5;
+    align-self: start;
+  }
+  .event-body > .event-contact::before {
+    content: none;
+  }
+  .event-body > .event-resources {
+    display: block;
+    grid-area: 2 / 4;
+  }
+  .event-body > .event-open-points {
+    grid-area: 3 / 1 / 4 / 5;
+  }
 }
 .event-source-quiet {
   display: inline-block;
