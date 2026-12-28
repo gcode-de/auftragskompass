@@ -217,6 +217,10 @@ function plainAsHtml(text: string) {
 }
 const discard = 'Ungespeicherte Änderungen an der Mail verwerfen?';
 
+type MailEvent = { id: string; name: string; eventDate: string | null };
+const assignedMessage = (event: MailEvent | null) =>
+  event ? 'Mail dem Event zugewiesen.' : 'Zuordnung gelöst.';
+
 export function MailWorkspace({
   csrfToken,
   onInquiryImported,
@@ -229,7 +233,14 @@ export function MailWorkspace({
   // DESIGN-111: what is typed, and what the list was last asked for.
   const [searchText, setSearchText] = useState('');
   const [search, setSearch] = useState('');
-  const [undo, setUndo] = useState<{ id: string; done: boolean } | null>(null);
+  // UNDO-01: the last step on a mail, kept as data; the way back always runs
+  // against the folder that is shown when it is pressed.
+  const [undo, setUndo] = useState<
+    | { id: string; kind: 'done'; done: boolean }
+    | { id: string; kind: 'trash'; restored: boolean }
+    | { id: string; kind: 'assign'; before: MailEvent | null }
+    | null
+  >(null);
   const [rows, setRows] = useState<Mail[]>([]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -764,6 +775,7 @@ export function MailWorkspace({
     working.current = true;
     setBusy(true);
     setError('');
+    setNotice('');
     setPlaceholderIssue(false);
     try {
       await run();
@@ -804,6 +816,34 @@ export function MailWorkspace({
       await finish(
         done ? 'Als erledigt markiert.' : 'Wieder als unerledigt markiert.',
       );
+      setUndo({ id: mail.id, kind: 'done', done });
+    });
+  }
+  function revert() {
+    if (!undo) return;
+    if (undo.kind === 'done') return tick(undo, !undo.done, false);
+    if (undo.kind === 'assign' && selected?.id === undo.id)
+      return assign(undo.before, false);
+    void action(async () => {
+      if (undo.kind === 'trash')
+        await request('/messages/' + undo.id + '/trash', 'POST', {
+          restore: !undo.restored,
+        });
+      else
+        await request('/messages/' + undo.id + '/assign', 'POST', {
+          eventId: undo.before?.id ?? null,
+        });
+      // An open mail or draft stays open; only the list is read again.
+      setUndo(null);
+      setNotice(
+        undo.kind === 'assign'
+          ? assignedMessage(undo.before)
+          : undo.restored
+            ? 'Mail wieder im Papierkorb.'
+            : 'Mail wiederhergestellt.',
+      );
+      window.dispatchEvent(new Event(mailChangedEvent));
+      await load();
     });
   }
 
@@ -821,7 +861,7 @@ export function MailWorkspace({
         setNotice(message);
         await load();
       }
-      setUndo(undoable ? { id: mail.id, done } : null);
+      setUndo(undoable ? { id: mail.id, kind: 'done', done } : null);
     });
   }
 
@@ -920,10 +960,15 @@ export function MailWorkspace({
     });
   }
 
-  function assign(
-    event: { id: string; name: string; eventDate: string | null } | null,
-  ) {
+  function assign(event: MailEvent | null, undoable = true) {
     if (!selected) return;
+    const before: MailEvent | null = selected.eventId
+      ? {
+          id: selected.eventId,
+          name: selected.eventName ?? '',
+          eventDate: selected.eventDate ?? null,
+        }
+      : null;
     void action(async () => {
       await request('/messages/' + selected.id + '/assign', 'POST', {
         eventId: event?.id ?? null,
@@ -949,7 +994,8 @@ export function MailWorkspace({
       );
       setAssigning(false);
       reader.current?.focus();
-      setNotice(event ? 'Mail dem Event zugewiesen.' : 'Zuordnung gelöst.');
+      setNotice(assignedMessage(event));
+      setUndo(undoable ? { id: selected.id, kind: 'assign', before } : null);
       window.dispatchEvent(new Event(mailChangedEvent));
       void loadCounts();
     });
@@ -2042,6 +2088,11 @@ export function MailWorkspace({
                               ? 'Mail wiederhergestellt.'
                               : 'Mail in den Papierkorb verschoben.',
                           );
+                          setUndo({
+                            id: selected.id,
+                            kind: 'trash',
+                            restored: folder === 'Papierkorb',
+                          });
                         })
                       }
                     >
@@ -2102,7 +2153,7 @@ export function MailWorkspace({
           undo && {
             label: 'Rückgängig',
             disabled: busy,
-            onClick: () => tick(undo, !undo.done, false),
+            onClick: revert,
           }
         }
       />

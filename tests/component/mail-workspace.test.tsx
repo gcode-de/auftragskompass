@@ -275,6 +275,21 @@ test('new, planned and failed mails support explicit save, reschedule and revisi
   await open();
   fireEvent.click(button('Wiederherstellen'));
   await screen.findByText('Mail wiederhergestellt.');
+  // UNDO-01: both directions of the bin lead back from their message.
+  fireEvent.click(await screen.findByRole('button', { name: 'Rückgängig' }));
+  await screen.findByText('Mail wieder im Papierkorb.');
+  expect(folder).toBe('trash');
+  expect(screen.queryByRole('button', { name: 'Rückgängig' })).toBeNull();
+  await open();
+  fireEvent.click(button('Wiederherstellen'));
+  await screen.findByText('Mail wiederhergestellt.');
+  fireEvent.click(button('Entwürfe'));
+  await open();
+  fireEvent.click(button('In den Papierkorb'));
+  await screen.findByText('Mail in den Papierkorb verschoben.');
+  fireEvent.click(await screen.findByRole('button', { name: 'Rückgängig' }));
+  await screen.findByText('Mail wiederhergestellt.');
+  expect(folder).toBe('draft');
 
   folder = 'failed';
   row.sendState = 'failed';
@@ -2254,3 +2269,33 @@ test('the tick in the row finishes a mail, keeps the reader and can be undone', 
     expect(screen.queryByRole('button', { name: 'Rückgängig' })).toBeNull(),
   );
 });
+
+// UNDO-01: the assignment goes back to what it was, also after leaving the mail.
+test.each(['open', 'left'])(
+  'an assignment can be taken back while the mail is %s',
+  async (place) => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    vi.stubGlobal('fetch', inboundFetcher(calls));
+    render(<MailWorkspace csrfToken="csrf" onInquiryImported={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Ohne Eventbezug' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Fiktive Rückfrage/ }),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Saal Süd.*Zuweisen/ }),
+    );
+    await screen.findByText('Mail dem Event zugewiesen.');
+    if (place === 'left')
+      fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
+    const undo = await screen.findByRole('button', { name: 'Rückgängig' });
+    await waitFor(() => expect(undo).toHaveProperty('disabled', false));
+    fireEvent.click(undo);
+    await screen.findByText('Zuordnung gelöst.');
+    expect(
+      calls
+        .filter((call) => call.url.endsWith('/assign'))
+        .map((call) => JSON.parse(String(call.init!.body))),
+    ).toEqual([{ eventId: 'fictional-event-3' }, { eventId: null }]);
+    expect(screen.queryByRole('button', { name: 'Rückgängig' })).toBeNull();
+  },
+);

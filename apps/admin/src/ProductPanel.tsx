@@ -8,6 +8,7 @@ import {
   menuToggleProps,
   rowMenuState,
 } from './popover-menu.js';
+import { Snackbar } from './Snackbar.js';
 import { PositionRemoveDialog } from './PositionRemoveDialog.js';
 import { useSmallBusiness, zeroRate } from './small-business.js';
 
@@ -66,6 +67,7 @@ const archiveUnclearMessage =
   'Archivierungsstand unklar. Bitte Produkte neu laden, bevor du erneut archivierst.';
 const deletingMessage = 'Produkt wird gelöscht …';
 const deletedMessage = 'Produkt gelöscht.';
+const archivedMessage = 'Produkt archiviert.';
 const deleteMissingMessage =
   'Produkt nicht mehr vorhanden. Bitte Produkte aktualisieren.';
 const deleteConflictMessage =
@@ -193,6 +195,11 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
     [confirming, setConfirming] = useState<Product | null>(null),
     [openActionsId, setOpenActionsId] = useState<string | null>(null);
   const dirty = open && JSON.stringify(values) !== JSON.stringify(baseline);
+  // UNDO-01: the product archived last and the state it had before.
+  const [archivedLast, setArchivedLast] = useState<{
+    row: Product;
+    before: Product['state'];
+  } | null>(null);
   const messageIsError = errorMessages.has(message);
   const needle = search.trim().toLowerCase();
   const filtered = rows.filter((row) => {
@@ -413,9 +420,10 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
       if (saved) setTimeout(restoreFocus, 0);
     }
   }
-  async function archive(row: Product) {
+  /** Archives a product, or brings the one archived last back. */
+  async function archive(row: Product, back?: Product['state']) {
     if (
-      row.state === 'archived' ||
+      (!back && row.state === 'archived') ||
       saving.current ||
       busy ||
       archiveInFlight.current
@@ -426,7 +434,10 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
     // row itself stays visible and reports progress through the status line.
     setOpenActionsId(null);
     setBusy(true);
-    setMessage('Produkt wird archiviert …');
+    setMessage(
+      back ? 'Produkt wird wiederhergestellt …' : 'Produkt wird archiviert …',
+    );
+    setArchivedLast(null);
     let reopen = false;
     try {
       const response = await fetch('/api/v1/products/' + row.id, {
@@ -443,7 +454,7 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
           priceBasis: row.priceBasis,
           taxBasisPoints: row.taxBasisPoints,
           position: row.position,
-          state: 'archived',
+          state: back ?? 'archived',
           version: row.version,
         }),
       });
@@ -469,7 +480,7 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
       if (
         !stored ||
         stored.id !== row.id ||
-        stored.state !== 'archived' ||
+        stored.state !== (back ?? 'archived') ||
         stored.version !== row.version + 1
       ) {
         reopen = true;
@@ -479,7 +490,8 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
       setRows((current) =>
         current.map((entry) => (entry.id === stored.id ? stored : entry)),
       );
-      setMessage('Produkt archiviert.');
+      setMessage(back ? 'Produkt wiederhergestellt.' : archivedMessage);
+      if (!back) setArchivedLast({ row: stored, before: row.state });
     } catch {
       reopen = true;
       setMessage(archiveUnclearMessage);
@@ -780,7 +792,23 @@ export function ProductPanel({ csrfToken }: { csrfToken: string }) {
           </li>
         ))}
       </ul>
-      <p role={messageIsError ? 'alert' : 'status'}>{message}</p>
+      {messageIsError || busy ? (
+        <p role={messageIsError ? 'alert' : 'status'}>{message}</p>
+      ) : (
+        <Snackbar
+          message={message}
+          action={
+            archivedLast && message === archivedMessage
+              ? {
+                  label: 'Rückgängig',
+                  disabled: locked,
+                  onClick: () =>
+                    void archive(archivedLast.row, archivedLast.before),
+                }
+              : null
+          }
+        />
+      )}
       {reloadFailed ? (
         <div className="reload-warning">
           <p role="status">{reloadFailureMessage}</p>

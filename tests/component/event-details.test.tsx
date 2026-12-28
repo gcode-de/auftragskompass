@@ -373,6 +373,8 @@ test('cancelling an event saves the chosen reason and shows it in the head', asy
     cancellationReasonId: 'reason-price',
   });
   expect(await screen.findByText('Grund: Preis')).toBeTruthy();
+  // UNDO-01: cancelling moves reservations, so nothing claims to undo it.
+  expect(screen.queryByRole('button', { name: 'Rückgängig' })).toBeNull();
 
   // Leaving the status sends no reason; the server clears it.
   openStatusMenu();
@@ -2877,6 +2879,23 @@ test('an own status is chosen by name, sends its base and shows with its emoji',
       .getByRole('button', { name: '📝 Warte auf Vertrag' })
       .getAttribute('aria-current'),
   ).toBe('true');
+  // A second name of the same base status can be chosen as well, and the
+  // message leads back to exactly the name before.
+  fireEvent.click(screen.getByRole('button', { name: 'Option' }));
+  await waitFor(() => expect(fresh.event).toMatchObject({ version: 3 }));
+  expect(fresh.event).toMatchObject({ stateId: 'state-option' });
+  const undo = await screen.findByRole('button', { name: 'Rückgängig' });
+  await waitFor(() => expect(undo).toHaveProperty('disabled', false));
+  fireEvent.click(undo);
+  await waitFor(() =>
+    expect(fresh.event).toMatchObject({
+      version: 4,
+      status: 'option',
+      stateId: 'state-contract',
+    }),
+  );
+  await screen.findByText('Status gespeichert.');
+  expect(screen.queryByRole('button', { name: 'Rückgängig' })).toBeNull();
 });
 
 for (const outcome of ['saved', 'conflict', 'dirty'] as const) {

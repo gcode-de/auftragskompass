@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { MailBodyEditor } from './MailBodyEditor.js';
+import { Snackbar } from './Snackbar.js';
 import { StatusLine } from './StatusLine.js';
 
 // MAIL-SIG-01a: several named signatures, one of them the standard that new
@@ -238,7 +239,11 @@ export function MailSignaturesPanel({ csrfToken }: { csrfToken: string }) {
         Die Standardsignatur ist in jeder neuen Mail vorausgewählt und lässt
         sich dort durch eine andere oder „Keine Signatur“ ersetzen.
       </p>
-      <StatusLine message={message} error={error} />
+      {error ? (
+        <StatusLine message={message} error />
+      ) : (
+        <Snackbar message={message} />
+      )}
       {rows === null ? (
         loadFailed && (
           <button

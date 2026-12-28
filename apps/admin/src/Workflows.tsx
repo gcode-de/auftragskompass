@@ -1,3 +1,4 @@
+import { Snackbar } from './Snackbar.js';
 import { useStatusNames } from './status-names.js';
 import {
   useEffect,
@@ -315,6 +316,10 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
     [draft, setDraft] = useState<Draft>(blankDraft),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(''),
+    [notice, setNotice] = useState(''),
+    [undo, setUndo] = useState<{ workflow: Workflow; state: State } | null>(
+      null,
+    ),
     [formError, setFormError] = useState(''),
     [loadError, setLoadError] = useState(false);
   const [activeStep, setActiveStep] = useState<number | null>(null);
@@ -373,6 +378,7 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
     setEditing(workflow);
     setFormError('');
     setMessage('');
+    setNotice('');
     setDraft(
       workflow === 'new'
         ? start
@@ -473,7 +479,8 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
       }
       if (!reply.ok) throw new Error('save');
       const saved = (await reply.json()) as Workflow;
-      setMessage(`Ablauf „${saved.name}“ gespeichert.`);
+      setNotice(`Ablauf „${saved.name}“ gespeichert.`);
+      setUndo(null);
       await load();
       setEditing(null);
       focusNext.current = id + 'edit-' + saved.id;
@@ -487,15 +494,23 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
     workflow: Workflow,
     request: () => Promise<Response>,
     done: string,
+    back?: State,
   ) {
     setBusy(true);
     setMessage('');
+    setNotice('');
+    setUndo(null);
     try {
       const reply = await request();
       if (reply.status === 409)
         setMessage('Inzwischen geändert. Die Liste ist neu geladen.');
       else if (!reply.ok) throw new Error('save');
-      else setMessage(done);
+      else {
+        setNotice(done);
+        // UNDO-01: the stored version moved with the change.
+        if (back)
+          setUndo({ workflow: (await reply.json()) as Workflow, state: back });
+      }
       await load();
       focusNext.current = id + 'edit-' + workflow.id;
     } catch {
@@ -504,7 +519,12 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
       setBusy(false);
     }
   }
-  const setState = (workflow: Workflow, state: State, done: string) =>
+  const setState = (
+    workflow: Workflow,
+    state: State,
+    done: string,
+    undoable = true,
+  ) =>
     act(
       workflow,
       () =>
@@ -514,6 +534,7 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
           version: workflow.version,
         }),
       done,
+      undoable ? workflow.state : undefined,
     );
 
   const optionName = (options: Option[], value: string | null) =>
@@ -1221,6 +1242,22 @@ export function WorkflowSettings({ csrfToken }: { csrfToken: string }) {
       <p role="status" className="task-status">
         {message}
       </p>
+      <Snackbar
+        message={notice}
+        action={
+          undo && {
+            label: 'Rückgängig',
+            disabled: busy || editing !== null,
+            onClick: () =>
+              void setState(
+                undo.workflow,
+                undo.state,
+                `„${undo.workflow.name}“ ist wieder ${stateLabels[undo.state].toLowerCase()}.`,
+                false,
+              ),
+          }
+        }
+      />
       {loadError && (
         <p className="task-load-error" role="alert">
           Abläufe konnten nicht geladen werden.{' '}

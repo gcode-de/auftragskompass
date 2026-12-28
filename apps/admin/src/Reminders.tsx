@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { useAutoRefresh } from './auto-refresh.js';
+import { Snackbar } from './Snackbar.js';
 import { StatusLine } from './StatusLine.js';
 
 // ER-01..ER-03: due reminders above the event list. Each one leads to its
@@ -54,6 +55,7 @@ export function DueReminders({ csrfToken }: { csrfToken: string }) {
   async function decide(reminder: Reminder, state: 'open' | Decision['state']) {
     setBusy(true);
     setMessage('');
+    setLast(null);
     try {
       const reply = await fetch(
         `/api/v1/reminders/${reminder.kind}/${reminder.subjectId}`,
@@ -126,22 +128,16 @@ export function DueReminders({ csrfToken }: { csrfToken: string }) {
           ))}
         </ul>
       )}
-      <p role="status" className="due-reminders-status">
-        {message}
-        {last && (
-          <>
-            {' '}
-            <button
-              type="button"
-              className="tertiary-action"
-              disabled={busy}
-              onClick={() => void decide(last.reminder, 'open')}
-            >
-              Rückgängig
-            </button>
-          </>
-        )}
-      </p>
+      <Snackbar
+        message={message}
+        action={
+          last && {
+            label: 'Rückgängig',
+            disabled: busy,
+            onClick: () => void decide(last.reminder, 'open'),
+          }
+        }
+      />
     </section>
   );
 }

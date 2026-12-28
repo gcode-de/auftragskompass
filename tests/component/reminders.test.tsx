@@ -84,8 +84,11 @@ test('lists due reminders with their event, closes one and can undo it', async (
   fireEvent.click(screen.getByRole('button', { name: 'Rückgängig' }));
   await screen.findByRole('region', { name: '2 fällige Erinnerungen' });
   expect(fetcher).toHaveBeenLastCalledWith('/api/v1/reminders');
-  expect(screen.getByRole('status').textContent).toBe(
-    'Erinnerung wieder geöffnet.',
+  // The note opens one render after the change it reports.
+  await waitFor(() =>
+    expect(screen.getByRole('status').textContent).toBe(
+      'Erinnerung wieder geöffnet.',
+    ),
   );
   expect(screen.queryByRole('button', { name: 'Rückgängig' })).toBeNull();
 });

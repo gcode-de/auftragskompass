@@ -8,6 +8,7 @@
 
 ## Nutzertrag 26.12.2026 (Dokumente und Wischen)
 
+- [x] **UNDO-01 — `feat: lead back from every reversible change`** Papierkorb, Erledigt und Zuordnung von Mails, Angebotsrückzug, Produktarchiv, Abläufe, einfache Statuswechsel und Event-Löschung bieten den Rückweg in ihrer Meldung an; Bestätigungen stehen überall an derselben Stelle.
 - [x] **START-MIGRATE-01 — `fix: let a start wait for the schema update`** Das Zeitlimit für Anfragen gilt nicht mehr für das Schema-Update beim Start; API und Worker warten aufeinander, statt abzubrechen und neu zu starten.
 - [x] **APP-INSTALL-01 — `feat: install the app on the home screen`** Manifest und Symbole machen die Oberfläche installierbar; die installierte App zeigt PDFs mit Rückweg, meldet neue Versionen und erklärt die Installation unter Einstellungen → Funktionen.
 - [x] **PHONE-TAP-01 — `feat: copy telephone numbers on request`** Unter Einstellungen → Funktionen wählt jedes Gerät, ob ein Tipp auf eine Telefonnummer anruft oder die Nummer in die Zwischenablage legt.

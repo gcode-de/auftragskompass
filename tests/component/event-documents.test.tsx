@@ -1644,7 +1644,10 @@ test('a withdrawn offer keeps its PDF and offers no status action', async () => 
 });
 
 test('withdrawing asks once and then posts the status with the version', async () => {
-  const { calls } = setup({ documents: [sentOffer] });
+  const { calls } = setup({
+    documents: [sentOffer],
+    offerStatus: () => Response.json({ ...sentOffer, version: 4 }),
+  });
   render(<EventDocuments {...props} />);
   const row = (await screen.findByText('Versendet')).closest(
     'li',
@@ -1676,6 +1679,13 @@ test('withdrawing asks once and then posts the status with the version', async (
     method: 'POST',
     body: { status: 'withdrawn', version: 3 },
     headers: { 'x-csrf-token': 'fictional-csrf' },
+  });
+  // UNDO-01: the message leads back with the version just stored.
+  fireEvent.click(await screen.findByRole('button', { name: 'Rückgängig' }));
+  await screen.findByText('Angebot wieder aktiviert.');
+  expect(calls.find((call) => call.url.endsWith('/reactivate'))).toMatchObject({
+    url: '/api/v1/documents/doc-2/reactivate',
+    body: { version: 4 },
   });
 });
 

@@ -15,6 +15,7 @@ import {
 import { readPendingPayment } from './payment-pending.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
 import { useAutoRefresh } from './auto-refresh.js';
+import { Snackbar } from './Snackbar.js';
 import { StatusLine } from './StatusLine.js';
 // DESIGN-95 (UX-Review Nr. 47): the document regions live in their own
 // components; this file keeps the shared state, effects and handlers.
@@ -139,6 +140,12 @@ export function EventDocuments({
     [depositSourceId, setDepositSourceId] = useState(''),
     [createDialogOpen, setCreateDialogOpen] = useState(false),
     [message, setMessage] = useState(''),
+    // UNDO-01: the offer withdrawn last leads back from its own message.
+    [withdrawn, setWithdrawn] = useState<{
+      id: string;
+      version: number;
+      message: string;
+    } | null>(null),
     [busy, setBusy] = useState(''),
     [editorId, setEditorId] = useState(''),
     [editorDirty, setEditorDirty] = useState(false),
@@ -1220,6 +1227,7 @@ export function EventDocuments({
     mutating.current = true;
     setBusy(id);
     setMessage('');
+    setWithdrawn(null);
     setConfirmWithdrawId('');
     try {
       const reply = await fetch(
@@ -1251,12 +1259,14 @@ export function EventDocuments({
           }
         return;
       }
-      await reply.json();
-      setMessage(
+      const stored = (await reply.json()) as { version?: unknown };
+      const done =
         status === 'reactivate'
           ? 'Angebot wieder aktiviert.'
-          : 'Angebotsstatus aktualisiert: ' + offerStatusLabels[status] + '.',
-      );
+          : 'Angebotsstatus aktualisiert: ' + offerStatusLabels[status] + '.';
+      setMessage(done);
+      if (status === 'withdrawn' && typeof stored.version === 'number')
+        setWithdrawn({ id, version: stored.version, message: done });
       try {
         await load();
         setReloadWarning(false);
@@ -2497,7 +2507,24 @@ export function EventDocuments({
           setBusy={setBusy}
         />
       )}
-      {!createDialogOpen && <StatusLine message={message} />}
+      {!createDialogOpen &&
+        (withdrawn?.message === message ? (
+          <Snackbar
+            message={message}
+            action={{
+              label: 'Rückgängig',
+              disabled: busy !== '',
+              onClick: () =>
+                void changeStatus(
+                  withdrawn.id,
+                  'reactivate',
+                  withdrawn.version,
+                ),
+            }}
+          />
+        ) : (
+          <StatusLine message={message} />
+        ))}
       {reloadWarning && (
         <div className="reload-warning">
           {reloadNotice}

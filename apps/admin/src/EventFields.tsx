@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { registerUnsavedChanges } from './unsaved-changes.js';
+import { Snackbar } from './Snackbar.js';
 import { StatusLine } from './StatusLine.js';
 
 // FIELDS-01: tenant-defined event fields. The settings list defines them; the
@@ -124,6 +125,7 @@ export function EventFieldsPanel({ csrfToken }: { csrfToken: string }) {
     [removing, setRemoving] = useState<EventField | null>(null),
     [target, setTarget] = useState(''),
     [message, setMessage] = useState(''),
+    [notice, setNotice] = useState(''),
     [loadFailed, setLoadFailed] = useState(false),
     [busy, setBusy] = useState(false);
   const baseline: Draft = editing
@@ -149,6 +151,7 @@ export function EventFieldsPanel({ csrfToken }: { csrfToken: string }) {
     saving.current = true;
     setBusy(true);
     setMessage('');
+    setNotice('');
     try {
       const response = await fetch(url, {
         method,
@@ -196,7 +199,7 @@ export function EventFieldsPanel({ csrfToken }: { csrfToken: string }) {
     setEditing(null);
     setDraft(empty);
     if (editor.current) editor.current.open = false;
-    setMessage('Gespeichert.');
+    setNotice('Gespeichert.');
   }
   async function saveBuiltin(field: BuiltinField) {
     if (
@@ -208,7 +211,7 @@ export function EventFieldsPanel({ csrfToken }: { csrfToken: string }) {
     ) {
       refreshBuiltinFields();
       setBuiltinDraft(null);
-      setMessage('Gespeichert.');
+      setNotice('Gespeichert.');
     }
   }
   async function remove(field: EventField) {
@@ -216,7 +219,7 @@ export function EventFieldsPanel({ csrfToken }: { csrfToken: string }) {
       '?version=' + field.version + (target ? '&targetId=' + target : '');
     if (await send('/api/v1/event-fields/' + field.id + query, 'DELETE')) {
       setRemoving(null);
-      setMessage('„' + field.label + '“ gelöscht.');
+      setNotice('„' + field.label + '“ gelöscht.');
     }
   }
   return (
@@ -230,6 +233,7 @@ export function EventFieldsPanel({ csrfToken }: { csrfToken: string }) {
       </p>
       {loadFailed && <p role="alert">Felder konnten nicht geladen werden.</p>}
       <StatusLine message={message} />
+      <Snackbar message={notice} />
       <ul className="master-data-list">
         {Object.values(builtins).map((field) =>
           builtinDraft?.key === field.key ? (
