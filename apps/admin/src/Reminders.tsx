@@ -35,6 +35,7 @@ export function DueReminders({ csrfToken }: { csrfToken: string }) {
   const [rows, setRows] = useState<Reminder[]>([]),
     [last, setLast] = useState<Decision | null>(null),
     [busy, setBusy] = useState(false),
+    [failed, setFailed] = useState(false),
     [message, setMessage] = useState('');
   async function load() {
     try {
@@ -56,6 +57,7 @@ export function DueReminders({ csrfToken }: { csrfToken: string }) {
     setBusy(true);
     setMessage('');
     setLast(null);
+    setFailed(false);
     try {
       const reply = await fetch(
         `/api/v1/reminders/${reminder.kind}/${reminder.subjectId}`,
@@ -79,13 +81,13 @@ export function DueReminders({ csrfToken }: { csrfToken: string }) {
       );
       await load();
     } catch {
-      setMessage('Speichern fehlgeschlagen. Bitte erneut versuchen.');
+      setFailed(true);
     } finally {
       setBusy(false);
     }
   }
 
-  if (!rows.length && !message) return null;
+  if (!rows.length && !message && !failed) return null;
   return (
     <section className="due-reminders" aria-labelledby={id}>
       <h2 id={id}>
@@ -127,6 +129,12 @@ export function DueReminders({ csrfToken }: { csrfToken: string }) {
             </li>
           ))}
         </ul>
+      )}
+      {failed && (
+        <StatusLine
+          message="Speichern fehlgeschlagen. Bitte erneut versuchen."
+          error
+        />
       )}
       <Snackbar
         message={message}
