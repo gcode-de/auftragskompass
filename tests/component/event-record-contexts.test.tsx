@@ -788,7 +788,7 @@ test('keeps a created location selectable when the event version conflicts', asy
   ).toBeTruthy();
   // EDIT-PLACE-01: the conflict opens the form that explains it.
   expect(
-    screen.getByRole('button', { name: 'Alle Angaben schließen' }),
+    await screen.findByRole('button', { name: 'Alle Angaben schließen' }),
   ).toBeTruthy();
   expect(
     within(screen.getByLabelText('Gespeicherter Ort')).getByRole('option', {
