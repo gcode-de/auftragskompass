@@ -456,3 +456,108 @@ test('settings routes reject a session without administrator access and hide dat
   );
   await failing.close();
 });
+
+// TG-TEST-01: the test uses the stored settings and names what is wrong.
+test('a test message goes to the stored chat and explains a refusal', async () => {
+  const token = '123456:abcdefghijklmnopqrstuvwxyz_ABCDEF';
+  let answer: () => Promise<Response> = async () => Response.json({ ok: true });
+  const sent: { url: string; body: unknown }[] = [];
+  const server = Fastify();
+  await registerAuth(server, pool, config);
+  const fetcher = (async (url: string, init: RequestInit) => {
+    sent.push({ url, body: JSON.parse(String(init.body)) });
+    return answer();
+  }) as unknown as typeof fetch;
+  registerTelegramSettingsRoutes(
+    server,
+    pool,
+    tenantId,
+    telegramEncryptionKey,
+    fetcher,
+  );
+  const login = await server.inject({
+    method: 'POST',
+    url: '/auth/login',
+    headers: { origin: config.origin },
+    payload: { identifier: 'fictional.owner', password },
+  });
+  const cookie = login.cookies[0]!,
+    session = {
+      cookie: `${cookie.name}=${cookie.value}`,
+      origin: config.origin,
+    },
+    headers = {
+      ...session,
+      'x-csrf-token': (
+        await server.inject({ url: '/auth/me', headers: session })
+      ).json().csrfToken,
+    },
+    url = '/api/v1/settings/telegram/test',
+    run = () => server.inject({ method: 'POST', url, headers });
+  expect((await server.inject({ method: 'POST', url })).statusCode).toBe(401);
+  expect(
+    (await server.inject({ method: 'POST', url, headers: session })).statusCode,
+  ).toBe(403);
+  await pool.query(
+    'UPDATE telegram_settings SET enabled=false, token_ciphertext=NULL, token_nonce=NULL, token_tag=NULL WHERE tenant_id=$1',
+    [tenantId],
+  );
+  expect((await run()).json()).toEqual({ error: 'not_configured' });
+  expect(sent).toEqual([]);
+  await server.inject({
+    method: 'PUT',
+    url: '/api/v1/settings/telegram',
+    headers,
+    payload: { botToken: token, chatId: 'fictional-chat', topicId: '12345' },
+  });
+  expect((await run()).statusCode).toBe(204);
+  expect(sent).toEqual([
+    {
+      url: `https://api.telegram.org/bot${token}/sendMessage`,
+      body: {
+        chat_id: 'fictional-chat',
+        message_thread_id: 12345,
+        text: 'Testnachricht von AuftragsKompass. Benachrichtigungen kommen hier an.',
+      },
+    },
+  ]);
+  for (const [code, description, error] of [
+    [401, 'Unauthorized', 'token_rejected'],
+    [400, 'Bad Request: chat not found', 'chat_not_found'],
+    [400, 'Bad Request: message thread not found', 'topic_not_found'],
+    [403, 'Forbidden: bot was blocked by the user', 'bot_not_allowed'],
+    [429, 'Too Many Requests: retry after 5', 'telegram_busy'],
+    [400, 'Bad Request: something else', 'telegram_rejected'],
+  ] as const) {
+    answer = async () =>
+      Response.json(
+        { ok: false, error_code: code, description },
+        { status: code },
+      );
+    const refused = await run();
+    expect([refused.statusCode, refused.json()]).toEqual([502, { error }]);
+  }
+  answer = async () => {
+    throw Error('offline with ' + token);
+  };
+  const unreachable = await run();
+  expect(unreachable.json()).toEqual({ error: 'telegram_unreachable' });
+  expect(unreachable.body).not.toContain(token);
+  // A changed key cannot read the stored token and sends nothing.
+  const before = sent.length;
+  const other = Fastify();
+  await registerAuth(other, pool, config);
+  registerTelegramSettingsRoutes(
+    other,
+    pool,
+    tenantId,
+    Buffer.alloc(32, 8),
+    fetcher,
+  );
+  expect((await other.inject({ method: 'POST', url, headers })).json()).toEqual(
+    { error: 'telegram_encryption_unavailable' },
+  );
+  expect(sent).toHaveLength(before);
+  await other.close();
+  await server.close();
+});

@@ -217,3 +217,53 @@ test('does not update state when initial settings resolve after unmount', async 
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 });
+
+// TG-TEST-01: the answer says whether to look into Telegram or what to change.
+test('a test message reports its success or the field to correct', async () => {
+  let configured = false,
+    answer: () => Response = () => new Response(null, { status: 204 });
+  const posts: [string, RequestInit][] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, options?: RequestInit) => {
+      if (options?.method === 'POST') {
+        posts.push([path, options]);
+        return answer();
+      }
+      return Response.json({ configured, chatId: 'fictional-chat' });
+    }),
+  );
+  const view = render(<TelegramSettingsPanel csrfToken="fictional-csrf" />);
+  await screen.findByText('Status: Nicht eingerichtet');
+  expect(
+    screen.queryByRole('button', { name: 'Testnachricht senden' }),
+  ).toBeNull();
+  view.unmount();
+  configured = true;
+  render(<TelegramSettingsPanel csrfToken="fictional-csrf" />);
+  const press = async () =>
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Testnachricht senden' }),
+    );
+  await press();
+  await screen.findByText('Testnachricht gesendet. Sieh in Telegram nach.');
+  expect(posts[0]![0]).toBe('/api/v1/settings/telegram/test');
+  expect(posts[0]![1].headers).toEqual({ 'x-csrf-token': 'fictional-csrf' });
+  for (const [reply, text] of [
+    [
+      () => Response.json({ error: 'chat_not_found' }, { status: 502 }),
+      /Chat-ID/,
+    ],
+    [() => new Response('', { status: 500 }), /abgelehnt/],
+    [
+      () => {
+        throw Error('offline');
+      },
+      /Keine Antwort vom Server/,
+    ],
+  ] as [() => Response, RegExp][]) {
+    answer = reply;
+    await press();
+    expect((await screen.findByRole('alert')).textContent).toMatch(text);
+  }
+});
