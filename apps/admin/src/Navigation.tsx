@@ -143,6 +143,28 @@ const settingsGroups: readonly (
   },
   { label: null, links: [['settings-security', 'Passwort & Account']] },
 ];
+// SET-LIST-01: what each area holds, for the list on narrow screens.
+const settingsNotes: Record<string, string> = {
+  'settings-features': 'Module, Telefonnummern, App',
+  settings: 'Eventarten, Status, eigene Felder',
+  'settings-workflows': 'Automatische Aufgaben, Tagesübersicht',
+  'settings-calendar': 'Events in deinem Kalender',
+  'settings-telegram': 'Meldungen über Telegram und E-Mail',
+  'settings-inquiry': 'Formulare für deine Website',
+  'settings-website': 'Anfragen von der Website übernehmen',
+  'settings-availability': 'Freie Tage auf deiner Website',
+  'settings-resources': 'Kategorien und Reservierung',
+  'settings-mail': 'Postfächer, Signaturen, Vorlagen',
+  'settings-templates': 'Texte, Fristen, Kundenportal',
+  'settings-products': 'Leistungen und Preise',
+  'settings-document-layout': 'Logo und Briefpapier',
+  'settings-vat': 'Steuersatz und Kleinunternehmer',
+  'settings-numbers': 'Nummern für Angebote und Rechnungen',
+  'settings-files': 'Dateien zum Anhängen',
+  'import-review': 'Daten übernehmen',
+  'settings-export': 'Kontakte, Events, Produkte als CSV',
+  'settings-security': 'Anmeldung und Zugänge',
+};
 const settingsSearchTerms: Record<string, string> = {
   'settings-features':
     'funktionen module schalter logistik drucklayout galerie website anfragen',
@@ -223,6 +245,7 @@ const settingsSearchGoals: Record<
 };
 export type WorkspaceRoute =
   | (typeof links)[number][0]
+  | 'settings-overview'
   | 'calendar'
   | 'subscriptions'
   | 'telegram'
@@ -246,6 +269,7 @@ export type WorkspaceRoute =
   | 'availability';
 export const settingsRoutes: ReadonlySet<WorkspaceRoute> = new Set([
   'settings',
+  'settings-overview',
   'subscriptions',
   'telegram',
   'mail',
@@ -300,6 +324,7 @@ function readRoute(): WorkspaceRoute {
   // An address without an area opens the start page; one that carries event
   // filters is an old link into the event list.
   if (!hash) return window.location.search ? 'events' : 'today';
+  if (hash === 'settings-overview') return 'settings-overview';
   if (hash === 'postfach') return 'postfach';
   if (hash === 'calendar') return 'calendar';
   if (hash === 'resources') return 'resources';
@@ -366,17 +391,67 @@ export function useWorkspaceRoute() {
   }, []);
   return route;
 }
-export function SettingsNavigation() {
-  const route = useWorkspaceRoute();
-  // DESIGN-89 (UX-Review Nr. 41): the website inquiry module can be switched
-  // off; its settings area then disappears from navigation and search.
+// DESIGN-89 (UX-Review Nr. 41): the website inquiry module can be switched
+// off; its settings area then disappears from navigation and search.
+function useSettingsGroups() {
   const { features } = useFeatureSettings();
-  const visibleGroups = settingsGroups.map((group) => ({
+  return settingsGroups.map((group) => ({
     ...group,
     links: group.links.filter(
       ([hash]) => hash !== 'settings-inquiry' || features.websiteInquiries,
     ),
   }));
+}
+// SET-LIST-01: on narrow screens the settings start with this list. Wide ones
+// show every area beside the page, so the address moves on to the first page.
+export function SettingsOverview() {
+  const groups = useSettingsGroups();
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const wide = window.matchMedia('(min-width: 1100px)');
+    const changed = () => {
+      if (wide.matches) window.location.replace('#settings');
+    };
+    changed();
+    wide.addEventListener('change', changed);
+    return () => wide.removeEventListener('change', changed);
+  }, []);
+  const lists = [
+    {
+      label: 'Allgemein',
+      links: groups.flatMap((group) => (group.label ? [] : group.links)),
+    },
+    ...groups.filter((group) => group.label),
+  ];
+  return (
+    <nav className="settings-overview" aria-label="Alle Einstellungen">
+      {lists.map(({ label, links }) => (
+        <div key={label} role="group" aria-label={label!}>
+          <h2>{label}</h2>
+          <ul>
+            {links.map(([hash, name]) => (
+              <li key={hash}>
+                <a href={'#' + hash}>
+                  <span>
+                    {name}
+                    <small>{settingsNotes[hash]}</small>
+                  </span>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                    <path d="m9 6 6 6-6 6" />
+                  </svg>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+export function SettingsNavigation() {
+  const route = useWorkspaceRoute(),
+    overview = route === 'settings-overview';
+  const visibleGroups = useSettingsGroups();
   const navigation = useRef<HTMLElement | null>(null);
   const searchDialog = useRef<HTMLDialogElement | null>(null);
   const searchInput = useRef<HTMLInputElement | null>(null);
@@ -423,7 +498,6 @@ export function SettingsNavigation() {
       }),
   );
   const current = settingsHashes[route as keyof typeof settingsHashes];
-  const selected = '#' + (current ?? 'settings');
   useEffect(() => {
     if (!isSettingsRoute(route)) return;
     const nav = navigation.current!;
@@ -455,6 +529,9 @@ export function SettingsNavigation() {
       document
         .querySelector<HTMLElement>('.workspace-heading')
         ?.scrollIntoView?.({ block: 'start' });
+    // Without the column a page starts at its way back, also when the list
+    // was scrolled far down.
+    else nav.scrollIntoView?.({ block: 'start' });
     reveal();
     window.addEventListener('resize', reveal);
     return () => window.removeEventListener('resize', reveal);
@@ -466,7 +543,15 @@ export function SettingsNavigation() {
       aria-label="Einstellungen"
       ref={navigation}
     >
-      <div className="settings-navigation-tools">
+      <div className="settings-navigation-tools" data-overview={overview}>
+        {!overview && (
+          <a className="settings-back" href="#settings-overview">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+              <path d="m15 6-6 6 6 6" />
+            </svg>
+            Alle Einstellungen
+          </a>
+        )}
         <button
           className="secondary-action settings-search-trigger"
           title="Einstellungen suchen"
@@ -483,31 +568,6 @@ export function SettingsNavigation() {
           </svg>
           <span>Einstellungen suchen</span>
         </button>
-        <label className="settings-navigation-select">
-          Einstellungsbereich
-          <select
-            aria-label="Einstellungsbereich"
-            value={selected}
-            onChange={(event) => {
-              window.location.hash = event.target.value;
-            }}
-          >
-            {visibleGroups.map((group) => {
-              const options = group.links.map(([hash, label]) => (
-                <option key={hash} value={'#' + hash}>
-                  {label}
-                </option>
-              ));
-              return group.label ? (
-                <optgroup key={group.label} label={group.label}>
-                  {options}
-                </optgroup>
-              ) : (
-                options
-              );
-            })}
-          </select>
-        </label>
       </div>
       <dialog
         className="settings-search-dialog"
@@ -824,7 +884,7 @@ export function Navigation({ account }: { account?: ReactNode }) {
       </a>
     );
   }
-  function menu(showAccount = true) {
+  function menu(drawer = false, showAccount = true) {
     return (
       <>
         <p className="menu-caption">Dein Büro für Events</p>
@@ -837,7 +897,11 @@ export function Navigation({ account }: { account?: ReactNode }) {
             .map(([id, label, path]) => (
               <a
                 key={id}
-                href={'#' + id}
+                // The drawer belongs to narrow screens, where the settings
+                // start with their list.
+                href={
+                  '#' + (drawer && id === 'settings' ? 'settings-overview' : id)
+                }
                 aria-label={label}
                 title={label}
                 aria-current={id === activeRoute ? 'page' : undefined}
@@ -1068,7 +1132,7 @@ export function Navigation({ account }: { account?: ReactNode }) {
           </svg>
         </button>
         {brand()}
-        {menu(open)}
+        {menu(true, open)}
       </dialog>
       {outdated && (
         <Snackbar

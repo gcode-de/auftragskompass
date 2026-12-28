@@ -51,12 +51,108 @@ export function decryptTelegramToken(
   ]).toString('utf8');
 }
 
+export type TelegramTestProblem =
+  | 'telegram_unreachable'
+  | 'token_rejected'
+  | 'chat_not_found'
+  | 'topic_not_found'
+  | 'bot_not_allowed'
+  | 'telegram_busy'
+  | 'telegram_rejected';
+
+async function sendTelegramTest(
+  fetcher: typeof fetch,
+  token: string,
+  target: { chat_id: string; topic_id: string | null },
+): Promise<TelegramTestProblem | null> {
+  let answer: { ok?: boolean; error_code?: number; description?: string };
+  try {
+    const response = await fetcher(
+      `https://api.telegram.org/bot${token}/sendMessage`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: target.chat_id,
+          ...(target.topic_id
+            ? { message_thread_id: Number(target.topic_id) }
+            : {}),
+          text: 'Testnachricht von AuftragsKompass. Benachrichtigungen kommen hier an.',
+        }),
+        signal: AbortSignal.timeout(10000),
+        redirect: 'error',
+      },
+    );
+    answer = (await response.json()) as typeof answer;
+  } catch {
+    return 'telegram_unreachable';
+  }
+  if (answer?.ok === true) return null;
+  const said = String(answer?.description ?? '').toLowerCase();
+  // An unknown token answers 401, one of a wrong shape 404.
+  if (answer?.error_code === 401 || answer?.error_code === 404)
+    return 'token_rejected';
+  if (answer?.error_code === 429) return 'telegram_busy';
+  if (said.includes('thread')) return 'topic_not_found';
+  if (said.includes('chat not found')) return 'chat_not_found';
+  if (answer?.error_code === 403) return 'bot_not_allowed';
+  return 'telegram_rejected';
+}
+
 export function registerTelegramSettingsRoutes(
   app: FastifyInstance,
   pool: Pool,
   tenantId: string,
   key: Uint8Array | null,
+  fetcher: typeof fetch = fetch,
 ) {
+  // TG-TEST-01: one fixed message over the stored settings. The answer names
+  // what to correct; Telegram's own text and the token never leave the server.
+  app.post('/api/v1/settings/telegram/test', async (request, reply) => {
+    if (!request.authSession)
+      return reply.code(401).send({ error: 'unauthorized' });
+    try {
+      const stored = await database(pool).transaction(async (tx) => {
+        await lockTenant(tx, tenantId);
+        await requireAdministrator(tx, tenantId, request.authSession!.userId);
+        const { rows } = await tx.execute<{
+          chat_id: string;
+          topic_id: string | null;
+          token_ciphertext: Buffer;
+          token_nonce: Buffer;
+          token_tag: Buffer;
+        }>(
+          sql`SELECT chat_id, topic_id, token_ciphertext, token_nonce, token_tag FROM telegram_settings WHERE tenant_id=${tenantId} AND enabled`,
+        );
+        return rows[0];
+      });
+      if (!stored) return reply.code(409).send({ error: 'not_configured' });
+      let token: string;
+      try {
+        if (!key) throw new TelegramEncryptionUnavailable();
+        token = decryptTelegramToken(
+          {
+            ciphertext: stored.token_ciphertext,
+            nonce: stored.token_nonce,
+            tag: stored.token_tag,
+          },
+          key,
+        );
+      } catch {
+        return reply
+          .code(503)
+          .send({ error: 'telegram_encryption_unavailable' });
+      }
+      const problem = await sendTelegramTest(fetcher, token, stored);
+      return problem
+        ? reply.code(502).send({ error: problem })
+        : reply.code(204).send();
+    } catch (error) {
+      return reply
+        .code(error instanceof AccessError ? 403 : 500)
+        .send({ error: error instanceof AccessError ? 'forbidden' : 'failed' });
+    }
+  });
   app.get('/api/v1/settings/telegram', async (request, reply) => {
     if (!request.authSession)
       return reply.code(401).send({ error: 'unauthorized' });

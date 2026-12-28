@@ -8,6 +8,26 @@ type TelegramSettings = {
   topicId?: string;
 };
 
+// TG-TEST-01: each refusal names the field or the step that helps.
+const testProblems: Record<string, string> = {
+  token_rejected:
+    'Telegram kennt den Bot-Token nicht. Kopiere ihn neu aus dem Chat mit BotFather und speichere.',
+  chat_not_found:
+    'Telegram findet den Chat nicht. Prüfe die Chat-ID und schreibe dem Bot einmal, damit er antworten darf.',
+  topic_not_found:
+    'Telegram findet das Topic nicht. Prüfe die Topic-ID oder lass sie leer.',
+  bot_not_allowed:
+    'Der Bot darf in diesem Chat nicht schreiben. Füge ihn dem Chat hinzu oder hebe die Blockierung auf.',
+  telegram_busy:
+    'Telegram nimmt gerade keine weiteren Nachrichten an. Warte eine Minute und versuche es erneut.',
+  telegram_unreachable:
+    'Telegram ist vom Server aus nicht erreichbar. Prüfe dessen Internetverbindung und versuche es erneut.',
+  not_configured:
+    'Telegram ist nicht mehr eingerichtet. Lade die Einstellungen neu.',
+  telegram_encryption_unavailable:
+    'Der Server kann den gespeicherten Token nicht lesen. Gib den Bot-Token neu ein und speichere.',
+};
+
 export function TelegramSettingsPanel({ csrfToken }: { csrfToken: string }) {
   const [settings, setSettings] = useState<TelegramSettings | null>(null);
   const [chatId, setChatId] = useState('');
@@ -111,6 +131,37 @@ export function TelegramSettingsPanel({ csrfToken }: { csrfToken: string }) {
     }
   }
 
+  async function sendTest() {
+    setBusy(true);
+    setMessage('');
+    setError(false);
+    try {
+      const response = await fetch('/api/v1/settings/telegram/test', {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken },
+      });
+      if (response.ok) {
+        setMessage('Testnachricht gesendet. Sieh in Telegram nach.');
+        return;
+      }
+      const { error: code } = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      setError(true);
+      setMessage(
+        testProblems[code ?? ''] ??
+          'Telegram hat die Testnachricht abgelehnt. Prüfe Bot-Token und Chat-ID.',
+      );
+    } catch {
+      setError(true);
+      setMessage(
+        'Keine Antwort vom Server. Sieh in Telegram nach, bevor du es erneut versuchst.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function reload() {
     setBusy(true);
     setMessage('');
@@ -130,9 +181,9 @@ export function TelegramSettingsPanel({ csrfToken }: { csrfToken: string }) {
       <h2>Telegram-Benachrichtigungen</h2>
       <p>
         Optionaler Bot für Benachrichtigungen. Der Bot-Token wird gespeichert,
-        aber aus Sicherheitsgründen nie wieder angezeigt. Das Speichern prüft
-        die Verbindung noch nicht. Anfragedaten werden an Telegram und den
-        angegebenen Chat gesendet.
+        aber aus Sicherheitsgründen nie wieder angezeigt. Ob alles stimmt, zeigt
+        nach dem Speichern die Testnachricht. Anfragedaten werden an Telegram
+        und den angegebenen Chat gesendet.
       </p>
       <StatusLine message={message} error={error} />
       {settings === null ? (
@@ -155,6 +206,16 @@ export function TelegramSettingsPanel({ csrfToken }: { csrfToken: string }) {
             Status:{' '}
             {settings.configured ? 'Eingerichtet' : 'Nicht eingerichtet'}
           </p>
+          {settings.configured && (
+            <button
+              className="secondary-action"
+              type="button"
+              disabled={busy}
+              onClick={() => void sendTest()}
+            >
+              Testnachricht senden
+            </button>
+          )}
           <form onSubmit={(event) => void save(event)}>
             <fieldset disabled={busy}>
               <legend>

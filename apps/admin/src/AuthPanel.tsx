@@ -12,6 +12,7 @@ import { CalendarPanel } from './CalendarPanel.js';
 import {
   Navigation,
   SettingsNavigation,
+  SettingsOverview,
   isSettingsRoute,
   useWorkspaceRoute,
 } from './Navigation.js';
@@ -277,6 +278,7 @@ export function AuthPanel() {
                 hidden={!inSettings}
               >
                 <SettingsNavigation />
+                {route === 'settings-overview' && <SettingsOverview />}
                 {route === 'features' && (
                   <div>
                     <FeatureSettingsPanel />

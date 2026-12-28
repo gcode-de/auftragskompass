@@ -13,6 +13,7 @@ import { useLayoutEffect } from 'react';
 import {
   Navigation,
   SettingsNavigation,
+  SettingsOverview,
   useWorkspaceRoute,
 } from '../../apps/admin/src/Navigation.js';
 import { registerUnsavedChanges } from '../../apps/admin/src/unsaved-changes.js';
@@ -118,6 +119,7 @@ test('resolves deep links, settings and browser history without losing search', 
     ['#settings-calendar', 'subscriptions'],
     ['#settings-telegram', 'telegram'],
     ['#settings', 'settings'],
+    ['#settings-overview', 'settings-overview'],
     ['#search', 'search'],
     ['#products', 'products'],
     ['#import-review', 'import'],
@@ -150,27 +152,23 @@ test('resolves deep links, settings and browser history without losing search', 
   expect(window.location.search).toBe('?q=Fictional');
 });
 
-test('settings navigation groups its areas like Bookitup in links and select', async () => {
+test('settings navigation groups its areas like Bookitup', async () => {
   window.history.replaceState(null, '', '/?q=Fictional#settings-resources');
   render(<SettingsNavigation />);
   const settingsNavigation = screen.getByRole('navigation', {
     name: 'Einstellungen',
   });
-  const select = within(settingsNavigation).getByRole('combobox', {
-    name: 'Einstellungsbereich',
-  }) as HTMLSelectElement;
-  expect(select.options).toHaveLength(19);
-  expect(select.value).toBe('#settings-resources');
-  // UI-PARITY-01: every option keeps its own hash; groups are optgroups.
+  // UI-PARITY-01: every area keeps its own hash and group.
   // DESIGN-89: the module switches lead the settings as their own area.
   expect(
-    Array.from(select.options).map((option) => [
-      option.parentElement instanceof HTMLOptGroupElement
-        ? option.parentElement.label
-        : '',
-      option.textContent,
-      option.value,
-    ]),
+    within(settingsNavigation)
+      .getAllByRole('link')
+      .filter((link) => link.className !== 'settings-back')
+      .map((link) => [
+        link.parentElement!.getAttribute('aria-label') ?? '',
+        link.textContent,
+        link.getAttribute('href'),
+      ]),
   ).toEqual([
     ['', 'Funktionen', '#settings-features'],
     ['', 'Stammdaten', '#settings'],
@@ -230,20 +228,12 @@ test('settings navigation groups its areas like Bookitup in links and select', a
     ['Daten', ['Datenimport', 'Datenexport']],
   ]);
 
-  fireEvent.change(select, { target: { value: '#settings-document-layout' } });
-  await waitFor(() =>
-    expect(window.location.hash).toBe('#settings-document-layout'),
-  );
-  expect(window.location.search).toBe('?q=Fictional');
-  expect(select.value).toBe('#settings-document-layout');
-
-  await act(async () => {
-    window.history.back();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-  expect(window.location.hash).toBe('#settings-resources');
-  expect(window.location.search).toBe('?q=Fictional');
-  expect(select.value).toBe('#settings-resources');
+  // SET-LIST-01: narrow screens go back to the list instead.
+  expect(
+    within(settingsNavigation)
+      .getByRole('link', { name: 'Alle Einstellungen' })
+      .getAttribute('href'),
+  ).toBe('#settings-overview');
 });
 
 test('desktop settings keep the selected link visible without scrolling the page on resize', () => {
@@ -1189,4 +1179,50 @@ test('delivery links resolve to the mailbox', () => {
   window.history.replaceState(null, '', '/#postfach?folder=sent');
   render(<Route />);
   expect(screen.getByText('postfach')).toBeTruthy();
+});
+
+// SET-LIST-01: narrow screens start with every area and what it holds.
+test('the settings list names each area once and gives way on wide screens', async () => {
+  shimDialog();
+  let wide = false;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal('matchMedia', () => ({
+    get matches() {
+      return wide;
+    },
+    addEventListener: (_: string, listener: () => void) =>
+      listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) =>
+      listeners.delete(listener),
+  }));
+  window.history.replaceState(null, '', '/#settings-overview');
+  const view = render(
+    <>
+      <SettingsNavigation />
+      <SettingsOverview />
+    </>,
+  );
+  const list = screen.getByRole('navigation', { name: 'Alle Einstellungen' });
+  const areas = ['Allgemein', 'Integrationen', 'Dokumente', 'Daten'].map(
+    (name) =>
+      within(within(list).getByRole('group', { name })).getAllByRole('link'),
+  );
+  expect(areas.map((links) => links.length)).toEqual([6, 5, 6, 2]);
+  expect(areas[0]!.map((link) => link.getAttribute('href'))).toEqual([
+    '#settings-features',
+    '#settings',
+    '#settings-workflows',
+    '#settings-resources',
+    '#settings-mail',
+    '#settings-security',
+  ]);
+  // Every area explains itself.
+  for (const link of areas.flat())
+    expect(link.querySelector('small')!.textContent).not.toBe('');
+  expect(screen.queryByRole('link', { name: 'Alle Einstellungen' })).toBeNull();
+  wide = true;
+  act(() => listeners.forEach((listener) => listener()));
+  await waitFor(() => expect(window.location.hash).toBe('#settings'));
+  view.unmount();
+  expect(listeners.size).toBe(0);
 });

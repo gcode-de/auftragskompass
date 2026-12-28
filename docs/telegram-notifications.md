@@ -23,12 +23,17 @@ Token wird nach dem Speichern nicht erneut angezeigt. Den Bot zuvor im
 gewünschten Chat starten. Nur Personen mit Administratorrechten sollen Zugang
 zur Einstellung erhalten.
 
+**Testnachricht senden** schickt danach eine feste Nachricht ohne Kundendaten
+an den gespeicherten Chat. Die API sendet sie direkt. Lehnt Telegram ab, nennt
+die Einstellung den Grund: Bot-Token, Chat-ID, Topic-ID, fehlende
+Schreibrechte des Bots oder fehlende Verbindung.
+
 ## Betrieb
 
 Optional kann eine numerische Topic-ID hinterlegt werden. Ohne Topic-ID sendet
 der Bot in den allgemeinen Chat. Telegram unterstützt Topics nur, wenn sie für
 den privaten Bot-Chat beziehungsweise die Forumgruppe aktiviert sind. Die ID
-muss zum gewählten Chat und Bot gehören; das Speichern prüft sie nicht.
+muss zum gewählten Chat und Bot gehören; das Speichern prüft sie nicht, die Testnachricht schon.
 
 Neue Benachrichtigungen enthalten die verfügbaren Angaben aus dem
 Websiteformular einschließlich Kontaktdaten und Veranstaltungshinweisen. Diese

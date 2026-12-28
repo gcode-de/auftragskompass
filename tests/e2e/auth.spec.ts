@@ -3656,13 +3656,11 @@ async function signInScenario(
       name: 'Einstellungen',
       exact: true,
     });
-    const settingsSelect = settingsNavigation.locator(
-      'select[aria-label="Einstellungsbereich"]',
-    );
+    const settingsBack = settingsNavigation.locator('.settings-back');
     // RES-BKP-01: the settings entry opens the resource settings - the
     // navigation switch and the seeded categories; the list itself is the
     // main Ressourcen page.
-    await expect(settingsSelect).toBeHidden();
+    await expect(settingsBack).toBeHidden();
     await expect(
       settingsNavigation.getByRole('link', { name: 'Ressourcen', exact: true }),
     ).toHaveAttribute('aria-current', 'page');
@@ -4121,8 +4119,7 @@ async function signInScenario(
         ),
       ).toBe(true);
       if (width <= 900) {
-        await expect(settingsSelect).toBeVisible();
-        await expect(settingsSelect).toHaveValue('#settings-products');
+        await expect(settingsBack).toBeVisible();
       }
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({
@@ -4161,7 +4158,6 @@ async function signInScenario(
     });
     await expect(page).toHaveURL(/#products$/);
     await expect(products).toBeVisible();
-    await expect(settingsSelect).toHaveValue('#settings-products');
     await expect(
       settingsNavigation.getByRole('link', {
         name: 'Produkte',
@@ -4295,35 +4291,25 @@ async function signInScenario(
       .getByRole('link', { name: 'Einstellungen', exact: true })
       .click();
     await expect(mobileDrawer).toBeHidden();
-    await expect(settingsSelect).toBeVisible();
-    await expect(page).toHaveURL(/#settings$/);
-    await expect(settingsSelect).toHaveValue('#settings');
-    await expect(
-      settingsNavigation.getByRole('link', {
-        name: 'Produkte',
-        exact: true,
-      }),
-    ).toHaveCount(0);
-    await settingsSelect.focus();
-    await expect(settingsSelect).toBeFocused();
-    // Local macOS headless Chromium does not expose the native popup to arrow
-    // keys; use the native option typeahead for a real keyboard selection.
-    await page.keyboard.press('r');
+    // SET-LIST-01: the drawer opens the list of areas; keyboard, back and
+    // forward move between it and a page.
+    await expect(page).toHaveURL(/#settings-overview$/);
+    const area = (name: RegExp) =>
+      page.locator('.settings-overview').getByRole('link', { name });
+    await expect(settingsBack).toHaveCount(0);
+    await area(/^Ressourcen/).focus();
+    await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/#settings-resources$/);
-    await expect(settingsSelect).toHaveValue('#settings-resources');
     await expect(resourceSettings).toBeVisible();
-    await expect(settingsSelect).toBeFocused();
-    await settingsSelect.selectOption('#settings-products');
+    await settingsBack.click();
+    await expect(page).toHaveURL(/#settings-overview$/);
+    await area(/^Produkte/).click();
     await expect(page).toHaveURL(/#settings-products$/);
-    await expect(settingsSelect).toHaveValue('#settings-products');
     await expect(products).toBeVisible();
     await page.goBack();
-    await expect(page).toHaveURL(/#settings-resources$/);
-    await expect(settingsSelect).toHaveValue('#settings-resources');
+    await expect(area(/^Produkte/)).toBeVisible();
     await page.goForward();
     await expect(page).toHaveURL(/#settings-products$/);
-    await expect(settingsSelect).toHaveValue('#settings-products');
-    await expect(settingsSelect).toBeFocused();
     await expect(products).toBeVisible();
     expect(await page.evaluate(() => location.search)).toBe(queryBeforeHistory);
     expect(
