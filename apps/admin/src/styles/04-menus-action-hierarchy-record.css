@@ -988,3 +988,32 @@
 .event-overview .overview-open {
   color: var(--muted);
 }
+.event-schedule-mode {
+  justify-self: start;
+  grid-column: 1 / -1;
+  padding-inline: 0;
+}
+.event-record .event-place-picker .contact-picker-hits > li {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.event-place-picker .contact-picker-hits {
+  max-height: 14rem;
+  padding: 1px;
+  scrollbar-width: thin;
+}
+.event-place-picker p.contact-picker-detail {
+  margin: 0;
+}
+.event-place-picker .contact-picker-hit {
+  min-width: 0;
+  margin: 0;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.event-place-picker p.event-place-group {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}

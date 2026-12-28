@@ -91,7 +91,7 @@ type EventRecordOverviewProps = {
   setInPlace: (field: InPlaceField | null) => void;
   inPlaceTarget: HTMLElement | null;
   setScheduleTarget: (target: HTMLElement | null) => void;
-  onSaved: (field: InPlaceField | ChoiceField) => void;
+  onSaved: (field: 'schedule' | ChoiceField) => void;
   wideRecord: boolean;
   applyConfirmed: (
     row: EventRow,
@@ -344,8 +344,10 @@ export function EventRecordOverview({
                   onClick={() => {
                     // The open form already holds the fields.
                     if (detailsFormOpen)
-                      openOverviewField((root) =>
-                        root.querySelector('input[name="startsAt"]'),
+                      openOverviewField(
+                        (root) =>
+                          root.querySelector('input[name="startsAt"]') ??
+                          root.querySelector('input[name="eventDate"]'),
                       );
                     else setInPlace(inPlace === 'schedule' ? null : 'schedule');
                   }}
@@ -639,14 +641,10 @@ export function EventRecordOverview({
           }
           onDirtyChange={metadataChanged}
           onInquiryState={setInquirySave}
-          inPlace={
-            inPlace && inPlaceTarget
-              ? { field: inPlace, target: inPlaceTarget }
-              : null
-          }
-          onInPlaceClose={(field, saved) => {
+          inPlace={inPlace === 'schedule' ? inPlaceTarget : null}
+          onInPlaceClose={(saved) => {
             setInPlace(null);
-            if (saved) onSaved(field);
+            if (saved) onSaved('schedule');
           }}
           onChoiceState={(key, state) => {
             setChoiceSaving(null);

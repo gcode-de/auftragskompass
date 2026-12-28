@@ -77,9 +77,9 @@ const areas: { value: Area; label: string; icon: string }[] = [
 ];
 // UNDO-01: changes between these move no reservation.
 const reversibleStatuses = new Set(['inquiry', 'option']);
-const savedMessages: Record<InPlaceField | ChoiceField, string> = {
+const savedMessages: Record<'schedule' | ChoiceField, string> = {
   schedule: 'Termin gespeichert.',
-  place: 'Ort gespeichert.',
+  locationId: 'Ort gespeichert.',
   packageId: 'Paket gespeichert.',
   eventTypeId: 'Eventart gespeichert.',
 };
@@ -309,7 +309,8 @@ export function EventDetails({
   function locationCreated(location: VenueChoice) {
     createdLocations.current.push(location);
     onLocationCreated?.(location);
-    const assigning = inline.current?.assignLocation(location.id);
+    const assigning = inline.current?.chooseField('locationId', location.id);
+    setInPlace(null);
     setLocationNotice(
       assigning
         ? ''
@@ -1422,7 +1423,12 @@ export function EventDetails({
                     setDetailsFormOpen(false);
                     setInPlace('place');
                   }}
-                  setPlaceTarget={setInPlaceTarget}
+                  places={availableLocations}
+                  onPlaceClose={() => setInPlace(null)}
+                  onPlaceChoose={(id) => {
+                    inline.current?.chooseField('locationId', id);
+                    setInPlace(null);
+                  }}
                 />
                 <EventRecordJournal
                   data={data}

@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
+import {
+  SuggestionNote,
+  SuggestionSource,
+  useAddressSuggestions,
+} from './address-suggestions.js';
 
 export type AddressSuggestion = {
   formatted: string;
@@ -26,44 +31,12 @@ export function AddressNameField({
   autoFocus?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState('');
-  const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
-  const [failed, setFailed] = useState(false);
-  const abort = useRef<AbortController | null>(null);
-  function clearSearch() {
-    abort.current?.abort();
-    setQuery('');
-    setSuggestions([]);
-    setFailed(false);
-  }
-  useEffect(() => {
-    if (query.length < 3) return;
-    const controller = new AbortController();
-    abort.current = controller;
-    const timer = window.setTimeout(async () => {
-      try {
-        const response = await fetch('/api/v1/address-suggestions', {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            'x-csrf-token': csrfToken,
-          },
-          body: JSON.stringify({ query }),
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error('Address search unavailable');
-        const result: unknown = await response.json();
-        if (!controller.signal.aborted && Array.isArray(result))
-          setSuggestions(result);
-      } catch {
-        if (!controller.signal.aborted) setFailed(true);
-      }
-    }, 300);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [csrfToken, query]);
+  const {
+    suggestions,
+    state,
+    search,
+    clear: clearSearch,
+  } = useAddressSuggestions(csrfToken);
 
   return (
     <div
@@ -100,18 +73,11 @@ export function AddressNameField({
           onChange={(event) => {
             const name = event.currentTarget.value;
             onChange(name);
-            if (name.trim() === query) return;
-            clearSearch();
-            setQuery(name.trim());
+            search(name);
           }}
         />
       </label>
-      {failed && (
-        <p role="status">
-          Adressvorschläge sind gerade nicht verfügbar. Du kannst die Anschrift
-          eingeben.
-        </p>
-      )}
+      <SuggestionNote state={state} empty={!suggestions.length} />
       {suggestions.length > 0 && (
         <>
           <ul className="contact-picker-hits" aria-label="Adressvorschläge">
@@ -138,24 +104,7 @@ export function AddressNameField({
               </li>
             ))}
           </ul>
-          <small>
-            Vorschläge von{' '}
-            <a
-              href="https://www.geoapify.com/"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Geoapify
-            </a>{' '}
-            ·{' '}
-            <a
-              href="https://www.openstreetmap.org/copyright"
-              target="_blank"
-              rel="noreferrer"
-            >
-              © OpenStreetMap-Mitwirkende
-            </a>
-          </small>
+          <SuggestionSource />
         </>
       )}
     </div>

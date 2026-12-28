@@ -249,6 +249,14 @@ try {
     registerAddressSuggestionRoute(
       app,
       process.env.AK_GEOAPIFY_API_KEY?.trim(),
+      async () => {
+        const { rows } = await pool.query<{ town: string }>(
+          `SELECT trim(sender_postal_code || ' ' || sender_city) AS town
+             FROM document_layouts WHERE tenant_id = $1`,
+          [auth.tenantId],
+        );
+        return rows[0]?.town ?? null;
+      },
     );
     registerEventRoutes(app, pool, auth.tenantId);
     registerEventNoteRoutes(app, pool, auth.tenantId);

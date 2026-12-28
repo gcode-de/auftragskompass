@@ -179,11 +179,10 @@ export type ConfirmedContact = {
 };
 /** EDIT-PLACE-01: one group of fields shown where its value stands. */
 export type InPlaceField = 'schedule' | 'place';
-export type ChoiceField = 'eventTypeId' | 'packageId';
+export type ChoiceField = 'eventTypeId' | 'packageId' | 'locationId';
 export type EventInlineHandle = {
   chooseField: (key: ChoiceField, value: string | null) => boolean;
   adoptExternal: (row: EventRow) => boolean;
-  assignLocation: (id: string) => boolean;
   applyInquiry: (change: {
     date?: string;
     venue?: string;
@@ -208,8 +207,8 @@ export const EventInlineEditor = forwardRef<
     canEdit: () => boolean;
     onDirtyChange: (dirty: boolean) => void;
     onInquiryState?: (state: 'saving' | 'saved' | 'error') => void;
-    inPlace?: { field: InPlaceField; target: HTMLElement } | null;
-    onInPlaceClose?: (field: InPlaceField, saved: boolean) => void;
+    inPlace?: HTMLElement | null;
+    onInPlaceClose?: (saved: boolean) => void;
     onChoiceState?: (key: ChoiceField, state: 'saved' | 'error') => void;
     /** The server's answer needs a decision only the whole form can show. */
     onTrouble?: () => void;
@@ -458,7 +457,7 @@ export const EventInlineEditor = forwardRef<
   }
   // EDIT-PLACE-01: what waits for the server before it reports back.
   const choicePending = useRef<ChoiceField | null>(null),
-    placePending = useRef<InPlaceField | null>(null);
+    placePending = useRef(false);
   const settled =
     save.status === 'idle' &&
     !save.dirty &&
@@ -471,19 +470,18 @@ export const EventInlineEditor = forwardRef<
     const choice = choicePending.current,
       place = placePending.current;
     choicePending.current = null;
-    placePending.current = null;
+    placePending.current = false;
     if (choice) onChoiceState?.(choice, troubled ? 'error' : 'saved');
-    if (place) onInPlaceClose?.(place, !troubled);
+    if (place) onInPlaceClose?.(!troubled);
     if (troubled && (choice || place)) onTrouble?.();
   });
-  const inPlaceTarget = inPlace?.target;
   useEffect(() => {
-    inPlaceTarget
+    inPlace
       ?.querySelector<HTMLElement>(
         'label:not([hidden]) > :is(input, select, textarea)',
       )
       ?.focus();
-  }, [inPlaceTarget]);
+  }, [inPlace]);
   const inquiryPending = useRef(false);
   useEffect(() => {
     if (!inquiryPending.current) return;
@@ -543,20 +541,18 @@ export const EventInlineEditor = forwardRef<
       return true;
     },
     chooseField: (key, value) => {
-      if (!canEdit() || save.dirty || scheduleDirty.current || locked)
+      const place = key === 'locationId',
+        busy = save.dirty || scheduleDirty.current;
+      // A new place is taken over even beside an open edit elsewhere.
+      if (!canEdit() || (!place && (busy || locked))) return false;
+      if (save.values[key] === value && !(place && save.values.venueOverride))
         return false;
-      if (save.values[key] === value) return false;
-      choicePending.current = key;
+      if (!busy) choicePending.current = key;
       onDirtyChange(true);
-      save.setField(key, value);
-      save.commitFields([key]);
-      return true;
-    },
-    assignLocation: (id) => {
-      if (!canEdit()) return false;
-      onDirtyChange(true);
-      save.setField('locationId', id);
-      save.commitFields(['locationId']);
+      // The chosen place wins over an address typed for this event alone.
+      if (place) changeLocation(value);
+      else save.setField(key, value);
+      save.commitFields(place ? ['locationId', 'venueOverride'] : [key]);
       return true;
     },
     reconcile: () => void save.reconcile(),
@@ -576,7 +572,8 @@ export const EventInlineEditor = forwardRef<
         ? scheduleGroup.current?.querySelector<HTMLElement>(
             `[name="${name.slice(0, -'Choice'.length)}"]`,
           )
-        : null);
+        : null) ??
+      scheduleGroup.current?.querySelector<HTMLElement>('[name="eventDate"]');
     target?.focus();
   }, [scheduleKey]);
   useEffect(
@@ -609,6 +606,7 @@ export const EventInlineEditor = forwardRef<
     });
     lastTimes.current = { start: '', end: '' };
     setEndKey(0);
+    setExact(Boolean(current.startsAt || current.endsAt));
     setScheduleKey((value) => value + 1);
     setScheduleError('');
     scheduleDirty.current = false;
@@ -711,6 +709,33 @@ export const EventInlineEditor = forwardRef<
   // Moving the start moves the whole booking; the end keeps its distance.
   const lastTimes = useRef({ start: '', end: '' });
   const [endKey, setEndKey] = useState(0);
+  // SCHEDULE-DAY-01: a day is enough; times are the exception.
+  const [exact, setExact] = useState(Boolean(event.startsAt || event.endsAt));
+  function chooseExact(value: boolean) {
+    setExact(value);
+    restoreScheduleFocus.current = value ? 'startsAt' : 'eventDate';
+    // In place the evening is a start to correct; nothing is saved before
+    // "Übernehmen". The large form saves on leaving and stays empty.
+    const evening = value && inPlace ? schedule.eventDate : '';
+    const times = {
+      startsAt: evening && evening + 'T18:00',
+      endsAt: evening && evening + 'T23:00',
+    };
+    lastTimes.current = { start: times.startsAt, end: times.endsAt };
+    setEndKey(evening ? 1 : 0);
+    setScheduleKey((current) => current + 1);
+    setSchedule((current) => ({ ...current, ...times }));
+    previewRequest.current += 1;
+    scheduleAssignments.current = null;
+    setPreview(null);
+    setPreviewBusy(false);
+    setProposedSchedule(null);
+    setScheduleError('');
+    scheduleRevision.current += 1;
+    if (value && !evening) return;
+    scheduleDirty.current = true;
+    dirtyCallback.current(true);
+  }
   function startChanged(value: string) {
     const clock = (local: string) => Date.parse(local + 'Z'),
       { start, end } = lastTimes.current,
@@ -840,7 +865,6 @@ export const EventInlineEditor = forwardRef<
           return;
         }
         if (!canEdit()) return;
-        if (inPlace?.field === 'place' && placeKeys.includes(key)) return;
         if (
           !e.currentTarget.checkValidity() ||
           (key === 'name' && !e.currentTarget.value.trim())
@@ -861,12 +885,6 @@ export const EventInlineEditor = forwardRef<
         e.stopPropagation();
         suppressed.current = true;
         setInvalid('');
-        if (inPlace?.field === 'place' && placeKeys.includes(key)) {
-          suppressed.current = false;
-          save.cancelFields(placeKeys);
-          onInPlaceClose?.('place', false);
-          return;
-        }
         save.cancelFields(keys);
         e.currentTarget.blur();
       },
@@ -944,20 +962,18 @@ export const EventInlineEditor = forwardRef<
       hit.id !== save.values.primaryContactId &&
       !save.values.additionalContactIds.includes(hit.id),
   );
-  const placeKeys: Field[] = ['locationId', 'venue', 'venueOverride'];
-  function placed(field: InPlaceField, content: ReactNode) {
-    return inPlace?.field === field
+  // Focus and errors stay with the one group; only its place on screen moves.
+  function placed(content: ReactNode) {
+    return inPlace
       ? createPortal(
           <fieldset
             disabled={locked}
             className="event-inline-fields event-in-place"
           >
-            <legend className="sr-only">
-              {field === 'schedule' ? 'Termin ändern' : 'Ort ändern'}
-            </legend>
+            <legend className="sr-only">Termin ändern</legend>
             {content}
           </fieldset>,
-          inPlace.target,
+          inPlace,
         )
       : content;
   }
@@ -1187,7 +1203,6 @@ export const EventInlineEditor = forwardRef<
       <fieldset disabled={locked} className="event-inline-fields">
         <legend className="sr-only">Eventstammdaten</legend>
         {placed(
-          'schedule',
           <fieldset
             key={'schedule:' + scheduleKey}
             ref={scheduleGroup}
@@ -1248,7 +1263,7 @@ export const EventInlineEditor = forwardRef<
               )
                 return;
               // In place „Übernehmen“ decides, not the next tap elsewhere.
-              if (inPlace?.field === 'schedule') return;
+              if (inPlace) return;
               if (scheduleDirty.current) commitSchedule(event.currentTarget);
             }}
             onKeyDown={(event) => {
@@ -1262,8 +1277,7 @@ export const EventInlineEditor = forwardRef<
                   : null;
               save.cancelFields(['eventDate', 'startsAt', 'endsAt']);
               resetSchedule();
-              if (inPlace?.field === 'schedule')
-                onInPlaceClose?.('schedule', false);
+              if (inPlace) onInPlaceClose?.(false);
             }}
           >
             <legend>
@@ -1292,34 +1306,51 @@ export const EventInlineEditor = forwardRef<
                 }}
               />
             </label>
-            <EventTimeField
-              minutePrecision
-              key={'start:' + scheduleKey}
-              name="startsAt"
-              label="Terminbeginn"
-              timeZone={event.timeZone}
-              instant={save.values.startsAt}
-              idPrefix="event-inline-schedule"
-              onChange={startChanged}
-            />
-            <EventTimeField
-              minutePrecision
-              key={'end:' + scheduleKey + ':' + endKey}
-              start={endKey ? schedule.endsAt : undefined}
-              name="endsAt"
-              label="Terminende"
-              timeZone={event.timeZone}
-              instant={save.values.endsAt}
-              idPrefix="event-inline-schedule"
-              onChange={(value) => {
-                lastTimes.current = { start: schedule.startsAt, end: value };
-                setSchedule((current) => ({ ...current, endsAt: value }));
-                scheduleDirty.current = true;
-                dirtyCallback.current(true);
-              }}
-            />
+            {exact && (
+              <>
+                <EventTimeField
+                  minutePrecision
+                  key={'start:' + scheduleKey}
+                  start={endKey ? schedule.startsAt : undefined}
+                  name="startsAt"
+                  label="Terminbeginn"
+                  timeZone={event.timeZone}
+                  instant={save.values.startsAt}
+                  idPrefix="event-inline-schedule"
+                  onChange={startChanged}
+                />
+                <EventTimeField
+                  minutePrecision
+                  key={'end:' + scheduleKey + ':' + endKey}
+                  start={endKey ? schedule.endsAt : undefined}
+                  name="endsAt"
+                  label="Terminende"
+                  timeZone={event.timeZone}
+                  instant={save.values.endsAt}
+                  idPrefix="event-inline-schedule"
+                  onChange={(value) => {
+                    lastTimes.current = {
+                      start: schedule.startsAt,
+                      end: value,
+                    };
+                    setSchedule((current) => ({ ...current, endsAt: value }));
+                    scheduleDirty.current = true;
+                    dirtyCallback.current(true);
+                  }}
+                />
+              </>
+            )}
+            {!preview && (
+              <button
+                type="button"
+                className="tertiary-action event-schedule-mode"
+                onClick={() => chooseExact(!exact)}
+              >
+                {exact ? 'Nur Datum angeben' : 'Genauen Zeitraum angeben'}
+              </button>
+            )}
             {/* DESIGN-99: a hint appears where it applies, not permanently. */}
-            {!schedule.startsAt && !schedule.endsAt && (
+            {exact && !schedule.startsAt && !schedule.endsAt && (
               <p className="event-panel-hint">
                 Ohne Beginn und Ende gilt der ganze Tag.
               </p>
@@ -1476,7 +1507,7 @@ export const EventInlineEditor = forwardRef<
                 </div>
               </section>
             )}
-            {scheduleError && !preview && inPlace?.field !== 'schedule' && (
+            {scheduleError && !preview && !inPlace && (
               /* DESIGN-77: a retry names the quiet tier like every other
                retry in the admin (H036). */
               <button
@@ -1488,21 +1519,21 @@ export const EventInlineEditor = forwardRef<
               </button>
             )}
             {scheduleError && <p role="alert">{scheduleError}</p>}
-            {inPlace?.field === 'schedule' &&
+            {inPlace &&
               !preview &&
               inPlaceActions(
                 () => {
-                  placePending.current = 'schedule';
+                  placePending.current = true;
                   commitSchedule(scheduleGroup.current!);
                   if (!scheduleDirty.current) {
-                    placePending.current = null;
-                    onInPlaceClose?.('schedule', false);
+                    placePending.current = false;
+                    onInPlaceClose?.(false);
                   }
                 },
                 () => {
-                  placePending.current = null;
+                  placePending.current = false;
                   resetSchedule();
-                  onInPlaceClose?.('schedule', false);
+                  onInPlaceClose?.(false);
                 },
               )}
           </fieldset>,
@@ -1558,71 +1589,53 @@ export const EventInlineEditor = forwardRef<
           </label>
           <InlineSaveState state={save.fieldStatus(['source'])} />
         </div>
-        {placed(
-          'place',
-          <>
-            <div className="inline-field">
-              <label>
-                Gespeicherter Ort
-                <select
-                  value={save.values.locationId ?? ''}
-                  {...field(['locationId', 'venueOverride'], 'locationId')}
-                >
-                  <option value="">Kein gespeicherter Ort</option>
-                  {choices(locations, save.values.locationId)}
-                </select>
-              </label>
-              <InlineSaveState
-                state={save.fieldStatus(['locationId', 'venueOverride'])}
-              />
-            </div>
-            {save.values.locationId && save.values.venueOverride && (
-              <button
-                type="button"
-                className="secondary-action"
-                onClick={() => {
-                  if (!canEdit()) return;
-                  onDirtyChange(true);
-                  save.setField('venueOverride', false);
-                  if (inPlace?.field !== 'place')
-                    save.commitFields(['venueOverride']);
-                }}
-              >
-                Gespeicherten Ort verwenden
-              </button>
-            )}
-            <div className="inline-field">
-              <label>
-                Individuelle Anschrift
-                <textarea
-                  value={venue}
-                  maxLength={venueMaxLength}
-                  {...field(['venue', 'venueOverride'], 'venue')}
-                />
-              </label>
-              <InlineSaveState
-                state={save.fieldStatus(['venue', 'venueOverride'])}
-              />
-              {save.values.locationId && !save.values.venueOverride && (
-                <p className="event-panel-hint">
-                  Folgt dem gespeicherten Ort, bis du sie änderst.
-                </p>
-              )}
-            </div>
-            {inPlace?.field === 'place' &&
-              inPlaceActions(
-                () => {
-                  if (!save.dirty) return onInPlaceClose?.('place', false);
-                  placePending.current = 'place';
-                  save.commitFields(placeKeys);
-                },
-                () => {
-                  save.cancelFields(placeKeys);
-                  onInPlaceClose?.('place', false);
-                },
-              )}
-          </>,
+        <div className="inline-field">
+          <label>
+            Gespeicherter Ort
+            <select
+              value={save.values.locationId ?? ''}
+              {...field(['locationId', 'venueOverride'], 'locationId')}
+            >
+              <option value="">Kein gespeicherter Ort</option>
+              {choices(locations, save.values.locationId)}
+            </select>
+          </label>
+          <InlineSaveState
+            state={save.fieldStatus(['locationId', 'venueOverride'])}
+          />
+        </div>
+        {save.values.locationId && save.values.venueOverride && (
+          <button
+            type="button"
+            className="secondary-action"
+            onClick={() => {
+              if (!canEdit()) return;
+              onDirtyChange(true);
+              save.setField('venueOverride', false);
+              save.commitFields(['venueOverride']);
+            }}
+          >
+            Gespeicherten Ort verwenden
+          </button>
         )}
+        <div className="inline-field">
+          <label>
+            Individuelle Anschrift
+            <textarea
+              value={venue}
+              maxLength={venueMaxLength}
+              {...field(['venue', 'venueOverride'], 'venue')}
+            />
+          </label>
+          <InlineSaveState
+            state={save.fieldStatus(['venue', 'venueOverride'])}
+          />
+          {save.values.locationId && !save.values.venueOverride && (
+            <p className="event-panel-hint">
+              Folgt dem gespeicherten Ort, bis du sie änderst.
+            </p>
+          )}
+        </div>
         <div className="inline-field">
           <label>
             Beschreibung

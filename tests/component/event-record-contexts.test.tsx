@@ -589,7 +589,7 @@ test('creates a reusable location in the record and assigns it using the current
   });
 });
 
-test('uses a location suggestion, preserves its source and keeps the event delivery hint', async () => {
+test('uses a location suggestion, preserves its source and shows the chosen place', async () => {
   const venue = 'Fiktiver Hintereingang';
   const addressAttribution = 'Geoapify · OpenStreetMap';
   const location = {
@@ -619,7 +619,7 @@ test('uses a location suggestion, preserves its source and keeps the event deliv
         return Response.json({
           ...event,
           venue,
-          venueOverride: true,
+          venueOverride: false,
           locationId: location.id,
           version: event.version + 1,
         });
@@ -663,8 +663,9 @@ test('uses a location suggestion, preserves its source and keeps the event deliv
         ?.body as string,
     ),
   ).toMatchObject({
+    // The earlier text stays stored; the chosen place counts.
     venue,
-    venueOverride: true,
+    venueOverride: false,
     locationId: location.id,
   });
 });
@@ -785,10 +786,10 @@ test('keeps a created location selectable when the event version conflicts', asy
   expect(
     within(screen.getByRole('region', { name: 'Ort' })).getByText('Ort offen.'),
   ).toBeTruthy();
-  // DESIGN-85: the edit form opens as a deliberate step.
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Alle Angaben bearbeiten' }),
-  );
+  // EDIT-PLACE-01: the conflict opens the form that explains it.
+  expect(
+    screen.getByRole('button', { name: 'Alle Angaben schließen' }),
+  ).toBeTruthy();
   expect(
     within(screen.getByLabelText('Gespeicherter Ort')).getByRole('option', {
       name: location.name,

@@ -13,6 +13,7 @@ import {
   menuToggleProps,
 } from './popover-menu.js';
 import { ContactDialog, type Contact } from './ContactDialog.js';
+import { EventPlacePicker } from './EventPlacePicker.js';
 import { EventLocationDialog } from './EventLocationDialog.js';
 import { EventOrderFolder } from './EventOrderFolder.js';
 import { EventPortal } from './EventPortal.js';
@@ -37,7 +38,9 @@ type EventRecordAsideProps = {
   /** EDIT-PLACE-01: the fields open inside the card. */
   editingPlace: boolean;
   onEditPlace: () => void;
-  setPlaceTarget: (target: HTMLElement | null) => void;
+  onPlaceClose: () => void;
+  onPlaceChoose: (id: string | null) => void;
+  places: VenueChoice[];
   locationTrigger: HTMLButtonElement | null;
   setLocationTrigger: Dispatch<SetStateAction<HTMLButtonElement | null>>;
   closeLocationDialog: () => void;
@@ -90,7 +93,9 @@ export function EventRecordAside({
   setContactFieldsTarget,
   editingPlace,
   onEditPlace,
-  setPlaceTarget,
+  onPlaceClose,
+  onPlaceChoose,
+  places,
 }: EventRecordAsideProps) {
   // CONTACT-EDIT-01: each event contact has its own ⋯ menu; "Bearbeiten" loads
   // the current contact (with its version) and edits it in the shared dialog.
@@ -275,7 +280,14 @@ export function EventRecordAside({
           </div>
           {locationNotice && <p role="status">{locationNotice}</p>}
           {editingPlace ? (
-            <div ref={setPlaceTarget} />
+            <EventPlacePicker
+              csrfToken={csrfToken}
+              locations={places}
+              selected={data.event.venueOverride ? null : data.event.locationId}
+              onChoose={onPlaceChoose}
+              onCreated={locationCreated}
+              onClose={onPlaceClose}
+            />
           ) : data.event.venueOverride ? (
             data.event.venue?.trim() ? (
               <p className="event-venue">{data.event.venue}</p>
