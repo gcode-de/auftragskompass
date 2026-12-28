@@ -4,7 +4,6 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
   within,
 } from '@testing-library/react';
 import { EventDetails } from '../../apps/admin/src/EventDetails.js';
@@ -127,8 +126,8 @@ test('an overview value opens exactly its own field', async () => {
   );
 });
 
-// DESIGN-85: every overview value opens its own field.
-test('type and package each open their own field', async () => {
+// EDIT-PLACE-01: type and package open their choices in place.
+test('type and package open their choices where they stand', async () => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => Response.json(detail)),
@@ -144,25 +143,25 @@ test('type and package each open their own field', async () => {
   );
   const overview = await screen.findByRole('region', { name: 'Überblick' });
 
-  fireEvent.click(
-    within(overview).getByRole('button', { name: 'Fictional type' }),
-  );
-  await waitFor(() =>
+  for (const [label, name] of [
+    ['Eventart', 'Fictional type'],
+    ['Paket', 'Fictional package'],
+  ]) {
+    fireEvent.click(
+      within(overview).getByRole('button', {
+        name: label + ' ändern: ' + name,
+      }),
+    );
+    const choices = await within(overview).findByRole('group', {
+      name: label!,
+    });
     expect(
-      (document.activeElement as HTMLElement | null)
-        ?.closest('.inline-field')
-        ?.querySelector('label')?.textContent,
-    ).toContain('Eventart'),
-  );
-
-  fireEvent.click(
-    within(overview).getByRole('button', { name: 'Fictional package' }),
-  );
-  await waitFor(() =>
-    expect(
-      (document.activeElement as HTMLElement | null)
-        ?.closest('.inline-field')
-        ?.querySelector('label')?.textContent,
-    ).toContain('Fotobox-Paket'),
-  );
+      within(choices).getByRole('button', { name: 'Noch offen' }),
+    ).toBeTruthy();
+    fireEvent.keyDown(choices, { key: 'Escape' });
+  }
+  // The large form stays closed.
+  expect(
+    screen.getByRole('button', { name: 'Alle Angaben bearbeiten' }),
+  ).toBeTruthy();
 });

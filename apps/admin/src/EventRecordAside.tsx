@@ -34,6 +34,10 @@ type EventRecordAsideProps = {
   metaBlocked: boolean;
   loading: boolean;
   locationNotice: string;
+  /** EDIT-PLACE-01: the fields open inside the card. */
+  editingPlace: boolean;
+  onEditPlace: () => void;
+  setPlaceTarget: (target: HTMLElement | null) => void;
   locationTrigger: HTMLButtonElement | null;
   setLocationTrigger: Dispatch<SetStateAction<HTMLButtonElement | null>>;
   closeLocationDialog: () => void;
@@ -84,6 +88,9 @@ export function EventRecordAside({
   locationCreated,
   load,
   setContactFieldsTarget,
+  editingPlace,
+  onEditPlace,
+  setPlaceTarget,
 }: EventRecordAsideProps) {
   // CONTACT-EDIT-01: each event contact has its own ⋯ menu; "Bearbeiten" loads
   // the current contact (with its version) and edits it in the shared dialog.
@@ -235,6 +242,17 @@ export function EventRecordAside({
         >
           <div className="card-head">
             <h4 id="event-location-heading">Ort</h4>
+            {!editingPlace && (
+              <button
+                type="button"
+                className="tertiary-action event-place-edit"
+                aria-label="Ort ändern"
+                disabled={metaBlocked || loading}
+                onClick={onEditPlace}
+              >
+                Ändern
+              </button>
+            )}
             <button
               type="button"
               className="icon-action tier-quiet-icon"
@@ -256,7 +274,9 @@ export function EventRecordAside({
             </button>
           </div>
           {locationNotice && <p role="status">{locationNotice}</p>}
-          {data.event.venueOverride ? (
+          {editingPlace ? (
+            <div ref={setPlaceTarget} />
+          ) : data.event.venueOverride ? (
             data.event.venue?.trim() ? (
               <p className="event-venue">{data.event.venue}</p>
             ) : (
@@ -283,7 +303,7 @@ export function EventRecordAside({
           ) : (
             <p>Ort offen.</p>
           )}
-          {place && (
+          {place && !editingPlace && (
             <a className="event-navigation" {...mapLink(place)}>
               Navigation starten
             </a>

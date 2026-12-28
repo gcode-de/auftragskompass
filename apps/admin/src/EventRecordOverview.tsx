@@ -1,4 +1,5 @@
 import {
+  useId,
   useRef,
   useState,
   type Dispatch,
@@ -19,9 +20,11 @@ import {
   EventInlineEditor,
   canonicalEventRow,
   type ConfirmedContact,
+  type ChoiceField,
   type EventInlineHandle,
+  type InPlaceField,
 } from './EventInlineEditor.js';
-import { EventCustomFields } from './EventFields.js';
+import { EventCustomFields, useBuiltinFields } from './EventFields.js';
 import { legacyPlaceText, type VenueChoice } from './venue.js';
 import { activeState, type EventState } from './EventStatesPanel.js';
 import type { ContactHit } from './ContactPicker.js';
@@ -83,6 +86,12 @@ type EventRecordOverviewProps = {
   metadataChanged: (value: boolean) => void;
   /** DESIGN-98: next step and open amount, placed by the frame. */
   attention: ReactNode;
+  /** EDIT-PLACE-01: the value that is open for editing where it stands. */
+  inPlace: InPlaceField | null;
+  setInPlace: (field: InPlaceField | null) => void;
+  inPlaceTarget: HTMLElement | null;
+  setScheduleTarget: (target: HTMLElement | null) => void;
+  onSaved: (field: InPlaceField | ChoiceField) => void;
   wideRecord: boolean;
   applyConfirmed: (
     row: EventRow,
@@ -116,17 +125,90 @@ function overviewScheduleText(event: Detail['event']) {
     '\u00a0Uhr'
   );
 }
-function focusFieldByLabel(root: HTMLElement, label: string) {
-  for (const field of Array.from(
-    root.querySelectorAll('.inline-field'),
-  ) as HTMLElement[]) {
-    const text = field.querySelector('label')?.textContent ?? '';
-    if (text.startsWith(label))
-      return field.querySelector(
-        'input, select, textarea',
-      ) as HTMLElement | null;
-  }
-  return null;
+// EDIT-PLACE-01: a value with a short list of answers opens them where it
+// stands, like the status does; the choice is saved at once.
+function OverviewChoice({
+  label,
+  name,
+  selected,
+  options,
+  disabled,
+  onChoose,
+}: {
+  label: string;
+  name: string | undefined;
+  selected: string | null;
+  options: VenueChoice[];
+  disabled: boolean;
+  onChoose: (value: string | null) => void;
+}) {
+  const [open, setOpen] = useState(false),
+    toggle = useRef<HTMLButtonElement>(null),
+    menu = 'overview-choice-' + useId();
+  const close = () => {
+    setOpen(false);
+    toggle.current?.focus();
+  };
+  return (
+    <span className="row-menu event-status-menu">
+      <button
+        type="button"
+        className="event-status-toggle"
+        disabled={disabled}
+        aria-label={label + ' ändern: ' + (name ?? 'Noch offen')}
+        aria-haspopup="true"
+        ref={toggle}
+        {...menuToggleProps(menu, open, setOpen)}
+      >
+        {name ?? <span className="overview-open">Noch offen</span>}
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+      {menuRendered(open) && (
+        <span
+          className="popover-menu event-status-menu-panel overview-choices"
+          role="group"
+          aria-label={label}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return;
+            event.preventDefault();
+            close();
+          }}
+          {...menuPanelProps(menu, open, setOpen)}
+        >
+          {[
+            ...options.filter(
+              (option) => option.state === 'active' || option.id === selected,
+            ),
+            { id: null, name: 'Noch offen' },
+          ].map((option) => (
+            <button
+              key={option.id ?? 'open'}
+              type="button"
+              className="tertiary-action"
+              aria-current={option.id === selected ? 'true' : undefined}
+              onClick={() => {
+                close();
+                onChoose(option.id);
+              }}
+            >
+              {option.name}
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
+  );
 }
 
 // DESIGN-95 (UX-Review Nr. 47): the record's Überblick (overview column) -
@@ -177,8 +259,15 @@ export function EventRecordOverview({
   metadataChanged,
   applyConfirmed,
   attention,
+  inPlace,
+  setInPlace,
+  inPlaceTarget,
+  setScheduleTarget,
+  onSaved,
   wideRecord,
 }: EventRecordOverviewProps) {
+  const builtinFields = useBuiltinFields();
+  const [choiceSaving, setChoiceSaving] = useState<ChoiceField | null>(null);
   const [inquirySave, setInquirySave] = useState<
     'saving' | 'saved' | 'error' | undefined
   >();
@@ -229,7 +318,10 @@ export function EventRecordOverview({
                 : 'Alle Angaben bearbeiten'
             }
             aria-expanded={detailsFormOpen}
-            onClick={() => setDetailsFormOpen((open) => !open)}
+            onClick={() => {
+              setInPlace(null);
+              setDetailsFormOpen((open) => !open);
+            }}
           >
             {detailsFormOpen ? 'Schließen' : 'Bearbeiten'}
           </button>
@@ -245,13 +337,18 @@ export function EventRecordOverview({
                 <button
                   type="button"
                   className="tertiary-action overview-value"
-                  onClick={() =>
-                    openOverviewField(
-                      (root) =>
-                        root.querySelector('input[name="startsAt"]') ??
-                        root.querySelector('input[name="eventDate"]'),
-                    )
+                  aria-expanded={inPlace === 'schedule'}
+                  aria-label={
+                    'Termin ändern: ' + overviewScheduleText(data.event)
                   }
+                  onClick={() => {
+                    // The open form already holds the fields.
+                    if (detailsFormOpen)
+                      openOverviewField((root) =>
+                        root.querySelector('input[name="startsAt"]'),
+                      );
+                    else setInPlace(inPlace === 'schedule' ? null : 'schedule');
+                  }}
                 >
                   {overviewScheduleText(data.event)}
                 </button>
@@ -345,39 +442,42 @@ export function EventRecordOverview({
                 <InlineSaveState state={statusSaveState} />
               </dd>
             </div>
-            <div>
-              <dt>Paket</dt>
-              <dd>
-                <button
-                  type="button"
-                  className="tertiary-action overview-value"
-                  onClick={() =>
-                    openOverviewField((root) =>
-                      focusFieldByLabel(root, 'Fotobox-Paket'),
-                    )
-                  }
-                >
-                  {data.package?.name ?? 'Noch offen'}
-                </button>
-              </dd>
-            </div>
-            <div>
-              <dt>Eventart</dt>
-              <dd>
-                <button
-                  type="button"
-                  className="tertiary-action overview-value"
-                  onClick={() =>
-                    openOverviewField((root) =>
-                      focusFieldByLabel(root, 'Eventart'),
-                    )
-                  }
-                >
-                  {data.eventType?.name ?? 'Noch offen'}
-                </button>
-              </dd>
-            </div>
+            {(
+              [
+                [
+                  'packageId',
+                  builtinFields.package.label === 'Fotobox-Paket'
+                    ? 'Paket'
+                    : builtinFields.package.label,
+                  packages,
+                  data.package?.name,
+                ],
+                ['eventTypeId', 'Eventart', types, data.eventType?.name],
+              ] as const
+            ).map(([key, label, options, name]) => (
+              <div
+                key={key}
+                hidden={key === 'packageId' && builtinFields.package.hidden}
+              >
+                <dt>{label}</dt>
+                <dd>
+                  <OverviewChoice
+                    label={label}
+                    name={name}
+                    selected={data.event[key]}
+                    options={options}
+                    disabled={metaBlocked || loading || detailsFormOpen}
+                    onChoose={(value) => {
+                      if (inline.current?.chooseField(key, value))
+                        setChoiceSaving(key);
+                    }}
+                  />
+                  {choiceSaving === key && <InlineSaveState state="saving" />}
+                </dd>
+              </div>
+            ))}
           </dl>
+          {inPlace === 'schedule' && <div ref={setScheduleTarget} />}
           {!wideRecord && attention}
         </section>
         {data.websiteInquiryAvailable && (
@@ -539,6 +639,26 @@ export function EventRecordOverview({
           }
           onDirtyChange={metadataChanged}
           onInquiryState={setInquirySave}
+          inPlace={
+            inPlace && inPlaceTarget
+              ? { field: inPlace, target: inPlaceTarget }
+              : null
+          }
+          onInPlaceClose={(field, saved) => {
+            setInPlace(null);
+            if (saved) onSaved(field);
+          }}
+          onChoiceState={(key, state) => {
+            setChoiceSaving(null);
+            if (state === 'saved') onSaved(key);
+          }}
+          onTrouble={() => {
+            setInPlace(null);
+            // Bring the message with its way out into view.
+            openOverviewField((root) =>
+              root.querySelector('[role="alert"] button'),
+            );
+          }}
           onConfirmed={applyConfirmed}
         />
         <EventCustomFields eventId={data.event.id} csrfToken={csrfToken} />
