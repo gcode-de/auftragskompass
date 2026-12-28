@@ -16,6 +16,7 @@ export function EventTimeField({
   error,
   minutePrecision = false,
   idPrefix = 'event',
+  start,
   onChange,
 }: {
   name: string;
@@ -27,10 +28,13 @@ export function EventTimeField({
   // Several forms can show the same field name at once; the prefix keeps each
   // error id unique so aria-describedby always resolves to its own message.
   idPrefix?: string;
+  /** The local time to begin with instead of the stored instant. */
+  start?: string | undefined;
   onChange?: (value: string) => void;
 }) {
   const [value, setValue] = useState(
-      (minutePrecision ? inputDateTime : localDateTime)(instant, timeZone),
+      start ??
+        (minutePrecision ? inputDateTime : localDateTime)(instant, timeZone),
     ),
     [picked, setPicked] = useState<{
       value: string;

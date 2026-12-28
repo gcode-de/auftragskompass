@@ -12,10 +12,97 @@ const fields = {
 const clean = (value: unknown, length: number) =>
   typeof value === 'string' ? value.trim().slice(0, length) : '';
 
+type Provider = Record<string, unknown>;
+class ProviderError extends Error {
+  constructor(readonly status: number) {
+    super('Address provider unavailable');
+  }
+}
+const providerBase = 'https://api.geoapify.com/v1/geocode/';
+const words = (value: string) =>
+  value
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
 export function registerAddressSuggestionRoute(
   app: FastifyInstance,
   key?: string,
+  /** The own town ("12345 Beispielstadt"); places nearby come first. */
+  home?: () => Promise<string | null>,
 ) {
+  async function ask(path: string, params: Record<string, string>) {
+    const url = new URL(providerBase + path);
+    url.search = new URLSearchParams({
+      format: 'json',
+      lang: 'de',
+      ...params,
+      apiKey: key!,
+    }).toString();
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(3000),
+      redirect: 'error',
+    });
+    if (!response.ok) throw new ProviderError(response.status);
+    const { results } = (await response.json()) as { results?: Provider[] };
+    if (!Array.isArray(results)) throw new ProviderError(502);
+    return results;
+  }
+  const located = new Map<string, string>();
+  // The town's position never blocks a search: without it Germany counts.
+  async function nearby() {
+    try {
+      const town = (await home?.())?.trim();
+      if (!town) return { town: '', bias: 'countrycode:de' };
+      if (!located.has(town)) {
+        const [hit] = await ask('search', {
+          text: town,
+          filter: 'countrycode:de',
+          limit: '1',
+        });
+        if (typeof hit?.lon !== 'number' || typeof hit.lat !== 'number')
+          return { town, bias: 'countrycode:de' };
+        located.set(town, `proximity:${hit.lon},${hit.lat}|countrycode:de`);
+      }
+      return { town, bias: located.get(town)! };
+    } catch {
+      return { town: '', bias: 'countrycode:de' };
+    }
+  }
+  // Named places (schools, halls, companies) are asked for on their own;
+  // the plain address search ranks streets and towns above them.
+  async function lookUp(query: string) {
+    const { town, bias } = await nearby();
+    const answers = await Promise.allSettled([
+      ask('autocomplete', { text: query, type: 'amenity', limit: '5', bias }),
+      ask('autocomplete', { text: query, limit: '5', bias }),
+    ]);
+    const found = answers.flatMap((answer) =>
+      answer.status === 'fulfilled' ? answer.value : [],
+    );
+    const failed = answers.find((answer) => answer.status === 'rejected');
+    if (failed && !found.length) throw failed.reason;
+    const wanted = words(query);
+    const named = found.some((item) => {
+      const name = words(clean(item.name, fields.name)).join(' ');
+      return wanted.every((word) => name.includes(word));
+    });
+    if (named || !town || query.length < 5 || /\d/.test(query)) return found;
+    const local = await ask('search', {
+      text: `${query}, ${town}`,
+      type: 'amenity',
+      limit: '3',
+      bias,
+    }).catch(() => []);
+    // Without a match by name the provider answers with any place in town.
+    return [
+      ...local.filter((item) => {
+        const name = words(clean(item.name, fields.name)).join(' ');
+        return wanted.some((word) => word.length > 3 && name.includes(word));
+      }),
+      ...found,
+    ];
+  }
   app.post<{ Body: { query: string } }>(
     '/api/v1/address-suggestions',
     {
@@ -49,29 +136,14 @@ export function registerAddressSuggestionRoute(
     },
     async (request, reply) => {
       const query = request.body.query.trim();
-      if (!key || query.length < 3) return [];
-      const url = new URL('https://api.geoapify.com/v1/geocode/autocomplete');
-      url.search = new URLSearchParams({
-        text: query,
-        format: 'json',
-        limit: '5',
-        lang: 'de',
-        bias: 'countrycode:de',
-        apiKey: key,
-      }).toString();
+      if (query.length < 3) return [];
+      if (!key)
+        return reply
+          .code(503)
+          .send({ error: 'address_suggestions_not_configured' });
       try {
-        const response = await fetch(url, {
-          signal: AbortSignal.timeout(3000),
-          redirect: 'error',
-        });
-        if (!response.ok) throw new Error('Address provider unavailable');
-        const { results } = (await response.json()) as {
-          results?: Record<string, unknown>[];
-        };
-        if (!Array.isArray(results))
-          throw new Error('Invalid address provider response');
-        return results
-          .slice(0, 5)
+        const seen = new Set<string>();
+        return (await lookUp(query))
           .map((item) => ({
             formatted: clean(item.formatted, fields.formatted),
             attribution: [
@@ -94,8 +166,19 @@ export function registerAddressSuggestionRoute(
             city: clean(item.city, fields.city),
             country: clean(item.country_code, fields.country).toUpperCase(),
           }))
-          .filter((item) => item.formatted);
-      } catch {
+          .filter((item) => {
+            const known = item.formatted.toLowerCase();
+            if (!known || seen.has(known)) return false;
+            seen.add(known);
+            return true;
+          })
+          .slice(0, 6);
+      } catch (error) {
+        // The status names the cause (key, quota); the query stays private.
+        request.log.warn(
+          { status: error instanceof ProviderError ? error.status : null },
+          'address suggestions unavailable',
+        );
         return reply
           .code(502)
           .send({ error: 'address_suggestions_unavailable' });

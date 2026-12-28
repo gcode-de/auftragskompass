@@ -5127,8 +5127,9 @@ async function signInScenario(
       .getByRole('button', { name: 'Anlegen und zuordnen' })
       .click();
     await expect(locationDialog).toBeHidden();
+    // EDIT-PLACE-01: the chosen place counts; the earlier text stays stored.
     await expect(
-      locationCard.getByText(/Synthetic Browser Hall/),
+      locationCard.getByText('Fiktiver Browser-Festsaal'),
     ).toBeVisible();
     await expect
       .poll(
@@ -5146,7 +5147,7 @@ async function signInScenario(
         {
           name: 'Fiktiver Browser-Festsaal',
           venue: 'Synthetic Browser Hall\nSide entrance',
-          venue_override: true,
+          venue_override: false,
         },
       ]);
 

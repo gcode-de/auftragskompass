@@ -943,3 +943,77 @@
 .event-aside > summary:focus-visible {
   outline-offset: -2px;
 }
+/* EDIT-PLACE-01: one value opens its fields where it stands. */
+.event-in-place {
+  min-width: 0;
+  padding: 0.875rem;
+  border-radius: var(--radius-field);
+  background: var(--table-surface);
+}
+.event-in-place > .inline-field,
+.event-in-place > fieldset,
+.event-in-place .event-in-place-actions {
+  grid-column: 1 / -1;
+}
+.event-in-place > fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.event-in-place :is(input, select, textarea) {
+  width: 100%;
+}
+.event-in-place-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-start: 0.5rem;
+}
+.event-in-place-actions > button {
+  flex: 0 1 auto;
+  white-space: nowrap;
+}
+.event-aside-location .event-in-place-actions > button {
+  flex-grow: 1;
+}
+.event-overview .event-status-toggle:is(:hover, [aria-expanded='true']) {
+  background: none;
+  color: inherit;
+}
+.event-aside-location > .card-head > h4 {
+  margin-inline-end: auto;
+}
+.event-overview .overview-open {
+  color: var(--muted);
+}
+.event-schedule-mode {
+  justify-self: start;
+  grid-column: 1 / -1;
+  padding-inline: 0;
+}
+.event-record .event-place-picker .contact-picker-hits > li {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.event-place-picker .contact-picker-hits {
+  max-height: 14rem;
+  padding: 1px;
+  scrollbar-width: thin;
+}
+.event-place-picker p.contact-picker-detail {
+  margin: 0;
+}
+.event-place-picker .contact-picker-hit {
+  min-width: 0;
+  margin: 0;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.event-place-picker p.event-place-group {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}

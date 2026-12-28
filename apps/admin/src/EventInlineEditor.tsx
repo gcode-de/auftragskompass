@@ -6,6 +6,7 @@ import {
   useImperativeHandle,
   useRef,
   useState,
+  type ReactNode,
 } from 'react';
 import { InlineSaveState } from './InlineSaveState.js';
 import { useRecordAutosave } from './useRecordAutosave.js';
@@ -176,9 +177,12 @@ export type ConfirmedContact = {
   role: string;
   removed?: boolean;
 };
+/** EDIT-PLACE-01: one group of fields shown where its value stands. */
+export type InPlaceField = 'schedule' | 'place';
+export type ChoiceField = 'eventTypeId' | 'packageId' | 'locationId';
 export type EventInlineHandle = {
+  chooseField: (key: ChoiceField, value: string | null) => boolean;
   adoptExternal: (row: EventRow) => boolean;
-  assignLocation: (id: string) => boolean;
   applyInquiry: (change: {
     date?: string;
     venue?: string;
@@ -203,6 +207,11 @@ export const EventInlineEditor = forwardRef<
     canEdit: () => boolean;
     onDirtyChange: (dirty: boolean) => void;
     onInquiryState?: (state: 'saving' | 'saved' | 'error') => void;
+    inPlace?: HTMLElement | null;
+    onInPlaceClose?: (saved: boolean) => void;
+    onChoiceState?: (key: ChoiceField, state: 'saved' | 'error') => void;
+    /** The server's answer needs a decision only the whole form can show. */
+    onTrouble?: () => void;
     onConfirmed: (
       row: EventRow,
       contact?: ContactHit,
@@ -223,6 +232,10 @@ export const EventInlineEditor = forwardRef<
     canEdit,
     onDirtyChange,
     onInquiryState,
+    inPlace,
+    onInPlaceClose,
+    onChoiceState,
+    onTrouble,
     onConfirmed,
   },
   ref,
@@ -442,6 +455,33 @@ export const EventInlineEditor = forwardRef<
     setScheduleError('');
     scheduleRevision.current += 1;
   }
+  // EDIT-PLACE-01: what waits for the server before it reports back.
+  const choicePending = useRef<ChoiceField | null>(null),
+    placePending = useRef(false);
+  const settled =
+    save.status === 'idle' &&
+    !save.dirty &&
+    !scheduleDirty.current &&
+    !preview &&
+    !previewBusy;
+  useEffect(() => {
+    const troubled = save.status === 'paused' || save.status === 'review';
+    if (!troubled && !settled) return;
+    const choice = choicePending.current,
+      place = placePending.current;
+    choicePending.current = null;
+    placePending.current = false;
+    if (choice) onChoiceState?.(choice, troubled ? 'error' : 'saved');
+    if (place) onInPlaceClose?.(!troubled);
+    if (troubled && (choice || place)) onTrouble?.();
+  });
+  useEffect(() => {
+    inPlace
+      ?.querySelector<HTMLElement>(
+        'label:not([hidden]) > :is(input, select, textarea)',
+      )
+      ?.focus();
+  }, [inPlace]);
   const inquiryPending = useRef(false);
   useEffect(() => {
     if (!inquiryPending.current) return;
@@ -500,11 +540,19 @@ export const EventInlineEditor = forwardRef<
       inquiryPending.current = true;
       return true;
     },
-    assignLocation: (id) => {
-      if (!canEdit()) return false;
+    chooseField: (key, value) => {
+      const place = key === 'locationId',
+        busy = save.dirty || scheduleDirty.current;
+      // A new place is taken over even beside an open edit elsewhere.
+      if (!canEdit() || (!place && (busy || locked))) return false;
+      if (save.values[key] === value && !(place && save.values.venueOverride))
+        return false;
+      if (!busy) choicePending.current = key;
       onDirtyChange(true);
-      save.setField('locationId', id);
-      save.commitFields(['locationId']);
+      // The chosen place wins over an address typed for this event alone.
+      if (place) changeLocation(value);
+      else save.setField(key, value);
+      save.commitFields(place ? ['locationId', 'venueOverride'] : [key]);
       return true;
     },
     reconcile: () => void save.reconcile(),
@@ -524,7 +572,8 @@ export const EventInlineEditor = forwardRef<
         ? scheduleGroup.current?.querySelector<HTMLElement>(
             `[name="${name.slice(0, -'Choice'.length)}"]`,
           )
-        : null);
+        : null) ??
+      scheduleGroup.current?.querySelector<HTMLElement>('[name="eventDate"]');
     target?.focus();
   }, [scheduleKey]);
   useEffect(
@@ -555,6 +604,9 @@ export const EventInlineEditor = forwardRef<
       startsAt: inputDateTime(current.startsAt, event.timeZone),
       endsAt: inputDateTime(current.endsAt, event.timeZone),
     });
+    lastTimes.current = { start: '', end: '' };
+    setEndKey(0);
+    setExact(Boolean(current.startsAt || current.endsAt));
     setScheduleKey((value) => value + 1);
     setScheduleError('');
     scheduleDirty.current = false;
@@ -653,6 +705,59 @@ export const EventInlineEditor = forwardRef<
     } finally {
       if (request === previewRequest.current) setPreviewBusy(false);
     }
+  }
+  // Moving the start moves the whole booking; the end keeps its distance.
+  const lastTimes = useRef({ start: '', end: '' });
+  const [endKey, setEndKey] = useState(0);
+  // SCHEDULE-DAY-01: a day is enough; times are the exception.
+  const [exact, setExact] = useState(Boolean(event.startsAt || event.endsAt));
+  function chooseExact(value: boolean) {
+    setExact(value);
+    restoreScheduleFocus.current = value ? 'startsAt' : 'eventDate';
+    // In place the evening is a start to correct; nothing is saved before
+    // "Übernehmen". The large form saves on leaving and stays empty.
+    const evening = value && inPlace ? schedule.eventDate : '';
+    const times = {
+      startsAt: evening && evening + 'T18:00',
+      endsAt: evening && evening + 'T23:00',
+    };
+    lastTimes.current = { start: times.startsAt, end: times.endsAt };
+    setEndKey(evening ? 1 : 0);
+    setScheduleKey((current) => current + 1);
+    setSchedule((current) => ({ ...current, ...times }));
+    previewRequest.current += 1;
+    scheduleAssignments.current = null;
+    setPreview(null);
+    setPreviewBusy(false);
+    setProposedSchedule(null);
+    setScheduleError('');
+    scheduleRevision.current += 1;
+    if (value && !evening) return;
+    scheduleDirty.current = true;
+    dirtyCallback.current(true);
+  }
+  function startChanged(value: string) {
+    const clock = (local: string) => Date.parse(local + 'Z'),
+      { start, end } = lastTimes.current,
+      from = clock(start || schedule.startsAt),
+      until = clock(end || schedule.endsAt),
+      to = clock(value),
+      moved =
+        Number.isFinite(from) && Number.isFinite(until) && Number.isFinite(to)
+          ? new Date(until + to - from).toISOString().slice(0, 16)
+          : null;
+    if (moved) {
+      lastTimes.current = { start: value, end: moved };
+      setEndKey((current) => current + 1);
+    }
+    setSchedule((current) => ({
+      ...current,
+      startsAt: value,
+      eventDate: value.slice(0, 10),
+      ...(moved ? { endsAt: moved } : {}),
+    }));
+    scheduleDirty.current = true;
+    dirtyCallback.current(true);
   }
   function commitSchedule(group: HTMLFieldSetElement) {
     if (!canEdit()) return;
@@ -856,6 +961,36 @@ export const EventInlineEditor = forwardRef<
     (hit) =>
       hit.id !== save.values.primaryContactId &&
       !save.values.additionalContactIds.includes(hit.id),
+  );
+  // Focus and errors stay with the one group; only its place on screen moves.
+  function placed(content: ReactNode) {
+    return inPlace
+      ? createPortal(
+          <fieldset
+            disabled={locked}
+            className="event-inline-fields event-in-place"
+          >
+            <legend className="sr-only">Termin ändern</legend>
+            {content}
+          </fieldset>,
+          inPlace,
+        )
+      : content;
+  }
+  const inPlaceActions = (apply: () => void, cancel: () => void) => (
+    <div className="event-in-place-actions">
+      <button type="button" className="secondary-action" onClick={cancel}>
+        Abbrechen
+      </button>
+      <button
+        type="button"
+        className="primary-action"
+        disabled={previewBusy || save.status === 'saving'}
+        onClick={apply}
+      >
+        Übernehmen
+      </button>
+    </div>
   );
   const place = locations.find((row) => row.id === save.values.locationId);
   const venue = initialVenueText(save.values, place);
@@ -1067,295 +1202,342 @@ export const EventInlineEditor = forwardRef<
       </p>
       <fieldset disabled={locked} className="event-inline-fields">
         <legend className="sr-only">Eventstammdaten</legend>
-        <fieldset
-          key={'schedule:' + scheduleKey}
-          ref={scheduleGroup}
-          aria-label="Termin"
-          onChange={(event) => {
-            const target = event.target;
-            if (
-              target instanceof HTMLInputElement ||
-              target instanceof HTMLSelectElement
-            ) {
-              previewRequest.current += 1;
-              scheduleAssignments.current = null;
-              setPreviewValid(false);
-              setPreview(null);
-              setPreviewBusy(false);
-              setProposedSchedule(null);
-              setFollowUnits([]);
-            }
-            if (
-              !(target instanceof HTMLInputElement) &&
-              !(target instanceof HTMLSelectElement)
-            )
-              return;
-            if (
-              target instanceof HTMLSelectElement &&
-              target.name.endsWith('Choice')
-            ) {
-              scheduleDirty.current = true;
-              setSchedule((current) => ({ ...current }));
-              scheduleRevision.current += 1;
-              dirtyCallback.current(true);
-              return;
-            }
-            if (target.name === 'eventDate') {
-              setSchedule((current) => ({
-                ...current,
-                eventDate: target.value,
-              }));
-            } else if (target.name === 'startsAt') {
-              setSchedule((current) => ({
-                ...current,
-                startsAt: target.value,
-                eventDate: target.value.slice(0, 10),
-              }));
-            } else if (target.name === 'endsAt') {
-              setSchedule((current) => ({ ...current, endsAt: target.value }));
-            }
-            scheduleDirty.current = true;
-            scheduleRevision.current += 1;
-            dirtyCallback.current(true);
-          }}
-          onBlur={(event) => {
-            if (
-              event.currentTarget.contains(event.relatedTarget as Node | null)
-            )
-              return;
-            if (scheduleDirty.current) commitSchedule(event.currentTarget);
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            event.stopPropagation();
-            restoreScheduleFocus.current =
-              event.target instanceof HTMLElement
-                ? event.target.getAttribute('name')
-                : null;
-            save.cancelFields(['eventDate', 'startsAt', 'endsAt']);
-            resetSchedule();
-          }}
-        >
-          <legend>
-            Termin
-            <InlineSaveState
-              state={
-                scheduleDirty.current
-                  ? 'pending'
-                  : save.fieldStatus(['eventDate', 'startsAt', 'endsAt'])
+        {placed(
+          <fieldset
+            key={'schedule:' + scheduleKey}
+            ref={scheduleGroup}
+            aria-label="Termin"
+            onChange={(event) => {
+              const target = event.target;
+              if (
+                target instanceof HTMLInputElement ||
+                target instanceof HTMLSelectElement
+              ) {
+                previewRequest.current += 1;
+                scheduleAssignments.current = null;
+                setPreviewValid(false);
+                setPreview(null);
+                setPreviewBusy(false);
+                setProposedSchedule(null);
+                setFollowUnits([]);
               }
-            />
-          </legend>
-          <label hidden={Boolean(schedule.startsAt)}>
-            Eventdatum
-            <input
-              name="eventDate"
-              type="date"
-              value={schedule.eventDate}
-              readOnly={Boolean(schedule.startsAt)}
-              onChange={(event) => {
-                const value = event.currentTarget.value;
+              if (
+                !(target instanceof HTMLInputElement) &&
+                !(target instanceof HTMLSelectElement)
+              )
+                return;
+              if (
+                target instanceof HTMLSelectElement &&
+                target.name.endsWith('Choice')
+              ) {
+                scheduleDirty.current = true;
+                setSchedule((current) => ({ ...current }));
+                scheduleRevision.current += 1;
+                dirtyCallback.current(true);
+                return;
+              }
+              if (target.name === 'eventDate') {
                 setSchedule((current) => ({
                   ...current,
-                  eventDate: value,
+                  eventDate: target.value,
                 }));
-              }}
-            />
-          </label>
-          <EventTimeField
-            minutePrecision
-            key={'start:' + scheduleKey}
-            name="startsAt"
-            label="Terminbeginn"
-            timeZone={event.timeZone}
-            instant={save.values.startsAt}
-            idPrefix="event-inline-schedule"
-            onChange={(value) => {
-              setSchedule((current) => ({
-                ...current,
-                startsAt: value,
-                eventDate: value.slice(0, 10),
-              }));
+              } else if (target.name === 'startsAt') {
+                setSchedule((current) => ({
+                  ...current,
+                  startsAt: target.value,
+                  eventDate: target.value.slice(0, 10),
+                }));
+              } else if (target.name === 'endsAt') {
+                setSchedule((current) => ({
+                  ...current,
+                  endsAt: target.value,
+                }));
+              }
               scheduleDirty.current = true;
+              scheduleRevision.current += 1;
               dirtyCallback.current(true);
             }}
-          />
-          <EventTimeField
-            minutePrecision
-            key={'end:' + scheduleKey}
-            name="endsAt"
-            label="Terminende"
-            timeZone={event.timeZone}
-            instant={save.values.endsAt}
-            idPrefix="event-inline-schedule"
-            onChange={(value) => {
-              setSchedule((current) => ({ ...current, endsAt: value }));
-              scheduleDirty.current = true;
-              dirtyCallback.current(true);
+            onBlur={(event) => {
+              if (
+                event.currentTarget.contains(event.relatedTarget as Node | null)
+              )
+                return;
+              // In place „Übernehmen“ decides, not the next tap elsewhere.
+              if (inPlace) return;
+              if (scheduleDirty.current) commitSchedule(event.currentTarget);
             }}
-          />
-          {/* DESIGN-99: a hint appears where it applies, not permanently. */}
-          {!schedule.startsAt && !schedule.endsAt && (
-            <p className="event-panel-hint">
-              Ohne Beginn und Ende gilt der ganze Tag.
-            </p>
-          )}
-          {previewBusy && <p role="status">Ressourcen werden geprüft …</p>}
-          {preview && proposedSchedule && (
-            <section
-              aria-label="Terminänderung prüfen"
-              className="schedule-preview"
-            >
-              <h5>Terminänderung prüfen</h5>
-              <p>
-                Die bisherigen Reservierungen bleiben bis zur Übernahme
-                bestehen.
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || event.nativeEvent.isComposing)
+                return;
+              event.preventDefault();
+              event.stopPropagation();
+              restoreScheduleFocus.current =
+                event.target instanceof HTMLElement
+                  ? event.target.getAttribute('name')
+                  : null;
+              save.cancelFields(['eventDate', 'startsAt', 'endsAt']);
+              resetSchedule();
+              if (inPlace) onInPlaceClose?.(false);
+            }}
+          >
+            <legend>
+              Termin
+              <InlineSaveState
+                state={
+                  scheduleDirty.current
+                    ? 'pending'
+                    : save.fieldStatus(['eventDate', 'startsAt', 'endsAt'])
+                }
+              />
+            </legend>
+            <label hidden={Boolean(schedule.startsAt)}>
+              Eventdatum
+              <input
+                name="eventDate"
+                type="date"
+                value={schedule.eventDate}
+                readOnly={Boolean(schedule.startsAt)}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  setSchedule((current) => ({
+                    ...current,
+                    eventDate: value,
+                  }));
+                }}
+              />
+            </label>
+            {exact && (
+              <>
+                <EventTimeField
+                  minutePrecision
+                  key={'start:' + scheduleKey}
+                  start={endKey ? schedule.startsAt : undefined}
+                  name="startsAt"
+                  label="Terminbeginn"
+                  timeZone={event.timeZone}
+                  instant={save.values.startsAt}
+                  idPrefix="event-inline-schedule"
+                  onChange={startChanged}
+                />
+                <EventTimeField
+                  minutePrecision
+                  key={'end:' + scheduleKey + ':' + endKey}
+                  start={endKey ? schedule.endsAt : undefined}
+                  name="endsAt"
+                  label="Terminende"
+                  timeZone={event.timeZone}
+                  instant={save.values.endsAt}
+                  idPrefix="event-inline-schedule"
+                  onChange={(value) => {
+                    lastTimes.current = {
+                      start: schedule.startsAt,
+                      end: value,
+                    };
+                    setSchedule((current) => ({ ...current, endsAt: value }));
+                    scheduleDirty.current = true;
+                    dirtyCallback.current(true);
+                  }}
+                />
+              </>
+            )}
+            {!preview && (
+              <button
+                type="button"
+                className="tertiary-action event-schedule-mode"
+                onClick={() => chooseExact(!exact)}
+              >
+                {exact ? 'Nur Datum angeben' : 'Genauen Zeitraum angeben'}
+              </button>
+            )}
+            {/* DESIGN-99: a hint appears where it applies, not permanently. */}
+            {exact && !schedule.startsAt && !schedule.endsAt && (
+              <p className="event-panel-hint">
+                Ohne Beginn und Ende gilt der ganze Tag.
               </p>
-              <ul>
-                {preview.units.map((unit) => (
-                  <li key={unit.unitId}>
-                    <strong>
-                      {unit.name} · Einheit {unit.ordinal}
-                    </strong>
-                    {unit.periodSource === 'manual' &&
-                    unit.beforeStart === unit.startsAt &&
-                    unit.beforeEnd === unit.endsAt ? (
-                      <p>
-                        Eigene Zeiten bleiben{' '}
-                        {formatPreviewTime(unit.startsAt, event.timeZone)} –{' '}
-                        {formatPreviewTime(unit.endsAt, event.timeZone)}
-                      </p>
-                    ) : (
-                      <>
+            )}
+            {previewBusy && <p role="status">Ressourcen werden geprüft …</p>}
+            {preview && proposedSchedule && (
+              <section
+                aria-label="Terminänderung prüfen"
+                className="schedule-preview"
+              >
+                <h5>Terminänderung prüfen</h5>
+                <p>
+                  Die bisherigen Reservierungen bleiben bis zur Übernahme
+                  bestehen.
+                </p>
+                <ul>
+                  {preview.units.map((unit) => (
+                    <li key={unit.unitId}>
+                      <strong>
+                        {unit.name} · Einheit {unit.ordinal}
+                      </strong>
+                      {unit.periodSource === 'manual' &&
+                      unit.beforeStart === unit.startsAt &&
+                      unit.beforeEnd === unit.endsAt ? (
                         <p>
-                          Vorher{' '}
-                          {formatPreviewTime(unit.beforeStart, event.timeZone)}{' '}
-                          – {formatPreviewTime(unit.beforeEnd, event.timeZone)}
-                        </p>
-                        <p>
-                          Nachher{' '}
+                          Eigene Zeiten bleiben{' '}
                           {formatPreviewTime(unit.startsAt, event.timeZone)} –{' '}
                           {formatPreviewTime(unit.endsAt, event.timeZone)}
                         </p>
-                      </>
-                    )}
-                    <p>
-                      Puffer {unit.beforeDays}{' '}
-                      {unit.beforeDays === 1 ? 'Tag' : 'Tage'} vorher,{' '}
-                      {unit.afterDays} {unit.afterDays === 1 ? 'Tag' : 'Tage'}{' '}
-                      nachher
-                    </p>
-                    {unit.periodSource === 'manual' && (
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={followUnits.includes(unit.unitId)}
-                          disabled={previewBusy}
-                          onChange={(e) => {
-                            e.stopPropagation();
-                            const next = e.target.checked
-                              ? [...followUnits, unit.unitId]
-                              : followUnits.filter((id) => id !== unit.unitId);
-                            void loadPreview(proposedSchedule, next);
-                          }}
-                        />
-                        Neue Eventzeiten statt eigener Zeiten verwenden
-                      </label>
-                    )}
-                    {!unit.available && (
-                      <p role="alert">
-                        Einheit nicht verfügbar
-                        {unit.reason
-                          ? ' · ' +
-                            ({
-                              invalid_period: 'Zeitfenster ungültig',
-                              unit_unavailable: 'Einheit gesperrt oder inaktiv',
-                              import_review_required: 'Importprüfung steht aus',
-                            }[unit.reason] ??
-                              'Bitte Ressourcenzuweisung prüfen')
-                          : ''}
-                        .
+                      ) : (
+                        <>
+                          <p>
+                            Vorher{' '}
+                            {formatPreviewTime(
+                              unit.beforeStart,
+                              event.timeZone,
+                            )}{' '}
+                            –{' '}
+                            {formatPreviewTime(unit.beforeEnd, event.timeZone)}
+                          </p>
+                          <p>
+                            Nachher{' '}
+                            {formatPreviewTime(unit.startsAt, event.timeZone)} –{' '}
+                            {formatPreviewTime(unit.endsAt, event.timeZone)}
+                          </p>
+                        </>
+                      )}
+                      <p>
+                        Puffer {unit.beforeDays}{' '}
+                        {unit.beforeDays === 1 ? 'Tag' : 'Tage'} vorher,{' '}
+                        {unit.afterDays} {unit.afterDays === 1 ? 'Tag' : 'Tage'}{' '}
+                        nachher
                       </p>
-                    )}
-                    {unit.conflicts.map((conflict, index) => (
-                      <p key={index}>
-                        {conflict.state === 'hold'
-                          ? 'Unverbindliche Überschneidung'
-                          : 'Überschneidung'}{' '}
-                        {formatPreviewTime(conflict.startsAt, event.timeZone)} –{' '}
-                        {formatPreviewTime(conflict.endsAt, event.timeZone)}
-                      </p>
-                    ))}
-                  </li>
-                ))}
-              </ul>
-              {preview.alternatives.length > 0 && (
-                <p>
-                  Mögliche Alternativen{' '}
-                  {preview.alternatives
-                    .map((unit) => unit.name + ' · Einheit ' + unit.ordinal)
-                    .join(', ')}
-                  . Änderungen erfolgen in der Ressourcenzuweisung.
-                </p>
-              )}
-              <div className="schedule-preview-actions">
-                <button
-                  type="button"
-                  disabled={
-                    previewBusy ||
-                    !previewValid ||
-                    preview.units.some((unit) => !unit.available)
-                  }
-                  onClick={() => {
-                    if (previewVersion.current !== latestRow.current.version) {
-                      void loadPreview(proposedSchedule, followUnits);
-                      return;
+                      {unit.periodSource === 'manual' && (
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={followUnits.includes(unit.unitId)}
+                            disabled={previewBusy}
+                            onChange={(e) => {
+                              e.stopPropagation();
+                              const next = e.target.checked
+                                ? [...followUnits, unit.unitId]
+                                : followUnits.filter(
+                                    (id) => id !== unit.unitId,
+                                  );
+                              void loadPreview(proposedSchedule, next);
+                            }}
+                          />
+                          Neue Eventzeiten statt eigener Zeiten verwenden
+                        </label>
+                      )}
+                      {!unit.available && (
+                        <p role="alert">
+                          Einheit nicht verfügbar
+                          {unit.reason
+                            ? ' · ' +
+                              ({
+                                invalid_period: 'Zeitfenster ungültig',
+                                unit_unavailable:
+                                  'Einheit gesperrt oder inaktiv',
+                                import_review_required:
+                                  'Importprüfung steht aus',
+                              }[unit.reason] ??
+                                'Bitte Ressourcenzuweisung prüfen')
+                            : ''}
+                          .
+                        </p>
+                      )}
+                      {unit.conflicts.map((conflict, index) => (
+                        <p key={index}>
+                          {conflict.state === 'hold'
+                            ? 'Unverbindliche Überschneidung'
+                            : 'Überschneidung'}{' '}
+                          {formatPreviewTime(conflict.startsAt, event.timeZone)}{' '}
+                          – {formatPreviewTime(conflict.endsAt, event.timeZone)}
+                        </p>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+                {preview.alternatives.length > 0 && (
+                  <p>
+                    Mögliche Alternativen{' '}
+                    {preview.alternatives
+                      .map((unit) => unit.name + ' · Einheit ' + unit.ordinal)
+                      .join(', ')}
+                    . Änderungen erfolgen in der Ressourcenzuweisung.
+                  </p>
+                )}
+                <div className="schedule-preview-actions">
+                  <button
+                    type="button"
+                    disabled={
+                      previewBusy ||
+                      !previewValid ||
+                      preview.units.some((unit) => !unit.available)
                     }
-                    submitSchedule(proposedSchedule, preview.assignments);
-                  }}
-                >
-                  Termin übernehmen
-                </button>
-                {!previewValid && !previewBusy && (
+                    onClick={() => {
+                      if (
+                        previewVersion.current !== latestRow.current.version
+                      ) {
+                        void loadPreview(proposedSchedule, followUnits);
+                        return;
+                      }
+                      submitSchedule(proposedSchedule, preview.assignments);
+                    }}
+                  >
+                    Termin übernehmen
+                  </button>
+                  {!previewValid && !previewBusy && (
+                    <button
+                      className="secondary-action"
+                      type="button"
+                      onClick={() =>
+                        void loadPreview(proposedSchedule, followUnits)
+                      }
+                    >
+                      Prüfung wiederholen
+                    </button>
+                  )}
                   <button
                     className="secondary-action"
                     type="button"
-                    onClick={() =>
-                      void loadPreview(proposedSchedule, followUnits)
-                    }
+                    onClick={() => {
+                      previewRequest.current += 1;
+                      setPreview(null);
+                      setPreviewBusy(false);
+                      setProposedSchedule(null);
+                    }}
                   >
-                    Prüfung wiederholen
+                    Zurück zur Eingabe
                   </button>
-                )}
-                <button
-                  className="secondary-action"
-                  type="button"
-                  onClick={() => {
-                    previewRequest.current += 1;
-                    setPreview(null);
-                    setPreviewBusy(false);
-                    setProposedSchedule(null);
-                  }}
-                >
-                  Zurück zur Eingabe
-                </button>
-              </div>
-            </section>
-          )}
-          {scheduleError && !preview && (
-            /* DESIGN-77: a retry names the quiet tier like every other
+                </div>
+              </section>
+            )}
+            {scheduleError && !preview && !inPlace && (
+              /* DESIGN-77: a retry names the quiet tier like every other
                retry in the admin (H036). */
-            <button
-              type="button"
-              className="tertiary-action"
-              onClick={() => commitSchedule(scheduleGroup.current!)}
-            >
-              Erneut prüfen
-            </button>
-          )}
-          {scheduleError && <p role="alert">{scheduleError}</p>}
-        </fieldset>
+              <button
+                type="button"
+                className="tertiary-action"
+                onClick={() => commitSchedule(scheduleGroup.current!)}
+              >
+                Erneut prüfen
+              </button>
+            )}
+            {scheduleError && <p role="alert">{scheduleError}</p>}
+            {inPlace &&
+              !preview &&
+              inPlaceActions(
+                () => {
+                  placePending.current = true;
+                  commitSchedule(scheduleGroup.current!);
+                  if (!scheduleDirty.current) {
+                    placePending.current = false;
+                    onInPlaceClose?.(false);
+                  }
+                },
+                () => {
+                  placePending.current = false;
+                  resetSchedule();
+                  onInPlaceClose?.(false);
+                },
+              )}
+          </fieldset>,
+        )}
         <div className="inline-field">
           <label>
             Eventname

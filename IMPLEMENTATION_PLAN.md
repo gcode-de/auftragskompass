@@ -8,6 +8,7 @@
 
 ## Nutzertrag 26.12.2026 (Dokumente und Wischen)
 
+- [x] **EDIT-PLACE-01 — `feat: edit date, place, package and type where they stand`** Die Eventakte öffnet für Termin, Ort, Paket und Eventart nur noch das eine Feld. Für den Termin genügt das Datum. Ein Feld für den Ort findet gespeicherte Orte und Adressvorschläge oder nimmt einen bloßen Namen; die Suche fragt gezielt nach Orten mit Namen rund um die eigene Anschrift und nennt den Grund, wenn nichts kommt.
 - [x] **EVENT-ROW-01 — `feat: calm the event list`** Jede Zeile nennt Tag, Name, Uhrzeit, Kunde, Ort, Status und Eventart; Hinweise erscheinen nur, wenn etwas zu tun ist (gebucht und höchstens 14 Tage entfernt, Ressourcenproblem oder überfällige Aufgabe).
 - [x] **SET-LIST-01 — `feat: start the settings with a list on narrow screens`** Auf schmalen Bildschirmen öffnet „Einstellungen“ eine gruppierte Liste aller Bereiche mit kurzer Erklärung; jede Seite führt mit „Alle Einstellungen“ dorthin zurück. Das Auswahlfeld entfällt.
 - [x] **TG-TEST-01 — `feat: send a Telegram test message`** Einstellungen → Telegram schickt auf Wunsch eine feste Testnachricht über die gespeicherten Angaben und nennt bei einer Ablehnung das Feld, das zu ändern ist.
@@ -1676,8 +1677,9 @@ inquiries and offers`. [Erinnerungen](docs/reminders.md)
       Kalendertests sowie Chromium. Commit `feat: suggest addresses and export delivery notes`.
 
   `POST /api/v1/address-suggestions` (Sitzung und CSRF) nimmt
-  ausschließlich den eingegebenen Namen als Suchtext und liefert maximal fünf
-  Vorschläge. `AK_GEOAPIFY_API_KEY` ist optional und gehört in die private
+  ausschließlich den eingegebenen Namen als Suchtext und liefert maximal sechs
+  Vorschläge (seit EDIT-PLACE-01; für die Nähe geht zusätzlich PLZ und Ort des
+  Dokumentabsenders an den Dienst). Ohne Schlüssel antwortet die Route mit 503. `AK_GEOAPIFY_API_KEY` ist optional und gehört in die private
   API-Umgebung (Compose oder Podman-API-Drop-in). Ohne Schlüssel bleibt die
   manuelle Eingabe verfügbar. Migration 0088 speichert die Quellenangaben
   ausgewählter Adressen. Kalenderabos benötigen den Suchdienst nicht.

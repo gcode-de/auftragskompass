@@ -127,8 +127,8 @@ test('an overview value opens exactly its own field', async () => {
   );
 });
 
-// DESIGN-85: every overview value opens its own field.
-test('type and package each open their own field', async () => {
+// EDIT-PLACE-01: type and package open their choices in place.
+test('type and package open their choices where they stand', async () => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => Response.json(detail)),
@@ -144,25 +144,163 @@ test('type and package each open their own field', async () => {
   );
   const overview = await screen.findByRole('region', { name: 'Überblick' });
 
-  fireEvent.click(
-    within(overview).getByRole('button', { name: 'Fictional type' }),
-  );
-  await waitFor(() =>
+  for (const [label, name] of [
+    ['Eventart', 'Fictional type'],
+    ['Paket', 'Fictional package'],
+  ]) {
+    fireEvent.click(
+      within(overview).getByRole('button', {
+        name: label + ' ändern: ' + name,
+      }),
+    );
+    const choices = await within(overview).findByRole('group', {
+      name: label!,
+    });
     expect(
-      (document.activeElement as HTMLElement | null)
-        ?.closest('.inline-field')
-        ?.querySelector('label')?.textContent,
-    ).toContain('Eventart'),
-  );
+      within(choices).getByRole('button', { name: 'Noch offen' }),
+    ).toBeTruthy();
+    fireEvent.keyDown(choices, { key: 'Escape' });
+  }
+  // The large form stays closed.
+  expect(
+    screen.getByRole('button', { name: 'Alle Angaben bearbeiten' }),
+  ).toBeTruthy();
+});
 
-  fireEvent.click(
-    within(overview).getByRole('button', { name: 'Fictional package' }),
+// EDIT-PLACE-01: the values change where they stand.
+function record(changes: object = {}, put?: () => Response) {
+  let row = { ...detail.event, ...changes } as Record<string, unknown>;
+  let place: Record<string, unknown> = {
+    ...detail.location,
+    id: 'synthetic-place',
+    name: 'Fiktiver Saal',
+    street: '',
+    postalCode: '',
+    city: '',
+    state: 'active',
+    version: 2,
+  };
+  const bodies: Record<string, unknown>[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      if (url.endsWith('/schedule-preview'))
+        return Response.json({ units: [], assignments: [], alternatives: [] });
+      if (url.startsWith('/api/v1/locations')) {
+        if (init?.method !== 'PUT') return Response.json([place]);
+        bodies.push(body);
+        if (put) return put();
+        place = { ...place, ...body, version: 3 };
+        return Response.json(place);
+      }
+      if (init?.method === 'PUT') {
+        bodies.push(body);
+        if (put) return put();
+        row = { ...row, ...body, version: Number(row.version) + 1 };
+        return Response.json(row);
+      }
+      return Response.json({ ...detail, event: row, location: place });
+    }),
   );
+  render(
+    <EventDetails
+      statuses={statuses}
+      types={[
+        { id: 'synthetic-type', name: 'Fictional type', state: 'active' },
+        { id: 'other-type', name: 'Andere Eventart', state: 'active' },
+      ]}
+      id="synthetic-event"
+      csrfToken="csrf"
+      onChanged={vi.fn().mockResolvedValue(undefined)}
+      onClose={vi.fn()}
+    />,
+  );
+  return bodies;
+}
+const press = async (name: string | RegExp) =>
+  fireEvent.click(await screen.findByRole('button', { name }));
+
+test('a chosen type is saved at once and confirmed', async () => {
+  const bodies = record();
+  await press(/^Eventart ändern/);
+  await press('Andere Eventart');
+  expect(await screen.findByText('Eventart gespeichert.')).toBeTruthy();
+  expect(bodies).toHaveLength(1);
+  expect(bodies[0]).toMatchObject({ eventTypeId: 'other-type' });
+});
+
+test('an unconfirmed choice opens the form with its way out', async () => {
+  record({}, () => Response.json({}, { status: 500 }));
+  await press(/^Eventart ändern/);
+  await press('Andere Eventart');
+  const button = await screen.findByRole('button', {
+    name: 'Aktuellen Stand laden',
+  });
+  await waitFor(() => expect(document.activeElement).toBe(button));
+});
+
+test('the date is edited alone, cancelled or given exact times', async () => {
+  const bodies = record({
+    eventDate: '2031-07-12',
+    startsAt: null,
+    endsAt: null,
+  });
+  await press(/^Termin ändern/);
+  const date = () => screen.getByLabelText<HTMLInputElement>('Eventdatum');
+  fireEvent.change(date(), { target: { value: '2031-07-13' } });
+  await press('Abbrechen');
+  expect(bodies).toHaveLength(0);
+  await press(/^Termin ändern/);
+  expect(date().value).toBe('2031-07-12');
+  // Unchanged, "Übernehmen" only closes.
+  await press('Übernehmen');
   await waitFor(() =>
-    expect(
-      (document.activeElement as HTMLElement | null)
-        ?.closest('.inline-field')
-        ?.querySelector('label')?.textContent,
-    ).toContain('Fotobox-Paket'),
+    expect(screen.queryByRole('button', { name: 'Übernehmen' })).toBeNull(),
   );
+  expect(bodies).toHaveLength(0);
+  await press(/^Termin ändern/);
+  await press('Genauen Zeitraum angeben');
+  const start = screen.getByLabelText<HTMLInputElement>('Terminbeginn');
+  expect(start.value).toBe('2031-07-12T18:00');
+  fireEvent.change(start, { target: { value: '2031-07-13T19:00' } });
+  expect(screen.getByLabelText<HTMLInputElement>('Terminende').value).toBe(
+    '2031-07-14T00:00',
+  );
+  await press('Übernehmen');
+  expect(await screen.findByText('Termin gespeichert.')).toBeTruthy();
+  expect(bodies[0]).toMatchObject({ eventDate: '2031-07-13' });
+  await press(/^Termin ändern/);
+  await press('Nur Datum angeben');
+  await press('Übernehmen');
+  await waitFor(() => expect(bodies).toHaveLength(2));
+  expect(bodies[1]).toMatchObject({ startsAt: null, endsAt: null });
+});
+
+test('a place known by name alone gets its address in the card', async () => {
+  const bodies = record({
+    locationId: 'synthetic-place',
+    venueOverride: false,
+  });
+  await press('Anschrift ergänzen');
+  fireEvent.change(await screen.findByLabelText('Straße und Hausnummer'), {
+    target: { value: 'Saalweg 5' },
+  });
+  await press('Anschrift speichern');
+  expect(await screen.findByText('Anschrift gespeichert.')).toBeTruthy();
+  expect(bodies[0]).toMatchObject({
+    name: 'Fiktiver Saal',
+    street: 'Saalweg 5',
+    version: 2,
+  });
+  expect(await screen.findByText(/Saalweg 5/)).toBeTruthy();
+});
+
+test('an address changed elsewhere meanwhile is not overwritten', async () => {
+  record({ locationId: 'synthetic-place', venueOverride: false }, () =>
+    Response.json({ error: 'conflict' }, { status: 409 }),
+  );
+  await press('Anschrift ergänzen');
+  await press('Anschrift speichern');
+  expect(await screen.findByText(/inzwischen geändert/)).toBeTruthy();
 });
