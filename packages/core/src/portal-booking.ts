@@ -47,6 +47,9 @@ export type PortalBookingTexts = {
 export type PortalContactSettings = {
   contactEmail: string;
   contactPhone: string;
+  /** PORTAL-12: below the photos; empty shows nothing. */
+  reviewUrl: string;
+  websiteUrl: string;
 };
 /** PORTAL-09: whether the customer has to, may or cannot ask for a start
  * before the withdrawal period ends. */
@@ -184,12 +187,14 @@ export async function portalBookingSettings(
     consent_mode: PortalConsentMode;
     agreement_hash: string | null;
     withdrawal_form: boolean;
+    review_url: string;
+    website_url: string;
     version: number;
   }>(
     connection,
     sql`SELECT intro_text, terms_label, terms_url, consent_text, withdrawal_url,
                contact_email, contact_phone, consent_mode, agreement_hash,
-               withdrawal_form, version
+               withdrawal_form, review_url, website_url, version
           FROM portal_settings WHERE tenant_id = ${tenantId}`,
   );
   if (!row)
@@ -200,6 +205,8 @@ export async function portalBookingSettings(
       consentMode: 'required',
       agreement: null,
       withdrawalForm: false,
+      reviewUrl: '',
+      websiteUrl: '',
       version: 0,
     };
   return {
@@ -213,6 +220,8 @@ export async function portalBookingSettings(
     consentMode: row.consent_mode,
     agreement: await portalAgreement(connection, tenantId, row.agreement_hash),
     withdrawalForm: row.withdrawal_form,
+    reviewUrl: row.review_url,
+    websiteUrl: row.website_url,
     version: row.version,
   };
 }
@@ -956,6 +965,12 @@ const settingsSchema = {
     },
     consentMode: { type: 'string', enum: [...portalConsentModes] },
     withdrawalForm: { type: 'boolean' },
+    reviewUrl: { type: 'string', maxLength: 520, pattern: '^(|https://\\S+)$' },
+    websiteUrl: {
+      type: 'string',
+      maxLength: 520,
+      pattern: '^(|https://\\S+)$',
+    },
   },
 };
 const agreementInput = {
@@ -1088,6 +1103,8 @@ export function registerPortalBookingRoutes(
       'consentMode',
       'agreement',
       'withdrawalForm',
+      'reviewUrl',
+      'websiteUrl',
       'version',
     ],
     properties: {
@@ -1153,13 +1170,15 @@ export function registerPortalBookingRoutes(
             sql`INSERT INTO portal_settings
                   (tenant_id, intro_text, terms_label, terms_url, consent_text, withdrawal_url,
                    contact_email, contact_phone, consent_mode, agreement_hash,
-                   withdrawal_form, version, updated_at)
+                   withdrawal_form, review_url, website_url, version, updated_at)
                 VALUES (${tenantId}, ${body.introText.trim()}, ${body.termsLabel.trim()},
                         ${body.termsUrl}, ${body.consentText.trim()}, ${body.withdrawalUrl},
                         ${body.contactEmail ?? current.contactEmail},
                         ${(body.contactPhone ?? current.contactPhone).trim()},
                         ${body.consentMode ?? current.consentMode}, ${agreementHash},
-                        ${body.withdrawalForm ?? current.withdrawalForm}, 1, ${now()})
+                        ${body.withdrawalForm ?? current.withdrawalForm},
+                        ${body.reviewUrl ?? current.reviewUrl},
+                        ${body.websiteUrl ?? current.websiteUrl}, 1, ${now()})
                 ON CONFLICT (tenant_id) DO UPDATE
                   SET intro_text = EXCLUDED.intro_text, terms_label = EXCLUDED.terms_label,
                       terms_url = EXCLUDED.terms_url, consent_text = EXCLUDED.consent_text,
@@ -1169,6 +1188,8 @@ export function registerPortalBookingRoutes(
                       consent_mode = EXCLUDED.consent_mode,
                       agreement_hash = EXCLUDED.agreement_hash,
                       withdrawal_form = EXCLUDED.withdrawal_form,
+                      review_url = EXCLUDED.review_url,
+                      website_url = EXCLUDED.website_url,
                       version = portal_settings.version + 1, updated_at = EXCLUDED.updated_at`,
           );
           await appendAudit(

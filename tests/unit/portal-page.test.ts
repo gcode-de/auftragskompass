@@ -287,3 +287,120 @@ test('the mails name what was agreed, in the customer’s form of address', () =
     /^Dein /,
   );
 });
+
+// PORTAL-12: guests see who the photo booth came from, if the operator wants.
+test('the guest gallery names the business only with a website', () => {
+  const photos = {
+    key: '',
+    files: [
+      {
+        id: '00000000-0000-4000-8000-000000000009',
+        name: 'fiktiv.jpg',
+        mediaType: 'image/jpeg' as const,
+        sizeBytes: 1,
+        width: 1,
+        height: 1,
+      },
+    ],
+  };
+  const gallery = { ...content, gallery: true as const, photos };
+  expect(renderGalleryPage(token, gallery)).not.toContain('Fotobox von');
+  const links = { review: '', website: 'https://example.invalid' };
+  expect(renderGalleryPage(token, { ...gallery, links })).toContain(
+    '>Fiktive Fotobox</a>',
+  );
+  expect(
+    renderGalleryPage(token, { ...gallery, business: '', links }),
+  ).toContain('>example.invalid</a>');
+  expect(renderGalleryPage(token, gallery)).not.toContain('sichtbarkeit');
+  // The customer's page: review and guest link, with and without its host.
+  const own = {
+    ...content,
+    photos: {
+      ...photos,
+      files: photos.files.map((file) => ({
+        ...file,
+        name: '"fiktiv" & <co>.jpg',
+      })),
+    },
+    galleryToken: token,
+    links: { review: 'https://example.invalid/r', website: '' },
+  };
+  const formal = renderPortalPage(token, own, until, { galleryOnline: true });
+  expect(formal).toContain('über Ihre Bewertung');
+  expect(formal).toContain(
+    'data-name="&quot;fiktiv&quot; &amp; &lt;co&gt;.jpg"',
+  );
+  expect(formal).not.toContain('QR-Code zeigen');
+  const informal = renderPortalPage(token, { ...own, informal: true }, until, {
+    galleryOnline: true,
+    origin: 'https://example.invalid',
+  });
+  expect(informal).toContain('über deine Bewertung');
+  expect(informal).toContain('QR-Code zeigen');
+  expect(informal).toContain('Du bekommst hier einen neuen Link');
+});
+
+// PORTAL-13: open tasks first, settled things below, forms out of the way.
+const invoice = (payment?: PortalContent['documents'][number]['payment']) => ({
+  id: '00000000-0000-4000-8000-000000000005',
+  kind: 'invoice' as const,
+  number: 'RE-SYN-5',
+  issuedAt: '2031-05-02T10:00:00Z',
+  grossMinor: 59500,
+  pdfHash: 'e'.repeat(64),
+  ...(payment ? { payment } : {}),
+});
+test('what is to do stands on top and moves down once it is settled', () => {
+  const order = (html: string, ...texts: string[]) => {
+    const places = texts.map((text) => html.indexOf(text));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+  };
+  const todo = renderPortalPage(
+    token,
+    {
+      ...content,
+      printLayout: true,
+      bank: 'Fiktivbank\nIBAN DE00 0000',
+      documents: [
+        invoice({ openMinor: 29500, paid: false, dueDate: '2031-05-16' }),
+      ],
+    },
+    until,
+  );
+  order(
+    todo,
+    'Das steht an',
+    'Rechnung bezahlen',
+    'Material für das Drucklayout senden',
+    '<h2 id="documents-heading">',
+    '<h2 id="event-heading">',
+  );
+  expect(todo).toMatch(/Offen: 295,00\s€, fällig am 16\.05\.2031/);
+  expect(todo).toContain('Fiktivbank\nIBAN DE00 0000');
+  expect(todo).toContain('Verwendungszweck: RE-SYN-5');
+  // The material is wanted, other files can wait behind their heading.
+  expect(todo.match(/<details class="card" open>/g)).toHaveLength(1);
+  const settled = renderPortalPage(
+    token,
+    {
+      ...content,
+      documents: [invoice({ openMinor: 0, paid: true, dueDate: null })],
+    },
+    until,
+  );
+  order(settled, '<h2 id="event-heading">', '<h2 id="documents-heading">');
+  expect(settled).toContain('Bezahlt');
+  for (const text of ['Das steht an', 'Bankverbindung', 'card" open'])
+    expect(settled).not.toContain(text);
+  // A single task needs no list, and a failed sending keeps its form open.
+  const failed = renderPortalPage(
+    token,
+    { ...content, documents: [invoice()] },
+    until,
+    { error: 'zu-gross' },
+  );
+  expect(failed).not.toContain('Das steht an');
+  expect(failed).toContain('<details class="card" open>');
+});

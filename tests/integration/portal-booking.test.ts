@@ -729,6 +729,9 @@ test('a mail carries the link, the page shows the order and the agreement', asyn
   expect(file.rawPayload.equals(pdf)).toBe(true);
   expect(file.headers['content-disposition']).toContain('Vereinbarung.pdf');
 
+  // An invoice that still waits to be ordered is no debt yet.
+  expect(page).not.toContain('Offen:');
+
   // Voluntary: the order goes through without the consent as well.
   const answer: [string, string][] = [
     ['documentId', document],
@@ -784,6 +787,23 @@ test('a mail carries the link, the page shows the order and the agreement', asyn
   expect(proofMails[0].body_text).toContain('Fiktiver erster Absatz.');
   // PORTAL-10: the contract can be withdrawn where it was concluded.
   await deliver();
+  // PORTAL-13: ordered, the invoice shows what is still to pay.
+  const shown = async () =>
+    (await gatewayApp.inject({ url: `/kundenportal/${token}` })).body;
+  expect(await shown()).toMatch(/Offen: 595,00\s€/);
+  const pay = (amount: number) =>
+    pool.query(
+      `INSERT INTO document_payments(tenant_id,id,document_id,received_on,amount_minor,method,recorded_by,recorded_at)
+       VALUES($1,$2,$3,DATE '2026-12-01',$4,'bank_transfer',$5,now())`,
+      [tenantId, randomUUID(), document, amount, actorOf],
+    );
+  const actorOf = await owner();
+  await pay(20000);
+  await deliver();
+  expect(await shown()).toMatch(/Offen: 395,00\s€/);
+  await pay(39500);
+  await deliver();
+  expect(await shown()).toContain('Bezahlt');
   const withdraw = (fields: [string, string][]) =>
     gatewayApp.inject({
       method: 'POST',
