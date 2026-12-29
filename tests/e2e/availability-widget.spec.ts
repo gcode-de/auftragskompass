@@ -128,6 +128,11 @@ test('the month calendar is accessible in both themes and isolates its styles', 
   await expect(day).not.toHaveCSS('font-size', '2px');
 
   async function inspect(name: string) {
+    // The calendar changes its number of months one frame after a resize.
+    await expect(page.locator('.ak-months')).toHaveAttribute(
+      'data-columns',
+      page.viewportSize()!.width > 640 ? '2' : '1',
+    );
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,

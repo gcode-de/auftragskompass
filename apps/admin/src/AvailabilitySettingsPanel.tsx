@@ -148,7 +148,8 @@ export function AvailabilitySettingsPanel({
       <h2>Regeln</h2>
       <p>
         Der öffentliche Kalender zählt die freien Fotoboxen pro Tag. Er
-        veröffentlicht nur Zahlen, keine Kundendaten, Orte oder Buchungsdetails.
+        veröffentlicht nur, ob keine, eine oder mehrere frei sind, keine
+        Kundendaten, Orte oder Buchungsdetails.
       </p>
       <StatusLine message={message} error={error} />
       {loading && <p>Verfügbarkeit wird geladen …</p>}
