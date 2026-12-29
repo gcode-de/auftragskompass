@@ -42,6 +42,12 @@ export function documentSendFailureMessage(error: string) {
       return 'Ein Anhang ist derzeit nicht verfügbar. Bitte die Anhänge prüfen; es wurde kein Auftrag angelegt.';
     case 'forward_unavailable':
       return 'Die Weiterleitung ist nicht eingerichtet. Bitte in den Einstellungen eine Buchhaltungs-Mail hinterlegen oder die Auswahl prüfen; es wurde nichts gesendet.';
+    case 'portal_unavailable':
+      return 'Das Kundenportal ist nicht eingerichtet: Die Adresse des öffentlichen Gateways fehlt. Es wurde nichts gesendet.';
+    case 'already_confirmed':
+      return 'Der Kunde hat für dieses Event schon online bestellt. Bitte ohne Online-Bestellung senden.';
+    case 'not_confirmable':
+      return 'Dieses Dokument lässt sich nicht online bestellen. Bitte ohne Online-Bestellung senden.';
     case 'invalid_recipients':
       return 'Bitte eine gültige Empfängeradresse eingeben.';
     case 'invalid_account':
@@ -444,6 +450,11 @@ export function DocumentMailSendDialog({
   mutating,
   uploadLock,
 }: DocumentMailSendDialogProps) {
+  // PORTAL-09: only what the customer can order online offers the switch.
+  const confirmable = ['offer', 'order_confirmation', 'invoice'].includes(
+      entry.kind,
+    ),
+    [confirmOnline, setConfirmOnline] = useState(false);
   // MAIL-EDITOR-01: the preview runs the same server assembly as the send and
   // stores nothing. It is a pure read with an honest loading and error state.
   const currentPreviewKey = JSON.stringify([
@@ -451,6 +462,7 @@ export function DocumentMailSendDialog({
     mailSubject,
     mailBody,
     mailSignatureId,
+    confirmOnline,
   ]);
   async function loadMailPreview() {
     if (!mailSendId || mailPreviewState === 'loading') return;
@@ -471,6 +483,7 @@ export function DocumentMailSendDialog({
           ...(mailSignatureId && mailSignatureId !== 'none'
             ? { signatureId: mailSignatureId }
             : {}),
+          ...(confirmOnline ? { confirmOnline } : {}),
         }),
       });
       if (!reply.ok) {
@@ -527,6 +540,7 @@ export function DocumentMailSendDialog({
           subject: mailSubject,
           ...(mailBody.trim() ? { bodyHtml: mailBody } : {}),
           attachDocument: mailAttachDocument,
+          ...(confirmOnline ? { confirmOnline } : {}),
           ...(mailDocs.length
             ? { documentIds: mailDocs.map((doc) => doc.id) }
             : {}),
@@ -669,6 +683,26 @@ export function DocumentMailSendDialog({
               label="Begleittext (optional)"
             />
           </div>
+          {confirmable && (
+            <label className="mail-confirm-online">
+              <input
+                type="checkbox"
+                checked={confirmOnline}
+                onChange={(event) =>
+                  setConfirmOnline(event.currentTarget.checked)
+                }
+              />
+              <span>
+                Online bestellen lassen
+                <small>
+                  Die Mail enthält den Link zum Kundenportal. Dort bestellt der
+                  Kunde verbindlich, und das Event wird gebucht. Der Link steht
+                  vor der Grußformel oder dort, wo du{' '}
+                  <code>{'{{portalLink}}'}</code> einsetzt.
+                </small>
+              </span>
+            </label>
+          )}
           <MailAttachmentControls
             main={entry}
             documents={documents}
@@ -719,7 +753,7 @@ export function DocumentMailSendDialog({
                   }}
                 />
               ) : (
-                <p>{mailPreview.bodyText}</p>
+                <p className="mail-preview-text">{mailPreview.bodyText}</p>
               )}
             </div>
             {previewKey === currentPreviewKey &&

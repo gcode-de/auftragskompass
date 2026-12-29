@@ -30,6 +30,8 @@ import {
   sealPortalData,
 } from './portal-crypto.js';
 import { perLink } from './portal-limits.js';
+import { withdrawalEmail } from './portal-withdrawal.js';
+import type { PortalAnswerKind } from './portal-answers.js';
 import {
   portalEventLimit,
   portalFileLimit,
@@ -55,7 +57,13 @@ export type OpenPortal = (token: string) => Promise<{
   content: PortalContent;
 } | null>;
 export type PortalUploadError =
-  'zu-gross' | 'voll' | 'leer' | 'fehler' | 'angaben';
+  | 'zu-gross'
+  | 'voll'
+  | 'leer'
+  | 'fehler'
+  | 'angaben'
+  | 'widerruf'
+  | 'drucklayout';
 
 const compile = AjvCompiler()(
   {},
@@ -97,6 +105,8 @@ const validAck = compile({
       extensionLinkIds: { type: 'array', maxItems: 5, items: uuid },
       // PORTAL-06b: optional as well.
       renewalLinkIds: { type: 'array', maxItems: 5, items: uuid },
+      // PORTAL-10: optional as well.
+      answerIds: { type: 'array', maxItems: 2, items: uuid },
     },
   },
 });
@@ -231,6 +241,67 @@ const rejection = (error: unknown): PortalUploadError =>
 class UploadRejected extends Error {
   constructor(readonly code: PortalUploadError) {
     super(code);
+  }
+}
+
+const tokenParams = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['token'],
+  properties: { token: { type: 'string', maxLength: 64 } },
+};
+/** The text fields of a form; null when it could not be read. */
+async function readFields(
+  request: import('fastify').FastifyRequest,
+): Promise<Record<string, string> | null> {
+  const fields: Record<string, string> = {};
+  try {
+    for await (const part of request.parts()) {
+      if (part.type === 'file') await drain(part.file);
+      else if (typeof part.value === 'string')
+        fields[part.fieldname] = part.value;
+    }
+  } catch {
+    return null;
+  }
+  return fields;
+}
+
+/** PORTAL-10: the number of the contract that can be withdrawn here now. */
+export function withdrawable(
+  content: PortalContent,
+  pending: { name: string } | null,
+): string | null {
+  const { booking } = content;
+  if (!booking) return null;
+  // An open one was confirmed a moment ago; the core has not fetched it yet.
+  return (
+    booking.state === 'confirmed'
+      ? booking.withdrawal === 'open'
+      : pending && booking.withdrawalForm
+  )
+    ? booking.number
+    : null;
+}
+
+/** An answer the core has not fetched yet. */
+export async function pendingPortalAnswer<T>(
+  pool: Pool,
+  tenantId: string,
+  token: string,
+  linkId: string,
+  kind: PortalAnswerKind,
+): Promise<T | null> {
+  const { rows } = await pool.query<{ iv: Buffer; tag: Buffer; data: Buffer }>(
+    `SELECT iv, tag, data FROM ak_gateway_portal_answers
+      WHERE tenant_id = $1 AND link_id = $2 AND kind = $3 LIMIT 1`,
+    [tenantId, linkId, kind],
+  );
+  const plain = rows[0] ? openPortalData(token, linkId, rows[0]) : null;
+  try {
+    return plain ? (JSON.parse(plain.toString('utf8')) as T) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -412,19 +483,8 @@ export function registerPortalUploadGateway(
         const portal = await open(token);
         if (!portal || !request.isMultipart())
           return reply.code(404).send({ error: 'not_found' });
-        const fields: Record<string, string> = {};
-        try {
-          for await (const part of request.parts()) {
-            if (part.type === 'file') {
-              await drain(part.file);
-              continue;
-            }
-            if (typeof part.value === 'string')
-              fields[part.fieldname] = part.value;
-          }
-        } catch {
-          return back('fehler=fehler');
-        }
+        const fields = await readFields(request);
+        if (!fields) return back('fehler=fehler');
         const booking = portal.content.booking;
         if (
           !booking ||
@@ -432,10 +492,12 @@ export function registerPortalUploadGateway(
           fields.documentId !== booking.documentId
         )
           return back('fehler=fehler');
+        const consentMode = booking.consentMode ?? 'required',
+          consent = consentMode !== 'off' && fields.consent === 'ja';
         const name = (fields.name ?? '').replace(/\s+/g, ' ').trim();
         if (
           fields.terms !== 'ja' ||
-          fields.consent !== 'ja' ||
+          (consentMode === 'required' && !consent) ||
           name.length < 3 ||
           name.length > 120
         )
@@ -454,6 +516,10 @@ export function registerPortalUploadGateway(
               termsUrl: booking.termsUrl,
               consentText: booking.consentText,
               withdrawalUrl: booking.withdrawalUrl,
+              consentMode,
+              consent,
+              agreementHash: booking.agreement?.hash ?? null,
+              summary: booking.summary ?? null,
               name,
               confirmedAt: at.toISOString(),
             }),
@@ -478,7 +544,109 @@ export function registerPortalUploadGateway(
         return back('bestaetigt=1');
       },
     );
+
+    // PORTAL-10: the withdrawal - name, an address for the receipt and the
+    // contract from the sealed content. One per link; a repeat changes nothing.
+    scope.post<{ Params: { token: string } }>(
+      '/kundenportal/:token/widerruf',
+      { config: { rateLimit: perLink(10) }, schema: { params: tokenParams } },
+      async (request, reply) => {
+        const token = request.params.token;
+        const back = (query: string) =>
+          reply.code(303).redirect(`/kundenportal/${token}?${query}#widerruf`);
+        const portal = await open(token);
+        if (!portal || !request.isMultipart())
+          return reply.code(404).send({ error: 'not_found' });
+        const fields = await readFields(request);
+        const contract = withdrawable(
+          portal.content,
+          await pendingPortalConfirmation(pool, tenantId, token, portal.linkId),
+        );
+        if (!fields || !contract) return back('fehler=fehler');
+        const name = (fields.name ?? '').replace(/\s+/g, ' ').trim(),
+          email = (fields.email ?? '').trim();
+        if (
+          name.length < 3 ||
+          name.length > 120 ||
+          email.length > 254 ||
+          !withdrawalEmail.test(email)
+        )
+          return back('fehler=widerruf');
+        await storeAnswer(token, portal.linkId, 'withdrawal', {
+          name,
+          email,
+          number: contract,
+          declaredAt: now().toISOString(),
+        });
+        return back('widerrufen=1');
+      },
+    );
+
+    // PORTAL-11: the word on a print layout draft: approved with a name, or
+    // the changes the customer wants.
+    scope.post<{ Params: { token: string } }>(
+      '/kundenportal/:token/drucklayout',
+      { config: { rateLimit: perLink(20) }, schema: { params: tokenParams } },
+      async (request, reply) => {
+        const token = request.params.token;
+        const back = (query: string) =>
+          reply
+            .code(303)
+            .redirect(`/kundenportal/${token}?${query}#drucklayout`);
+        const portal = await open(token);
+        if (!portal || !request.isMultipart())
+          return reply.code(404).send({ error: 'not_found' });
+        const fields = await readFields(request),
+          draft = portal.content.layoutDraft;
+        if (!fields || draft?.state !== 'open' || fields.draft !== draft.id)
+          return back('fehler=fehler');
+        const approved = fields.decision === 'approved',
+          name = (fields.name ?? '').replace(/\s+/g, ' ').trim(),
+          text = (fields.text ?? '').trim().slice(0, 2000);
+        if (approved ? name.length < 3 || name.length > 120 : !text)
+          return back('fehler=drucklayout');
+        await storeAnswer(token, portal.linkId, 'layout', {
+          draftId: draft.id,
+          decision: approved ? 'approved' : 'changes',
+          name: approved ? name : '',
+          text: approved ? '' : text,
+          at: now().toISOString(),
+        });
+        return back('drucklayout=1');
+      },
+    );
   });
+
+  /** One waiting answer per link and kind; the first one stands. */
+  async function storeAnswer(
+    token: string,
+    linkId: string,
+    kind: PortalAnswerKind,
+    answer: Record<string, unknown>,
+  ) {
+    const value = sealed(
+      token,
+      linkId,
+      Buffer.from(JSON.stringify(answer), 'utf8'),
+    );
+    await pool.query(
+      `INSERT INTO ak_gateway_portal_answers
+         (tenant_id, answer_id, link_id, kind, received_at, iv, tag, data)
+       SELECT $1, $2, $3, $4, $5, $6, $7, $8
+        WHERE NOT EXISTS (SELECT 1 FROM ak_gateway_portal_answers
+                           WHERE tenant_id = $1 AND link_id = $3 AND kind = $4)`,
+      [
+        tenantId,
+        randomUUID(),
+        linkId,
+        kind,
+        now(),
+        value.iv,
+        value.tag,
+        value.data,
+      ],
+    );
+  }
 
   async function receive(
     client: PoolClient,
@@ -741,7 +909,36 @@ export function registerPortalUploadGateway(
                      ORDER BY received_at, link_id LIMIT 5`,
                 )
               ).rows as { link_id: string; received_at: Date }[];
+              // PORTAL-10: other answers, sharing the room of two sealed
+              // entries with the confirmations.
+              const answers = (
+                await run(
+                  tx,
+                  sql`SELECT answer_id, link_id, kind, received_at, iv, tag, data
+                      FROM ak_gateway_portal_answers WHERE tenant_id = ${tenantId}
+                     ORDER BY received_at, answer_id LIMIT ${2 - confirmations.length}`,
+                )
+              ).rows as {
+                answer_id: string;
+                link_id: string;
+                kind: string;
+                received_at: Date;
+                iv: Buffer;
+                tag: Buffer;
+                data: Buffer;
+              }[];
               result = {
+                answers: answers.map((row) => ({
+                  answerId: row.answer_id,
+                  linkId: row.link_id,
+                  kind: row.kind,
+                  receivedAt: new Date(row.received_at).toISOString(),
+                  data: {
+                    iv: row.iv.toString('base64'),
+                    tag: row.tag.toString('base64'),
+                    data: row.data.toString('base64'),
+                  },
+                })),
                 extensions: extensions.map((row) => ({
                   linkId: row.link_id,
                   receivedAt: new Date(row.received_at).toISOString(),
@@ -808,7 +1005,14 @@ export function registerPortalUploadGateway(
               confirmationIds: string[];
               extensionLinkIds?: string[];
               renewalLinkIds?: string[];
+              answerIds?: string[];
             };
+            const answered = await run(
+              tx,
+              sql`DELETE FROM ak_gateway_portal_answers
+                 WHERE tenant_id = ${tenantId}
+                   AND answer_id::text IN (SELECT jsonb_array_elements_text(${JSON.stringify(ids.answerIds ?? [])}::jsonb))`,
+            );
             const renewed = await run(
               tx,
               sql`DELETE FROM ak_gateway_gallery_renewals
@@ -837,7 +1041,8 @@ export function registerPortalUploadGateway(
               (removed.rowCount ?? 0) +
               (confirmed.rowCount ?? 0) +
               (extended.rowCount ?? 0) +
-              (renewed.rowCount ?? 0);
+              (renewed.rowCount ?? 0) +
+              (answered.rowCount ?? 0);
             result = { removed: count };
             return count;
           },

@@ -39,13 +39,16 @@ import {
 import {
   galleryOnline,
   pendingPhotoExtension,
+  pendingPortalAnswer,
   pendingPortalConfirmation,
   pendingPortalUploads,
   registerPortalUploadGateway,
   type PendingUpload,
   type PortalUploadError,
+  withdrawable,
 } from './portal-upload-gateway.js';
 import { database, type Connection } from './database.js';
+import { summaryDay, summaryPrice } from './portal-booking.js';
 
 type ReviewedSql = {
   execute: (
@@ -190,10 +193,19 @@ a.download:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .contact{display:flex;flex-wrap:wrap;gap:0 1.5rem}.contact a{display:inline-flex;align-items:center;min-height:44px}
 .empty,footer{color:var(--muted);font-size:.9rem}footer{margin-top:1.5rem;text-wrap:pretty}
 main section>p{margin:0 0 .75rem;text-wrap:pretty}
+h3{font-size:1rem;margin:0 0 .5rem}
+.draft{display:block;margin-bottom:.75rem}.draft img{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain;border-radius:8px;background:var(--canvas)}
+blockquote{margin:0;padding:.7rem;border-radius:8px;background:var(--canvas);overflow-wrap:anywhere}
+details form{padding-top:.5rem}
+.order{border-top:1px solid var(--border);padding-top:.9rem}.order dd{overflow-wrap:anywhere}
+.agreement{display:grid;gap:.75rem;border:1px solid var(--border);border-radius:8px;padding:.9rem}.agreement h3,.agreement p{margin:0}
+.agreement-text{display:grid;gap:.6rem;max-height:16rem;overflow:auto;padding:.7rem;border-radius:8px;background:var(--canvas);font-size:.95rem}
+.agreement-text:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 form{display:grid;gap:.75rem}label{display:grid;gap:.3rem;font-weight:600}
 label.check{display:flex;align-items:flex-start;gap:.6rem;font-weight:400}label.check input{width:1.25rem;height:1.25rem;margin:.15rem 0 0;flex:none;accent-color:var(--accent)}
 main section a:not(.download){color:var(--accent)}
-main textarea,main input[type=file],input[type=text]{font:inherit;color:inherit;width:100%;border:1px solid var(--border);border-radius:8px;background:var(--canvas);padding:.6rem}
+main textarea,main input[type=file],input[type=text],input[type=email]{font:inherit;color:inherit;width:100%;border:1px solid var(--border);border-radius:8px;background:var(--canvas);padding:.6rem}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent);font-weight:600}summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:4px}
 textarea{min-height:6rem;resize:vertical}
 main button{justify-self:start;font:inherit;font-weight:600;min-height:44px;padding:0 1.1rem;border:0;border-radius:8px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
 main button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
@@ -226,15 +238,42 @@ const money = (minor: number) =>
     minor / 100,
   );
 
-const uploadMessages: Record<PortalUploadError, string> = {
-  'zu-gross':
+/** PORTAL-09: the page speaks to the customer like the business's mails. */
+const say = (content: { informal?: true }, formal: string, informal: string) =>
+  content.informal ? informal : formal;
+
+const uploadMessages: Record<
+  PortalUploadError,
+  readonly [formal: string, informal: string]
+> = {
+  'zu-gross': [
     'Eine Datei ist größer als 50 MB. Bitte verkleinern Sie sie oder senden Sie sie getrennt.',
-  voll: 'Der Speicherplatz von 1 GB für Ihre Veranstaltung ist belegt. Bitte melden Sie sich bei uns.',
-  leer: 'Bitte wählen Sie mindestens eine Datei aus.',
-  fehler:
+    'Eine Datei ist größer als 50 MB. Bitte verkleinere sie oder sende sie getrennt.',
+  ],
+  voll: [
+    'Der Speicherplatz von 1 GB für Ihre Veranstaltung ist belegt. Bitte melden Sie sich bei uns.',
+    'Der Speicherplatz von 1 GB für deine Veranstaltung ist belegt. Bitte melde dich bei uns.',
+  ],
+  leer: [
+    'Bitte wählen Sie mindestens eine Datei aus.',
+    'Bitte wähle mindestens eine Datei aus.',
+  ],
+  fehler: [
     'Die Übertragung hat nicht geklappt. Es wurde nichts gespeichert. Bitte versuchen Sie es erneut.',
-  angaben:
-    'Bitte setzen Sie beide Häkchen und geben Sie Ihren vollständigen Namen ein.',
+    'Die Übertragung hat nicht geklappt. Es wurde nichts gespeichert. Bitte versuche es erneut.',
+  ],
+  angaben: [
+    'Bitte setzen Sie alle nötigen Häkchen und geben Sie Ihren vollständigen Namen ein.',
+    'Bitte setze alle nötigen Häkchen und gib deinen vollständigen Namen ein.',
+  ],
+  drucklayout: [
+    'Bitte geben Sie Ihren Namen an oder beschreiben Sie, was anders werden soll.',
+    'Bitte gib deinen Namen an oder beschreibe, was anders werden soll.',
+  ],
+  widerruf: [
+    'Bitte geben Sie Ihren vollständigen Namen und eine gültige E-Mail-Adresse an.',
+    'Bitte gib deinen vollständigen Namen und eine gültige E-Mail-Adresse an.',
+  ],
 };
 export const portalUploadErrors = Object.keys(
   uploadMessages,
@@ -267,14 +306,14 @@ function uploadSections(
     `<form method="post" action="/kundenportal/${token}/uploads" enctype="multipart/form-data">
 <input type="hidden" name="area" value="${area}">${extra}
 <label>Dateien<input type="file" name="files" multiple></label>
-<p class="hint">Jede Datei bis 50 MB, insgesamt bis 1 GB (noch frei: ${escapeHtml(size(free))}). Große Mengen bitte in mehreren Sendungen. Lassen Sie die Seite während der Übertragung geöffnet.</p>
+<p class="hint">Jede Datei bis 50 MB, insgesamt bis 1 GB (noch frei: ${escapeHtml(size(free))}). Große Mengen bitte in mehreren Sendungen. ${say(content, 'Lassen Sie die Seite während der Übertragung geöffnet.', 'Lass die Seite während der Übertragung geöffnet.')}</p>
 <button type="submit">${button}</button></form>`;
   const layout = content.printLayout
-    ? `<section aria-labelledby="layout-heading"><h2 id="layout-heading">Material für Ihr Drucklayout</h2>
-<p>Senden Sie uns Logos, Fotos oder Schriften und beschreiben Sie Ihre Wünsche zu Text, Farben und Stil.</p>${form(
+    ? `<section aria-labelledby="layout-heading"><h2 id="layout-heading">Material für ${say(content, 'Ihr', 'dein')} Drucklayout</h2>
+<p>${say(content, 'Senden Sie uns Logos, Fotos oder Schriften und beschreiben Sie Ihre Wünsche zu Text, Farben und Stil.', 'Sende uns Logos, Fotos oder Schriften und beschreibe deine Wünsche zu Text, Farben und Stil.')}</p>${form(
         'layout',
         `
-<label>Ihre Wünsche (optional)<textarea name="note" maxlength="2000"></textarea></label>`,
+<label>${say(content, 'Ihre', 'Deine')} Wünsche (optional)<textarea name="note" maxlength="2000"></textarea></label>`,
         'Senden',
       )}</section>`
     : '';
@@ -302,11 +341,102 @@ function uploadSections(
   return `<div id="dateien">${layout}<section aria-labelledby="files-heading"><h2 id="files-heading">${
     content.printLayout ? 'Weitere Dateien' : 'Dateien senden'
   }</h2>
-<p>Unterlagen für Ihre Veranstaltung, zum Beispiel einen Ablaufplan.</p>${form('other', '', 'Hochladen')}</section>${list}</div>`;
+<p>Unterlagen für ${say(content, 'Ihre', 'deine')} Veranstaltung, zum Beispiel einen Ablaufplan.</p>${form('other', '', 'Hochladen')}</section>${list}</div>`;
 }
 
-// PORTAL-03: the booking confirmation. Plain HTML: two required checkboxes
-// with the exact texts the proof records, a typed name and one button.
+// PORTAL-10: "Vertrag widerrufen" opens the declaration, "Widerruf
+// bestätigen" sends it (§ 356a BGB); the wording of both is prescribed.
+function withdrawalSection(
+  token: string,
+  content: PortalContent,
+  confirmation: { name: string } | null,
+  pending: { declaredAt: string } | null,
+): string {
+  const booking = content.booking,
+    declared =
+      pending?.declaredAt ??
+      (booking?.state === 'confirmed' && typeof booking.withdrawal === 'object'
+        ? booking.withdrawal.declaredAt
+        : null);
+  if (declared)
+    return `<section id="widerruf" aria-labelledby="withdrawal-heading"><h2 id="withdrawal-heading">Widerruf eingegangen</h2>
+<p>Der Widerruf ist am ${new Intl.DateTimeFormat('de-DE', {
+      dateStyle: 'long',
+      timeStyle: 'short',
+      timeZone: content.event.timeZone,
+    }).format(
+      new Date(declared),
+    )} Uhr eingegangen. ${say(content, 'Sie erhalten eine Bestätigung per E-Mail.', 'Du bekommst eine Bestätigung per E-Mail.')}</p></section>`;
+  const contract = withdrawable(content, confirmation);
+  if (!contract) return '';
+  const name =
+    booking?.state === 'confirmed' ? booking.name : (confirmation?.name ?? '');
+  return `<section id="widerruf"><details><summary>Vertrag widerrufen</summary>
+<form method="post" action="/kundenportal/${token}/widerruf" enctype="multipart/form-data">
+<p>Hiermit widerrufe ich den Vertrag ${escapeHtml(contract)}.</p>
+<label>Name<input type="text" name="name" required minlength="3" maxlength="120" autocomplete="name" value="${escapeHtml(name)}"></label>
+<label>E-Mail für die Eingangsbestätigung<input type="email" name="email" required maxlength="254" autocomplete="email"></label>
+<button type="submit">Widerruf bestätigen</button></form></details></section>`;
+}
+
+// PORTAL-11: the newest print layout draft. The customer approves it with
+// their name or writes what should change; both answers stay with the version.
+type LayoutAnswer = {
+  draftId: string;
+  decision: 'approved' | 'changes';
+  name: string;
+  text: string;
+  at: string;
+};
+function layoutSection(
+  token: string,
+  content: PortalContent,
+  pending: LayoutAnswer | null,
+): string {
+  const draft = content.layoutDraft;
+  if (!draft) return '';
+  const answer =
+    pending?.draftId === draft.id
+      ? {
+          state: pending.decision,
+          by: pending.name,
+          at: pending.at,
+          text: pending.text,
+        }
+      : draft;
+  const when = (value: string) =>
+    new Intl.DateTimeFormat('de-DE', {
+      dateStyle: 'long',
+      timeStyle: 'short',
+      timeZone: content.event.timeZone,
+    }).format(new Date(value));
+  const picture = `<a class="draft" href="/kundenportal/${token}/entwurf/${draft.id}"><img src="/kundenportal/${token}/entwurf/${draft.id}" width="${draft.width}" height="${draft.height}" alt="Entwurf ${draft.version} für das Drucklayout"></a>`;
+  const note = draft.note
+    ? `<p>${escapeHtml(draft.note).replace(/\n/g, '<br>')}</p>`
+    : '';
+  const form = (decision: string, fields: string) =>
+    `<form method="post" action="/kundenportal/${token}/drucklayout" enctype="multipart/form-data"><input type="hidden" name="draft" value="${draft.id}"><input type="hidden" name="decision" value="${decision}">${fields}</form>`;
+  const signer =
+    content.booking?.state === 'confirmed' ? content.booking.name : '';
+  const rest =
+    answer.state === 'approved'
+      ? `<p role="status">Freigegeben${answer.by ? ` von ${escapeHtml(answer.by)}` : ''}${answer.at ? ` am ${when(answer.at)} Uhr` : ''}. Genau so wird gedruckt.</p>`
+      : answer.state === 'changes'
+        ? `<p role="status">${say(content, 'Ihr', 'Dein')} Änderungswunsch ist angekommen. ${say(content, 'Sie sehen hier den nächsten Entwurf, sobald er fertig ist.', 'Du siehst hier den nächsten Entwurf, sobald er fertig ist.')}</p>${answer.text ? `<blockquote>${escapeHtml(answer.text).replace(/\n/g, '<br>')}</blockquote>` : ''}`
+        : `<p>${say(content, 'Bitte prüfen Sie Namen, Datum und Schreibweise. Mit der Freigabe wird genau so gedruckt.', 'Bitte prüfe Namen, Datum und Schreibweise. Mit der Freigabe wird genau so gedruckt.')}</p>${form(
+            'approved',
+            `<label>${say(content, 'Ihr', 'Dein')} Name<input type="text" name="name" required minlength="3" maxlength="120" autocomplete="name" value="${escapeHtml(signer)}"></label><button type="submit">Drucklayout freigeben</button>`,
+          )}<details><summary>Änderung wünschen</summary>${form(
+            'changes',
+            `<label>Was soll anders werden?<textarea name="text" required maxlength="2000"></textarea></label><button type="submit">Änderungswunsch senden</button>`,
+          )}</details>`;
+  return `<section id="drucklayout" aria-labelledby="draft-heading"><h2 id="draft-heading">${answer.state === 'open' ? 'Drucklayout freigeben' : 'Drucklayout'}</h2><p class="meta">Entwurf ${draft.version}</p>${picture}${note}${rest}</section>`;
+}
+
+// PORTAL-03: the booking confirmation. Plain HTML: checkboxes with the exact
+// texts the proof records, a typed name and one button. PORTAL-09: what is
+// ordered and its price stand directly above the button (§ 312j BGB), and the
+// agreement on starting at once is its own block.
 function bookingSection(
   token: string,
   content: PortalContent,
@@ -330,7 +460,7 @@ function bookingSection(
       },
     ).format(
       new Date(done.confirmedAt),
-    )} Uhr verbindlich bestätigt. Den Nachweis erhalten Sie per E-Mail.</p></section>`;
+    )} Uhr verbindlich bestätigt. ${say(content, 'Den Nachweis erhalten Sie per E-Mail.', 'Den Nachweis bekommst du per E-Mail.')}</p></section>`;
   if (booking.state !== 'open') return '';
   const link = (url: string, text: string) =>
     url
@@ -353,10 +483,49 @@ ${booking.introText ? `<p>${escapeHtml(booking.introText)}</p>` : ''}
       ? ` ${link(booking.termsUrl, 'Allgemeine Geschäftsbedingungen öffnen')}`
       : ''
   }</span></label>
-<label class="check"><input type="checkbox" name="consent" value="ja" required><span>${escapeHtml(booking.consentText)}</span></label>
+${consentBlock(token, booking)}
 ${booking.withdrawalUrl ? `<p class="hint">${link(booking.withdrawalUrl, 'Widerrufsbelehrung lesen')}</p>` : ''}
-<label>Ihr vollständiger Name<input type="text" name="name" required minlength="3" maxlength="120" autocomplete="name"></label>
-<button type="submit">Verbindlich buchen</button></form></section>`;
+<label>${say(content, 'Ihr', 'Dein')} vollständiger Name<input type="text" name="name" required minlength="3" maxlength="120" autocomplete="name"></label>
+${booking.summary ? orderSummary(booking.summary) : ''}
+<button type="submit">Zahlungspflichtig bestellen</button></form></section>`;
+}
+
+type OpenBooking = Extract<PortalContent['booking'], { state: 'open' }>;
+
+const orderSummary = (summary: NonNullable<OpenBooking['summary']>) =>
+  `<div class="order"><h3>Bestellung</h3><dl>${[
+    ['Leistung', summary.items.map(escapeHtml).join('<br>')],
+    ['Termin', summary.date ? escapeHtml(summaryDay(summary.date)) : ''],
+    ['Ort', escapeHtml(summary.place ?? '')],
+    ['Gesamtpreis', `<strong>${escapeHtml(summaryPrice(summary))}</strong>`],
+  ]
+    .filter(([, value]) => value)
+    .map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`)
+    .join('')}</dl></div>`;
+
+/** The consent to start at once, with the separate agreement if there is
+ * one. In the voluntary mode the order also goes through without it. */
+function consentBlock(token: string, booking: OpenBooking): string {
+  const mode = booking.consentMode ?? 'required';
+  if (mode === 'off') return '';
+  const agreement = booking.agreement ?? null;
+  const check = `<label class="check"><input type="checkbox" name="consent" value="ja"${mode === 'required' ? ' required' : ''}><span>${escapeHtml(booking.consentText)}${mode === 'optional' ? ' <em>(freiwillig)</em>' : ''}</span></label>`;
+  if (!agreement) return check;
+  return `<div class="agreement"><h3>${escapeHtml(agreement.title)}</h3>${
+    agreement.body
+      ? `<div class="agreement-text" tabindex="0" role="region" aria-label="${escapeHtml(agreement.title)}">${agreement.body
+          .split(/\n{2,}/)
+          .map(
+            (paragraph) =>
+              `<p>${escapeHtml(paragraph).replace(/\n/g, '<br>')}</p>`,
+          )
+          .join('')}</div>`
+      : ''
+  }${
+    agreement.file
+      ? `<p><a href="/kundenportal/${token}/files/${agreement.file.id}" download>${escapeHtml(agreement.file.name)} (PDF)</a></p>`
+      : ''
+  }${check}</div>`;
 }
 
 // PORTAL-07: every portal page names a way to reach the business.
@@ -373,7 +542,7 @@ function contactSection(content: PortalContent): string {
       : '',
   ].filter(Boolean);
   return `<section aria-labelledby="contact-heading"><h2 id="contact-heading">Fragen?</h2>
-<p>So erreichen Sie ${content.business ? escapeHtml(content.business) : 'uns'}:</p><p class="contact">${ways.join('')}</p></section>`;
+<p>${say(content, 'So erreichen Sie', 'So erreichst du')} ${content.business ? escapeHtml(content.business) : 'uns'}:</p><p class="contact">${ways.join('')}</p></section>`;
 }
 
 const brand = (token: string, content: PortalContent) =>
@@ -392,6 +561,8 @@ export function renderPortalPage(
     sent?: number;
     error?: PortalUploadError;
     confirmation?: { name: string; confirmedAt: string } | null;
+    withdrawal?: { declaredAt: string } | null;
+    layout?: LayoutAnswer | null;
     extensionPending?: boolean;
     galleryOnline?: boolean;
   } = {},
@@ -431,16 +602,19 @@ export function renderPortalPage(
 <a class="download" href="/kundenportal/${token}/files/${document.id}" download>PDF herunterladen</a></li>`,
     )
     .join('');
-  const title = day ? `Veranstaltung am ${day}` : 'Ihre Veranstaltung';
+  const title = day
+    ? `Veranstaltung am ${day}`
+    : say(content, 'Ihre Veranstaltung', 'Deine Veranstaltung');
   const notice = extras.error
-    ? `<p class="notice error" role="alert">${uploadMessages[extras.error]}</p>`
+    ? `<p class="notice error" role="alert">${uploadMessages[extras.error][content.informal ? 1 : 0]}</p>`
     : extras.sent
-      ? `<p class="notice" role="status">Vielen Dank, Ihre Sendung ist angekommen.</p>`
+      ? `<p class="notice" role="status">Vielen Dank, ${say(content, 'Ihre', 'deine')} Sendung ist angekommen.</p>`
       : '';
   return page(
     title,
-    `<header>${brand(token, content)}<h1>Ihre Veranstaltung</h1></header>${notice}
+    `<header>${brand(token, content)}<h1>${say(content, 'Ihre', 'Deine')} Veranstaltung</h1></header>${notice}
 ${bookingSection(token, content, extras.confirmation ?? null)}
+${layoutSection(token, content, extras.layout ?? null)}
 ${photoSection(
   token,
   content,
@@ -458,6 +632,7 @@ ${photoSection(
         : '<p class="empty">Noch keine Dokumente freigegeben.</p>'
     }</section>
 ${uploadSections(token, content, extras.pending ?? [])}
+${withdrawalSection(token, content, extras.confirmation ?? null, extras.withdrawal ?? null)}
 ${contactSection(content)}
 <footer>Dieser Link ist persönlich und gültig bis ${new Intl.DateTimeFormat('de-DE', { dateStyle: 'long', timeZone: event.timeZone }).format(expiresAt)}.</footer>`,
     photoHead(content),
@@ -484,13 +659,16 @@ ${
     ? photoSection(token, content)
     : '<section><p class="empty">Die Fotos sind nicht mehr verfügbar.</p></section>'
 }
-<footer>Bitte geben Sie diesen Link nur an Gäste der Veranstaltung weiter.</footer>`,
+<footer>Bitte diesen Link nur an Gäste der Veranstaltung weitergeben.</footer>`,
     photoHead(content),
   );
 }
 
-function fileName(kind: PortalDocumentKind, number: string): string {
-  const safe = (kindLabels[kind] + ' ' + number)
+const fileName = (kind: PortalDocumentKind, number: string) =>
+  pdfName(kindLabels[kind] + ' ' + number);
+function pdfName(name: string): string {
+  const safe = name
+    .replace(/\.pdf$/i, '')
     .normalize('NFKD')
     .replace(/[^A-Za-z0-9 ._-]/g, '')
     .trim()
@@ -764,6 +942,20 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
               request.params.token,
               portal.linkId,
             ),
+            withdrawal: await pendingPortalAnswer<{ declaredAt: string }>(
+              pool,
+              tenantId,
+              request.params.token,
+              portal.linkId,
+              'withdrawal',
+            ),
+            layout: await pendingPortalAnswer<LayoutAnswer>(
+              pool,
+              tenantId,
+              request.params.token,
+              portal.linkId,
+              'layout',
+            ),
             extensionPending: await pendingPhotoExtension(
               pool,
               tenantId,
@@ -813,6 +1005,58 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
     openGallery,
     store: options.photoStore,
   });
+  const readFile = async (
+    token: string,
+    linkId: string,
+    file: { id: string; hash: string },
+  ) => {
+    const { rows } = await pool.query<{
+      iv: Buffer;
+      tag: Buffer;
+      data: Buffer;
+    }>(
+      `SELECT iv, tag, data FROM ak_gateway_portal_files
+        WHERE tenant_id = $1 AND link_id = $2 AND file_id = $3 AND content_hash = $4`,
+      [tenantId, linkId, file.id, file.hash],
+    );
+    return rows[0] ? openPortalData(token, linkId, rows[0]) : null;
+  };
+  // PORTAL-11: the draft's picture; the core made this JPEG itself.
+  app.get<{ Params: { token: string; draftId: string } }>(
+    '/kundenportal/:token/entwurf/:draftId',
+    {
+      config: { rateLimit: perLink(300) },
+      schema: {
+        params: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['token', 'draftId'],
+          properties: {
+            token: { type: 'string', maxLength: 64 },
+            draftId: { type: 'string', maxLength: 36 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const portal = await openPortal(request.params.token),
+        draft = portal?.content.layoutDraft;
+      const bytes =
+        portal && draft && draft.id === request.params.draftId
+          ? await readFile(request.params.token, portal.linkId, {
+              id: draft.id,
+              hash: draft.preview,
+            })
+          : null;
+      if (!bytes) return html(reply, 404, unavailablePage());
+      return reply
+        .code(200)
+        .type('image/jpeg')
+        .header('content-security-policy', "default-src 'none'; sandbox")
+        .header('content-disposition', 'inline; filename="Drucklayout.jpg"')
+        .send(bytes);
+    },
+  );
   app.get<{ Params: { token: string; fileId: string } }>(
     '/kundenportal/:token/files/:fileId',
     {
@@ -834,28 +1078,30 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
       const document = portal?.content.documents.find(
         (entry) => entry.id === request.params.fileId,
       );
-      if (!portal || !document) return html(reply, 404, unavailablePage());
-      const { rows } = await pool.query<{
-        iv: Buffer;
-        tag: Buffer;
-        data: Buffer;
-      }>(
-        `SELECT iv, tag, data FROM ak_gateway_portal_files
-          WHERE tenant_id = $1 AND link_id = $2 AND file_id = $3 AND content_hash = $4`,
-        [tenantId, portal.linkId, document.id, document.pdfHash],
-      );
-      const bytes = rows[0]
-        ? openPortalData(request.params.token, portal.linkId, rows[0])
-        : null;
+      // PORTAL-09: the agreement's PDF, while the booking waits for it.
+      const booking = portal?.content.booking,
+        agreement = booking?.state === 'open' ? booking.agreement?.file : null;
+      const file = document
+        ? {
+            id: document.id,
+            hash: document.pdfHash,
+            name: fileName(document.kind, document.number),
+          }
+        : agreement?.id === request.params.fileId
+          ? {
+              id: agreement.id,
+              hash: agreement.sha256,
+              name: pdfName(agreement.name),
+            }
+          : null;
+      if (!portal || !file) return html(reply, 404, unavailablePage());
+      const bytes = await readFile(request.params.token, portal.linkId, file);
       if (!bytes) return html(reply, 404, unavailablePage());
       return reply
         .code(200)
         .type('application/pdf')
         .header('content-security-policy', "default-src 'none'; sandbox")
-        .header(
-          'content-disposition',
-          `attachment; filename="${fileName(document.kind, document.number)}"`,
-        )
+        .header('content-disposition', `attachment; filename="${file.name}"`)
         .send(bytes);
     },
   );

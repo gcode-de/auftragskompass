@@ -16,6 +16,7 @@ import {
   registerEventFieldRoutes,
   registerPortalRoutes,
   registerPrintLayoutRoutes,
+  registerLayoutDraftRoutes,
   registerOrderFolderRoutes,
   registerPhotoDeliveryRoutes,
   registerPhotoRetentionRoutes,
@@ -180,6 +181,11 @@ try {
     registerEventStateRoutes(app, pool, auth.tenantId);
     registerEventFieldRoutes(app, pool, auth.tenantId);
     registerPrintLayoutRoutes(app, pool, auth.tenantId);
+    // PORTAL-11: drafts the customer approves in the portal.
+    registerLayoutDraftRoutes(app, pool, auth.tenantId, {
+      store: documentStore,
+      gatewayOrigin: inquiryEmbedFromEnv(process.env).gatewayOrigin ?? '',
+    });
     registerOrderFolderRoutes(app, pool, auth.tenantId);
     registerPhotoDeliveryRoutes(app, pool, auth.tenantId);
     registerPhotoRetentionRoutes(app, pool, auth.tenantId);
@@ -242,6 +248,8 @@ try {
       key: telegramKey,
       // MAIL-EDITOR-01: the admin origin resolves {{documentLink}}.
       origin: auth.origin,
+      // PORTAL-09: the public gateway resolves {{portalLink}}.
+      gatewayOrigin: inquiryEmbedFromEnv(process.env).gatewayOrigin ?? '',
     });
     // MAIL-TPL-01a: reusable mail templates for the settings.
     registerMailTemplateRoutes(app, pool, auth.tenantId);

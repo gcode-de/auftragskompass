@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Temporal } from '@js-temporal/polyfill';
+import { EventLayoutDrafts } from './EventLayoutDrafts.js';
 
 // PRINT-01: whether this booking includes an individual print layout, and
 // why. "Automatisch" follows the newest finalized offer, order confirmation
@@ -231,8 +232,14 @@ export function EventPrintLayout({
           </label>
         </>
       )}
+      <EventLayoutDrafts
+        eventId={eventId}
+        csrfToken={csrfToken}
+        timeZone={timeZone}
+      />
       {files != null && files.length > 0 && (
         <div className="print-layout-releases">
+          <h5>Material vom Kunden</h5>
           <p role="status" className="print-layout-file-message">
             {fileMessage}
           </p>

@@ -24,6 +24,8 @@ import {
 } from './portal.js';
 import { portalTokenHash, sealPortalData } from './portal-crypto.js';
 import { readDocumentPdf } from './document-artifacts.js';
+import { portalAgreementFile } from './portal-agreements.js';
+import { layoutPreviewKey } from './print-layout-drafts.js';
 import type { StorageAdapter } from './storage.js';
 import sharp from 'sharp';
 
@@ -175,6 +177,42 @@ export async function deliverPortals(
         content: null,
       });
     } else {
+      // PORTAL-09: the agreement's PDF travels like a released document.
+      const agreement =
+        content.booking?.state === 'open' && content.booking.agreement?.file
+          ? await portalAgreementFile(
+              pool,
+              tenantId,
+              content.booking.agreement.hash,
+            )
+          : null;
+      const files = [
+        ...content.documents.map((document) => ({
+          id: document.id,
+          hash: document.pdfHash,
+          read: () => readDocumentPdf(store, document.pdfHash),
+        })),
+        ...(agreement
+          ? [
+              {
+                id: agreement.id,
+                hash: agreement.sha256,
+                read: () => store.read(agreement.key),
+              },
+            ]
+          : []),
+        // PORTAL-11: the draft's web-sized picture.
+        ...(content.layoutDraft
+          ? [
+              {
+                id: content.layoutDraft.id,
+                hash: content.layoutDraft.preview,
+                read: () =>
+                  store.read(layoutPreviewKey(content.layoutDraft!.id)),
+              },
+            ]
+          : []),
+      ];
       const receipt = await send('portal.publish', {
         linkId: link.id,
         tokenHash,
@@ -185,21 +223,18 @@ export async function deliverPortals(
           link.id,
           Buffer.from(JSON.stringify(content), 'utf8'),
         ),
-        files: content.documents.map((document) => ({
-          id: document.id,
-          hash: document.pdfHash,
-        })),
+        files: files.map(({ id, hash: fileHash }) => ({ id, hash: fileHash })),
       });
       const missing = Array.isArray(receipt.missing)
         ? (receipt.missing as unknown[])
         : [];
-      for (const document of content.documents) {
-        if (!missing.includes(document.id)) continue;
-        const bytes = await readDocumentPdf(store, document.pdfHash);
+      for (const file of files) {
+        if (!missing.includes(file.id)) continue;
+        const bytes = await file.read();
         await send('portal.file', {
           linkId: link.id,
-          fileId: document.id,
-          hash: document.pdfHash,
+          fileId: file.id,
+          hash: file.hash,
           file: sealPortalData(link.token, link.id, bytes),
         });
       }

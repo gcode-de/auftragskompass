@@ -81,3 +81,14 @@ test('only the document PDF route may be framed, and only by the same origin', (
   ])
     assert.ok(!route.test(other), other);
 });
+
+test('the web server passes files as large as the API accepts', () => {
+  const config = readFileSync('infrastructure/nginx.conf', 'utf8');
+  const limit = /location \/api\/ \{[^}]*client_max_body_size (\d+)m;/.exec(
+    config,
+  );
+  // The largest upload is a 15 MiB print layout as base64 (PORTAL-11).
+  assert.ok(
+    Number(limit?.[1]) * 1024 * 1024 >= (15 * 1024 * 1024 * 4) / 3 + 8192,
+  );
+});

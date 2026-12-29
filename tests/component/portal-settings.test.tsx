@@ -21,6 +21,9 @@ const drafts = {
   withdrawalUrl: '',
   contactEmail: '',
   contactPhone: '',
+  consentMode: 'required',
+  agreement: null,
+  withdrawalForm: false,
   version: 0,
 };
 
@@ -124,4 +127,88 @@ test('a failed load says so', async () => {
       'Texte der Online-Buchung konnten nicht geladen werden.',
     ),
   );
+});
+
+// PORTAL-09: the operator pastes the agreement or stores it as a PDF.
+test('the agreement on starting at once takes a text and a PDF', async () => {
+  const sent: Record<string, unknown>[] = [];
+  let upload = 201;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, options?: RequestInit) => {
+      if (!options) return Response.json(drafts);
+      const body = JSON.parse(String(options.body));
+      if (url === '/api/v1/library-files')
+        return Response.json(
+          { id: 'file-1', displayName: body.displayName },
+          { status: upload },
+        );
+      sent.push(body);
+      return Response.json({
+        ...drafts,
+        ...body,
+        agreement: body.agreement && {
+          ...body.agreement,
+          file: body.agreement.fileId && {
+            id: body.agreement.fileId,
+            name: 'Vereinbarung.pdf',
+          },
+        },
+        version: sent.length,
+      });
+    }),
+  );
+  render(<PortalSettingsPanel csrfToken="csrf-1" />);
+  const mode = (await screen.findByLabelText(
+    'Zustimmung',
+  )) as HTMLSelectElement;
+  expect(mode.value).toBe('required');
+  fireEvent.change(mode, { target: { value: 'optional' } });
+  fireEvent.change(screen.getByLabelText('Text der Vereinbarung'), {
+    target: { value: 'Fiktiver Text' },
+  });
+  const pick = (name: string, type: string) =>
+    fireEvent.change(screen.getByLabelText('PDF hinterlegen'), {
+      target: { files: [new File(['%PDF-1.7'], name, { type })] },
+    });
+  pick('bild.png', 'image/png');
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Bitte eine PDF-Datei bis 5 MB wählen.',
+  );
+  upload = 500;
+  pick('Vereinbarung.pdf', 'application/pdf');
+  await waitFor(() =>
+    expect(screen.getByRole('alert').textContent).toMatch(/nicht hochgeladen/),
+  );
+  upload = 201;
+  pick('Vereinbarung.pdf', 'application/pdf');
+  await screen.findByRole('link', { name: 'Vereinbarung.pdf' });
+  fireEvent.click(screen.getByRole('button', { name: 'Texte speichern' }));
+  await screen.findByText(/^Gespeichert/);
+  expect(sent[0]).toMatchObject({
+    consentMode: 'optional',
+    agreement: {
+      title: 'Vereinbarung über den sofortigen Beginn',
+      body: 'Fiktiver Text',
+      fileId: 'file-1',
+    },
+  });
+  // Emptied, it is gone; "Nicht abfragen" hides the texts.
+  fireEvent.click(screen.getByRole('button', { name: 'PDF entfernen' }));
+  fireEvent.change(screen.getByLabelText('Text der Vereinbarung'), {
+    target: { value: '' },
+  });
+  fireEvent.change(screen.getByLabelText('Zustimmung'), {
+    target: { value: 'off' },
+  });
+  expect(screen.queryByLabelText('Text am Häkchen')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Texte speichern' }));
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[1]).toMatchObject({ consentMode: 'off', agreement: null });
+  fireEvent.click(
+    screen.getByRole('checkbox', { name: /„Vertrag widerrufen“ anbieten/ }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Texte speichern' }));
+  await waitFor(() => expect(sent).toHaveLength(3));
+  expect(sent[2]).toMatchObject({ withdrawalForm: true });
 });

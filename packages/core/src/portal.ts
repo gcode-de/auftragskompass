@@ -17,10 +17,15 @@ import {
   revokeGalleryLink,
 } from './gallery-links.js';
 import { printLayoutState } from './print-layout.js';
+import {
+  portalLayoutDraft,
+  type PortalLayoutDraft,
+} from './print-layout-drafts.js';
 import { portalPhotos, type PortalPhotos } from './photo-deliveries.js';
 import {
   portalBookingContent,
   portalBookingView,
+  isInformal,
   registerPortalBookingRoutes,
   type PortalBookingContent,
   type PortalBookingView,
@@ -67,6 +72,10 @@ export type PortalContent = {
   uploadedBytes: number;
   /** PORTAL-03: the document offered for online confirmation, if any. */
   booking?: PortalBookingContent;
+  /** PORTAL-09: the page says "Du" to the event's main contact. */
+  informal?: true;
+  /** PORTAL-11: the newest print layout draft, for the customer's word. */
+  layoutDraft?: PortalLayoutDraft;
   /** PORTAL-07: how the customer reaches the business. */
   contact?: { email: string; phone: string };
   /** PORTAL-04a: released photos and the key to their sealed copies. */
@@ -208,6 +217,7 @@ export async function portalContent(
     sql`SELECT coalesce(sum(size_bytes), 0) AS bytes FROM portal_uploads
          WHERE tenant_id = ${tenantId} AND event_id = ${eventId}`,
   );
+  const layoutDraft = await portalLayoutDraft(connection, tenantId, eventId);
   return {
     version: 1,
     business: event.business?.trim() ?? '',
@@ -244,6 +254,10 @@ export async function portalContent(
     photos,
     logoVersion: event.logo_version,
     ...(gallery ? { galleryToken: gallery.token } : {}),
+    ...(layoutDraft ? { layoutDraft } : {}),
+    ...((await isInformal(connection, tenantId, eventId))
+      ? { informal: true as const }
+      : {}),
   };
 }
 
@@ -688,8 +702,23 @@ export function registerPortalRoutes(
       booking: {
         type: 'object',
         additionalProperties: false,
-        required: ['request', 'confirmation'],
+        required: ['request', 'confirmation', 'withdrawal'],
         properties: {
+          withdrawal: {
+            anyOf: [
+              { type: 'null' },
+              {
+                type: 'object',
+                additionalProperties: false,
+                required: ['name', 'email', 'declaredAt'],
+                properties: {
+                  name: { type: 'string' },
+                  email: { type: 'string' },
+                  declaredAt: { type: 'string' },
+                },
+              },
+            ],
+          },
           request: {
             anyOf: [
               { type: 'null' },
@@ -720,6 +749,7 @@ export function registerPortalRoutes(
                   'proofHash',
                   'bookingState',
                   'bookingProblem',
+                  'earlyStart',
                 ],
                 properties: {
                   signerName: { type: 'string' },
@@ -732,6 +762,7 @@ export function registerPortalRoutes(
                     enum: ['booked', 'already_booked', 'needs_review'],
                   },
                   bookingProblem: { type: ['string', 'null'] },
+                  earlyStart: { type: 'boolean' },
                 },
               },
             ],

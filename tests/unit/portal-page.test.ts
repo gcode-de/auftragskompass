@@ -6,6 +6,8 @@ import {
 } from '../../packages/core/src/portal-gateway.js';
 import { perLink } from '../../packages/core/src/portal-limits.js';
 import { confirmationMail } from '../../packages/core/src/portal-booking.js';
+import { withdrawalMail } from '../../packages/core/src/portal-withdrawal.js';
+import { layoutMail } from '../../packages/core/src/print-layout-drafts.js';
 import type { PortalContent } from '../../packages/core/src/portal.js';
 
 const content: PortalContent = {
@@ -23,7 +25,8 @@ const content: PortalContent = {
   uploads: [],
   uploadedBytes: 0,
 };
-const until = new Date('2031-09-12T10:00:00Z');
+const until = new Date('2031-09-12T10:00:00Z'),
+  token = 'a'.repeat(43);
 
 test('element rules never reach the photo viewer outside the page', () => {
   const css = /<style>([\s\S]*?)<\/style>/.exec(
@@ -69,7 +72,8 @@ test.each([
       {
         document: { kind, number: 'SYN-1' },
         terms: { label: 'x', url: '' },
-        earlyStart: { text: 'x' },
+        earlyStart: { requested: true, text: 'x', agreement: null },
+        summary: null,
         withdrawalUrl: '',
         signerName: 'Erika Beispiel',
         confirmedAt: '2031-01-12T10:00:00Z',
@@ -88,4 +92,198 @@ test('every link is counted for itself, anything else by address', async () => {
   expect(await key('a'.repeat(43))).not.toBe(await key('b'.repeat(43)));
   expect(await key('kein-link')).toBe(await key('auch-keiner'));
   await app.close();
+});
+
+// PORTAL-09 to 11: what the page offers depends on what the operator set.
+const open = {
+  state: 'open' as const,
+  documentId: '00000000-0000-4000-8000-000000000001',
+  kind: 'offer' as const,
+  number: 'SYN-1',
+  pdfHash: 'a'.repeat(64),
+  introText: '',
+  termsLabel: 'Fiktive AGB',
+  termsUrl: '',
+  consentText: 'Fiktive Zustimmung',
+  withdrawalUrl: '',
+};
+const pdfOnly = {
+  hash: 'b'.repeat(64),
+  title: 'Fiktive Vereinbarung',
+  body: '',
+  file: { id: 'file-1', name: 'Fiktiv.pdf', sha256: 'c'.repeat(64) },
+};
+test('the consent is asked for as set: required, voluntary or not at all', () => {
+  const page = (booking: Record<string, unknown>) =>
+    renderPortalPage(
+      token,
+      { ...content, booking: { ...open, ...booking } } as PortalContent,
+      until,
+    );
+  // Content published before the setting existed asks for it.
+  expect(page({})).toContain('name="consent" value="ja" required');
+  const voluntary = page({ consentMode: 'optional', agreement: pdfOnly });
+  expect(voluntary).toContain('name="consent" value="ja">');
+  expect(voluntary).toContain('(freiwillig)');
+  expect(voluntary).toContain('Fiktiv.pdf (PDF)');
+  expect(voluntary).not.toContain('class="agreement-text"');
+  expect(page({ consentMode: 'off' })).not.toContain('name="consent"');
+  const bare = page({
+    summary: {
+      items: [],
+      grossMinor: 10000,
+      taxed: false,
+      date: null,
+      place: null,
+    },
+  });
+  expect(bare).toMatch(/<strong>100,00\s€<\/strong>/);
+  expect(bare).not.toContain('<dt>Termin</dt>');
+});
+
+test('a withdrawal is offered, then shown with its time', () => {
+  const page = (
+    booking: Record<string, unknown>,
+    extras: Parameters<typeof renderPortalPage>[3] = {},
+  ) =>
+    renderPortalPage(
+      token,
+      { ...content, booking } as unknown as PortalContent,
+      until,
+      extras,
+    );
+  const confirmed = {
+    state: 'confirmed',
+    kind: 'offer',
+    number: 'SYN-1',
+    name: 'Erika Beispiel',
+    confirmedAt: '2031-01-12T10:00:00Z',
+  };
+  const confirmation = {
+    name: 'Erika Beispiel',
+    confirmedAt: '2031-01-12T10:00:00Z',
+  };
+  expect(page(confirmed)).not.toContain('Vertrag widerrufen');
+  expect(page({ ...confirmed, withdrawal: 'open' })).toContain(
+    'value="Erika Beispiel"',
+  );
+  // Confirmed a moment ago, before the core has fetched it.
+  expect(page({ ...open, withdrawalForm: true }, { confirmation })).toContain(
+    'Vertrag widerrufen',
+  );
+  expect(page(open, { confirmation })).not.toContain('Vertrag widerrufen');
+  const declaredAt = '2031-01-13T09:15:00Z';
+  for (const html of [
+    page({ ...confirmed, withdrawal: { declaredAt } }),
+    page({ ...confirmed, withdrawal: 'open' }, { withdrawal: { declaredAt } }),
+  ]) {
+    expect(html).toContain('Widerruf ist am 13. Januar 2031 um 10:15 Uhr');
+    expect(html).not.toContain('Vertrag widerrufen');
+  }
+});
+
+test('the layout section follows the answer to the newest draft', () => {
+  const draft = {
+    id: '00000000-0000-4000-8000-000000000003',
+    version: 2,
+    width: 400,
+    height: 600,
+    note: '',
+    preview: 'd'.repeat(64),
+    state: 'open' as const,
+    by: null,
+    at: null,
+    text: '',
+  };
+  const page = (
+    value: Record<string, unknown>,
+    extras: Parameters<typeof renderPortalPage>[3] = {},
+  ) =>
+    renderPortalPage(
+      token,
+      { ...content, layoutDraft: { ...draft, ...value } } as PortalContent,
+      until,
+      extras,
+    );
+  expect(page({})).toContain('Bitte prüfen Sie Namen');
+  // Entered by hand: approved, without saying by whom.
+  expect(page({ state: 'approved' })).toContain(
+    'Freigegeben. Genau so wird gedruckt.',
+  );
+  expect(page({ state: 'changes', text: 'Fiktiv\nkleiner' })).toContain(
+    'Fiktiv<br>kleiner',
+  );
+  const answer = {
+    draftId: draft.id,
+    decision: 'approved' as const,
+    name: 'Erika Beispiel',
+    text: '',
+    at: '2031-01-13T09:15:00Z',
+  };
+  expect(page({}, { layout: answer })).toContain(
+    'Freigegeben von Erika Beispiel',
+  );
+  // An answer to an older draft says nothing about this one.
+  expect(page({}, { layout: { ...answer, draftId: 'other' } })).toContain(
+    'Änderung wünschen',
+  );
+});
+
+test('the mails name what was agreed, in the customer’s form of address', () => {
+  const proof = {
+    document: { kind: 'invoice' as const, number: 'SYN-1' },
+    terms: { label: 'AGB', url: 'https://example.invalid/agb' },
+    earlyStart: {
+      requested: true,
+      text: 'Sofort',
+      agreement: { ...pdfOnly, body: 'Zeile eins\n\nZeile zwei' },
+    },
+    summary: {
+      items: ['Fiktive Box'],
+      grossMinor: 10000,
+      taxed: true,
+      date: '2031-06-14',
+      place: 'Fiktivhalle',
+    },
+    withdrawalUrl: 'https://example.invalid/widerruf',
+    signerName: 'Erika Beispiel',
+    confirmedAt: '2031-01-12T10:00:00Z',
+  };
+  const informal = confirmationMail(proof, 'hash', true);
+  expect(informal.subject).toMatch(/^Deine Buchung/);
+  for (const text of [
+    'Hallo Erika Beispiel,',
+    'Termin: Samstag, 14. Juni 2031',
+    'Ort: Fiktivhalle',
+    'Leistung: Fiktive Box',
+    'Zeile zwei',
+    'Datei: Fiktiv.pdf',
+    'Widerrufsbelehrung: https://example.invalid/widerruf',
+  ])
+    expect(informal.text).toContain(text);
+  const refused = confirmationMail(
+    {
+      ...proof,
+      summary: null,
+      earlyStart: { ...proof.earlyStart, requested: false },
+    },
+    'hash',
+  );
+  expect(refused.text).not.toContain('Sofort');
+  expect(refused.text).not.toContain('Zeile eins');
+  const declaration = {
+    name: 'Erika Beispiel',
+    email: 'erika@example.invalid',
+    number: 'SYN-1',
+    declaredAt: '2031-01-13T09:15:00Z',
+  };
+  expect(withdrawalMail(declaration, '').text).toContain(
+    'Wir melden uns dazu.',
+  );
+  expect(withdrawalMail(declaration, 'Fiktivbox').text).toContain(
+    'Fiktivbox meldet sich dazu.',
+  );
+  expect(layoutMail(1, 'https://example.invalid', true).subject).toMatch(
+    /^Dein /,
+  );
 });

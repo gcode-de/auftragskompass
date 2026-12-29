@@ -85,7 +85,8 @@ der Durchlauf. Die Event-Akte zeigt die Karte „Auftragsordner“.
   verfügbar“ je eine Mail-Vorlage für Sie und für Du wählen. Nach dem
   ersten erfolgreichen Einlesen geht die passende Vorlage einmal an den
   Hauptkontakt (erstes aktives Mail-Konto, Postausgang). Der Platzhalter
-  `{{portalLink}}` (Kundenportal-Link) hat nur hier einen Wert; Signatur
+  `{{portalLink}}` (Kundenportal-Link) hat in jeder Mail einen Wert, deren
+  Event einen aktiven Kundenlink hat; Signatur
   und Anhänge der Vorlage werden nicht übernommen. Ohne E-Mail-Adresse,
   gültigen Kundenportal-Link, Vorlage, Mail-Konto oder mit fehlenden
   Platzhalterwerten bleibt die Mail aus; die Karte nennt den Grund, und
@@ -122,3 +123,29 @@ der Durchlauf. Die Event-Akte zeigt die Karte „Auftragsordner“.
 3. **Gateway:** Drop-in in `ak-test-gateway.container.d/` mit
    `Volume=/srv/ak-photos:/srv/photos:ro` und
    `Environment=AK_PORTAL_PHOTO_STORAGE=/srv/photos`.
+
+## Bestellen im Kundenportal
+
+- **Ein Schritt (PORTAL-09):** Beim Versand eines Angebots, einer
+  Auftragsbestätigung oder einer Rechnung genügt das Häkchen „Online
+  bestellen lassen“. Der Kern legt bei Bedarf den Kundenlink an, gibt das
+  Dokument frei, bietet es zur Bestellung an und setzt den Link in die Mail:
+  an die Stelle von `{{portalLink}}`, sonst vor `{{closing}}`, sonst ans
+  Ende. Vorschau und Versand nutzen dieselbe Zusammenstellung; die Vorschau
+  legt nichts an. Voraussetzung ist `AK_GATEWAY_ORIGIN` in der API.
+- **Bestellseite:** Leistung, Termin, Ort und Gesamtpreis stehen direkt über
+  „Zahlungspflichtig bestellen“. Seite und Bestätigungsmail sprechen den
+  Hauptkontakt so an, wie es bei ihm eingestellt ist (Sie oder Du).
+- **Sofortiger Beginn:** Einstellungen → Vorlagen → Kundenportal. Die Zustimmung ist
+  Pflicht, freiwillig oder aus. Dazu kann eine gesonderte Vereinbarung als
+  Text, als PDF (bis 5 MB) oder beides stehen. Jede gespeicherte Fassung
+  bleibt unverändert in `portal_agreements` (SHA-256 über Titel, Text und
+  Datei). Der Nachweis enthält Fassung, Entscheidung und Bestellübersicht;
+  Dokument und Vereinbarung hängen an der Bestätigungsmail.
+- **Widerruf (PORTAL-10):** Ab Werk aus. Eingeschaltet zeigt das Portal nach
+  einer Online-Buchung „Vertrag widerrufen“ und „Widerruf bestätigen“. Der
+  Kern speichert die Erklärung unverändert (`portal_withdrawals`), schickt die
+  Eingangsbestätigung an die angegebene Adresse und meldet es über Telegram
+  und auf „Heute“. Am Event ändert sich nichts von selbst. Die Antwort geht
+  auch dann nicht verloren, wenn der Link inzwischen gesperrt wurde.
+- Alle Texte sind Entwürfe und ersetzen keine rechtliche Prüfung.

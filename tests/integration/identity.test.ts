@@ -122,7 +122,7 @@ test('migrations serialize, restart safely and detect changed history', async ()
   // AVAIL-07 (0144) only raises the default horizon for new tenants.
   // PAY-CANCEL-01 (0145) lets a recorded payment stop counting; existing rows
   // stay untouched and the audit vocabulary grows by payment.cancelled.
-  expect(applied.at(-1)!.name).toBe('0147_portal_notices.sql');
+  expect(applied.at(-1)!.name).toBe('0150_print_layout_drafts.sql');
   expect(
     (
       await pool.query<{ column_name: string; is_nullable: string }>(

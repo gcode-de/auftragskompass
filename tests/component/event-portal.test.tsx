@@ -365,6 +365,31 @@ test('a confirmation names who, when, the outcome and the proof', async () => {
   ).toBeTruthy();
 });
 
+// PORTAL-09/10: a voluntary consent that is missing, and a withdrawal.
+test('a missing consent and a withdrawal are named', async () => {
+  server({
+    link: link(true),
+    documents: [],
+    booking: {
+      request: null,
+      confirmation: { ...confirmation('booked'), earlyStart: false },
+      withdrawal: {
+        name: 'Fictional Customer',
+        email: 'fictional@example.invalid',
+        declaredAt: '2031-05-06T08:30:00.000Z',
+      },
+    },
+  });
+  show();
+  const block = await screen.findByRole('region', { name: 'Online-Buchung' });
+  expect(block.textContent).toContain(
+    'Dem sofortigen Beginn hat der Kunde nicht zugestimmt.',
+  );
+  expect(block.textContent).toContain(
+    'Widerrufen von Fictional Customer (fictional@example.invalid) am 06.05.2031, 10:30.',
+  );
+});
+
 // DESIGN-61 (Nr. 26): the audience comes first and names the content.
 test('the portal row states its audience and its content', async () => {
   vi.stubGlobal('navigator', {

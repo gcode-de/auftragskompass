@@ -10,6 +10,14 @@ import { readDocumentPdf } from './document-artifacts.js';
 import { mailboxStatuses, requestMailboxSync } from './mail-inbox.js';
 import { eventRepository } from './events.js';
 import {
+  PortalBookingError,
+  activePortalToken,
+  isInformal,
+  offerPortalConfirmation,
+  portalBookingKinds,
+} from './portal-booking.js';
+import { portalExpiry, portalUrl } from './portal.js';
+import {
   contentDispositionHeader,
   libraryMediaTypes,
   type LibraryMediaType,
@@ -20,9 +28,9 @@ import {
 } from './inquiry-email-content.js';
 import {
   assertMailPlaceholders,
-  escapeMailHtmlText,
   mailHtmlValue,
   mailBodyTextFromHtml,
+  escapeMailHtmlText,
   mailPlaceholderValues,
   resolveMailPlaceholders,
   resolveMailSubject,
@@ -105,6 +113,11 @@ export type MailErrorReason =
   // MAIL-EVENT-02: a free mail has no document, so a placeholder only a
   // document (or a missing contact/event value) can fill is refused.
   | 'missing_placeholder'
+  // PORTAL-09: "online bestätigen" needs a public gateway, an event and an
+  // offer, order confirmation or invoice nobody has confirmed yet.
+  | 'portal_unavailable'
+  | 'not_confirmable'
+  | 'already_confirmed'
   // QW5: a planned send time that is not a future time within a year.
   | 'invalid_send_at'
   // QW5: only a planned order that no worker has picked up can be withdrawn.
@@ -367,6 +380,9 @@ export type MailDocumentSendInput = {
   signatureId?: string | null;
   /** QW5: send later - an ISO instant; absent or null sends at once. */
   sendAt?: string | null;
+  /** PORTAL-09: the customer confirms this document online; the mail names
+   *  the link, which is created when the event has none. */
+  confirmOnline?: boolean;
 };
 // MAIL-EDITOR-01: the read-only twin of a document send. It runs the very
 // same checks and content assembly and stores nothing.
@@ -376,6 +392,8 @@ export type MailDocumentPreviewInput = {
   bodyText?: string | null;
   bodyHtml?: string | null;
   signatureId?: string | null;
+  /** PORTAL-09: shows where the customer link will stand. */
+  confirmOnline?: boolean;
 };
 export type MailDocumentPreview = {
   subject: string;
@@ -417,6 +435,8 @@ export type MailRepositoryOptions = {
   store?: StorageAdapter | null;
   /** Admin origin; empty leaves {{documentLink}} without a value. */
   origin?: string;
+  /** PORTAL-09: the public gateway; empty leaves {{portalLink}} without one. */
+  gatewayOrigin?: string;
 };
 export type MailOutboxFailure =
   | { type: 'database'; stage: 'claim' | 'finalize' }
@@ -653,6 +673,25 @@ function libraryFileName(displayName: string, mediaType: string): string {
     ? base
     : base + '.' + extension;
   return named.slice(0, 121);
+}
+
+// PORTAL-09: the sentence with the customer link. It goes where the text says
+// {{portalLink}}, else before the closing, else to the end.
+type ConfirmLink = { link: string; informal: boolean; kind: string };
+const confirmNouns: Record<string, string> = {
+  offer: 'das Angebot',
+  order_confirmation: 'die Auftragsbestätigung',
+  invoice: 'die Rechnung',
+};
+const confirmSentence = (number: string, { informal, kind }: ConfirmLink) =>
+  `Hier ${informal ? 'kannst du' : 'können Sie'} ${confirmNouns[kind]} ${number} ansehen und direkt online bestellen:`;
+function withConfirmLink(html: string, number: string, confirm: ConfirmLink) {
+  if (/{{\s*portalLink\s*}}/.test(html)) return html;
+  const paragraph = `<p>${escapeMailHtmlText(confirmSentence(number, confirm))}<br><a href="{{portalLink}}">{{portalLink}}</a></p>`,
+    closing = html.search(/<p[^>]*>(?:(?!<\/p>)[\s\S])*{{\s*closing\s*}}/);
+  return closing < 0
+    ? html + paragraph
+    : html.slice(0, closing) + paragraph + html.slice(closing);
 }
 
 // MAIL-SORT-01: customer mail - from a known contact, at an event, with an
@@ -1012,7 +1051,8 @@ export function mailRepository(
 ) {
   const db = database(pool),
     store = options.store ?? null,
-    origin = options.origin ?? '';
+    origin = options.origin ?? '',
+    gatewayOrigin = options.gatewayOrigin ?? '';
 
   // Reads are tenant-bound by this closure; routes add the membership check.
   async function requireMember(actorId: string) {
@@ -1129,6 +1169,30 @@ export function mailRepository(
     connection: Connection,
     document: Parameters<typeof loadMailValueSources>[3],
   ) => loadMailValueSources(connection, tenantId, origin, document);
+
+  // PORTAL-09: the event's customer link, once there is one.
+  async function mailValues(
+    connection: Connection,
+    document: Parameters<typeof loadMailValueSources>[3],
+  ) {
+    const values = mailPlaceholderValues(
+        await mailValueSources(connection, document),
+      ),
+      token =
+        gatewayOrigin && document.eventId
+          ? await activePortalToken(
+              connection,
+              tenantId,
+              document.eventId,
+              new Date(),
+            )
+          : null;
+    if (token) values.portalLink = portalUrl(gatewayOrigin, token);
+    return values;
+  }
+  const confirmable = (document: { kind: string; event_id: string | null }) =>
+    document.event_id !== null &&
+    (portalBookingKinds as readonly string[]).includes(document.kind);
 
   type FrozenFile = {
     libraryFileId: string;
@@ -1396,6 +1460,7 @@ export function mailRepository(
       bodyHtml: string | null;
       bodyText: string | null;
     },
+    confirm?: ConfirmLink | null,
   ): Promise<{
     subject: string;
     bodyHtml: string | null;
@@ -1413,9 +1478,8 @@ export function mailRepository(
     // header line - and an empty one keeps the automatic document subject.
     if (rawSubject.length > 998 || hasControlCharacters(rawSubject))
       throw new MailError('invalid_subject');
-    const values = mailPlaceholderValues(
-      await mailValueSources(connection, document),
-    );
+    const values = await mailValues(connection, document);
+    if (confirm) values.portalLink = confirm.link;
     const fallback = `Anbei erhalten Sie das Dokument ${document.number} als PDF.`;
     const subject = rawSubject
       ? resolveMailSubject(rawSubject, values)
@@ -1430,7 +1494,12 @@ export function mailRepository(
           mailHtmlValue(value),
         ]),
       ) as Partial<Record<MailPlaceholder, string>>;
-      const resolved = resolveMailPlaceholders(input.bodyHtml, escaped),
+      const resolved = resolveMailPlaceholders(
+          confirm
+            ? withConfirmLink(input.bodyHtml, document.number, confirm)
+            : input.bodyHtml,
+          escaped,
+        ),
         html = sanitizeMailHtml(resolved.text);
       return {
         subject: subject.subject,
@@ -1440,6 +1509,11 @@ export function mailRepository(
       };
     }
     const resolved = resolveMailPlaceholders(input.bodyText ?? '', values);
+    if (confirm && !/{{\s*portalLink\s*}}/.test(input.bodyText ?? ''))
+      resolved.text = [
+        resolved.text || fallback,
+        confirmSentence(document.number, confirm) + ' ' + confirm.link,
+      ].join('\n\n');
     return {
       subject: subject.subject,
       bodyHtml: null,
@@ -2381,14 +2455,12 @@ export function mailRepository(
         // MAIL-EVENT-02: an applied template brings placeholders. They resolve
         // from the linked contact and event like a document mail; one that
         // stays without a value is refused, never sent as literal text.
-        const values = mailPlaceholderValues(
-            await mailValueSources(tx, {
-              id: null,
-              grossMinor: 0,
-              contactId: input.contactId ?? null,
-              eventId: input.eventId ?? null,
-            }),
-          ),
+        const values = await mailValues(tx, {
+            id: null,
+            grossMinor: 0,
+            contactId: input.contactId ?? null,
+            eventId: input.eventId ?? null,
+          }),
           resolvedSubject = resolveMailSubject(rawSubject, values),
           resolvedBody = resolveMailPlaceholders(
             rawHtml,
@@ -2527,8 +2599,9 @@ export function mailRepository(
           gross_minor: string;
           contact_id: string | null;
           event_id: string | null;
+          kind: string;
         }>(
-          sql`SELECT number, state, pdf_hash, gross_minor,
+          sql`SELECT kind, number, state, pdf_hash, gross_minor,
                      contact_id::text AS contact_id, event_id::text AS event_id
                 FROM documents
                WHERE tenant_id=${tenantId} AND id=${input.documentId}::uuid`,
@@ -2566,6 +2639,39 @@ export function mailRepository(
             document.event_id,
           );
 
+        let confirm: ConfirmLink | null = null;
+        if (input.confirmOnline) {
+          if (!gatewayOrigin) throw new MailError('portal_unavailable');
+          if (!confirmable(document)) throw new MailError('not_confirmable');
+          const at = new Date(),
+            eventId = document.event_id!;
+          try {
+            confirm = {
+              link: portalUrl(
+                gatewayOrigin,
+                await offerPortalConfirmation(
+                  tx,
+                  tenantId,
+                  actorId,
+                  eventId,
+                  input.documentId,
+                  at,
+                  (event) => portalExpiry(at, event),
+                ),
+              ),
+              informal: await isInformal(tx, tenantId, eventId),
+              kind: document.kind,
+            };
+          } catch (error) {
+            if (error instanceof PortalBookingError)
+              throw new MailError(
+                error.message === 'already_confirmed'
+                  ? 'already_confirmed'
+                  : 'not_confirmable',
+              );
+            throw error;
+          }
+        }
         const account = await usableAccount(tx, input.accountId),
           messageId = saveAsDraft ? requestId : randomUUID(),
           filename = attachmentFileName(document.number),
@@ -2585,6 +2691,7 @@ export function mailRepository(
               bodyHtml: html || null,
               bodyText: text || null,
             },
+            confirm,
           );
         const signature = await signatureOf(tx, input.signatureId, 'send'),
           signed = withSignature(content.bodyHtml, content.bodyText, signature);
@@ -2688,8 +2795,9 @@ export function mailRepository(
           gross_minor: string;
           contact_id: string | null;
           event_id: string | null;
+          kind: string;
         }>(
-          sql`SELECT number, state, gross_minor,
+          sql`SELECT kind, number, state, gross_minor,
                      contact_id::text AS contact_id, event_id::text AS event_id
                 FROM documents
                WHERE tenant_id=${tenantId} AND id=${input.documentId}::uuid`,
@@ -2714,6 +2822,22 @@ export function mailRepository(
             bodyHtml: html || null,
             bodyText: text || null,
           },
+          // Nothing is created for a preview: without a link it says so.
+          input.confirmOnline && gatewayOrigin && confirmable(document)
+            ? {
+                link: portalUrl(
+                  gatewayOrigin,
+                  (await activePortalToken(
+                    tx,
+                    tenantId,
+                    document.event_id!,
+                    new Date(),
+                  )) ?? 'wird-beim-Senden-erstellt',
+                ),
+                informal: await isInformal(tx, tenantId, document.event_id!),
+                kind: document.kind,
+              }
+            : null,
         );
         const signed = withSignature(
           content.bodyHtml,
@@ -3571,11 +3695,14 @@ export function registerMailRoutes(
     key?: Uint8Array | null;
     /** MAIL-EDITOR-01: admin origin for {{documentLink}}. */
     origin?: string;
+    /** PORTAL-09: the public gateway for {{portalLink}}. */
+    gatewayOrigin?: string;
   } = {},
 ) {
   const repo = mailRepository(pool, tenantId, options.key ?? null, {
       store: options.store ?? null,
       origin: options.origin ?? '',
+      gatewayOrigin: options.gatewayOrigin ?? '',
     }),
     params = {
       type: 'object',
@@ -3607,6 +3734,9 @@ export function registerMailRoutes(
           'already_exists',
           'not_scheduled',
           'contact_required',
+          'portal_unavailable',
+          'not_confirmable',
+          'already_confirmed',
         ].includes(error.reason)
       )
         return reply.code(409).send({ error: error.reason });
@@ -4391,6 +4521,7 @@ export function registerMailRoutes(
               items: { type: 'string', format: 'uuid' },
             },
             sendAt: sendAtSchema,
+            confirmOnline: { type: 'boolean' },
           },
         },
         response: {
@@ -4444,6 +4575,7 @@ export function registerMailRoutes(
             bodyText: { type: 'string', maxLength: 20000 },
             bodyHtml: { type: 'string', maxLength: 200000 },
             signatureId: { type: 'string', format: 'uuid' },
+            confirmOnline: { type: 'boolean' },
           },
         },
         response: {
