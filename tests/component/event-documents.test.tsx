@@ -6126,6 +6126,52 @@ test('the mail preview shows the resolved content and honest missing values with
   ).toHaveLength(0);
 });
 
+// PORTAL-09: one tick in the mail replaces creating a link, releasing the
+// document, offering it and copying the link into a mail.
+test('a document goes out with the link to order it online', async () => {
+  const { calls } = setup({
+    documents: [finalized],
+    mailPreview: () =>
+      Response.json({
+        subject: 'Dokument AN-2030-0001',
+        bodyHtml: '<p>Hallo</p>',
+        bodyText: 'Hallo',
+        missing: [],
+      }),
+  });
+  render(
+    <EventDocuments
+      {...props}
+      contactEmail="synthetic.contact@example.invalid"
+    />,
+  );
+  const dialog = await openMailSend(
+    await screen.findByRole('button', {
+      name: 'Angebot AN-2030-0001 bereitstellen',
+    }),
+  );
+  fireEvent.click(
+    within(dialog).getByRole('checkbox', { name: /Online bestellen lassen/ }),
+  );
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Vorschau anzeigen' }),
+  );
+  await screen.findByText('Betreff: Dokument AN-2030-0001');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Senden' }));
+  await waitFor(() =>
+    expect(
+      calls.filter((call) => call.url === '/api/v1/mail/document-send'),
+    ).toHaveLength(1),
+  );
+  for (const url of [
+    '/api/v1/mail/document-send/preview',
+    '/api/v1/mail/document-send',
+  ])
+    expect(calls.find((call) => call.url === url)!.body).toMatchObject({
+      confirmOnline: true,
+    });
+});
+
 test('a refused preview keeps the dialog usable and names the problem', async () => {
   setup({
     documents: [finalized],

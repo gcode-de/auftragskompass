@@ -50,6 +50,8 @@ function noticeTitle({ kind, amount }: PortalNotice): string {
       return 'Buchung online bestätigt';
     case 'booking_review':
       return 'Bestätigte Buchung bitte prüfen';
+    case 'withdrawal':
+      return 'Vertrag widerrufen';
     case 'photos_extended':
       return 'Fotos um 30 Tage verlängert';
     case 'layout_approved':
@@ -525,7 +527,11 @@ export function TodayPanel({ csrfToken }: { csrfToken: string }) {
                     <a className="today-text" href={'#event-' + entry.eventId}>
                       <strong>{noticeTitle(entry)}</strong>
                       <span
-                        data-late={entry.kind === 'booking_review' || undefined}
+                        data-late={
+                          entry.kind === 'booking_review' ||
+                          entry.kind === 'withdrawal' ||
+                          undefined
+                        }
                       >
                         {entry.eventName}
                         {entry.detail &&

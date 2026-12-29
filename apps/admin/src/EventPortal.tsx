@@ -47,7 +47,11 @@ export type PortalView = {
       proofHash: string;
       bookingState: 'booked' | 'already_booked' | 'needs_review';
       bookingProblem: string | null;
+      /** PORTAL-09: the customer asked for the immediate start. */
+      earlyStart?: boolean;
     } | null;
+    /** PORTAL-10: the customer withdrew the contract in the portal. */
+    withdrawal?: { name: string; email: string; declaredAt: string } | null;
   };
 };
 
@@ -305,6 +309,14 @@ export function EventPortal({
           aria-labelledby={'portal-booking-' + eventId}
         >
           <h5 id={'portal-booking-' + eventId}>Online-Buchung</h5>
+          {view.booking.withdrawal && (
+            <p className="portal-review">
+              Widerrufen von {view.booking.withdrawal.name} (
+              {view.booking.withdrawal.email}) am{' '}
+              {when(view.booking.withdrawal.declaredAt)}. Das Event bleibt
+              unverändert, bis du es änderst.
+            </p>
+          )}
           {view.booking.confirmation ? (
             <>
               <p>
@@ -329,6 +341,11 @@ export function EventPortal({
                         view.booking.confirmation.bookingProblem ?? ''
                       ] ?? 'Die Buchung war nicht möglich.') +
                       ' Bitte prüfen und von Hand buchen.'}
+              </p>
+              <p className="portal-hint">
+                {view.booking.confirmation.earlyStart === false
+                  ? 'Dem sofortigen Beginn hat der Kunde nicht zugestimmt.'
+                  : 'Dem sofortigen Beginn hat der Kunde zugestimmt.'}
               </p>
               <p className="portal-hint">
                 Nachweis (SHA-256):{' '}

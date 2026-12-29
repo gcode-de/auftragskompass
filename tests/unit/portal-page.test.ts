@@ -69,7 +69,8 @@ test.each([
       {
         document: { kind, number: 'SYN-1' },
         terms: { label: 'x', url: '' },
-        earlyStart: { text: 'x' },
+        earlyStart: { requested: true, text: 'x', agreement: null },
+        summary: null,
         withdrawalUrl: '',
         signerName: 'Erika Beispiel',
         confirmedAt: '2031-01-12T10:00:00Z',

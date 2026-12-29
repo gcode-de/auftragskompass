@@ -242,6 +242,8 @@ try {
       key: telegramKey,
       // MAIL-EDITOR-01: the admin origin resolves {{documentLink}}.
       origin: auth.origin,
+      // PORTAL-09: the public gateway resolves {{portalLink}}.
+      gatewayOrigin: inquiryEmbedFromEnv(process.env).gatewayOrigin ?? '',
     });
     // MAIL-TPL-01a: reusable mail templates for the settings.
     registerMailTemplateRoutes(app, pool, auth.tenantId);

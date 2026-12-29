@@ -31,6 +31,11 @@ import type { StorageAdapter } from './storage.js';
 import { receivePortalConfirmation } from './portal-booking.js';
 import { receivePhotoExtension } from './photo-retention.js';
 import { receiveGalleryRenewal } from './gallery-links.js';
+import {
+  portalAnswerKinds,
+  receivePortalAnswer,
+  type PortalAnswerKind,
+} from './portal-answers.js';
 
 type ReviewedSql = {
   execute: (
@@ -89,6 +94,24 @@ const validExtensions = compile({
       properties: {
         linkId: uuid,
         receivedAt: { type: 'string', format: 'date-time' },
+      },
+    },
+  },
+});
+const validAnswers = compile({
+  schema: {
+    type: 'array',
+    maxItems: 2,
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['answerId', 'linkId', 'kind', 'receivedAt', 'data'],
+      properties: {
+        answerId: uuid,
+        linkId: uuid,
+        kind: { type: 'string', enum: [...portalAnswerKinds] },
+        receivedAt: { type: 'string', format: 'date-time' },
+        data: sealed,
       },
     },
   },
@@ -210,12 +233,14 @@ export async function collectPortalUploads(
   const batch = answer.uploads,
     confirmations = answer.confirmations ?? [],
     extensions = answer.extensions ?? [],
-    renewals = answer.renewals ?? [];
+    renewals = answer.renewals ?? [],
+    answers = answer.answers ?? [];
   if (
     !validBatch(batch) ||
     !validConfirmations(confirmations) ||
     !validExtensions(extensions) ||
-    !validExtensions(renewals)
+    !validExtensions(renewals) ||
+    !validAnswers(answers)
   )
     throw new GatewayOperationError('invalid_result');
   // PORTAL-06b: a blocked guest link gets its successor before the ack.
@@ -240,11 +265,29 @@ export async function collectPortalUploads(
     receivedAt: string;
     data: { iv: string; tag: string; data: string };
   }[]) {
-    await receivePortalConfirmation(pool, tenantId, actorId, {
+    await receivePortalConfirmation(
+      pool,
+      tenantId,
+      actorId,
+      { ...entry, data: bytesOf(entry.data) },
+      store,
+    );
+    confirmed.push(entry.confirmationId);
+  }
+  // PORTAL-10: after the confirmations, so a withdrawal finds its booking.
+  const answered: string[] = [];
+  for (const entry of answers as {
+    answerId: string;
+    linkId: string;
+    kind: PortalAnswerKind;
+    receivedAt: string;
+    data: { iv: string; tag: string; data: string };
+  }[]) {
+    await receivePortalAnswer(pool, tenantId, {
       ...entry,
       data: bytesOf(entry.data),
     });
-    confirmed.push(entry.confirmationId);
+    answered.push(entry.answerId);
   }
   const handled: string[] = [];
   for (const upload of batch as BatchEntry[]) {
@@ -336,7 +379,13 @@ export async function collectPortalUploads(
     });
     handled.push(upload.uploadId);
   }
-  if (handled.length || confirmed.length || extended.length || renewed.length)
+  const collected =
+    handled.length +
+    confirmed.length +
+    extended.length +
+    renewed.length +
+    answered.length;
+  if (collected)
     await exchange(
       'portal.uploads.ack',
       'portal-uploads-ack',
@@ -346,9 +395,10 @@ export async function collectPortalUploads(
         confirmationIds: confirmed,
         ...(extended.length ? { extensionLinkIds: extended } : {}),
         ...(renewed.length ? { renewalLinkIds: renewed } : {}),
+        ...(answered.length ? { answerIds: answered } : {}),
       },
     );
-  return handled.length + confirmed.length + extended.length + renewed.length;
+  return collected;
 }
 
 /** RFC 6266: an ASCII fallback and the exact UTF-8 name. */

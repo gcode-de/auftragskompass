@@ -16,7 +16,19 @@ import { appendAudit } from './audit.js';
 import { addPortalNotice } from './portal-notices.js';
 import { bookEvent, EventError } from './events.js';
 import { ResourcePlanError } from './event-reservations.js';
-import { openPortalData } from './portal-crypto.js';
+import { newPortalToken, openPortalData } from './portal-crypto.js';
+import {
+  PortalAgreementError,
+  portalAgreement,
+  portalAgreementFile,
+  storePortalAgreement,
+  type PortalAgreement,
+  type PortalAgreementInput,
+} from './portal-agreements.js';
+import { readDocumentPdf } from './document-artifacts.js';
+import type { StorageAdapter } from './storage.js';
+import { portalMailBody, queuePortalMail } from './portal-mail.js';
+import { eventWithdrawal } from './portal-withdrawal.js';
 
 export type PortalBookingKind = 'offer' | 'order_confirmation' | 'invoice';
 export const portalBookingKinds: readonly PortalBookingKind[] = [
@@ -36,18 +48,35 @@ export type PortalContactSettings = {
   contactEmail: string;
   contactPhone: string;
 };
-/** Drafts only - to be checked by a lawyer (user decision 10.12.2026). */
+/** PORTAL-09: whether the customer has to, may or cannot ask for a start
+ * before the withdrawal period ends. */
+export type PortalConsentMode = 'required' | 'optional' | 'off';
+export const portalConsentModes: readonly PortalConsentMode[] = [
+  'required',
+  'optional',
+  'off',
+];
+/** Drafts only - to be checked by a lawyer (user decision 10.12.2026). They
+ * address nobody, so they fit customers addressed as "Sie" and as "Du". */
 export const portalBookingDrafts: PortalBookingTexts = {
   introText:
-    'Mit Ihrer Bestätigung buchen Sie verbindlich. Wichtig: Erst damit reservieren wir den Termin fest für Sie und sagen anderen Anfragen für diesen Tag ab.',
+    'Erst mit dieser Bestellung ist der Termin fest reserviert. Anderen Anfragen für diesen Tag sagen wir dann ab.',
   termsLabel:
     'Ich habe die Allgemeinen Geschäftsbedingungen gelesen und akzeptiere sie.',
   termsUrl: '',
   consentText:
-    'Ich verlange ausdrücklich, dass Sie vor Ablauf der Widerrufsfrist mit der Ausführung des Auftrags beginnen und den Termin sofort verbindlich für mich reservieren. Mir ist bekannt, dass ich bei einem Widerruf für die bis dahin erbrachten Leistungen einen angemessenen Wertersatz zahle und dass mein Widerrufsrecht erlischt, wenn der Auftrag vollständig erbracht ist.',
+    'Ich verlange ausdrücklich, dass vor Ablauf der Widerrufsfrist mit der Ausführung des Auftrags begonnen und der Termin sofort verbindlich für mich reserviert wird. Mir ist bekannt, dass ich bei einem Widerruf für die bis dahin erbrachten Leistungen einen angemessenen Wertersatz zahle und dass mein Widerrufsrecht erlischt, wenn der Auftrag vollständig erbracht ist.',
   withdrawalUrl: '',
 };
 
+/** PORTAL-09: what is ordered, shown directly above the button. */
+export type PortalBookingSummary = {
+  items: string[];
+  grossMinor: number;
+  taxed: boolean;
+  date: string | null;
+  place: string | null;
+};
 /** What the customer page shows; part of the sealed portal content. */
 export type PortalBookingContent =
   | ({
@@ -56,6 +85,12 @@ export type PortalBookingContent =
       kind: PortalBookingKind;
       number: string;
       pdfHash: string;
+      // PORTAL-09: absent in content published before it.
+      summary?: PortalBookingSummary;
+      consentMode?: PortalConsentMode;
+      agreement?: PortalAgreement | null;
+      /** PORTAL-10: the contract can be withdrawn here afterwards. */
+      withdrawalForm?: true;
     } & PortalBookingTexts)
   | {
       state: 'confirmed';
@@ -63,6 +98,8 @@ export type PortalBookingContent =
       number: string;
       name: string;
       confirmedAt: string;
+      /** PORTAL-10: 'open' while the contract can be withdrawn here. */
+      withdrawal?: 'open' | { declaredAt: string };
     }
   | null;
 
@@ -78,6 +115,12 @@ export type PortalConfirmationInput = {
   withdrawalUrl: string;
   name: string;
   confirmedAt: string;
+  // PORTAL-09: absent in confirmations made before it, which had to consent.
+  consentMode?: PortalConsentMode;
+  consent?: boolean;
+  /** The agreement's version; its text is kept in the core. */
+  agreementHash?: string | null;
+  summary?: PortalBookingSummary | null;
 };
 
 export type PortalBookingView = {
@@ -95,7 +138,11 @@ export type PortalBookingView = {
     proofHash: string;
     bookingState: 'booked' | 'already_booked' | 'needs_review';
     bookingProblem: string | null;
+    /** PORTAL-09: whether the customer asked for the immediate start. */
+    earlyStart: boolean;
   } | null;
+  /** PORTAL-10: the customer's withdrawal, unchanged. */
+  withdrawal: { name: string; email: string; declaredAt: string } | null;
 };
 
 type ReviewedSql = {
@@ -113,10 +160,19 @@ async function query<T>(
 
 export class PortalBookingError extends Error {}
 
+export type PortalSettings = PortalBookingTexts &
+  PortalContactSettings & {
+    consentMode: PortalConsentMode;
+    agreement: PortalAgreement | null;
+    /** PORTAL-10: offers "Vertrag widerrufen" after an online booking. */
+    withdrawalForm: boolean;
+    version: number;
+  };
+
 export async function portalBookingSettings(
   connection: Connection,
   tenantId: string,
-): Promise<PortalBookingTexts & PortalContactSettings & { version: number }> {
+): Promise<PortalSettings> {
   const [row] = await query<{
     intro_text: string;
     terms_label: string;
@@ -125,11 +181,15 @@ export async function portalBookingSettings(
     withdrawal_url: string;
     contact_email: string;
     contact_phone: string;
+    consent_mode: PortalConsentMode;
+    agreement_hash: string | null;
+    withdrawal_form: boolean;
     version: number;
   }>(
     connection,
     sql`SELECT intro_text, terms_label, terms_url, consent_text, withdrawal_url,
-               contact_email, contact_phone, version
+               contact_email, contact_phone, consent_mode, agreement_hash,
+               withdrawal_form, version
           FROM portal_settings WHERE tenant_id = ${tenantId}`,
   );
   if (!row)
@@ -137,6 +197,9 @@ export async function portalBookingSettings(
       ...portalBookingDrafts,
       contactEmail: '',
       contactPhone: '',
+      consentMode: 'required',
+      agreement: null,
+      withdrawalForm: false,
       version: 0,
     };
   return {
@@ -147,6 +210,9 @@ export async function portalBookingSettings(
     withdrawalUrl: row.withdrawal_url,
     contactEmail: row.contact_email,
     contactPhone: row.contact_phone,
+    consentMode: row.consent_mode,
+    agreement: await portalAgreement(connection, tenantId, row.agreement_hash),
+    withdrawalForm: row.withdrawal_form,
     version: row.version,
   };
 }
@@ -159,7 +225,10 @@ async function confirmationOf(
   const [row] = await query<{
     signer_name: string;
     confirmed_at: Date;
-    proof: { document: { kind: PortalBookingKind; number: string } };
+    proof: {
+      document: { kind: PortalBookingKind; number: string };
+      earlyStart: { requested: boolean };
+    };
     proof_hash: string;
     booking_state: 'booked' | 'already_booked' | 'needs_review';
     booking_problem: string | null;
@@ -203,6 +272,8 @@ export async function portalBookingContent(
   eventId: string,
 ): Promise<PortalBookingContent> {
   const confirmation = await confirmationOf(connection, tenantId, eventId);
+  const withdrawal =
+    confirmation && (await eventWithdrawal(connection, tenantId, eventId));
   if (confirmation)
     return {
       state: 'confirmed',
@@ -210,11 +281,24 @@ export async function portalBookingContent(
       number: confirmation.proof.document.number,
       name: confirmation.signer_name,
       confirmedAt: new Date(confirmation.confirmed_at).toISOString(),
+      ...(withdrawal
+        ? { withdrawal: { declaredAt: withdrawal.declaredAt } }
+        : (await portalBookingSettings(connection, tenantId)).withdrawalForm
+          ? { withdrawal: 'open' as const }
+          : {}),
     };
   const request = await requestOf(connection, tenantId, eventId);
   if (!request) return null;
-  const { introText, termsLabel, termsUrl, consentText, withdrawalUrl } =
-    await portalBookingSettings(connection, tenantId);
+  const {
+    introText,
+    termsLabel,
+    termsUrl,
+    consentText,
+    withdrawalUrl,
+    consentMode,
+    agreement,
+    withdrawalForm,
+  } = await portalBookingSettings(connection, tenantId);
   return {
     state: 'open',
     documentId: request.document_id,
@@ -226,6 +310,63 @@ export async function portalBookingContent(
     termsUrl,
     consentText,
     withdrawalUrl,
+    summary: await bookingSummary(
+      connection,
+      tenantId,
+      eventId,
+      request.document_id,
+    ),
+    consentMode,
+    agreement: consentMode === 'off' ? null : agreement,
+    ...(withdrawalForm ? { withdrawalForm: true as const } : {}),
+  };
+}
+
+/** At most this much of the document stands above the button. */
+const summaryItems = 10,
+  summaryText = 120;
+async function bookingSummary(
+  connection: Connection,
+  tenantId: string,
+  eventId: string,
+  documentId: string,
+): Promise<PortalBookingSummary> {
+  const [document] = await query<{
+    gross_minor: string | number;
+    tax_minor: string | number;
+    event_date: string | null;
+    place: string | null;
+  }>(
+    connection,
+    sql`SELECT d.gross_minor, d.tax_minor, e.event_date::text AS event_date,
+               CASE WHEN e.venue_override THEN nullif(btrim(e.venue), '')
+                    ELSE nullif(concat_ws(', ', nullif(l.name, ''), nullif(l.city, '')), '')
+               END AS place
+          FROM documents d
+          JOIN events e ON e.tenant_id = d.tenant_id AND e.id = ${eventId}
+          LEFT JOIN locations l ON l.tenant_id = e.tenant_id AND l.id = e.location_id
+         WHERE d.tenant_id = ${tenantId} AND d.id = ${documentId}`,
+  );
+  // Notes and unordered options are no part of what the price covers.
+  const lines = await query<{ description: string; quantity: number | null }>(
+    connection,
+    sql`SELECT description, quantity FROM document_lines
+         WHERE tenant_id = ${tenantId} AND document_id = ${documentId}
+           AND NOT is_information AND NOT is_optional
+         ORDER BY position LIMIT ${summaryItems + 1}`,
+  );
+  const items = lines.slice(0, summaryItems).map((line) => {
+    const text = line.description.trim().split('\n')[0]!.slice(0, summaryText);
+    return (line.quantity ?? 1) > 1 ? `${line.quantity} × ${text}` : text;
+  });
+  if (lines.length > summaryItems)
+    items.push('und weitere Positionen laut Dokument');
+  return {
+    items,
+    grossMinor: Number(document!.gross_minor),
+    taxed: Number(document!.tax_minor) > 0,
+    date: document!.event_date,
+    place: document!.place?.slice(0, 160) ?? null,
   };
 }
 
@@ -251,8 +392,66 @@ export async function portalBookingView(
       proofHash: confirmation.proof_hash,
       bookingState: confirmation.booking_state,
       bookingProblem: confirmation.booking_problem,
+      earlyStart: confirmation.proof.earlyStart.requested,
     },
+    withdrawal: await eventWithdrawal(connection, tenantId, eventId),
   };
+}
+
+const requireOpenEvent = async (
+  connection: Connection,
+  tenantId: string,
+  eventId: string,
+) => {
+  const [event] = await query<{ event_date: string | null; ends_at: Date }>(
+    connection,
+    sql`SELECT event_date::text AS event_date, ends_at FROM events
+         WHERE tenant_id = ${tenantId} AND id = ${eventId} AND deleted_at IS NULL`,
+  );
+  if (!event) throw new PortalBookingError('not_found');
+  if (await confirmationOf(connection, tenantId, eventId))
+    throw new PortalBookingError('already_confirmed');
+  return event;
+};
+
+/** Offers one document for confirmation; the caller holds the tenant lock. */
+async function requestConfirmation(
+  tx: Connection,
+  tenantId: string,
+  actorId: string,
+  eventId: string,
+  documentId: string,
+  now: Date,
+) {
+  const [document] = await query<{ id: string }>(
+    tx,
+    sql`SELECT id FROM documents
+         WHERE tenant_id = ${tenantId} AND id = ${documentId} AND event_id = ${eventId}
+           AND state = 'final' AND number IS NOT NULL AND pdf_hash IS NOT NULL
+           AND kind IN ('offer', 'order_confirmation', 'invoice')`,
+  );
+  if (!document) throw new PortalBookingError('not_found');
+  await query(
+    tx,
+    sql`INSERT INTO portal_booking_requests (tenant_id, event_id, document_id, requested_at, requested_by)
+        VALUES (${tenantId}, ${eventId}, ${documentId}, ${now}, ${actorId})
+        ON CONFLICT (tenant_id, event_id) DO UPDATE
+          SET document_id = EXCLUDED.document_id, requested_at = EXCLUDED.requested_at,
+              requested_by = EXCLUDED.requested_by`,
+  );
+  // The customer must be able to open what they confirm.
+  await query(
+    tx,
+    sql`INSERT INTO portal_documents (tenant_id, event_id, document_id, released_at)
+        VALUES (${tenantId}, ${eventId}, ${documentId}, ${now}) ON CONFLICT DO NOTHING`,
+  );
+  await appendAudit(
+    database(tx),
+    tenantId,
+    'portal.booking_requested',
+    actorId,
+    documentId,
+  );
 }
 
 /** Request or withdraw the online confirmation of one document. */
@@ -267,59 +466,100 @@ export async function setPortalBookingRequest(
   return database(pool).transaction(async (tx) => {
     await lockTenant(tx, tenantId);
     await requireAdministrator(tx, tenantId, actorId);
-    const [event] = await query<{ id: string }>(
-      tx,
-      sql`SELECT id FROM events WHERE tenant_id = ${tenantId} AND id = ${eventId} AND deleted_at IS NULL`,
-    );
-    if (!event) throw new PortalBookingError('not_found');
-    if (await confirmationOf(tx, tenantId, eventId))
-      throw new PortalBookingError('already_confirmed');
-    if (documentId === null) {
-      const removed = await query(
+    await requireOpenEvent(tx, tenantId, eventId);
+    if (documentId !== null)
+      return requestConfirmation(
         tx,
-        sql`DELETE FROM portal_booking_requests
-             WHERE tenant_id = ${tenantId} AND event_id = ${eventId} RETURNING event_id`,
+        tenantId,
+        actorId,
+        eventId,
+        documentId,
+        now,
       );
-      if (removed.length)
-        await appendAudit(
-          tx,
-          tenantId,
-          'portal.booking_withdrawn',
-          actorId,
-          eventId,
-        );
-      return;
-    }
-    const [document] = await query<{ id: string }>(
+    const removed = await query(
       tx,
-      sql`SELECT id FROM documents
-           WHERE tenant_id = ${tenantId} AND id = ${documentId} AND event_id = ${eventId}
-             AND state = 'final' AND number IS NOT NULL AND pdf_hash IS NOT NULL
-             AND kind IN ('offer', 'order_confirmation', 'invoice')`,
+      sql`DELETE FROM portal_booking_requests
+           WHERE tenant_id = ${tenantId} AND event_id = ${eventId} RETURNING event_id`,
     );
-    if (!document) throw new PortalBookingError('not_found');
-    await query(
-      tx,
-      sql`INSERT INTO portal_booking_requests (tenant_id, event_id, document_id, requested_at, requested_by)
-          VALUES (${tenantId}, ${eventId}, ${documentId}, ${now}, ${actorId})
-          ON CONFLICT (tenant_id, event_id) DO UPDATE
-            SET document_id = EXCLUDED.document_id, requested_at = EXCLUDED.requested_at,
-                requested_by = EXCLUDED.requested_by`,
-    );
-    // The customer must be able to open what they confirm.
-    await query(
-      tx,
-      sql`INSERT INTO portal_documents (tenant_id, event_id, document_id, released_at)
-          VALUES (${tenantId}, ${eventId}, ${documentId}, ${now}) ON CONFLICT DO NOTHING`,
-    );
-    await appendAudit(
-      tx,
-      tenantId,
-      'portal.booking_requested',
-      actorId,
-      documentId,
-    );
+    if (removed.length)
+      await appendAudit(
+        tx,
+        tenantId,
+        'portal.booking_withdrawn',
+        actorId,
+        eventId,
+      );
   });
+}
+
+/** The token of the event's customer link, if one is active. */
+export async function activePortalToken(
+  connection: Connection,
+  tenantId: string,
+  eventId: string,
+  now: Date,
+): Promise<string | null> {
+  const [link] = await query<{ token: string }>(
+    connection,
+    sql`SELECT token FROM portal_links
+         WHERE tenant_id = ${tenantId} AND event_id = ${eventId}
+           AND scope = 'portal' AND revoked_at IS NULL AND expires_at > ${now}`,
+  );
+  return link?.token ?? null;
+}
+
+/** PORTAL-09: everything a mail with "online bestätigen" needs, in the
+ * caller's transaction: an active customer link (created when missing) and
+ * the document offered for confirmation. Returns the link's token. */
+export async function offerPortalConfirmation(
+  tx: Connection,
+  tenantId: string,
+  actorId: string,
+  eventId: string,
+  documentId: string,
+  now: Date,
+  expiry: (event: { eventDate: string | null; endsAt: Date | null }) => Date,
+): Promise<string> {
+  const event = await requireOpenEvent(tx, tenantId, eventId);
+  await requestConfirmation(tx, tenantId, actorId, eventId, documentId, now);
+  const active = await activePortalToken(tx, tenantId, eventId, now);
+  if (active) return active;
+  // An expired link still holds the one active place.
+  await query(
+    tx,
+    sql`UPDATE portal_links SET revoked_at = ${now}
+         WHERE tenant_id = ${tenantId} AND event_id = ${eventId}
+           AND scope = 'portal' AND revoked_at IS NULL`,
+  );
+  const id = randomUUID(),
+    token = newPortalToken();
+  await query(
+    tx,
+    sql`INSERT INTO portal_links
+          (tenant_id, id, event_id, token, created_at, created_by, expires_at)
+        VALUES (${tenantId}, ${id}, ${eventId}, ${token}, ${now}, ${actorId},
+                ${expiry({
+                  eventDate: event.event_date,
+                  endsAt: event.ends_at ? new Date(event.ends_at) : null,
+                })})`,
+  );
+  await appendAudit(database(tx), tenantId, 'portal.created', actorId, id);
+  return token;
+}
+
+function validSummary(summary: PortalBookingSummary): boolean {
+  return (
+    Array.isArray(summary.items) &&
+    summary.items.length <= summaryItems + 1 &&
+    summary.items.every(
+      (item) => typeof item === 'string' && item.length <= summaryText + 20,
+    ) &&
+    Number.isSafeInteger(summary.grossMinor) &&
+    [summary.date, summary.place].every(
+      (value) =>
+        value === null || (typeof value === 'string' && value.length <= 160),
+    )
+  );
 }
 
 function validInput(value: unknown): value is PortalConfirmationInput {
@@ -338,6 +578,13 @@ function validInput(value: unknown): value is PortalConfirmationInput {
     text(input.consentText, 1, 2000) &&
     text(input.withdrawalUrl, 0, 520) &&
     text(input.name?.trim(), 3, 120) &&
+    (input.consentMode === undefined ||
+      portalConsentModes.includes(input.consentMode)) &&
+    (input.consent === undefined || typeof input.consent === 'boolean') &&
+    (input.agreementHash === undefined ||
+      input.agreementHash === null ||
+      /^[0-9a-f]{64}$/.test(String(input.agreementHash))) &&
+    (!input.summary || validSummary(input.summary)) &&
     !Number.isNaN(Date.parse(String(input.confirmedAt)))
   );
 }
@@ -368,6 +615,7 @@ export async function receivePortalConfirmation(
     receivedAt: string;
     data: { iv: Buffer; tag: Buffer; data: Buffer };
   },
+  store?: StorageAdapter,
 ): Promise<boolean> {
   const [link] = await query<{ token: string; event_id: string }>(
     pool,
@@ -383,8 +631,17 @@ export async function receivePortalConfirmation(
   }
   if (!validInput(input)) return false;
   const eventId = link.event_id;
+  const consentMode = input.consentMode ?? 'required',
+    agreement = await portalAgreement(
+      pool,
+      tenantId,
+      input.agreementHash ?? null,
+    );
+  // Before PORTAL-09 the page let nobody through without the consent.
+  const consent =
+    consentMode !== 'off' && (input.consent ?? input.consentMode === undefined);
   const proof = {
-    version: 1,
+    version: 2,
     eventId,
     linkId: entry.linkId,
     document: {
@@ -394,7 +651,15 @@ export async function receivePortalConfirmation(
       pdfHash: input.pdfHash,
     },
     terms: { accepted: true, label: input.termsLabel, url: input.termsUrl },
-    earlyStart: { requested: true, text: input.consentText },
+    earlyStart: {
+      requested: consent,
+      mode: consentMode,
+      text: consentMode === 'off' ? '' : input.consentText,
+      agreement:
+        agreement ??
+        (input.agreementHash ? { hash: input.agreementHash } : null),
+    },
+    summary: input.summary ?? null,
     withdrawalUrl: input.withdrawalUrl,
     signerName: input.name.trim(),
     confirmedAt: new Date(input.confirmedAt).toISOString(),
@@ -461,39 +726,27 @@ export async function receivePortalConfirmation(
           'booking_confirmed',
           `${kindLabels[input.kind]} ${input.number}, ${proof.signerName}`,
         ));
+    const informal = await isInformal(tx, tenantId, eventId);
     // The proof by mail to the event's main contact, through the mail
     // outbox like every other mail; no account or address means no mail.
-    const mail = confirmationMail(proof, proofHash),
-      key = 'portal-confirmation:' + id;
+    const mail = confirmationMail(
+      { ...proof, earlyStart: { ...proof.earlyStart, agreement } },
+      proofHash,
+      informal,
+    );
     try {
-      await tx.transaction(async (mailTx) => {
-        await query(
-          mailTx,
-          sql`WITH chosen AS (
-                SELECT a.id AS account_id, a.username, c.id AS contact_id, c.email
-                  FROM mail_accounts a
-                  JOIN event_contacts ec ON ec.tenant_id = a.tenant_id
-                       AND ec.event_id = ${eventId} AND ec.role = 'primary'
-                  JOIN contacts c ON c.tenant_id = ec.tenant_id AND c.id = ec.contact_id
-                 WHERE a.tenant_id = ${tenantId} AND a.enabled = true AND c.email <> ''
-                 ORDER BY a.name, a.id LIMIT 1
-              ), created AS (
-                INSERT INTO mail_messages
-                  (tenant_id, id, account_id, direction, folder, send_state, subject,
-                   body_text, body_html, from_address, to_addresses, event_id, contact_id)
-                SELECT ${tenantId}, ${randomUUID()}::uuid, c.account_id, 'out', 'drafts',
-                       'scheduled', ${mail.subject}, ${mail.text}, ${mail.html}, c.username,
-                       c.email, ${eventId}::uuid, c.contact_id
-                  FROM chosen c
-                 WHERE NOT EXISTS (SELECT 1 FROM mail_outbox o
-                                    WHERE o.tenant_id = ${tenantId} AND o.idempotency_key = ${key})
-                RETURNING id
-              )
-              INSERT INTO mail_outbox (tenant_id, id, message_id, idempotency_key)
-              SELECT ${tenantId}, ${randomUUID()}::uuid, id, ${key} FROM created
-              ON CONFLICT (tenant_id, idempotency_key) DO NOTHING`,
-        );
-      });
+      const messageId = await tx.transaction((mailTx) =>
+        queuePortalMail(mailTx, tenantId, {
+          key: 'portal-confirmation:' + id,
+          eventId,
+          ...mail,
+        }),
+      );
+      if (store)
+        await attachConfirmed(tx, tenantId, store, messageId, {
+          document: proof.document,
+          agreementHash: consent ? (agreement?.hash ?? null) : null,
+        });
     } catch {
       // The proof stays stored; only its optional mail is missing.
     }
@@ -501,25 +754,112 @@ export async function receivePortalConfirmation(
   return true;
 }
 
-const escape = (value: string) =>
-  value.replace(
-    /[&<>"']/g,
-    (character) =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
-        character
-      ]!,
+/** PORTAL-09: the main contact is addressed as "Du". */
+export async function isInformal(
+  connection: Connection,
+  tenantId: string,
+  eventId: string,
+): Promise<boolean> {
+  const [row] = await query<{ address_form: string }>(
+    connection,
+    sql`SELECT c.address_form FROM event_contacts ec
+          JOIN contacts c ON c.tenant_id = ec.tenant_id AND c.id = ec.contact_id
+         WHERE ec.tenant_id = ${tenantId} AND ec.event_id = ${eventId}
+           AND ec.role = 'primary'`,
   );
+  return row?.address_form === 'informal';
+}
+
+/** The customer keeps what they agreed to: the document and the agreement
+ * travel with the confirmation. A missing file never stops the mail. */
+async function attachConfirmed(
+  tx: Connection,
+  tenantId: string,
+  store: StorageAdapter,
+  messageId: string,
+  confirmed: {
+    document: { id: string; number: string; pdfHash: string };
+    agreementHash: string | null;
+  },
+) {
+  const safe = (name: string) =>
+    name.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+/, '');
+  const { id, number, pdfHash } = confirmed.document;
+  const size = (await readDocumentPdf(store, pdfHash).catch(() => null))
+    ?.byteLength;
+  const exists = sql`EXISTS (SELECT 1 FROM mail_messages
+                              WHERE tenant_id = ${tenantId} AND id = ${messageId}::uuid)`;
+  if (size)
+    await database(tx)
+      .transaction((part) =>
+        query(
+          part,
+          sql`INSERT INTO mail_attachments
+                (tenant_id, message_id, document_id, pdf_hash, filename, media_type, size_bytes)
+              SELECT ${tenantId}, ${messageId}::uuid, ${id}::uuid, ${pdfHash},
+                     ${`Dokument-${safe(number)}`.slice(0, 115) + '.pdf'},
+                     'application/pdf', ${size}::bigint
+               WHERE ${exists}`,
+        ),
+      )
+      .catch(() => null);
+  const file = confirmed.agreementHash
+    ? await portalAgreementFile(tx, tenantId, confirmed.agreementHash)
+    : null;
+  if (file)
+    await database(tx)
+      .transaction((part) =>
+        query(
+          part,
+          sql`INSERT INTO mail_file_attachments
+                (tenant_id, message_id, library_file_id, filename, media_type, size_bytes, storage_key, sha256)
+              SELECT ${tenantId}, ${messageId}::uuid, ${file.id}::uuid,
+                     ${(safe(file.name.replace(/\.pdf$/i, '')) || 'Vereinbarung').slice(0, 115) + '.pdf'},
+                     'application/pdf', ${file.bytes}::bigint, ${file.key}, ${file.sha256}
+               WHERE ${exists}`,
+        ),
+      )
+      .catch(() => null);
+}
+
+export const summaryDay = (date: string) =>
+  new Intl.DateTimeFormat('de-DE', {
+    dateStyle: 'full',
+    timeZone: 'UTC',
+  }).format(new Date(date + 'T12:00:00Z'));
+export const summaryPrice = (summary: PortalBookingSummary) =>
+  new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(
+    summary.grossMinor / 100,
+  ) + (summary.taxed ? ' inkl. MwSt.' : '');
+const summaryLines = (summary: PortalBookingSummary | null) =>
+  summary
+    ? [
+        ...(summary.date ? [`Termin: ${summaryDay(summary.date)}`] : []),
+        ...(summary.place ? [`Ort: ${summary.place}`] : []),
+        ...(summary.items.length
+          ? [`Leistung: ${summary.items.join(', ')}`]
+          : []),
+        `Gesamtpreis: ${summaryPrice(summary)}`,
+        '',
+      ]
+    : [];
 
 export function confirmationMail(
   proof: {
     document: { kind: PortalBookingKind; number: string };
     terms: { label: string; url: string };
-    earlyStart: { text: string };
+    earlyStart: {
+      requested: boolean;
+      text: string;
+      agreement: PortalAgreement | null;
+    };
+    summary: PortalBookingSummary | null;
     withdrawalUrl: string;
     signerName: string;
     confirmedAt: string;
   },
   proofHash: string,
+  informal = false,
 ) {
   const at = new Intl.DateTimeFormat('de-DE', {
     dateStyle: 'long',
@@ -528,24 +868,35 @@ export function confirmationMail(
   }).format(new Date(proof.confirmedAt));
   const document = `${kindLabels[proof.document.kind]} ${proof.document.number}`,
     article = proof.document.kind === 'offer' ? 'das' : 'die';
+  const agreement = proof.earlyStart.agreement;
   const lines = [
-    `Guten Tag ${proof.signerName},`,
+    informal ? `Hallo ${proof.signerName},` : `Guten Tag ${proof.signerName},`,
     '',
-    `vielen Dank für Ihre Buchung. Sie haben am ${at} Uhr ${article} ${document} verbindlich bestätigt.`,
+    informal
+      ? `vielen Dank für deine Buchung. Du hast am ${at} Uhr ${article} ${document} verbindlich bestätigt.`
+      : `vielen Dank für Ihre Buchung. Sie haben am ${at} Uhr ${article} ${document} verbindlich bestätigt.`,
     '',
-    'Ihre Erklärungen:',
+    ...summaryLines(proof.summary),
+    informal ? 'Deine Erklärungen:' : 'Ihre Erklärungen:',
     `- ${proof.terms.label}${proof.terms.url ? ` (${proof.terms.url})` : ''}`,
-    `- ${proof.earlyStart.text}`,
+    ...(proof.earlyStart.requested ? [`- ${proof.earlyStart.text}`] : []),
     ...(proof.withdrawalUrl
       ? [`Widerrufsbelehrung: ${proof.withdrawalUrl}`]
+      : []),
+    ...(proof.earlyStart.requested && agreement
+      ? [
+          '',
+          `${agreement.title}:`,
+          ...agreement.body.split(/\n+/).filter((line) => line.trim()),
+          ...(agreement.file ? [`Datei: ${agreement.file.name}`] : []),
+        ]
       : []),
     '',
     `Nachweis (SHA-256): ${proofHash}`,
   ];
   return {
-    subject: `Ihre Buchung ist bestätigt – ${document}`,
-    text: lines.join('\n'),
-    html: lines.map((line) => (line ? `<p>${escape(line)}</p>` : '')).join(''),
+    subject: `${informal ? 'Deine' : 'Ihre'} Buchung ist bestätigt – ${document}`,
+    ...portalMailBody(lines),
   };
 }
 
@@ -583,7 +934,54 @@ const settingsSchema = {
       maxLength: 40,
       pattern: '^(|[+0-9][0-9 ()/-]*)$',
     },
+    consentMode: { type: 'string', enum: [...portalConsentModes] },
+    withdrawalForm: { type: 'boolean' },
   },
+};
+const agreementInput = {
+  anyOf: [
+    { type: 'null' },
+    {
+      type: 'object',
+      additionalProperties: false,
+      required: ['title', 'body', 'fileId'],
+      properties: {
+        title: { type: 'string', maxLength: 120 },
+        body: { type: 'string', maxLength: 20000 },
+        fileId: { type: ['string', 'null'], format: 'uuid' },
+      },
+    },
+  ],
+};
+const agreementOutput = {
+  anyOf: [
+    { type: 'null' },
+    {
+      type: 'object',
+      additionalProperties: false,
+      required: ['hash', 'title', 'body', 'file'],
+      properties: {
+        hash: { type: 'string' },
+        title: { type: 'string' },
+        body: { type: 'string' },
+        file: {
+          anyOf: [
+            { type: 'null' },
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['id', 'name', 'sha256'],
+              properties: {
+                id: { type: 'string' },
+                name: { type: 'string' },
+                sha256: { type: 'string' },
+              },
+            },
+          ],
+        },
+      },
+    },
+  ],
 };
 
 export function registerPortalBookingRoutes(
@@ -603,6 +1001,8 @@ export function registerPortalBookingRoutes(
       return reply
         .code(error.message === 'not_found' ? 404 : 409)
         .send({ error: error.message });
+    if (error instanceof PortalAgreementError)
+      return reply.code(400).send({ error: error.message });
     throw error;
   };
   const params = {
@@ -665,10 +1065,14 @@ export function registerPortalBookingRoutes(
       ...settingsSchema.required,
       'contactEmail',
       'contactPhone',
+      'consentMode',
+      'agreement',
+      'withdrawalForm',
       'version',
     ],
     properties: {
       ...settingsSchema.properties,
+      agreement: agreementOutput,
       version: { type: 'integer', minimum: 0 },
     },
   };
@@ -679,7 +1083,13 @@ export function registerPortalBookingRoutes(
   );
   app.put<{
     Body: PortalBookingTexts &
-      Partial<PortalContactSettings> & { version: number };
+      Partial<PortalContactSettings> & {
+        consentMode?: PortalConsentMode;
+        withdrawalForm?: boolean;
+        /** Absent keeps the current one; null removes it. */
+        agreement?: PortalAgreementInput | null;
+        version: number;
+      };
   }>(
     '/api/v1/settings/portal',
     {
@@ -689,6 +1099,7 @@ export function registerPortalBookingRoutes(
           required: [...settingsSchema.required, 'version'],
           properties: {
             ...settingsSchema.properties,
+            agreement: agreementInput,
             version: { type: 'integer', minimum: 0 },
           },
         },
@@ -706,21 +1117,38 @@ export function registerPortalBookingRoutes(
           const current = await portalBookingSettings(tx, tenantId);
           if (current.version !== body.version)
             throw new PortalBookingError('conflict');
+          const agreementHash =
+            body.agreement === undefined
+              ? (current.agreement?.hash ?? null)
+              : body.agreement === null
+                ? null
+                : await storePortalAgreement(
+                    tx,
+                    tenantId,
+                    body.agreement,
+                    now(),
+                  );
           await query(
             tx,
             sql`INSERT INTO portal_settings
                   (tenant_id, intro_text, terms_label, terms_url, consent_text, withdrawal_url,
-                   contact_email, contact_phone, version, updated_at)
+                   contact_email, contact_phone, consent_mode, agreement_hash,
+                   withdrawal_form, version, updated_at)
                 VALUES (${tenantId}, ${body.introText.trim()}, ${body.termsLabel.trim()},
                         ${body.termsUrl}, ${body.consentText.trim()}, ${body.withdrawalUrl},
                         ${body.contactEmail ?? current.contactEmail},
-                        ${(body.contactPhone ?? current.contactPhone).trim()}, 1, ${now()})
+                        ${(body.contactPhone ?? current.contactPhone).trim()},
+                        ${body.consentMode ?? current.consentMode}, ${agreementHash},
+                        ${body.withdrawalForm ?? current.withdrawalForm}, 1, ${now()})
                 ON CONFLICT (tenant_id) DO UPDATE
                   SET intro_text = EXCLUDED.intro_text, terms_label = EXCLUDED.terms_label,
                       terms_url = EXCLUDED.terms_url, consent_text = EXCLUDED.consent_text,
                       withdrawal_url = EXCLUDED.withdrawal_url,
                       contact_email = EXCLUDED.contact_email,
                       contact_phone = EXCLUDED.contact_phone,
+                      consent_mode = EXCLUDED.consent_mode,
+                      agreement_hash = EXCLUDED.agreement_hash,
+                      withdrawal_form = EXCLUDED.withdrawal_form,
                       version = portal_settings.version + 1, updated_at = EXCLUDED.updated_at`,
           );
           await appendAudit(

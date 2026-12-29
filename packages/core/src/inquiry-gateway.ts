@@ -380,6 +380,7 @@ export async function createInquiryGateway(options: Options) {
     if (
       request.routeOptions.url === '/kundenportal/:token/uploads' ||
       request.routeOptions.url === '/kundenportal/:token/booking' ||
+      request.routeOptions.url === '/kundenportal/:token/widerruf' ||
       request.routeOptions.url === '/kundenportal/:token/fotos/verlaengern' ||
       request.routeOptions.url === '/kundenportal/:token/galerie/erneuern' ||
       request.routeOptions.url === '/kundenportal/assets/:name'

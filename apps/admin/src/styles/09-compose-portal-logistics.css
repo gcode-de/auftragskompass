@@ -251,6 +251,33 @@
   color: var(--danger-ink);
   font-weight: 600;
 }
+/* PORTAL-09: the separate agreement on starting at once. */
+.portal-agreement-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+.mail-preview-text {
+  white-space: pre-line;
+}
+.mail-confirm-online {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+.mail-confirm-online input {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-top: 0.15rem;
+}
+.mail-confirm-online small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  text-wrap: pretty;
+}
 
 /* NAS-01: the NAS path as quiet code, wrapping anywhere. */
 .event-aside-folder p {

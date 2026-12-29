@@ -11,6 +11,7 @@ import { database, type Connection } from './database.js';
 export type PortalNoticeKind =
   | 'booking_confirmed'
   | 'booking_review'
+  | 'withdrawal'
   | 'files'
   | 'photos_extended'
   | 'layout_approved'
@@ -67,6 +68,7 @@ export function portalNoticeMessage(
   const what: Record<PortalNoticeKind, string> = {
     booking_confirmed: `✅ Buchung online bestätigt${notice.detail ? ': ' + notice.detail : ''}`,
     booking_review: `⚠️ Buchung online bestätigt, aber nicht automatisch gebucht. ${reasons[notice.detail] ?? 'Bitte prüfen und von Hand buchen.'}`,
+    withdrawal: `⚠️ Der Kunde widerruft den Vertrag: ${notice.detail}`,
     files:
       notice.amount === 1
         ? '📎 Neue Datei oder Nachricht im Kundenportal'
@@ -112,7 +114,7 @@ export function registerPortalNoticeRoutes(
          JOIN events e ON e.tenant_id = n.tenant_id AND e.id = n.event_id
                       AND e.deleted_at IS NULL
         WHERE n.tenant_id = $1 AND n.seen_at IS NULL
-        ORDER BY (n.kind = 'booking_review') DESC, n.created_at DESC, n.id
+        ORDER BY (n.kind IN ('booking_review', 'withdrawal')) DESC, n.created_at DESC, n.id
         LIMIT 50`,
       [tenantId],
     );
