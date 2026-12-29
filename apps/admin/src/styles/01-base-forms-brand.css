@@ -496,8 +496,9 @@ pre {
   .global-search {
     grid-template-columns: minmax(0, 1fr);
   }
-  fieldset {
-    padding: 0.85rem;
+  /* Groups sit flush with their heading; the distance above separates them. */
+  fieldset + fieldset {
+    margin-top: 1.25rem;
   }
   nav {
     top: 0.25rem;
