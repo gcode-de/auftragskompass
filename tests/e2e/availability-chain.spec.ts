@@ -230,7 +230,7 @@ test('a booking reaches the website and a chosen day reaches the inquiry', async
     path: 'tests/test-results/availability-chain-390.png',
     fullPage: true,
   });
-  await page.getByRole('link', { name: 'Für diesen Tag anfragen' }).click();
+  await page.getByRole('link', { name: 'Diesen Tag anfragen' }).click();
   await expect(page).toHaveURL(`${site}/anfrage?eventDate=${wanted}#formular`);
   await expect(page.locator('input[name="eventDate"]')).toHaveValue(wanted);
 
@@ -239,7 +239,7 @@ test('a booking reaches the website and a chosen day reaches the inquiry', async
   await expect(page.locator('input[name="eventDate"]')).toBeAttached();
   await page.locator('.ak-next').click();
   await page.locator('.ak-day[data-level="available"]').last().click();
-  await page.getByRole('link', { name: 'Für diesen Tag anfragen' }).click();
+  await page.getByRole('link', { name: 'Diesen Tag anfragen' }).click();
   await expect(page).toHaveURL(site + '/hochzeit');
   await expect(page.locator('input[name="eventDate"]')).toHaveValue(wanted);
   await expect(page.locator('#formular')).toBeInViewport();

@@ -88,7 +88,7 @@ const snapshot = (generatedAt = '2030-11-02T09:59:00.000Z'): Snapshot => ({
   timeZone: 'Europe/Berlin',
   horizonDays: 30,
   days: [
-    { date: '2030-11-03', freeUnits: 3, level: 'available' },
+    { date: '2030-11-03', freeUnits: 2, level: 'available' },
     { date: '2030-11-04', freeUnits: 0, level: 'booked' },
   ],
 });
@@ -154,6 +154,7 @@ const stored = async () =>
 
 test('the gateway accepts a signed availability push and serves the snapshot read-only', async () => {
   const snap = snapshot();
+  snap.days[0]!.freeUnits = 7;
   const { messageId, post } = signedPush({
     sequence: 1,
     snapshot: snap,
@@ -171,6 +172,11 @@ test('the gateway accepts a signed availability push and serves the snapshot rea
   expect(served.statusCode).toBe(200);
   expect(served.json()).toEqual({
     ...snap,
+    // WIDGET-02: „keine, eine, mehrere“ is all the public learns.
+    days: snap.days.map((day) => ({
+      ...day,
+      freeUnits: Math.min(2, day.freeUnits),
+    })),
     ageSeconds: 0,
     widget: widget().settings,
   });
@@ -180,6 +186,20 @@ test('the gateway accepts a signed availability push and serves the snapshot rea
   const kept = row!.expires_at.getTime() - row!.received_at.getTime();
   expect(kept).toBeGreaterThan(23 * 3600 * 1000);
   expect(kept).toBeLessThanOrEqual(24 * 3600 * 1000);
+});
+
+test('WIDGET-02: a core from before the new settings still gets through', async () => {
+  const { settings, ...rest } = widget();
+  const { theme, configuratorUrl, ...before } = settings;
+  expect([theme, configuratorUrl]).toEqual(['light', '#konfigurator']);
+  const style: Record<string, unknown> = { ...before.style };
+  delete style.accent;
+  const answer = await signedPush({
+    sequence: 1,
+    snapshot: snapshot(),
+    widget: { ...rest, settings: { ...before, style } },
+  }).post();
+  expect(answer.statusCode).toBe(200);
 });
 
 test('only the valid embed key opens the calendar', async () => {

@@ -28,6 +28,8 @@ export type AvailabilityWidgetLevel = (typeof availabilityWidgetLevels)[number];
 export type AvailabilityWidgetSettings = {
   /** Presentation variant (WK-13): month calendar or compact date check. */
   mode: 'month' | 'compact';
+  /** WIDGET-02: `auto` follows the visitor's device; most websites are light. */
+  theme: 'light' | 'dark' | 'auto';
   /** How the days show their level: framed tiles, full areas or a dot. */
   design: 'tiles' | 'solid' | 'dots';
   /** DESIGN-104: both arrows always show; only their look is a choice. */
@@ -45,6 +47,8 @@ export type AvailabilityWidgetSettings = {
     ink: string;
     surface: string;
     border: string;
+    /** Colour of the buttons that lead to the inquiry; empty = theme. */
+    accent: string;
     fontFamily: string;
     fontSize: number;
     radius: number;
@@ -52,6 +56,9 @@ export type AvailabilityWidgetSettings = {
   };
   /** AVAIL-06: the page with the inquiry form; empty shows no link. */
   inquiryUrl: string;
+  /** WIDGET-02: `#anchor` on the calendar's page or an https address of the
+   *  configurator; empty shows no such button. */
+  configuratorUrl: string;
   /** Domains the widget may run on (WK-12); lowercase hostnames only. */
   allowedDomains: string[];
 };
@@ -59,13 +66,14 @@ export type AvailabilityWidgetSettings = {
 /** Defaults: the month calendar with the built-in labels and theme colours. */
 export const availabilityWidgetSettingsDrafts: AvailabilityWidgetSettings = {
   mode: 'month',
+  theme: 'light',
   design: 'tiles',
   arrows: { shape: 'chevron', frame: 'none' },
   levels: {
-    available: { label: 'Verfügbar', color: '' },
+    available: { label: 'Mehrere Fotoboxen verfügbar', color: '' },
     one_left: { label: 'Nur noch eine Fotobox verfügbar', color: '' },
     on_request: { label: 'Auf Anfrage', color: '' },
-    booked: { label: 'Ausgebucht', color: '' },
+    booked: { label: 'Keine Fotobox verfügbar', color: '' },
   },
   legend: { visible: true, placement: 'below' },
   style: {
@@ -73,12 +81,14 @@ export const availabilityWidgetSettingsDrafts: AvailabilityWidgetSettings = {
     ink: '',
     surface: '',
     border: '',
+    accent: '',
     fontFamily: '',
     fontSize: 15,
     radius: 10,
     padding: 14,
   },
   inquiryUrl: '',
+  configuratorUrl: '#konfigurator',
   allowedDomains: [],
 };
 
@@ -103,6 +113,8 @@ const levelSchema = {
   properties: { label, color },
 } as const;
 
+// WIDGET-02: `theme`, `configuratorUrl` and `style.accent` are optional, so a
+// core or an open settings page from before them keeps working.
 const settingsSchema = {
   type: 'object',
   additionalProperties: false,
@@ -118,6 +130,7 @@ const settingsSchema = {
   ],
   properties: {
     mode: { type: 'string', enum: ['month', 'compact'] },
+    theme: { type: 'string', enum: ['light', 'dark', 'auto'] },
     design: { type: 'string', enum: ['tiles', 'solid', 'dots'] },
     arrows: {
       type: 'object',
@@ -166,6 +179,7 @@ const settingsSchema = {
         ink: color,
         surface: color,
         border: color,
+        accent: color,
         // A font stack without CSS syntax: no braces, semicolons or url().
         fontFamily: {
           type: 'string',
@@ -182,6 +196,11 @@ const settingsSchema = {
       type: 'string',
       maxLength: 500,
       pattern: '^(https://[^\\s<>"\']+)?$',
+    },
+    configuratorUrl: {
+      type: 'string',
+      maxLength: 500,
+      pattern: '^(#[A-Za-z][A-Za-z0-9_-]*|https://[^\\s<>"\']+)?$',
     },
     allowedDomains: {
       type: 'array',
@@ -270,6 +289,7 @@ export async function availabilityWidgetSettings(
     // Documents saved before a field existed keep its default.
     ...availabilityWidgetSettingsDrafts,
     ...row.settings,
+    style: { ...availabilityWidgetSettingsDrafts.style, ...row.settings.style },
     embedKey: row.embed_key,
     embedKeyRevokedAt: row.embed_key_revoked_at
       ? new Date(row.embed_key_revoked_at).toISOString()
@@ -323,7 +343,9 @@ const validPublication = AjvCompiler()(
       settings: {
         type: 'object',
         additionalProperties: false,
-        required: Object.keys(lookSchema),
+        required: Object.keys(lookSchema).filter(
+          (key) => key !== 'theme' && key !== 'configuratorUrl',
+        ),
         properties: lookSchema,
       },
     },
@@ -343,12 +365,16 @@ function documentOf(
 ): AvailabilityWidgetSettings {
   return {
     mode: settings.mode,
+    theme: settings.theme ?? availabilityWidgetSettingsDrafts.theme,
     design: settings.design,
     arrows: settings.arrows,
     levels: settings.levels,
     legend: settings.legend,
     style: settings.style,
     inquiryUrl: settings.inquiryUrl,
+    configuratorUrl:
+      settings.configuratorUrl ??
+      availabilityWidgetSettingsDrafts.configuratorUrl,
     allowedDomains: settings.allowedDomains,
   };
 }

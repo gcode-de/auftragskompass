@@ -6,6 +6,7 @@ import {
 import Fastify, { type FastifyInstance } from 'fastify';
 import { Pool } from 'pg';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { migrate } from '../../packages/core/src/identity.js';
 import { bootstrapAccess } from '../../packages/core/src/access.js';
 import { bootstrapPassword } from '../../packages/core/src/password-access.js';
@@ -72,13 +73,14 @@ async function signedIn() {
 /** The document defaults (C032.1): empty colours keep the widget's theme. */
 const defaults = {
   mode: 'month',
+  theme: 'light',
   design: 'tiles',
   arrows: { shape: 'chevron', frame: 'none' },
   levels: {
-    available: { label: 'Verfügbar', color: '' },
+    available: { label: 'Mehrere Fotoboxen verfügbar', color: '' },
     one_left: { label: 'Nur noch eine Fotobox verfügbar', color: '' },
     on_request: { label: 'Auf Anfrage', color: '' },
-    booked: { label: 'Ausgebucht', color: '' },
+    booked: { label: 'Keine Fotobox verfügbar', color: '' },
   },
   legend: { visible: true, placement: 'below' },
   style: {
@@ -86,12 +88,14 @@ const defaults = {
     ink: '',
     surface: '',
     border: '',
+    accent: '',
     fontFamily: '',
     fontSize: 15,
     radius: 10,
     padding: 14,
   },
   inquiryUrl: '',
+  configuratorUrl: '#konfigurator',
   allowedDomains: [],
 };
 
@@ -199,6 +203,11 @@ test('unsafe CSS, HTML and domain values are refused before anything is stored',
     { ...base, inquiryUrl: 'javascript:alert(1)' },
     { ...base, inquiryUrl: 'http://fotobox-beispiel.invalid' },
     { ...base, inquiryUrl: 'https://x.invalid/"><script>' },
+    // WIDGET-02: the configurator is an anchor or an https address.
+    { ...base, configuratorUrl: 'javascript:alert(1)' },
+    { ...base, configuratorUrl: '#"><script>' },
+    { ...base, theme: 'neon' },
+    { ...base, style: { ...base.style, accent: 'red' } },
     // Colours must be hex or empty - no CSS fragments.
     { ...base, style: { ...base.style, background: 'red; } body {' } },
     {
@@ -475,4 +484,47 @@ test('the embed addresses answer from the deployment configuration', async () =>
   expect(saved.statusCode).toBe(200);
   expect(saved.json()).toMatchObject({ embed });
   await configured.close();
+});
+
+test('WIDGET-02: a document from before keeps its own words and gains the defaults', async () => {
+  const { headers } = await signedIn();
+  const style: Record<string, unknown> = { ...defaults.style, radius: 4 };
+  delete style.accent;
+  const old = {
+    ...defaults,
+    theme: undefined,
+    configuratorUrl: undefined,
+    style,
+    levels: {
+      ...defaults.levels,
+      available: { label: 'Verfügbar', color: '#166534' },
+      booked: { label: 'Leider voll', color: '' },
+    },
+  };
+  await pool.query(
+    'UPDATE availability_widget_settings SET settings=$2 WHERE tenant_id=$1',
+    [tenantId, JSON.stringify(old)],
+  );
+  await pool.query(
+    await readFile(
+      new URL(
+        '../../packages/core/migrations/0153_availability_widget_wording.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  );
+  expect(
+    (
+      await app.inject({ url: '/api/v1/settings/availability-widget', headers })
+    ).json(),
+  ).toMatchObject({
+    theme: 'light',
+    configuratorUrl: '#konfigurator',
+    style: { radius: 4, accent: '' },
+    levels: {
+      available: { label: 'Mehrere Fotoboxen verfügbar', color: '#166534' },
+      booked: { label: 'Leider voll' },
+    },
+  });
 });

@@ -66,6 +66,15 @@ async function mount(attrs: Record<string, string> = {}): Promise<HTMLElement> {
   return element;
 }
 
+/** The month in view, whether its title is text or the month choice. */
+function shownMonth(root: ShadowRoot): string {
+  const select = root.querySelector<HTMLSelectElement>('.ak-month-select');
+  return (
+    select?.selectedOptions[0]?.textContent ??
+    root.querySelector('.ak-month-title')!.textContent
+  );
+}
+
 test('the month view shows every day with its level and a legend', async () => {
   stubFetch();
   const element = await mount({ 'data-endpoint': ENDPOINT });
@@ -73,19 +82,17 @@ test('the month view shows every day with its level and a legend', async () => {
   // December 2026 has 31 days; leading blanks are not day buttons.
   const days = Array.from(root.querySelectorAll<HTMLButtonElement>('.ak-day'));
   expect(days).toHaveLength(31);
-  expect(root.querySelector('.ak-month-title')!.textContent).toContain(
-    'Dezember 2026',
-  );
+  expect(shownMonth(root)).toBe('Dezember 2026');
   // Day 1 cycles to "available" and names the date and the level.
   expect(days[0]!.getAttribute('aria-label')).toContain('1. Dezember 2026');
-  expect(days[0]!.getAttribute('aria-label')).toContain('Verfügbar');
+  expect(days[0]!.getAttribute('aria-label')).toContain('Mehrere Fotoboxen');
   // The legend names all four display levels (WK-05).
   const legend = root.querySelector('.ak-legend')!;
   for (const label of [
-    'Verfügbar',
+    'Mehrere Fotoboxen verfügbar',
     'Nur noch eine Fotobox verfügbar',
     'Auf Anfrage',
-    'Ausgebucht',
+    'Keine Fotobox verfügbar',
   ])
     expect(legend.textContent).toContain(label);
 });
@@ -95,15 +102,11 @@ test('the month view navigates to the next month inside the horizon', async () =
   const element = await mount({ 'data-endpoint': ENDPOINT });
   const root = element.shadowRoot!;
   root.querySelector<HTMLButtonElement>('.ak-next')!.click();
-  expect(root.querySelector('.ak-month-title')!.textContent).toContain(
-    'Januar 2027',
-  );
+  expect(shownMonth(root)).toBe('Januar 2027');
   expect(root.querySelectorAll('.ak-day')).toHaveLength(31);
   // The first month has no earlier month to show.
   root.querySelector<HTMLButtonElement>('.ak-prev')!.click();
-  expect(root.querySelector('.ak-month-title')!.textContent).toContain(
-    'Dezember 2026',
-  );
+  expect(shownMonth(root)).toBe('Dezember 2026');
 });
 
 test('a full year can be paged from the first to the last month', async () => {
@@ -123,16 +126,14 @@ test('a full year can be paged from the first to the last month', async () => {
     pages++;
   }
   expect([pages, shown]).toEqual([13, 365]);
-  expect(root.querySelector('.ak-month-title')!.textContent).toBe(
-    'Dezember 2027',
-  );
+  expect(shownMonth(root)).toBe('Dezember 2027');
 });
 
 test('arrow keys move the day focus within the month', async () => {
   stubFetch();
   const element = await mount({ 'data-endpoint': ENDPOINT });
   const root = element.shadowRoot!;
-  const grid = root.querySelector('.ak-grid')!;
+  const grid = root.querySelector('.ak-months')!;
   const days = Array.from(root.querySelectorAll<HTMLButtonElement>('.ak-day'));
   // Exactly one day starts in the tab order (roving tabindex).
   expect(days.filter((day) => day.tabIndex === 0)).toHaveLength(1);
@@ -161,7 +162,7 @@ test('the compact mode answers a chosen date from the snapshot', async () => {
   input.value = '2026-12-04';
   input.dispatchEvent(new Event('input', { bubbles: true }));
   expect(root.querySelector('[role="status"]')!.textContent).toContain(
-    'Ausgebucht',
+    'Keine Fotobox verfügbar',
   );
   // A day outside the snapshot says so instead of guessing.
   input.value = '2027-06-01';
@@ -213,7 +214,7 @@ test('the inquiry link appears only when configured', async () => {
   expect(link.getAttribute('href')).toBe(
     'https://website.example.invalid/anfrage',
   );
-  expect(link.textContent).toContain('Anfrage stellen');
+  expect(link.textContent).toBe('Unverbindlich anfragen');
 });
 
 test('choosing a day says what it means and leads to its inquiry', async () => {
@@ -234,10 +235,15 @@ test('choosing a day says what it means and leads to its inquiry', async () => {
     'https://website.example.invalid/?a=1#anfrage',
   );
   days[4]!.click();
-  expect(root.querySelector('.ak-result')!.textContent).toBe(
-    '5. Dezember 2026: Verfügbar, 3 Fotoboxen frei',
-  );
-  expect(link.textContent).toBe('Für diesen Tag anfragen');
+  // WIDGET-02: words instead of the number, and the next step beside them.
+  expect(
+    Array.from(root.querySelectorAll('.ak-result p'), (p) => p.textContent),
+  ).toEqual([
+    'Samstag, 5. Dezember 2026',
+    'Mehrere Fotoboxen verfügbar',
+    'Jetzt unverbindlich anfragen und den Termin sichern.',
+  ]);
+  expect(link.textContent).toBe('Diesen Tag anfragen');
   // The inquiry form fills its date from this parameter (FORM-05c).
   expect(link.href).toBe(
     'https://website.example.invalid/?a=1&eventDate=2026-12-05#anfrage',
@@ -246,17 +252,250 @@ test('choosing a day says what it means and leads to its inquiry', async () => {
   expect(days[4]!.tabIndex).toBe(0);
   // A booked day still offers to ask.
   days[7]!.click();
-  expect(root.querySelector('.ak-result')!.textContent).toBe(
-    '8. Dezember 2026: Ausgebucht',
+  expect(root.querySelector('.ak-card-level')!.textContent).toBe(
+    'Keine Fotobox verfügbar',
   );
-  expect(link.textContent).toBe('Trotzdem für diesen Tag anfragen');
+  expect(root.querySelector('.ak-card-hint')!.textContent).toContain(
+    'Sonderlösung',
+  );
+  expect(link.textContent).toBe('Sonderlösung anfragen');
   expect(root.querySelectorAll('[aria-pressed="true"]')).toHaveLength(1);
-  // Another month starts without a choice.
+  // Paging on keeps the answer and its way to the inquiry.
   root.querySelector<HTMLButtonElement>('.ak-next')!.click();
-  expect(root.querySelector('.ak-result')!.textContent).toContain('Wähle');
-  expect(root.querySelector('.ak-inquiry')!.textContent).toBe(
-    'Anfrage stellen',
+  expect(root.querySelector('.ak-card-date')!.textContent).toBe(
+    'Dienstag, 8. Dezember 2026',
   );
+  expect(root.querySelector('.ak-inquiry')!.textContent).toBe(
+    'Sonderlösung anfragen',
+  );
+});
+
+test('WIDGET-02: a taken day points at free ones on the same weekday', async () => {
+  const base = snapshot();
+  stubFetch({
+    ...base,
+    days: base.days.map((day) =>
+      ['2026-12-26', '2027-01-02'].includes(day.date)
+        ? { ...day, freeUnits: 0, level: 'booked' }
+        : { ...day, freeUnits: 2, level: 'available' },
+    ),
+  });
+  const root = (await mount({ 'data-endpoint': ENDPOINT })).shadowRoot!;
+  root.querySelector<HTMLButtonElement>('[data-date="2026-12-26"]')!.click();
+  const near = root.querySelectorAll<HTMLButtonElement>('.ak-near');
+  expect(
+    Array.from(near, (button) => button.getAttribute('aria-label')),
+  ).toEqual([
+    'Sa., 12. Dez.: Mehrere Fotoboxen verfügbar',
+    'Sa., 19. Dez.: Mehrere Fotoboxen verfügbar',
+    'Sa., 9. Jan.: Mehrere Fotoboxen verfügbar',
+  ]);
+  // The suggestion turns to its month and answers there.
+  near[2]!.click();
+  expect(shownMonth(root)).toBe('Januar 2027');
+  expect(root.activeElement?.getAttribute('data-date')).toBe('2027-01-09');
+  expect(root.querySelector('.ak-card-date')!.textContent).toBe(
+    'Samstag, 9. Januar 2027',
+  );
+  expect(root.querySelectorAll('.ak-near')).toHaveLength(0);
+});
+
+test('WIDGET-02: the legend only explains what the shown month contains', async () => {
+  const base = snapshot();
+  stubFetch({
+    ...base,
+    days: base.days.map((day) =>
+      day.date === '2027-01-09'
+        ? { ...day, freeUnits: 0, level: 'booked' }
+        : { ...day, freeUnits: 2, level: 'available' },
+    ),
+  });
+  const root = (await mount({ 'data-endpoint': ENDPOINT })).shadowRoot!;
+  const legend = () =>
+    Array.from(
+      root.querySelectorAll('.ak-legend-item'),
+      (item) => item.textContent,
+    );
+  expect(legend()).toEqual(['Mehrere Fotoboxen verfügbar']);
+  root.querySelector<HTMLButtonElement>('.ak-next')!.click();
+  expect(legend()).toEqual([
+    'Mehrere Fotoboxen verfügbar',
+    'Keine Fotobox verfügbar',
+  ]);
+});
+
+test('WIDGET-02: wide pages show up to three months, whole and side by side', async () => {
+  let width = 1100;
+  let resized = () => {};
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(
+    () => width,
+  );
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: () => void) {
+        resized = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  try {
+    const days = Array.from({ length: 126 }, (_, index) => ({
+      date: new Date(Date.UTC(2026, 11, 29 + index)).toISOString().slice(0, 10),
+      freeUnits: 2,
+      level: 'available' as const,
+    }));
+    stubFetch({ ...snapshot(), days });
+    const root = (await mount({ 'data-endpoint': ENDPOINT })).shadowRoot!;
+    const titles = () =>
+      Array.from(root.querySelectorAll('.ak-month-block'), (block) =>
+        block.getAttribute('aria-label'),
+      );
+    expect(titles()).toEqual(['Dezember 2026', 'Januar 2027', 'Februar 2027']);
+    // Three days left still make a whole month; the past cannot be chosen.
+    const december = root.querySelector('.ak-month-block')!;
+    expect(december.querySelectorAll('.ak-off')).toHaveLength(28);
+    expect(december.querySelectorAll('button.ak-day')).toHaveLength(3);
+    // The last page stays full and names the way for later dates.
+    expect(root.querySelector('.ak-later')).toBeNull();
+    root.querySelector<HTMLButtonElement>('.ak-next')!.click();
+    expect(titles()).toEqual(['März 2027', 'April 2027', 'Mai 2027']);
+    expect(root.querySelector('.ak-later')!.textContent).toContain('später');
+    width = 360;
+    resized();
+    expect(titles()).toEqual(['März 2027']);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+test('WIDGET-02: a phone skips a month that is almost over and jumps to any other', async () => {
+  const days = Array.from({ length: 200 }, (_, index) => ({
+    date: new Date(Date.UTC(2026, 11, 29 + index)).toISOString().slice(0, 10),
+    freeUnits: 2,
+    level: 'available' as const,
+  }));
+  stubFetch({ ...snapshot(), days });
+  const root = (await mount({ 'data-endpoint': ENDPOINT })).shadowRoot!;
+  expect(shownMonth(root)).toBe('Januar 2027');
+  const select = root.querySelector<HTMLSelectElement>('.ak-month-select')!;
+  select.focus();
+  select.value = '6';
+  select.dispatchEvent(new Event('change'));
+  expect(shownMonth(root)).toBe('Juni 2027');
+  expect(root.activeElement?.className).toBe('ak-month-select');
+  // December is still one step back; its end hands the focus on.
+  for (let step = 0; step < 6; step++) {
+    const previous = root.querySelector<HTMLButtonElement>('.ak-prev')!;
+    previous.focus();
+    previous.click();
+  }
+  expect(shownMonth(root)).toBe('Dezember 2026');
+  expect(root.activeElement?.className).toContain('ak-next');
+});
+
+test('WIDGET-02: a day explains itself on hover and goes quiet on Escape', async () => {
+  stubFetch();
+  const root = (await mount({ 'data-endpoint': ENDPOINT })).shadowRoot!;
+  const tip = root.querySelector<HTMLElement>('.ak-tip')!;
+  const day = root.querySelectorAll<HTMLButtonElement>('.ak-day')[1]!;
+  const over = (pointerType: string) => {
+    const event = new Event('pointerover', { bubbles: true });
+    Object.assign(event, { pointerType });
+    day.dispatchEvent(event);
+  };
+  expect(tip.hidden).toBe(true);
+  // A finger gets the answer below instead of a bubble under itself.
+  over('touch');
+  expect(tip.hidden).toBe(true);
+  over('mouse');
+  expect(tip.hidden).toBe(false);
+  expect(tip.textContent).toContain('2. Dez');
+  expect(tip.textContent).toContain('Nur noch eine Fotobox verfügbar');
+  day.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+  );
+  expect(tip.hidden).toBe(true);
+  over('mouse');
+  day.click();
+  expect(tip.hidden).toBe(true);
+});
+
+test('WIDGET-02: configuring hands the day to the form first', async () => {
+  const steps: Array<Record<string, unknown>> = [];
+  vi.stubGlobal('dataLayer', steps);
+  const configurator = document.createElement('section');
+  configurator.id = 'konfigurator';
+  configurator.scrollIntoView = vi.fn();
+  const form = document.createElement('div');
+  form.dataset.akInquiryForm = 'fictional-form';
+  const received: unknown[] = [];
+  form.addEventListener('ak-inquiry-date', (event) =>
+    received.push((event as CustomEvent).detail),
+  );
+  document.body.append(configurator, form);
+  stubFetch();
+  const root = (await mount({ 'data-endpoint': ENDPOINT })).shadowRoot!;
+  root.querySelector<HTMLButtonElement>('.ak-day')!.click();
+  root.querySelector<HTMLAnchorElement>('.ak-configure')!.click();
+  expect(configurator.scrollIntoView).toHaveBeenCalledTimes(1);
+  expect(received).toEqual([{ date: '2026-12-01' }]);
+  // The website can measure the steps; the day itself stays out of it.
+  expect(steps.map((step) => [step.event, step.verfuegbarkeit])).toEqual([
+    ['verfuegbarkeit_tag_gewaehlt', 'available'],
+    ['verfuegbarkeit_konfigurator', 'available'],
+  ]);
+  expect(JSON.stringify(steps)).not.toContain('2026-12');
+});
+
+test('WIDGET-02: the configurator button needs somewhere to go', async () => {
+  stubFetch();
+  const none = await mount({ 'data-endpoint': ENDPOINT });
+  expect(none.shadowRoot!.querySelector('.ak-configure')).toBeNull();
+  for (const [configuratorUrl, href] of [
+    ['https://website.example.invalid/#konfigurator', true],
+    ['javascript:alert(1)', false],
+    ['', false],
+  ] as const) {
+    const element = await mount({
+      'data-endpoint': ENDPOINT,
+      'data-settings': JSON.stringify({ configuratorUrl }),
+    });
+    expect(
+      element
+        .shadowRoot!.querySelector('.ak-configure')
+        ?.getAttribute('href') ?? '',
+    ).toBe(href ? configuratorUrl : '');
+  }
+});
+
+test('WIDGET-02: the calendar is light unless told otherwise', async () => {
+  stubFetch();
+  const theme = async (attributes: Record<string, string>) =>
+    (
+      await mount({ 'data-endpoint': ENDPOINT, ...attributes })
+    ).shadowRoot!.querySelector<HTMLElement>('.ak-widget')!.dataset.theme;
+  expect(await theme({})).toBe('light');
+  expect(await theme({ 'data-settings': '{"theme":"auto"}' })).toBe('auto');
+  expect(await theme({ 'data-settings': '{"theme":"neon"}' })).toBe('light');
+  expect(await theme({ theme: 'dark' })).toBe('dark');
+});
+
+test('WIDGET-02: the button text stays readable on any button colour', async () => {
+  stubFetch();
+  const ink = async (accent: string) =>
+    (
+      await mount({
+        'data-endpoint': ENDPOINT,
+        'data-settings': JSON.stringify({ style: { accent } }),
+      })
+    )
+      .shadowRoot!.querySelector<HTMLElement>('.ak-widget')!
+      .style.getPropertyValue('--ak-on-accent');
+  expect(await ink('#dc1200')).toBe('#ffffff');
+  expect(await ink('#ffe066')).toBe('#111318');
+  expect(await ink('')).toBe('');
 });
 
 // AVAIL-08: one embed code for every page that also has an inquiry form.
@@ -304,7 +543,9 @@ test('an unsafe inquiry address from the gateway shows no link', async () => {
   const element = await mount({ 'data-endpoint': ENDPOINT });
   const root = element.shadowRoot!;
   root.querySelector<HTMLButtonElement>('.ak-day')!.click();
-  expect(root.querySelector('.ak-result')!.textContent).toContain('Verfügbar');
+  expect(root.querySelector('.ak-result')!.textContent).toContain(
+    'Mehrere Fotoboxen',
+  );
   expect(root.querySelector('.ak-inquiry')).toBeNull();
 });
 
@@ -336,7 +577,7 @@ test('new data keeps the chosen day and the keyboard focus', async () => {
     };
     await vi.advanceTimersByTimeAsync(30_000);
     expect(root.querySelector('.ak-result')!.textContent).toContain(
-      'Ausgebucht',
+      'Keine Fotobox verfügbar',
     );
     expect(root.activeElement).toBe(day());
   } finally {
@@ -416,7 +657,7 @@ test('the data-settings attribute applies the level labels and colours', async (
   const legend = root.querySelector('.ak-legend')!;
   expect(legend.textContent).toContain('Frei');
   expect(legend.textContent).toContain('Voll');
-  expect(legend.textContent).not.toContain('Verfügbar');
+  expect(legend.textContent).not.toContain('Mehrere Fotoboxen');
   // The day's accessible name uses the configured label too.
   expect(root.querySelector('.ak-day')!.getAttribute('aria-label')).toContain(
     'Frei',
@@ -519,7 +760,7 @@ test('the data-settings attribute configures arrows, days and the legend', async
   });
   const month = above.shadowRoot!.querySelector('.ak-month')!;
   const order = Array.from(month.children).map((child) => child.className);
-  expect(order.indexOf('ak-legend')).toBeLessThan(order.indexOf('ak-grid'));
+  expect(order.indexOf('ak-legend')).toBeLessThan(order.indexOf('ak-months'));
 });
 
 test('the data-settings attribute applies the base style', async () => {
@@ -552,7 +793,9 @@ test('invalid data-settings fall back to the built-in defaults', async () => {
   });
   const root = element.shadowRoot!;
   // The built-in labels and the month view survive a malformed settings blob.
-  expect(root.querySelector('.ak-legend')!.textContent).toContain('Verfügbar');
+  expect(root.querySelector('.ak-legend')!.textContent).toContain(
+    'Mehrere Fotoboxen',
+  );
   expect(root.querySelector('.ak-month')).toBeTruthy();
   // An empty colour keeps the theme, so no colour property is set.
   expect(
@@ -720,15 +963,11 @@ test('refuses a late snapshot that rolls the version back and adopts a newer one
     document.body.append(element);
     await vi.advanceTimersByTimeAsync(0);
     const root = element.shadowRoot!;
-    expect(root.querySelector('.ak-month-title')!.textContent).toContain(
-      'Dezember 2026',
-    );
+    expect(shownMonth(root)).toBe('Dezember 2026');
     // A late answer with an older generation time is refused (C036.1).
     element.setAttribute('data-endpoint', `${ENDPOINT}?late=1`);
     await vi.advanceTimersByTimeAsync(0);
-    expect(root.querySelector('.ak-month-title')!.textContent).toContain(
-      'Dezember 2026',
-    );
+    expect(shownMonth(root)).toBe('Dezember 2026');
     expect(root.querySelectorAll('.ak-day')).toHaveLength(31);
     // An answer with a newer generation time is adopted.
     element.setAttribute('data-endpoint', `${ENDPOINT}?fresh=1`);
@@ -737,10 +976,8 @@ test('refuses a late snapshot that rolls the version back and adopts a newer one
       root
         .querySelector<HTMLButtonElement>('.ak-day')!
         .getAttribute('aria-label'),
-    ).toContain('Ausgebucht');
-    expect(root.querySelector('.ak-month-title')!.textContent).toContain(
-      'Dezember 2026',
-    );
+    ).toContain('Keine Fotobox verfügbar');
+    expect(shownMonth(root)).toBe('Dezember 2026');
   } finally {
     vi.useRealTimers();
   }

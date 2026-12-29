@@ -107,15 +107,16 @@ async function openPage(
 test('the month calendar is accessible in both themes and isolates its styles', async ({
   page,
 }) => {
-  const errors = await openPage(page, 'month');
+  const errors = await openPage(page, 'month', { theme: 'auto' });
   await expect(page.getByText('Dezember 2026')).toBeVisible();
-  await expect(page.locator('.ak-day')).toHaveCount(31);
+  // WIDGET-02: both months of the stub fit side by side.
+  await expect(page.locator('.ak-day')).toHaveCount(62);
   // The legend names all four display levels (WK-05).
   for (const label of [
-    'Verfügbar',
+    'Mehrere Fotoboxen verfügbar',
     'Nur noch eine Fotobox verfügbar',
     'Auf Anfrage',
-    'Ausgebucht',
+    'Keine Fotobox verfügbar',
   ])
     await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
   // WK-06: the personal-data sentinels in the stub are never rendered.
@@ -155,6 +156,7 @@ test('the month calendar is accessible in both themes and isolates its styles', 
 test('the month calendar navigates months and moves focus by keyboard', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await openPage(page, 'month');
   // Keyboard: arrow keys move the roving day focus.
   await page.locator('.ak-day').first().focus();
@@ -163,11 +165,51 @@ test('the month calendar navigates months and moves focus by keyboard', async ({
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.ak-day').nth(8)).toBeFocused();
   // Month navigation stays inside the horizon.
+  const month = page.getByLabel('Monat wählen');
   await page.locator('.ak-next').click();
-  await expect(page.getByText('Januar 2027')).toBeVisible();
+  await expect(month).toHaveValue('1');
   await expect(page.locator('.ak-day')).toHaveCount(31);
-  await page.locator('.ak-prev').click();
-  await expect(page.getByText('Dezember 2026')).toBeVisible();
+  await expect(page.locator('.ak-next')).toBeDisabled();
+  await month.selectOption({ label: 'Dezember 2026' });
+  await expect(page.locator('.ak-prev')).toBeDisabled();
+});
+
+test('WIDGET-02: a day explains itself on hover and leads on after a click', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  const errors = await openPage(page, 'month', {
+    configuratorUrl: 'https://fictional-site.example.invalid/#konfigurator',
+    style: { accent: '#dc1200' },
+  });
+  const day = page.locator('[data-date="2026-12-04"]');
+  const tip = page.locator('.ak-tip');
+  await day.hover();
+  await expect(tip).toContainText('Keine Fotobox verfügbar');
+  // The bubble stays inside the calendar.
+  const [bubble, widget] = await Promise.all([
+    tip.boundingBox(),
+    page.locator('.ak-widget').boundingBox(),
+  ]);
+  expect(bubble!.x).toBeGreaterThanOrEqual(widget!.x);
+  expect(bubble!.x + bubble!.width).toBeLessThanOrEqual(
+    widget!.x + widget!.width,
+  );
+  await day.click();
+  await expect(tip).toBeHidden();
+  const ask = page.getByRole('link', { name: 'Sonderlösung anfragen' });
+  await expect(ask).toBeInViewport({ ratio: 1 });
+  await expect(ask).toHaveCSS('background-color', 'rgb(220, 18, 0)');
+  await expect(ask).toHaveAttribute('href', /eventDate=2026-12-04/);
+  await expect(
+    page.getByRole('link', { name: 'Fotobox konfigurieren' }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: 'tests/test-results/availability-widget-chosen.png',
+    fullPage: true,
+    animations: 'disabled',
+  });
+  expect(errors).toEqual([]);
 });
 
 test('the compact mode answers a chosen date and flags unknown days', async ({
@@ -176,10 +218,10 @@ test('the compact mode answers a chosen date and flags unknown days', async ({
   const errors = await openPage(page, 'compact');
   const input = page.locator('input[type="date"]');
   await expect(input).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('Wähle ein Datum');
+  await expect(page.getByRole('status')).toContainText('Wunschtermin');
   // December 4, 2026 cycles to "booked".
   await input.fill('2026-12-04');
-  await expect(page.getByRole('status')).toContainText('Ausgebucht');
+  await expect(page.getByRole('status')).toContainText('Keine Fotobox');
   // A day outside the snapshot says so instead of guessing.
   await input.fill('2027-06-01');
   await expect(page.getByRole('status')).toContainText('keine Angabe');
@@ -228,7 +270,9 @@ test('the data-settings attribute configures labels, colours and presentation', 
   // The custom labels replace the built-in ones in the legend (WK-05).
   await expect(page.getByText('Frei', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Voll', { exact: true }).first()).toBeVisible();
-  await expect(page.getByText('Verfügbar', { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByText('Mehrere Fotoboxen verfügbar', { exact: true }),
+  ).toHaveCount(0);
   // The day's accessible name uses the configured label too.
   await expect(page.locator('.ak-day').first()).toHaveAttribute(
     'aria-label',
@@ -244,18 +288,18 @@ test('the data-settings attribute configures labels, colours and presentation', 
     .evaluate((element) =>
       Array.from(element.children).map((child) => child.className),
     );
-  expect(order.indexOf('ak-legend')).toBeLessThan(order.indexOf('ak-grid'));
+  expect(order.indexOf('ak-legend')).toBeLessThan(order.indexOf('ak-months'));
   // The configured colours land as custom properties and as real paint.
   const swatch = page.locator('.ak-legend-item').nth(3).locator('.ak-swatch');
   await expect(swatch).toHaveCSS('background-color', 'rgb(179, 38, 30)');
   // December 4, 2026 cycles to "booked"; its background is the configured
   // colour mixed into the configured background, not the theme surface. The
   // probe uses the same color-mix derivation, so Chrome serialises both
-  // identically - an exact match pins colour, base and the 13% mix.
+  // identically - an exact match pins colour, base and the 22% mix.
   const day = page.locator('.ak-day').nth(3);
   const rendered = await day.evaluate((element) => {
     const probe = document.createElement('span');
-    probe.style.backgroundColor = 'color-mix(in srgb, #b3261e 13%, #ffffff)';
+    probe.style.backgroundColor = 'color-mix(in srgb, #b3261e 22%, #ffffff)';
     document.body.append(probe);
     const value = getComputedStyle(probe).backgroundColor;
     probe.remove();
@@ -286,6 +330,7 @@ test('every day design stays readable and accessible', async ({ page }) => {
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await openPage(page, null, {
+        theme: 'auto',
         design,
         arrows: { shape: 'arrow', frame },
       });
@@ -324,7 +369,7 @@ test('the data-settings attribute chooses the compact mode and survives junk', a
   await openPage(page, null, '{not json');
   await expect(page.locator('.ak-month')).toBeVisible();
   await expect(
-    page.getByText('Verfügbar', { exact: true }).first(),
+    page.getByText('Mehrere Fotoboxen verfügbar', { exact: true }).first(),
   ).toBeVisible();
 });
 
@@ -367,7 +412,7 @@ test('marks the stand as possibly stale when refreshes stop arriving', async ({
         })
       : route.fulfill({ status: 503, body: '' }),
   );
-  await expect(page.locator('.ak-day')).toHaveCount(31);
+  await expect(page.locator('.ak-day')).toHaveCount(62);
   await expect(page.locator('.ak-stale')).toHaveCount(0);
   online = false;
   // Two 30 s pulls fail; the second one passes the 60 second window.
@@ -377,7 +422,7 @@ test('marks the stand as possibly stale when refreshes stop arriving', async ({
     'möglicherweise veraltet',
   );
   // The last stand stays on screen and the inquiry is the alternative.
-  await expect(page.locator('.ak-day')).toHaveCount(31);
+  await expect(page.locator('.ak-day')).toHaveCount(62);
   await expect(page.locator('.ak-inquiry')).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -420,11 +465,15 @@ test('refuses a late snapshot that rolls the version back', async ({
       .querySelector('ak-availability-calendar')!
       .setAttribute('data-endpoint', url);
   }, `${endpoint}?fast=1`);
-  await expect(page.locator('.ak-month-title')).toContainText('Dezember 2026');
-  await expect(page.locator('.ak-day')).toHaveCount(31);
+  await expect(page.locator('.ak-month-title').first()).toContainText(
+    'Dezember 2026',
+  );
+  await expect(page.locator('.ak-day')).toHaveCount(62);
   // The delayed, older answer arrives last and must not roll the stand back.
   await page.waitForTimeout(1000);
-  await expect(page.locator('.ak-month-title')).toContainText('Dezember 2026');
+  await expect(page.locator('.ak-month-title').first()).toContainText(
+    'Dezember 2026',
+  );
   await expect(page.getByText('November 2026')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

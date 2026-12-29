@@ -24,6 +24,12 @@ const MODES: Array<[WidgetSettings['mode'], string]> = [
   ['month', 'Monatsansicht'],
   ['compact', 'Kompakte Datumsprüfung'],
 ];
+// WIDGET-02: most websites have no dark mode, so light comes first.
+const THEMES: Array<[WidgetSettings['theme'], string]> = [
+  ['light', 'Immer hell'],
+  ['dark', 'Immer dunkel'],
+  ['auto', 'Wie das Gerät des Besuchers'],
+];
 // DESIGN-104: three clearly different looks instead of three cell heights.
 const DESIGNS: Array<[WidgetSettings['design'], string]> = [
   ['tiles', 'Kacheln mit Rahmen'],
@@ -84,12 +90,14 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
         setDomainsText(value.allowedDomains.join(', '));
         setDraft({
           mode: value.mode,
+          theme: value.theme,
           design: value.design,
           arrows: value.arrows,
           levels: value.levels,
           legend: value.legend,
           style: value.style,
           inquiryUrl: value.inquiryUrl,
+          configuratorUrl: value.configuratorUrl,
           allowedDomains: value.allowedDomains,
         });
         setLoading(false);
@@ -140,6 +148,11 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
     draft?.inquiryUrl && !/^https:\/\/[^\s<>"']+$/.test(draft.inquiryUrl),
   );
 
+  const badConfiguratorUrl = Boolean(
+    draft?.configuratorUrl &&
+    !/^(#[A-Za-z][\w-]*|https:\/\/[^\s<>"']+)$/.test(draft.configuratorUrl),
+  );
+
   // C033.1: the Code area (FORM-05a pattern). Unconfigured deployment
   // addresses stay visible example.invalid placeholders until the operator
   // sets them; the key comes from the revocable widget identifier.
@@ -158,7 +171,8 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft || emptyLabels.length > 0 || badInquiryUrl) return;
+    if (!draft || emptyLabels.length > 0 || badInquiryUrl || badConfiguratorUrl)
+      return;
     setBusy(true);
     setMessage('');
     setError(false);
@@ -277,6 +291,12 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
                   options={MODES}
                   onChange={(mode) => update({ mode })}
                 />
+                <Select
+                  label="Farbmodus"
+                  value={draft.theme}
+                  options={THEMES}
+                  onChange={(theme) => update({ theme })}
+                />
                 {/* The date check has neither days nor arrows. */}
                 {draft.mode === 'month' && (
                   <>
@@ -373,6 +393,11 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
                   value={draft.style.border}
                   onChange={(border) => updateStyle({ border })}
                 />
+                <ColorField
+                  label="Knöpfe"
+                  value={draft.style.accent}
+                  onChange={(accent) => updateStyle({ accent })}
+                />
                 <TextField
                   label="Schriftart"
                   value={draft.style.fontFamily}
@@ -416,6 +441,21 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
               {badInquiryUrl && (
                 <p className="field-hint widget-error" role="alert">
                   Die Adresse muss mit https:// beginnen.
+                </p>
+              )}
+              <TextField
+                label="Fotobox-Konfigurator (optional)"
+                value={draft.configuratorUrl}
+                maxLength={500}
+                hint="Ziel des Knopfs „Fotobox konfigurieren“: ein Anker wie #konfigurator auf derselben Seite oder eine https-Adresse. Mit https://deine-website.de/#konfigurator springt er auf Seiten mit Konfigurator direkt dorthin und führt sonst zur angegebenen Seite. Leer zeigt keinen Knopf."
+                onChange={(configuratorUrl) =>
+                  update({ configuratorUrl: configuratorUrl.trim() })
+                }
+              />
+              {badConfiguratorUrl && (
+                <p className="field-hint widget-error" role="alert">
+                  Bitte einen Anker wie #konfigurator oder eine Adresse mit
+                  https:// angeben.
                 </p>
               )}
               <TextField
@@ -466,7 +506,9 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
               <button
                 className="primary-action"
                 type="submit"
-                disabled={emptyLabels.length > 0 || badInquiryUrl}
+                disabled={
+                  emptyLabels.length > 0 || badInquiryUrl || badConfiguratorUrl
+                }
               >
                 Speichern
               </button>

@@ -9,6 +9,9 @@ import { LEVEL_LABELS, LEVELS, type AvailabilityLevel } from './snapshot.js';
 export type WidgetSettings = {
   /** Presentation variant (WK-13): month calendar or compact date check. */
   mode: 'month' | 'compact';
+  /** WIDGET-02: most websites have no dark mode, so light is the default;
+   *  `auto` follows the visitor's device. */
+  theme: 'light' | 'dark' | 'auto';
   /** How the days show their level: framed tiles, full areas or a dot. */
   design: 'tiles' | 'solid' | 'dots';
   /** DESIGN-104: both arrows always show; only their look is a choice. */
@@ -26,6 +29,8 @@ export type WidgetSettings = {
     ink: string;
     surface: string;
     border: string;
+    /** Buttons that lead to the inquiry; empty = the built-in blue. */
+    accent: string;
     fontFamily: string;
     fontSize: number;
     radius: number;
@@ -34,11 +39,15 @@ export type WidgetSettings = {
   /** AVAIL-06: where the inquiry form lives when the calendar's own page has
    *  none; empty shows no link there. */
   inquiryUrl: string;
+  /** WIDGET-02: where the photo box can be configured: an anchor on the page
+   *  (#konfigurator) or an https address; empty shows no such button. */
+  configuratorUrl: string;
 };
 
 /** The built-in look: the month calendar with the default labels (WK-05). */
 export const DEFAULT_WIDGET_SETTINGS: WidgetSettings = {
   mode: 'month',
+  theme: 'light',
   design: 'tiles',
   arrows: { shape: 'chevron', frame: 'none' },
   levels: {
@@ -53,12 +62,14 @@ export const DEFAULT_WIDGET_SETTINGS: WidgetSettings = {
     ink: '',
     surface: '',
     border: '',
+    accent: '',
     fontFamily: '',
     fontSize: 15,
     radius: 10,
     padding: 14,
   },
   inquiryUrl: '',
+  configuratorUrl: '#konfigurator',
 };
 
 const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
@@ -123,6 +134,7 @@ export function parseWidgetSettings(value: unknown): WidgetSettings {
   };
   return {
     mode: pick(source.mode, ['month', 'compact'] as const, 'month'),
+    theme: pick(source.theme, ['light', 'dark', 'auto'] as const, 'light'),
     design: pick(source.design, ['tiles', 'solid', 'dots'] as const, 'tiles'),
     arrows: {
       shape: pick(
@@ -147,6 +159,7 @@ export function parseWidgetSettings(value: unknown): WidgetSettings {
       ink: color(style.ink),
       surface: color(style.surface),
       border: color(style.border),
+      accent: color(style.accent),
       fontFamily: font(style.fontFamily),
       fontSize: pixels(style.fontSize, 12, 24, 15),
       radius: pixels(style.radius, 0, 40, 10),
@@ -157,7 +170,27 @@ export function parseWidgetSettings(value: unknown): WidgetSettings {
       /^https:\/\/[^\s<>"']+$/.test(source.inquiryUrl)
         ? source.inquiryUrl
         : '',
+    configuratorUrl:
+      typeof source.configuratorUrl !== 'string'
+        ? DEFAULT_WIDGET_SETTINGS.configuratorUrl
+        : /^(#[A-Za-z][\w-]*|https:\/\/[^\s<>"']+)$/.test(
+              source.configuratorUrl,
+            )
+          ? source.configuratorUrl
+          : '',
   };
+}
+
+/** Black or white, whichever reads better on the configured button colour. */
+export function readableOn(hex: string): '#ffffff' | '#111318' {
+  const [r, g, b] = [1, 3, 5].map((at) => {
+    const part = parseInt(hex.slice(at, at + 2), 16) / 255;
+    return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 1.05 / (light + 0.05) >= (light + 0.05) / 0.0565
+    ? '#ffffff'
+    : '#111318';
 }
 
 /** The custom properties a settings blob contributes to the widget. */
@@ -174,6 +207,10 @@ export function styleProperties(
   if (settings.style.ink) vars['--ak-ink'] = settings.style.ink;
   if (settings.style.surface) vars['--ak-surface'] = settings.style.surface;
   if (settings.style.border) vars['--ak-border'] = settings.style.border;
+  if (settings.style.accent) {
+    vars['--ak-accent'] = settings.style.accent;
+    vars['--ak-on-accent'] = readableOn(settings.style.accent);
+  }
   if (settings.style.fontFamily)
     vars['--ak-font-family'] = settings.style.fontFamily;
   for (const level of LEVELS) {
