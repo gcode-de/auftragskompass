@@ -14,6 +14,7 @@ import {
   photoStyle,
   registerPhotoGateway,
 } from './photo-gateway.js';
+import { perLink } from './portal-limits.js';
 import type { StorageAdapter } from './storage.js';
 import {
   signGatewayMessage,
@@ -150,6 +151,9 @@ const filePayload = compile({
   },
 });
 
+/** "das Angebot", "die Rechnung": the same in nominative and accusative. */
+const article = (kind: PortalDocumentKind) =>
+  kind === 'offer' ? 'das' : 'die';
 const kindLabels: Record<PortalDocumentKind, string> = {
   offer: 'Angebot',
   order_confirmation: 'Auftragsbestätigung',
@@ -168,7 +172,8 @@ function escapeHtml(value: string): string {
   );
 }
 
-// One stylesheet, allowed by its hash: the page runs no script at all.
+// One stylesheet, allowed by its hash. Element rules stay inside `main`: the
+// photo viewer is built from section and button elements outside of it.
 const style = `
 :root{color-scheme:light dark;--ink:light-dark(#282828,#d5d7e0);--muted:light-dark(#5f5f5f,#9a9db0);--canvas:light-dark(#f6f6f4,#0e0f12);--surface:light-dark(#fff,#1b1d21);--border:light-dark(#e2e2e2,#363944);--accent:light-dark(#1d5191,#6ea8ec);--accent-ink:light-dark(#fff,#0e0f12);font-family:system-ui,-apple-system,'Segoe UI',sans-serif;line-height:1.5;color:var(--ink);background:var(--canvas)}
 *{box-sizing:border-box}body{margin:0}
@@ -176,24 +181,25 @@ main{max-width:36rem;margin:0 auto;padding:2rem 1rem 3rem}
 header p{margin:0;color:var(--muted);font-size:.9rem}
 h1{font-size:1.6rem;line-height:1.25;margin:.25rem 0 1.5rem;text-wrap:balance}
 h2{font-size:1rem;margin:0 0 .75rem}
-section{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:1rem 1.1rem;margin-bottom:1rem}
+main section{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:1rem 1.1rem;margin-bottom:1rem}
 dl{display:grid;grid-template-columns:auto 1fr;gap:.35rem 1rem;margin:0}dt{color:var(--muted)}dd{margin:0}
-ul{list-style:none;margin:0;padding:0}li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem;padding:.75rem 0;border-top:1px solid var(--border)}li:first-child{border-top:0;padding-top:0}li:last-child{padding-bottom:0}
+main ul{list-style:none;margin:0;padding:0}main li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem;padding:.75rem 0;border-top:1px solid var(--border)}main li:first-child{border-top:0;padding-top:0}main li:last-child{padding-bottom:0}
 .meta{display:block;color:var(--muted);font-size:.9rem;font-variant-numeric:tabular-nums}
 a.download{display:inline-flex;align-items:center;min-height:44px;padding:0 1rem;border-radius:8px;background:var(--accent);color:var(--accent-ink);font-weight:600;text-decoration:none}
 a.download:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.contact{display:flex;flex-wrap:wrap;gap:0 1.5rem}.contact a{display:inline-flex;align-items:center;min-height:44px}
 .empty,footer{color:var(--muted);font-size:.9rem}footer{margin-top:1.5rem;text-wrap:pretty}
-section>p{margin:0 0 .75rem;text-wrap:pretty}
+main section>p{margin:0 0 .75rem;text-wrap:pretty}
 form{display:grid;gap:.75rem}label{display:grid;gap:.3rem;font-weight:600}
 label.check{display:flex;align-items:flex-start;gap:.6rem;font-weight:400}label.check input{width:1.25rem;height:1.25rem;margin:.15rem 0 0;flex:none;accent-color:var(--accent)}
-section a{color:var(--accent)}
-textarea,input[type=file],input[type=text]{font:inherit;color:inherit;width:100%;border:1px solid var(--border);border-radius:8px;background:var(--canvas);padding:.6rem}
+main section a:not(.download){color:var(--accent)}
+main textarea,main input[type=file],input[type=text]{font:inherit;color:inherit;width:100%;border:1px solid var(--border);border-radius:8px;background:var(--canvas);padding:.6rem}
 textarea{min-height:6rem;resize:vertical}
-button{justify-self:start;font:inherit;font-weight:600;min-height:44px;padding:0 1.1rem;border:0;border-radius:8px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
-button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+main button{justify-self:start;font:inherit;font-weight:600;min-height:44px;padding:0 1.1rem;border:0;border-radius:8px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
+main button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .hint{margin:0;color:var(--muted);font-size:.875rem;font-weight:400}
 .notice{border-radius:12px;padding:.8rem 1rem;margin-bottom:1rem;border:1px solid var(--border);background:var(--surface)}.notice.error{border-color:light-dark(#b3261e,#f2b8b5)}
-li.upload{display:block}
+main li.upload{display:block}
 .brand{display:block;max-width:12rem;max-height:3.5rem;width:auto;height:auto;margin-bottom:.75rem;padding:.4rem .6rem;border-radius:8px;background:#fff}
 ${photoStyle}`;
 const styleHash =
@@ -211,7 +217,7 @@ function page(title: string, body: string, head = ''): string {
 function unavailablePage(): string {
   return page(
     'Link nicht verfügbar',
-    `<h1>Dieser Link ist nicht (mehr) gültig</h1><p class="empty">Bitte wenden Sie sich an Ihren Ansprechpartner, wenn Sie einen neuen Link benötigen.</p>`,
+    `<h1>Dieser Link ist nicht (mehr) gültig</h1><p class="empty">Vielleicht wurde er durch einen neuen ersetzt oder ist abgelaufen. Antworten Sie einfach auf unsere letzte E-Mail, dann erhalten Sie einen neuen Link.</p>`,
   );
 }
 
@@ -315,7 +321,7 @@ function bookingSection(
       : pending;
   if (done)
     return `<section id="buchung" aria-labelledby="booking-heading"><h2 id="booking-heading">Buchung bestätigt</h2>
-<p>${escapeHtml(done.name)} hat die ${document} am ${new Intl.DateTimeFormat(
+<p>${escapeHtml(done.name)} hat ${article(booking.kind)} ${document} am ${new Intl.DateTimeFormat(
       'de-DE',
       {
         dateStyle: 'long',
@@ -351,6 +357,23 @@ ${booking.introText ? `<p>${escapeHtml(booking.introText)}</p>` : ''}
 ${booking.withdrawalUrl ? `<p class="hint">${link(booking.withdrawalUrl, 'Widerrufsbelehrung lesen')}</p>` : ''}
 <label>Ihr vollständiger Name<input type="text" name="name" required minlength="3" maxlength="120" autocomplete="name"></label>
 <button type="submit">Verbindlich buchen</button></form></section>`;
+}
+
+// PORTAL-07: every portal page names a way to reach the business.
+function contactSection(content: PortalContent): string {
+  const email = content.contact?.email ?? '',
+    phone = content.contact?.phone ?? '';
+  if (!email && !phone) return '';
+  const ways = [
+    phone
+      ? `<a href="tel:${escapeHtml(phone.replace(/[^+0-9]/g, ''))}">${escapeHtml(phone)}</a>`
+      : '',
+    email
+      ? `<a href="mailto:${escapeHtml(encodeURIComponent(email).replace('%40', '@'))}">${escapeHtml(email)}</a>`
+      : '',
+  ].filter(Boolean);
+  return `<section aria-labelledby="contact-heading"><h2 id="contact-heading">Fragen?</h2>
+<p>So erreichen Sie ${content.business ? escapeHtml(content.business) : 'uns'}:</p><p class="contact">${ways.join('')}</p></section>`;
 }
 
 const brand = (token: string, content: PortalContent) =>
@@ -435,6 +458,7 @@ ${photoSection(
         : '<p class="empty">Noch keine Dokumente freigegeben.</p>'
     }</section>
 ${uploadSections(token, content, extras.pending ?? [])}
+${contactSection(content)}
 <footer>Dieser Link ist persönlich und gültig bis ${new Intl.DateTimeFormat('de-DE', { dateStyle: 'long', timeZone: event.timeZone }).format(expiresAt)}.</footer>`,
     photoHead(content),
   );
@@ -702,7 +726,7 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
   }>(
     '/kundenportal/:token',
     {
-      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      config: { rateLimit: perLink(300) },
       schema: {
         params: tokenParams,
         querystring: {
@@ -771,7 +795,7 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
   app.get<{ Params: { token: string } }>(
     '/galerie/:token',
     {
-      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      config: { rateLimit: perLink(300) },
       schema: { params: tokenParams },
     },
     async (request, reply) => {
@@ -792,7 +816,7 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
   app.get<{ Params: { token: string; fileId: string } }>(
     '/kundenportal/:token/files/:fileId',
     {
-      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      config: { rateLimit: perLink(300) },
       schema: {
         params: {
           type: 'object',

@@ -29,6 +29,7 @@ import {
   portalTokenHash,
   sealPortalData,
 } from './portal-crypto.js';
+import { perLink } from './portal-limits.js';
 import {
   portalEventLimit,
   portalFileLimit,
@@ -273,7 +274,7 @@ export function registerPortalUploadGateway(
     scope.post<{ Params: { token: string } }>(
       '/kundenportal/:token/uploads',
       {
-        config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+        config: { rateLimit: perLink(30) },
         schema: {
           params: {
             type: 'object',
@@ -315,7 +316,7 @@ export function registerPortalUploadGateway(
     scope.post<{ Params: { token: string } }>(
       '/kundenportal/:token/fotos/verlaengern',
       {
-        config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+        config: { rateLimit: perLink(10) },
         schema: {
           params: {
             type: 'object',
@@ -351,7 +352,7 @@ export function registerPortalUploadGateway(
     scope.post<{ Params: { token: string } }>(
       '/kundenportal/:token/galerie/erneuern',
       {
-        config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+        config: { rateLimit: perLink(10) },
         schema: {
           params: {
             type: 'object',
@@ -394,7 +395,7 @@ export function registerPortalUploadGateway(
     scope.post<{ Params: { token: string } }>(
       '/kundenportal/:token/booking',
       {
-        config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+        config: { rateLimit: perLink(10) },
         schema: {
           params: {
             type: 'object',

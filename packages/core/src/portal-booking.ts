@@ -13,6 +13,7 @@ import { sql } from 'drizzle-orm';
 import { database, type Connection } from './database.js';
 import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
+import { addPortalNotice } from './portal-notices.js';
 import { bookEvent, EventError } from './events.js';
 import { ResourcePlanError } from './event-reservations.js';
 import { openPortalData } from './portal-crypto.js';
@@ -29,6 +30,11 @@ export type PortalBookingTexts = {
   termsUrl: string;
   consentText: string;
   withdrawalUrl: string;
+};
+/** PORTAL-07: contact details; they never enter the confirmed texts. */
+export type PortalContactSettings = {
+  contactEmail: string;
+  contactPhone: string;
 };
 /** Drafts only - to be checked by a lawyer (user decision 10.12.2026). */
 export const portalBookingDrafts: PortalBookingTexts = {
@@ -110,26 +116,37 @@ export class PortalBookingError extends Error {}
 export async function portalBookingSettings(
   connection: Connection,
   tenantId: string,
-): Promise<PortalBookingTexts & { version: number }> {
+): Promise<PortalBookingTexts & PortalContactSettings & { version: number }> {
   const [row] = await query<{
     intro_text: string;
     terms_label: string;
     terms_url: string;
     consent_text: string;
     withdrawal_url: string;
+    contact_email: string;
+    contact_phone: string;
     version: number;
   }>(
     connection,
-    sql`SELECT intro_text, terms_label, terms_url, consent_text, withdrawal_url, version
+    sql`SELECT intro_text, terms_label, terms_url, consent_text, withdrawal_url,
+               contact_email, contact_phone, version
           FROM portal_settings WHERE tenant_id = ${tenantId}`,
   );
-  if (!row) return { ...portalBookingDrafts, version: 0 };
+  if (!row)
+    return {
+      ...portalBookingDrafts,
+      contactEmail: '',
+      contactPhone: '',
+      version: 0,
+    };
   return {
     introText: row.intro_text,
     termsLabel: row.terms_label,
     termsUrl: row.terms_url,
     consentText: row.consent_text,
     withdrawalUrl: row.withdrawal_url,
+    contactEmail: row.contact_email,
+    contactPhone: row.contact_phone,
     version: row.version,
   };
 }
@@ -196,18 +213,19 @@ export async function portalBookingContent(
     };
   const request = await requestOf(connection, tenantId, eventId);
   if (!request) return null;
-  const { version: _version, ...texts } = await portalBookingSettings(
-    connection,
-    tenantId,
-  );
-  void _version;
+  const { introText, termsLabel, termsUrl, consentText, withdrawalUrl } =
+    await portalBookingSettings(connection, tenantId);
   return {
     state: 'open',
     documentId: request.document_id,
     kind: request.kind,
     number: request.number,
     pdfHash: request.pdf_hash,
-    ...texts,
+    introText,
+    termsLabel,
+    termsUrl,
+    consentText,
+    withdrawalUrl,
   };
 }
 
@@ -434,6 +452,15 @@ export async function receivePortalConfirmation(
       sql`DELETE FROM portal_booking_requests WHERE tenant_id = ${tenantId} AND event_id = ${eventId}`,
     );
     await appendAudit(tx, tenantId, 'portal.booking_confirmed', actorId, id);
+    await (state === 'needs_review'
+      ? addPortalNotice(tx, tenantId, eventId, 'booking_review', problem ?? '')
+      : addPortalNotice(
+          tx,
+          tenantId,
+          eventId,
+          'booking_confirmed',
+          `${kindLabels[input.kind]} ${input.number}, ${proof.signerName}`,
+        ));
     // The proof by mail to the event's main contact, through the mail
     // outbox like every other mail; no account or address means no mail.
     const mail = confirmationMail(proof, proofHash),
@@ -499,11 +526,12 @@ export function confirmationMail(
     timeStyle: 'short',
     timeZone: 'Europe/Berlin',
   }).format(new Date(proof.confirmedAt));
-  const document = `${kindLabels[proof.document.kind]} ${proof.document.number}`;
+  const document = `${kindLabels[proof.document.kind]} ${proof.document.number}`,
+    article = proof.document.kind === 'offer' ? 'das' : 'die';
   const lines = [
     `Guten Tag ${proof.signerName},`,
     '',
-    `vielen Dank für Ihre Buchung. Sie haben am ${at} Uhr die ${document} verbindlich bestätigt.`,
+    `vielen Dank für Ihre Buchung. Sie haben am ${at} Uhr ${article} ${document} verbindlich bestätigt.`,
     '',
     'Ihre Erklärungen:',
     `- ${proof.terms.label}${proof.terms.url ? ` (${proof.terms.url})` : ''}`,
@@ -544,6 +572,16 @@ const settingsSchema = {
       type: 'string',
       maxLength: 520,
       pattern: '^(|https://\\S+)$',
+    },
+    contactEmail: {
+      type: 'string',
+      maxLength: 254,
+      pattern: '^(|[^\\s@]+@[^\\s@]+\\.[^\\s@]+)$',
+    },
+    contactPhone: {
+      type: 'string',
+      maxLength: 40,
+      pattern: '^(|[+0-9][0-9 ()/-]*)$',
     },
   },
 };
@@ -623,7 +661,12 @@ export function registerPortalBookingRoutes(
   );
   const settingsResponse = {
     ...settingsSchema,
-    required: [...settingsSchema.required, 'version'],
+    required: [
+      ...settingsSchema.required,
+      'contactEmail',
+      'contactPhone',
+      'version',
+    ],
     properties: {
       ...settingsSchema.properties,
       version: { type: 'integer', minimum: 0 },
@@ -634,7 +677,10 @@ export function registerPortalBookingRoutes(
     { schema: { response: { 200: settingsResponse } } },
     async () => portalBookingSettings(pool, tenantId),
   );
-  app.put<{ Body: PortalBookingTexts & { version: number } }>(
+  app.put<{
+    Body: PortalBookingTexts &
+      Partial<PortalContactSettings> & { version: number };
+  }>(
     '/api/v1/settings/portal',
     {
       schema: {
@@ -663,13 +709,18 @@ export function registerPortalBookingRoutes(
           await query(
             tx,
             sql`INSERT INTO portal_settings
-                  (tenant_id, intro_text, terms_label, terms_url, consent_text, withdrawal_url, version, updated_at)
+                  (tenant_id, intro_text, terms_label, terms_url, consent_text, withdrawal_url,
+                   contact_email, contact_phone, version, updated_at)
                 VALUES (${tenantId}, ${body.introText.trim()}, ${body.termsLabel.trim()},
-                        ${body.termsUrl}, ${body.consentText.trim()}, ${body.withdrawalUrl}, 1, ${now()})
+                        ${body.termsUrl}, ${body.consentText.trim()}, ${body.withdrawalUrl},
+                        ${body.contactEmail ?? current.contactEmail},
+                        ${(body.contactPhone ?? current.contactPhone).trim()}, 1, ${now()})
                 ON CONFLICT (tenant_id) DO UPDATE
                   SET intro_text = EXCLUDED.intro_text, terms_label = EXCLUDED.terms_label,
                       terms_url = EXCLUDED.terms_url, consent_text = EXCLUDED.consent_text,
                       withdrawal_url = EXCLUDED.withdrawal_url,
+                      contact_email = EXCLUDED.contact_email,
+                      contact_phone = EXCLUDED.contact_phone,
                       version = portal_settings.version + 1, updated_at = EXCLUDED.updated_at`,
           );
           await appendAudit(

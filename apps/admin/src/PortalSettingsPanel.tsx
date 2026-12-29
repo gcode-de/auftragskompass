@@ -9,6 +9,9 @@ type Texts = {
   termsUrl: string;
   consentText: string;
   withdrawalUrl: string;
+  // PORTAL-07: how customers reach the business from their page.
+  contactEmail: string;
+  contactPhone: string;
 };
 type Settings = Texts & { version: number };
 const textsOf = ({ version: _version, ...texts }: Settings): Texts => {
@@ -59,6 +62,18 @@ export function PortalSettingsPanel({ csrfToken }: { csrfToken: string }) {
       setAlert(true);
       setMessage(
         'Links bitte vollständig mit https:// angeben oder leer lassen.',
+      );
+      return;
+    }
+    if (!/^(|[^\s@]+@[^\s@]+\.[^\s@]+)$/.test(draft.contactEmail)) {
+      setAlert(true);
+      setMessage('Bitte eine gültige E-Mail-Adresse angeben.');
+      return;
+    }
+    if (!/^(|[+0-9][0-9 ()/-]*)$/.test(draft.contactPhone)) {
+      setAlert(true);
+      setMessage(
+        'Die Telefonnummer darf nur Ziffern, +, Klammern, / und - enthalten.',
       );
       return;
     }
@@ -125,17 +140,28 @@ export function PortalSettingsPanel({ csrfToken }: { csrfToken: string }) {
         />
       </div>
     );
+  const contact = (
+    key: 'contactEmail' | 'contactPhone',
+    label: string,
+    type: 'email' | 'tel',
+    placeholder: string,
+  ) =>
+    draft && (
+      <div>
+        <label htmlFor={id + key}>{label}</label>
+        <input
+          id={id + key}
+          type={type}
+          maxLength={key === 'contactEmail' ? 254 : 40}
+          placeholder={placeholder}
+          value={draft[key]}
+          onChange={(event) => change({ [key]: event.target.value })}
+        />
+      </div>
+    );
   return (
     <section aria-labelledby={id + 'heading'}>
-      <h2 id={id + 'heading'}>Online-Buchung im Kundenportal</h2>
-      <p>
-        Diese Texte sieht der Kunde, wenn er ein angebotenes Dokument im
-        Kundenportal verbindlich bestätigt. Der Nachweis hält genau die Fassung
-        fest, die der Kunde gesehen hat.
-      </p>
-      <p className="portal-settings-draft" role="note">
-        Entwurf – bitte rechtlich prüfen lassen, bevor Kunden damit buchen.
-      </p>
+      <h2 id={id + 'heading'}>Kundenportal</h2>
       {draft && (
         <form
           className="salutation-settings"
@@ -146,6 +172,23 @@ export function PortalSettingsPanel({ csrfToken }: { csrfToken: string }) {
         >
           <fieldset disabled={busy}>
             <legend className="sr-only">Online-Buchung im Kundenportal</legend>
+            <h3>Kontakt für Rückfragen</h3>
+            <p>
+              Steht unten auf jeder Portalseite. Ohne E-Mail-Adresse gilt die
+              deines Mail-Kontos.
+            </p>
+            {contact('contactPhone', 'Telefon', 'tel', '')}
+            {contact('contactEmail', 'E-Mail', 'email', 'Wie Mail-Konto')}
+            <h3>Online-Buchung</h3>
+            <p>
+              Diese Texte sieht der Kunde, wenn er ein angebotenes Dokument im
+              Kundenportal verbindlich bestätigt. Der Nachweis hält genau die
+              Fassung fest, die der Kunde gesehen hat.
+            </p>
+            <p className="portal-settings-draft" role="note">
+              Entwurf – bitte rechtlich prüfen lassen, bevor Kunden damit
+              buchen.
+            </p>
             {text('introText', 'Einleitung', 2000, 3)}
             {text('termsLabel', 'Häkchen AGB', 500, 2)}
             {url('termsUrl', 'Link zu den AGB')}

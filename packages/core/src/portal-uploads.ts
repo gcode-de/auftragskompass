@@ -12,6 +12,7 @@ import { sql } from 'drizzle-orm';
 import AjvCompiler from '@fastify/ajv-compiler';
 import { database } from './database.js';
 import { appendAudit } from './audit.js';
+import { addPortalNotice } from './portal-notices.js';
 import {
   signGatewayMessage,
   verifyGatewayMessage,
@@ -314,15 +315,17 @@ export async function collectPortalUploads(
       continue;
     }
     await database(pool).transaction(async (tx) => {
-      await (tx as unknown as ReviewedSql).execute(
+      const added = await (tx as unknown as ReviewedSql).execute(
         sql`INSERT INTO portal_uploads
               (tenant_id, id, event_id, link_id, area, file_name, note, size_bytes,
                sha256, chunk_count, received_at)
             VALUES (${tenantId}, ${upload.uploadId}, ${link.event_id}, ${upload.linkId},
                     ${upload.area}, ${meta.name}, ${meta.note}, ${size}, ${meta.sha256},
                     ${upload.chunks}, ${new Date(upload.receivedAt)})
-            ON CONFLICT DO NOTHING`,
+            ON CONFLICT DO NOTHING RETURNING id`,
       );
+      if (added.rows.length)
+        await addPortalNotice(tx, tenantId, link.event_id, 'files');
       await appendAudit(
         tx,
         tenantId,

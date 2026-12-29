@@ -19,6 +19,8 @@ const drafts = {
   termsUrl: '',
   consentText: 'Fictional consent with Wertersatz',
   withdrawalUrl: '',
+  contactEmail: '',
+  contactPhone: '',
   version: 0,
 };
 
@@ -66,6 +68,21 @@ test('the legal drafts are marked, validated and saved with their version', asyn
   fireEvent.change(screen.getByLabelText('Häkchen AGB'), {
     target: { value: 'Fictional terms accepted' },
   });
+  // PORTAL-07: a number or address customers could not use is refused.
+  for (const [label, wrong, right, message] of [
+    ['Telefon', 'abends', '+49 000 1234', /nur Ziffern/],
+    ['E-Mail', 'fictional@invalid', 'hallo@example.invalid', /gültige E-Mail/],
+  ] as const) {
+    fireEvent.change(screen.getByLabelText(label), {
+      target: { value: wrong },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Texte speichern' }));
+    expect(screen.getByRole('alert').textContent).toMatch(message);
+    fireEvent.change(screen.getByLabelText(label), {
+      target: { value: right },
+    });
+  }
+  expect(sent).toHaveLength(0);
   fireEvent.click(screen.getByRole('button', { name: 'Texte speichern' }));
   await waitFor(() =>
     expect(screen.getByRole('status').textContent).toBe(
@@ -76,6 +93,8 @@ test('the legal drafts are marked, validated and saved with their version', asyn
     ...drafts,
     termsLabel: 'Fictional terms accepted',
     termsUrl: 'https://fictional.example.invalid/agb',
+    contactPhone: '+49 000 1234',
+    contactEmail: 'hallo@example.invalid',
   });
   status = 409;
   fireEvent.click(screen.getByRole('button', { name: 'Texte speichern' }));

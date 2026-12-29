@@ -91,6 +91,7 @@ const claim = {
 };
 type Answers = Record<string, unknown>;
 const full = (): Answers => ({
+  '/api/v1/portal-notices': [],
   '/api/v1/events?from=2031-05-20': {
     timeZone: 'Europe/Berlin',
     events: [
@@ -426,4 +427,60 @@ test('a reminder is settled like a task', async () => {
   expect(puts).toEqual([
     ['/api/v1/reminders/offer/' + uuid(40), { state: 'done' }],
   ]);
+});
+
+// PORTAL-08: what customers did in the portal waits here until ticked off.
+test('portal news stand first, are ticked off and brought back', async () => {
+  const answers = full(),
+    entry = (n: number, kind: string, amount = 1, detail = '') => ({
+      id: uuid(n),
+      eventId: uuid(1),
+      eventName: 'Fiktives Event 1',
+      kind,
+      amount,
+      detail,
+      createdAt: '2031-05-20T08:00:00.000Z',
+    }),
+    all = [
+      entry(50, 'booking_review', 1, 'resource_conflict'),
+      entry(51, 'booking_confirmed', 1, 'Angebot AN-1, Erika Beispiel'),
+      entry(52, 'files', 3),
+      entry(53, 'layout_changes', 1, 'Bitte größer'),
+      entry(54, 'photos_extended'),
+    ];
+  answers['/api/v1/portal-notices'] = all;
+  let status = 204;
+  const seen: unknown[] = [];
+  serve(answers, (url, body) => {
+    seen.push([url, body]);
+    if (status === 204)
+      answers['/api/v1/portal-notices'] = body.seen ? all.slice(1) : all;
+    return new Response(null, { status });
+  });
+  render(<TodayPanel csrfToken="csrf" />);
+  await screen.findByText('Aus dem Kundenportal');
+  const rows = () =>
+    card('Aus dem Kundenportal')
+      .getAllByRole('link')
+      .map((row) => row.textContent);
+  expect(rows()).toEqual([
+    'Bestätigte Buchung bitte prüfenFiktives Event 1',
+    'Buchung online bestätigtFiktives Event 1 · Angebot AN-1, Erika Beispiel',
+    '3 neue DateienFiktives Event 1',
+    'Änderungswunsch zum DrucklayoutFiktives Event 1 · Bitte größer',
+    'Fotos um 30 Tage verlängertFiktives Event 1',
+  ]);
+  fireEvent.click(
+    screen.getByRole('button', { name: /^Erledigt: Bestätigte/ }),
+  );
+  await waitFor(() => expect(rows()).toHaveLength(4));
+  fireEvent.click(await screen.findByRole('button', { name: 'Rückgängig' }));
+  await waitFor(() => expect(rows()).toHaveLength(5));
+  expect(seen).toEqual([
+    ['/api/v1/portal-notices/' + uuid(50), { seen: true }],
+    ['/api/v1/portal-notices/' + uuid(50), { seen: false }],
+  ]);
+  status = 500;
+  fireEvent.click(screen.getByRole('button', { name: /^Erledigt: 3 neue/ }));
+  expect(await screen.findByText(/Speichern fehlgeschlagen/)).toBeTruthy();
 });

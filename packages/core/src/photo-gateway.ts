@@ -11,6 +11,7 @@ import {
   type PortalPhoto,
 } from './photo-deliveries.js';
 import type { PortalContent } from './portal.js';
+import { perLink } from './portal-limits.js';
 import type { StorageAdapter } from './storage.js';
 
 // PORTAL-04a: the customer's photos in the portal. The gateway reads the
@@ -168,7 +169,8 @@ export function registerPhotoGateway(
   app.get<{ Params: { name: string } }>(
     '/kundenportal/assets/:name',
     {
-      config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
+      // Script and style of every visitor together.
+      config: { rateLimit: { max: 6000, timeWindow: '1 minute' } },
       schema: {
         params: {
           type: 'object',
@@ -219,7 +221,7 @@ function registerPhotoRoutes(
   app.get<{ Params: { token: string } }>(
     `${prefix}/:token/logo`,
     {
-      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      config: { rateLimit: perLink(1200) },
       schema: {
         params: {
           type: 'object',
@@ -243,8 +245,8 @@ function registerPhotoRoutes(
   app.get<{ Params: { token: string; fileId: string; variant: string } }>(
     `${prefix}/:token/fotos/:fileId/:variant`,
     {
-      // A gallery loads many thumbnails at once.
-      config: { rateLimit: { max: 1200, timeWindow: '1 minute' } },
+      // A gallery loads many thumbnails at once, for every guest.
+      config: { rateLimit: perLink(30_000) },
       schema: {
         params: {
           type: 'object',
@@ -283,7 +285,7 @@ function registerPhotoRoutes(
   app.get<{ Params: { token: string } }>(
     `${prefix}/:token/fotos.zip`,
     {
-      config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+      config: { rateLimit: perLink(60) },
       schema: {
         params: {
           type: 'object',

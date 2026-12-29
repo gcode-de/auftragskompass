@@ -34,7 +34,34 @@ type OpenMail = {
   from: string;
   createdAt: string;
 };
+/** PORTAL-08: what a customer did in the portal and nobody ticked off yet. */
+type PortalNotice = {
+  id: string;
+  eventId: string;
+  eventName: string;
+  kind: string;
+  amount: number;
+  detail: string;
+  createdAt: string;
+};
+function noticeTitle({ kind, amount }: PortalNotice): string {
+  switch (kind) {
+    case 'booking_confirmed':
+      return 'Buchung online bestätigt';
+    case 'booking_review':
+      return 'Bestätigte Buchung bitte prüfen';
+    case 'photos_extended':
+      return 'Fotos um 30 Tage verlängert';
+    case 'layout_approved':
+      return 'Drucklayout freigegeben';
+    case 'layout_changes':
+      return 'Änderungswunsch zum Drucklayout';
+    default:
+      return amount === 1 ? 'Neue Datei gesendet' : `${amount} neue Dateien`;
+  }
+}
 type Data = {
+  notices: PortalNotice[];
   timeZone: string;
   today: string;
   events: EventRow[];
@@ -88,8 +115,9 @@ const byDate = (a: EventRow, b: EventRow) =>
   (a.eventDate ?? '9999').localeCompare(b.eventDate ?? '9999') ||
   (a.startsAt ?? '').localeCompare(b.startsAt ?? '');
 
-type Area = 'events' | 'tasks' | 'inquiries' | 'mails' | 'claims';
+type Area = 'portal' | 'events' | 'tasks' | 'inquiries' | 'mails' | 'claims';
 const areaNames: Record<Area, string> = {
+  portal: 'Kundenportal',
   events: 'Events',
   tasks: 'Aufgaben',
   inquiries: 'Anfragen',
@@ -136,6 +164,11 @@ async function loadAll(): Promise<{ data: Partial<Data>; failed: Area[] }> {
           .sort(byDate),
       };
     }),
+    part('portal', async () => ({
+      notices: list<PortalNotice>(
+        (await read<unknown>('/api/v1/portal-notices')).value,
+      ),
+    })),
     part('inquiries', async () => {
       const [{ value }, website] = await Promise.all([
         read<Listing>('/api/v1/events?status=inquiry'),
@@ -215,7 +248,7 @@ function Card({
 }: {
   title: string;
   count?: string | number | undefined;
-  more: { href: string; label: string };
+  more?: { href: string; label: string };
   children: ReactNode;
 }) {
   return (
@@ -225,11 +258,13 @@ function Card({
         {count !== undefined && <span className="frame-count">{count}</span>}
       </h2>
       {children}
-      <p className="today-more">
-        <a className="tertiary-action" href={more.href}>
-          {more.label}
-        </a>
-      </p>
+      {more && (
+        <p className="today-more">
+          <a className="tertiary-action" href={more.href}>
+            {more.label}
+          </a>
+        </p>
+      )}
     </section>
   );
 }
@@ -242,6 +277,7 @@ export function TodayPanel({ csrfToken }: { csrfToken: string }) {
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(''),
     [undo, setUndo] = useState<TaskItem | null>(null),
+    [undoNotice, setUndoNotice] = useState<PortalNotice | null>(null),
     [reminding, setReminding] = useState<FileRow | null>(null);
 
   async function load() {
@@ -263,11 +299,37 @@ export function TodayPanel({ csrfToken }: { csrfToken: string }) {
     () => busy || reminding !== null,
   );
 
+  async function tick(entry: PortalNotice, seen: boolean) {
+    if (busy) return;
+    setBusy(true);
+    setNotice('');
+    setUndo(null);
+    setUndoNotice(null);
+    try {
+      const reply = await fetch('/api/v1/portal-notices/' + entry.id, {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          'x-csrf-token': csrfToken,
+        },
+        body: JSON.stringify({ seen }),
+      });
+      if (!reply.ok) throw Error('save');
+      if (seen) setUndoNotice(entry);
+      setNotice((seen ? 'Erledigt: ' : 'Wieder offen: ') + noticeTitle(entry));
+      await load();
+    } catch {
+      setNotice('Speichern fehlgeschlagen. Bitte erneut versuchen.');
+    } finally {
+      setBusy(false);
+    }
+  }
   async function decide(item: TaskItem, status: 'done' | 'open') {
     if (busy) return;
     setBusy(true);
     setNotice('');
     setUndo(null);
+    setUndoNotice(null);
     try {
       const reply = await saveItemStatus(csrfToken, item, status);
       if (reply.status === 409)
@@ -298,6 +360,7 @@ export function TodayPanel({ csrfToken }: { csrfToken: string }) {
   const today =
       data.today ??
       todayInZone(Intl.DateTimeFormat().resolvedOptions().timeZone),
+    notices = data.notices ?? [],
     events = data.events ?? [],
     tasks = data.tasks ?? [],
     inquiries = data.inquiries ?? [],
@@ -454,6 +517,41 @@ export function TodayPanel({ csrfToken }: { csrfToken: string }) {
           )}
         </div>
         <div>
+          {notices.length > 0 && (
+            <Card title="Aus dem Kundenportal" count={notices.length}>
+              <ul>
+                {notices.slice(0, shown).map((entry) => (
+                  <li key={entry.id} className="today-row">
+                    <a className="today-text" href={'#event-' + entry.eventId}>
+                      <strong>{noticeTitle(entry)}</strong>
+                      <span
+                        data-late={entry.kind === 'booking_review' || undefined}
+                      >
+                        {entry.eventName}
+                        {entry.detail &&
+                          entry.kind !== 'booking_review' &&
+                          ' · ' + entry.detail}
+                      </span>
+                    </a>
+                    <button
+                      type="button"
+                      className="secondary-action"
+                      aria-label={
+                        'Erledigt: ' +
+                        noticeTitle(entry) +
+                        ', ' +
+                        entry.eventName
+                      }
+                      disabled={busy}
+                      onClick={() => void tick(entry, true)}
+                    >
+                      Erledigt
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
           {inquiries.length + waiting > 0 && (
             <Card
               title="Offene Anfragen"
@@ -577,6 +675,7 @@ export function TodayPanel({ csrfToken }: { csrfToken: string }) {
                         onClick={() => {
                           setNotice('');
                           setUndo(null);
+                          setUndoNotice(null);
                           setReminding(row);
                         }}
                       >
@@ -613,11 +712,17 @@ export function TodayPanel({ csrfToken }: { csrfToken: string }) {
       <Snackbar
         message={notice}
         action={
-          undo && {
-            label: 'Rückgängig',
-            disabled: busy,
-            onClick: () => void decide(undo, 'open'),
-          }
+          undo
+            ? {
+                label: 'Rückgängig',
+                disabled: busy,
+                onClick: () => void decide(undo, 'open'),
+              }
+            : undoNotice && {
+                label: 'Rückgängig',
+                disabled: busy,
+                onClick: () => void tick(undoNotice, false),
+              }
         }
       />
     </section>

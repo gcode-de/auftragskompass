@@ -544,6 +544,18 @@ test('an already booked event stays as it is; a withdrawn offer needs review', a
     bookingState: 'needs_review',
     bookingProblem: 'document_changed',
   });
+  // PORTAL-08: the operator hears of each confirmation.
+  const { rows: notices } = await pool.query(
+    `SELECT kind, detail FROM portal_notices ORDER BY created_at, id`,
+  );
+  expect(notices).toContainEqual({
+    kind: 'booking_review',
+    detail: 'document_changed',
+  });
+  expect(notices).toContainEqual({
+    kind: 'booking_confirmed',
+    detail: expect.stringContaining('Fictional Booker'),
+  });
   // An unknown link is refused; nothing is fetched twice.
   const unknown = await gatewayApp.inject({
     method: 'POST',

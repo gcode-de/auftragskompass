@@ -4,6 +4,10 @@ import type { Pool, PoolClient } from 'pg';
 import { sql } from 'drizzle-orm';
 import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { database } from './database.js';
+import {
+  portalNoticeMessage,
+  type PortalNoticeKind,
+} from './portal-notices.js';
 import { renderWebsiteInquiryTelegramMessage } from './telegram-message.js';
 import {
   inquiryNoticeExtras,
@@ -326,18 +330,42 @@ export function startTelegramNotifications(
             }>(
               "WITH picked AS (SELECT j.tenant_id,j.day FROM telegram_digest_jobs j WHERE j.delivered_at IS NULL AND j.cancelled_at IS NULL AND j.available_at <= now() AND (j.locked_at IS NULL OR j.locked_at < now()-interval '2 minutes') AND EXISTS (SELECT 1 FROM telegram_settings s WHERE s.tenant_id=j.tenant_id AND s.enabled) ORDER BY j.created_at FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE telegram_digest_jobs j SET locked_at=now(), attempts=j.attempts+1 FROM picked p,telegram_settings s WHERE j.tenant_id=p.tenant_id AND j.day=p.day AND s.tenant_id=j.tenant_id AND s.enabled RETURNING j.tenant_id,j.day::text AS day,s.chat_id,s.topic_id,s.token_ciphertext,s.token_nonce,s.token_tag,j.body",
             );
+        // PORTAL-08: then what customers did in the portal. A notice older than
+        // a day stays on the start page but is no news for the phone.
+        const notice =
+          claim.rows[0] || digest?.rows[0]
+            ? null
+            : await client.query<{
+                tenant_id: string;
+                notice_id: string;
+                event_id: string;
+                name: string;
+                event_date: string | null;
+                kind: PortalNoticeKind;
+                amount: number;
+                detail: string;
+                chat_id: string;
+                topic_id: string | null;
+                token_ciphertext: Buffer;
+                token_nonce: Buffer;
+                token_tag: Buffer;
+              }>(
+                "WITH picked AS (SELECT j.tenant_id,j.id FROM portal_notices j WHERE j.delivered_at IS NULL AND j.seen_at IS NULL AND j.available_at <= now() AND j.created_at > now()-interval '1 day' AND (j.locked_at IS NULL OR j.locked_at < now()-interval '2 minutes') AND EXISTS (SELECT 1 FROM telegram_settings s WHERE s.tenant_id=j.tenant_id AND s.enabled) ORDER BY j.created_at FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE portal_notices j SET locked_at=now(), attempts=j.attempts+1 FROM picked p,telegram_settings s,events e WHERE j.tenant_id=p.tenant_id AND j.id=p.id AND s.tenant_id=j.tenant_id AND s.enabled AND e.tenant_id=j.tenant_id AND e.id=j.event_id RETURNING j.tenant_id,j.id AS notice_id,j.event_id,e.name,e.event_date::text AS event_date,j.kind,j.amount,j.detail,s.chat_id,s.topic_id,s.token_ciphertext,s.token_nonce,s.token_tag",
+              );
         await client.query('COMMIT');
-        const job = claim.rows[0] ?? digest?.rows[0];
+        const job = claim.rows[0] ?? digest?.rows[0] ?? notice?.rows[0];
         if (!job) return;
         const [table, keyColumn, keyValue] =
           'day' in job
             ? ['telegram_digest_jobs', 'day', job.day]
-            : ['telegram_notification_jobs', 'inquiry_id', job.inquiry_id];
+            : 'notice_id' in job
+              ? ['portal_notices', 'id', job.notice_id]
+              : ['telegram_notification_jobs', 'inquiry_id', job.inquiry_id];
         const retry = async (failure: TelegramNotificationFailure) => {
           reportError(failure);
           try {
             await client!.query(
-              `UPDATE ${table} SET locked_at=NULL, available_at=now()+least(interval '6 hours', interval '15 seconds' * power(2,least(attempts,10))) WHERE tenant_id=$1 AND ${keyColumn}=$2 AND delivered_at IS NULL AND cancelled_at IS NULL`,
+              `UPDATE ${table} SET locked_at=NULL, available_at=now()+least(interval '6 hours', interval '15 seconds' * power(2,least(attempts,10))) WHERE tenant_id=$1 AND ${keyColumn}=$2 AND delivered_at IS NULL`,
               [job.tenant_id, keyValue],
             );
           } catch {
@@ -373,10 +401,22 @@ export function startTelegramNotifications(
                 text:
                   'body' in job
                     ? job.body
-                    : renderWebsiteInquiryTelegramMessage(
-                        job.payload,
-                        await noticeExtrasFor(job),
-                      ),
+                    : 'notice_id' in job
+                      ? portalNoticeMessage(
+                          {
+                            eventId: job.event_id,
+                            eventName: job.name,
+                            eventDate: job.event_date,
+                            kind: job.kind,
+                            amount: job.amount,
+                            detail: job.detail,
+                          },
+                          noticeOrigin,
+                        )
+                      : renderWebsiteInquiryTelegramMessage(
+                          job.payload,
+                          await noticeExtrasFor(job),
+                        ),
               }),
               signal: AbortSignal.timeout(10000),
               redirect: 'error',
