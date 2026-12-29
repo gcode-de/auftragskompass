@@ -8,6 +8,7 @@
 
 ## Nutzertrag 26.12.2026 (Dokumente und Wischen)
 
+- [x] **PORTAL-11 — `feat: let customers approve the print layout in the portal`** Entwurf hochladen, der Kunde gibt ihn im Portal frei oder beschreibt Änderungen; jede Version behält ihre Antwort. Migration 0150. Dabei behoben: Der Webserver ließ Uploads über 1 MB nicht zur API durch.
 - [x] **PORTAL-10 — `feat: let customers withdraw a contract in the portal`** Abschaltbar, ab Werk aus: „Vertrag widerrufen“ nach einer Online-Buchung, Eingangsbestätigung per Mail, Meldung an den Betrieb. Migration 0149, Gateway-Migration 0012 (allgemeiner Weg für Antworten aus dem Portal).
 - [x] **PORTAL-09 — `feat: order from the offer mail in one step`** „Online bestellen lassen“ beim Dokumentversand ersetzt Link anlegen, freigeben, anbieten und verschicken. Bestellübersicht direkt über „Zahlungspflichtig bestellen“, Du/Sie je Kontakt, gesonderte Vereinbarung zum sofortigen Beginn als Text oder PDF, Pflicht, freiwillig oder aus. Migration 0148.
 - [x] **PORTAL-08 — `feat: tell the operator what customers do in the portal`** Bestätigte Buchungen (auch solche, die geprüft werden müssen), neue Dateien und Foto-Verlängerungen kommen über Telegram und stehen auf „Heute“ unter „Aus dem Kundenportal“, bis sie abgehakt sind. Dateien einer Sendung werden zu einer Meldung. Migration 0147, API `GET /api/v1/portal-notices`, `PUT /api/v1/portal-notices/:id`.

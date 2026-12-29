@@ -51,3 +51,32 @@ Aktionen „Freigeben“, „Auf Gerät prüfen“ und „Gerätestand zurückne
 Angaben und Aktionen. Alle Zeiten rechnet die Oberfläche in die
 Mandantenzeitzone. Eine neue Datei zeigt „Freigabe ausstehend“, auch wenn
 eine ältere Version freigegeben ist; Freigaben werden nie geerbt.
+
+## Entwürfe zur Freigabe durch den Kunden (PORTAL-11)
+
+Der Betrieb lädt seinen Entwurf (PNG oder JPG, höchstens 15 MB) in der Karte
+„Drucklayout“ hoch. Jeder Entwurf ist eine eigene Version in
+`print_layout_drafts` (Migration 0150); ein neuer ersetzt den alten nicht.
+Der Kunde sieht im Portal den neuesten Entwurf als webtaugliches JPEG
+(längste Kante 1600 Pixel) und gibt ihn mit seinem Namen frei oder schreibt,
+was anders werden soll. Das Original bleibt im Kern.
+
+- Die Antwort gehört zu genau der Version, auf die sie sich bezieht; nur die
+  erste zählt. Sie kommt über `ak_gateway_portal_answers` und erscheint als
+  Meldung in Telegram und auf „Heute“.
+- Beim Hochladen legt der Kern bei Bedarf den Kundenlink an und schickt auf
+  Wunsch eine Mail mit dem Link (Sie oder Du wie beim Hauptkontakt).
+- „Freigabe von Hand eintragen“ ist für Zusagen am Telefon; der Kunde sieht
+  dann die Freigabe, aber nicht, wer sie eingetragen hat. Ein Entwurf ohne
+  Antwort lässt sich zurückziehen.
+
+| Route                                                                      | Verhalten                                                    |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `GET /api/v1/events/:id/print-layout-drafts`                               | Alle nicht zurückgezogenen Entwürfe, neuester zuerst         |
+| `POST /api/v1/events/:id/print-layout-drafts`                              | Neuer Entwurf: `fileName`, `contentBase64`, `note`, `notify` |
+| `PUT /api/v1/events/:id/print-layout-drafts/:draftId`                      | `action`: `approve`, `withdraw`, `check` oder `uncheck`      |
+| `GET /api/v1/events/:id/print-layout-drafts/:draftId/preview` oder `/file` | Vorschau als JPEG oder das Original als Download             |
+
+Der Webserver der Verwaltung lässt dafür Anfragen bis 21 MB durch
+(`infrastructure/nginx.conf`). Vorher galt dort 1 MB, größere Uploads aller
+Art scheiterten also schon vor der API.

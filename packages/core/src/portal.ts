@@ -17,6 +17,10 @@ import {
   revokeGalleryLink,
 } from './gallery-links.js';
 import { printLayoutState } from './print-layout.js';
+import {
+  portalLayoutDraft,
+  type PortalLayoutDraft,
+} from './print-layout-drafts.js';
 import { portalPhotos, type PortalPhotos } from './photo-deliveries.js';
 import {
   portalBookingContent,
@@ -70,6 +74,8 @@ export type PortalContent = {
   booking?: PortalBookingContent;
   /** PORTAL-09: the page says "Du" to the event's main contact. */
   informal?: true;
+  /** PORTAL-11: the newest print layout draft, for the customer's word. */
+  layoutDraft?: PortalLayoutDraft;
   /** PORTAL-07: how the customer reaches the business. */
   contact?: { email: string; phone: string };
   /** PORTAL-04a: released photos and the key to their sealed copies. */
@@ -211,6 +217,7 @@ export async function portalContent(
     sql`SELECT coalesce(sum(size_bytes), 0) AS bytes FROM portal_uploads
          WHERE tenant_id = ${tenantId} AND event_id = ${eventId}`,
   );
+  const layoutDraft = await portalLayoutDraft(connection, tenantId, eventId);
   return {
     version: 1,
     business: event.business?.trim() ?? '',
@@ -247,6 +254,7 @@ export async function portalContent(
     photos,
     logoVersion: event.logo_version,
     ...(gallery ? { galleryToken: gallery.token } : {}),
+    ...(layoutDraft ? { layoutDraft } : {}),
     ...((await isInformal(connection, tenantId, eventId))
       ? { informal: true as const }
       : {}),

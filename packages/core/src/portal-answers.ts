@@ -4,6 +4,7 @@
 import type { Pool } from 'pg';
 import { openPortalData } from './portal-crypto.js';
 import { receiveWithdrawal } from './portal-withdrawal.js';
+import { receiveLayoutDecision } from './print-layout-drafts.js';
 
 export const portalAnswerKinds = ['withdrawal', 'layout', 'photos'] as const;
 export type PortalAnswerKind = (typeof portalAnswerKinds)[number];
@@ -41,6 +42,8 @@ export async function receivePortalAnswer(
   };
   if (entry.kind === 'withdrawal')
     await receiveWithdrawal(pool, tenantId, source, input);
+  else if (entry.kind === 'layout')
+    await receiveLayoutDecision(pool, tenantId, source, input);
 }
 export type PortalAnswerSource = {
   id: string;

@@ -403,15 +403,14 @@ const requireOpenEvent = async (
   tenantId: string,
   eventId: string,
 ) => {
-  const [event] = await query<{ event_date: string | null; ends_at: Date }>(
+  const [event] = await query<{ id: string }>(
     connection,
-    sql`SELECT event_date::text AS event_date, ends_at FROM events
+    sql`SELECT id FROM events
          WHERE tenant_id = ${tenantId} AND id = ${eventId} AND deleted_at IS NULL`,
   );
   if (!event) throw new PortalBookingError('not_found');
   if (await confirmationOf(connection, tenantId, eventId))
     throw new PortalBookingError('already_confirmed');
-  return event;
 };
 
 /** Offers one document for confirmation; the caller holds the tenant lock. */
@@ -520,8 +519,20 @@ export async function offerPortalConfirmation(
   now: Date,
   expiry: (event: { eventDate: string | null; endsAt: Date | null }) => Date,
 ): Promise<string> {
-  const event = await requireOpenEvent(tx, tenantId, eventId);
+  await requireOpenEvent(tx, tenantId, eventId);
   await requestConfirmation(tx, tenantId, actorId, eventId, documentId, now);
+  return ensurePortalLink(tx, tenantId, actorId, eventId, now, expiry);
+}
+
+/** The event's active customer link, created when there is none. */
+export async function ensurePortalLink(
+  tx: Connection,
+  tenantId: string,
+  actorId: string,
+  eventId: string,
+  now: Date,
+  expiry: (event: { eventDate: string | null; endsAt: Date | null }) => Date,
+): Promise<string> {
   const active = await activePortalToken(tx, tenantId, eventId, now);
   if (active) return active;
   // An expired link still holds the one active place.
@@ -531,6 +542,15 @@ export async function offerPortalConfirmation(
          WHERE tenant_id = ${tenantId} AND event_id = ${eventId}
            AND scope = 'portal' AND revoked_at IS NULL`,
   );
+  const [event] = await query<{
+    event_date: string | null;
+    ends_at: Date | null;
+  }>(
+    tx,
+    sql`SELECT event_date::text AS event_date, ends_at FROM events
+         WHERE tenant_id = ${tenantId} AND id = ${eventId} AND deleted_at IS NULL`,
+  );
+  if (!event) throw new PortalBookingError('not_found');
   const id = randomUUID(),
     token = newPortalToken();
   await query(

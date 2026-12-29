@@ -57,7 +57,13 @@ export type OpenPortal = (token: string) => Promise<{
   content: PortalContent;
 } | null>;
 export type PortalUploadError =
-  'zu-gross' | 'voll' | 'leer' | 'fehler' | 'angaben' | 'widerruf';
+  | 'zu-gross'
+  | 'voll'
+  | 'leer'
+  | 'fehler'
+  | 'angaben'
+  | 'widerruf'
+  | 'drucklayout';
 
 const compile = AjvCompiler()(
   {},
@@ -573,6 +579,40 @@ export function registerPortalUploadGateway(
           declaredAt: now().toISOString(),
         });
         return back('widerrufen=1');
+      },
+    );
+
+    // PORTAL-11: the word on a print layout draft: approved with a name, or
+    // the changes the customer wants.
+    scope.post<{ Params: { token: string } }>(
+      '/kundenportal/:token/drucklayout',
+      { config: { rateLimit: perLink(20) }, schema: { params: tokenParams } },
+      async (request, reply) => {
+        const token = request.params.token;
+        const back = (query: string) =>
+          reply
+            .code(303)
+            .redirect(`/kundenportal/${token}?${query}#drucklayout`);
+        const portal = await open(token);
+        if (!portal || !request.isMultipart())
+          return reply.code(404).send({ error: 'not_found' });
+        const fields = await readFields(request),
+          draft = portal.content.layoutDraft;
+        if (!fields || draft?.state !== 'open' || fields.draft !== draft.id)
+          return back('fehler=fehler');
+        const approved = fields.decision === 'approved',
+          name = (fields.name ?? '').replace(/\s+/g, ' ').trim(),
+          text = (fields.text ?? '').trim().slice(0, 2000);
+        if (approved ? name.length < 3 || name.length > 120 : !text)
+          return back('fehler=drucklayout');
+        await storeAnswer(token, portal.linkId, 'layout', {
+          draftId: draft.id,
+          decision: approved ? 'approved' : 'changes',
+          name: approved ? name : '',
+          text: approved ? '' : text,
+          at: now().toISOString(),
+        });
+        return back('drucklayout=1');
       },
     );
   });

@@ -300,7 +300,8 @@
   padding-block-start: 1rem;
   border-block-start: 1px solid var(--border);
 }
-.event-folder-photos h5 {
+.event-folder-photos h5,
+.event-aside-print h5 {
   margin: 0;
   font-size: 0.95rem;
 }
@@ -977,4 +978,60 @@
   flex-wrap: wrap;
   gap: 0.5rem;
   margin: 0;
+}
+
+/* PORTAL-11: print layout drafts for the customer's approval. */
+.layout-drafts {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+.layout-draft {
+  display: grid;
+  gap: 0.35rem;
+}
+.layout-draft p {
+  margin: 0;
+}
+.layout-draft img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 18rem;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.layout-draft [data-decision='changes'] {
+  color: var(--alert-ink);
+  font-weight: 600;
+}
+.layout-draft blockquote {
+  margin: 0;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid var(--border);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.layout-drafts fieldset {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.layout-drafts label {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+}
+.layout-drafts input[type='file'] {
+  max-width: 100%;
+}
+.layout-drafts label.layout-draft-notify {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
 }

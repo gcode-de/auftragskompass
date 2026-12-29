@@ -489,3 +489,4 @@ export {
   type AvailabilityWidgetSettings,
   type AvailabilityWidgetSettingsRow,
 } from './availability-widget.js';
+export { registerLayoutDraftRoutes } from './print-layout-drafts.js';

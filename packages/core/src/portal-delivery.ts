@@ -25,6 +25,7 @@ import {
 import { portalTokenHash, sealPortalData } from './portal-crypto.js';
 import { readDocumentPdf } from './document-artifacts.js';
 import { portalAgreementFile } from './portal-agreements.js';
+import { layoutPreviewKey } from './print-layout-drafts.js';
 import type { StorageAdapter } from './storage.js';
 import sharp from 'sharp';
 
@@ -197,6 +198,17 @@ export async function deliverPortals(
                 id: agreement.id,
                 hash: agreement.sha256,
                 read: () => store.read(agreement.key),
+              },
+            ]
+          : []),
+        // PORTAL-11: the draft's web-sized picture.
+        ...(content.layoutDraft
+          ? [
+              {
+                id: content.layoutDraft.id,
+                hash: content.layoutDraft.preview,
+                read: () =>
+                  store.read(layoutPreviewKey(content.layoutDraft!.id)),
               },
             ]
           : []),

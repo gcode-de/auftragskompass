@@ -53,10 +53,8 @@ export function withdrawalMail(input: PortalWithdrawalInput, business: string) {
       `E-Mail: ${input.email}`,
       `Eingegangen am ${at} Uhr`,
       '',
-      `Diese Mail bestätigt nur den Eingang. ${business || 'Wir'} ${business ? 'meldet' : 'melden'} sich dazu.`.replace(
-        'Wir melden sich',
-        'Wir melden uns',
-      ),
+      'Diese Mail bestätigt nur den Eingang. ' +
+        (business ? `${business} meldet sich dazu.` : 'Wir melden uns dazu.'),
     ]),
   };
 }

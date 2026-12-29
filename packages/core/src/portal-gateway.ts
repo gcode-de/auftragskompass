@@ -194,6 +194,9 @@ a.download:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .empty,footer{color:var(--muted);font-size:.9rem}footer{margin-top:1.5rem;text-wrap:pretty}
 main section>p{margin:0 0 .75rem;text-wrap:pretty}
 h3{font-size:1rem;margin:0 0 .5rem}
+.draft{display:block;margin-bottom:.75rem}.draft img{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain;border-radius:8px;background:var(--canvas)}
+blockquote{margin:0;padding:.7rem;border-radius:8px;background:var(--canvas);overflow-wrap:anywhere}
+details form{padding-top:.5rem}
 .order{border-top:1px solid var(--border);padding-top:.9rem}.order dd{overflow-wrap:anywhere}
 .agreement{display:grid;gap:.75rem;border:1px solid var(--border);border-radius:8px;padding:.9rem}.agreement h3,.agreement p{margin:0}
 .agreement-text{display:grid;gap:.6rem;max-height:16rem;overflow:auto;padding:.7rem;border-radius:8px;background:var(--canvas);font-size:.95rem}
@@ -262,6 +265,10 @@ const uploadMessages: Record<
   angaben: [
     'Bitte setzen Sie alle nötigen Häkchen und geben Sie Ihren vollständigen Namen ein.',
     'Bitte setze alle nötigen Häkchen und gib deinen vollständigen Namen ein.',
+  ],
+  drucklayout: [
+    'Bitte geben Sie Ihren Namen an oder beschreiben Sie, was anders werden soll.',
+    'Bitte gib deinen Namen an oder beschreibe, was anders werden soll.',
   ],
   widerruf: [
     'Bitte geben Sie Ihren vollständigen Namen und eine gültige E-Mail-Adresse an.',
@@ -370,6 +377,60 @@ function withdrawalSection(
 <label>Name<input type="text" name="name" required minlength="3" maxlength="120" autocomplete="name" value="${escapeHtml(name)}"></label>
 <label>E-Mail für die Eingangsbestätigung<input type="email" name="email" required maxlength="254" autocomplete="email"></label>
 <button type="submit">Widerruf bestätigen</button></form></details></section>`;
+}
+
+// PORTAL-11: the newest print layout draft. The customer approves it with
+// their name or writes what should change; both answers stay with the version.
+type LayoutAnswer = {
+  draftId: string;
+  decision: 'approved' | 'changes';
+  name: string;
+  text: string;
+  at: string;
+};
+function layoutSection(
+  token: string,
+  content: PortalContent,
+  pending: LayoutAnswer | null,
+): string {
+  const draft = content.layoutDraft;
+  if (!draft) return '';
+  const answer =
+    pending?.draftId === draft.id
+      ? {
+          state: pending.decision,
+          by: pending.name,
+          at: pending.at,
+          text: pending.text,
+        }
+      : draft;
+  const when = (value: string) =>
+    new Intl.DateTimeFormat('de-DE', {
+      dateStyle: 'long',
+      timeStyle: 'short',
+      timeZone: content.event.timeZone,
+    }).format(new Date(value));
+  const picture = `<a class="draft" href="/kundenportal/${token}/entwurf/${draft.id}"><img src="/kundenportal/${token}/entwurf/${draft.id}" width="${draft.width}" height="${draft.height}" alt="Entwurf ${draft.version} für das Drucklayout"></a>`;
+  const note = draft.note
+    ? `<p>${escapeHtml(draft.note).replace(/\n/g, '<br>')}</p>`
+    : '';
+  const form = (decision: string, fields: string) =>
+    `<form method="post" action="/kundenportal/${token}/drucklayout" enctype="multipart/form-data"><input type="hidden" name="draft" value="${draft.id}"><input type="hidden" name="decision" value="${decision}">${fields}</form>`;
+  const signer =
+    content.booking?.state === 'confirmed' ? content.booking.name : '';
+  const rest =
+    answer.state === 'approved'
+      ? `<p role="status">Freigegeben${answer.by ? ` von ${escapeHtml(answer.by)}` : ''}${answer.at ? ` am ${when(answer.at)} Uhr` : ''}. Genau so wird gedruckt.</p>`
+      : answer.state === 'changes'
+        ? `<p role="status">${say(content, 'Ihr', 'Dein')} Änderungswunsch ist angekommen. ${say(content, 'Sie sehen hier den nächsten Entwurf, sobald er fertig ist.', 'Du siehst hier den nächsten Entwurf, sobald er fertig ist.')}</p>${answer.text ? `<blockquote>${escapeHtml(answer.text).replace(/\n/g, '<br>')}</blockquote>` : ''}`
+        : `<p>${say(content, 'Bitte prüfen Sie Namen, Datum und Schreibweise. Mit der Freigabe wird genau so gedruckt.', 'Bitte prüfe Namen, Datum und Schreibweise. Mit der Freigabe wird genau so gedruckt.')}</p>${form(
+            'approved',
+            `<label>${say(content, 'Ihr', 'Dein')} Name<input type="text" name="name" required minlength="3" maxlength="120" autocomplete="name" value="${escapeHtml(signer)}"></label><button type="submit">Drucklayout freigeben</button>`,
+          )}<details><summary>Änderung wünschen</summary>${form(
+            'changes',
+            `<label>Was soll anders werden?<textarea name="text" required maxlength="2000"></textarea></label><button type="submit">Änderungswunsch senden</button>`,
+          )}</details>`;
+  return `<section id="drucklayout" aria-labelledby="draft-heading"><h2 id="draft-heading">${answer.state === 'open' ? 'Drucklayout freigeben' : 'Drucklayout'}</h2><p class="meta">Entwurf ${draft.version}</p>${picture}${note}${rest}</section>`;
 }
 
 // PORTAL-03: the booking confirmation. Plain HTML: checkboxes with the exact
@@ -501,6 +562,7 @@ export function renderPortalPage(
     error?: PortalUploadError;
     confirmation?: { name: string; confirmedAt: string } | null;
     withdrawal?: { declaredAt: string } | null;
+    layout?: LayoutAnswer | null;
     extensionPending?: boolean;
     galleryOnline?: boolean;
   } = {},
@@ -552,6 +614,7 @@ export function renderPortalPage(
     title,
     `<header>${brand(token, content)}<h1>${say(content, 'Ihre', 'Deine')} Veranstaltung</h1></header>${notice}
 ${bookingSection(token, content, extras.confirmation ?? null)}
+${layoutSection(token, content, extras.layout ?? null)}
 ${photoSection(
   token,
   content,
@@ -886,6 +949,13 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
               portal.linkId,
               'withdrawal',
             ),
+            layout: await pendingPortalAnswer<LayoutAnswer>(
+              pool,
+              tenantId,
+              request.params.token,
+              portal.linkId,
+              'layout',
+            ),
             extensionPending: await pendingPhotoExtension(
               pool,
               tenantId,
@@ -935,6 +1005,58 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
     openGallery,
     store: options.photoStore,
   });
+  const readFile = async (
+    token: string,
+    linkId: string,
+    file: { id: string; hash: string },
+  ) => {
+    const { rows } = await pool.query<{
+      iv: Buffer;
+      tag: Buffer;
+      data: Buffer;
+    }>(
+      `SELECT iv, tag, data FROM ak_gateway_portal_files
+        WHERE tenant_id = $1 AND link_id = $2 AND file_id = $3 AND content_hash = $4`,
+      [tenantId, linkId, file.id, file.hash],
+    );
+    return rows[0] ? openPortalData(token, linkId, rows[0]) : null;
+  };
+  // PORTAL-11: the draft's picture; the core made this JPEG itself.
+  app.get<{ Params: { token: string; draftId: string } }>(
+    '/kundenportal/:token/entwurf/:draftId',
+    {
+      config: { rateLimit: perLink(300) },
+      schema: {
+        params: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['token', 'draftId'],
+          properties: {
+            token: { type: 'string', maxLength: 64 },
+            draftId: { type: 'string', maxLength: 36 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const portal = await openPortal(request.params.token),
+        draft = portal?.content.layoutDraft;
+      const bytes =
+        portal && draft && draft.id === request.params.draftId
+          ? await readFile(request.params.token, portal.linkId, {
+              id: draft.id,
+              hash: draft.preview,
+            })
+          : null;
+      if (!bytes) return html(reply, 404, unavailablePage());
+      return reply
+        .code(200)
+        .type('image/jpeg')
+        .header('content-security-policy', "default-src 'none'; sandbox")
+        .header('content-disposition', 'inline; filename="Drucklayout.jpg"')
+        .send(bytes);
+    },
+  );
   app.get<{ Params: { token: string; fileId: string } }>(
     '/kundenportal/:token/files/:fileId',
     {
@@ -973,18 +1095,7 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
             }
           : null;
       if (!portal || !file) return html(reply, 404, unavailablePage());
-      const { rows } = await pool.query<{
-        iv: Buffer;
-        tag: Buffer;
-        data: Buffer;
-      }>(
-        `SELECT iv, tag, data FROM ak_gateway_portal_files
-          WHERE tenant_id = $1 AND link_id = $2 AND file_id = $3 AND content_hash = $4`,
-        [tenantId, portal.linkId, file.id, file.hash],
-      );
-      const bytes = rows[0]
-        ? openPortalData(request.params.token, portal.linkId, rows[0])
-        : null;
+      const bytes = await readFile(request.params.token, portal.linkId, file);
       if (!bytes) return html(reply, 404, unavailablePage());
       return reply
         .code(200)

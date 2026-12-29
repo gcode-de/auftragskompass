@@ -4,6 +4,7 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
+import sharp from 'sharp';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { Pool } from 'pg';
 import { createHash, randomUUID } from 'node:crypto';
@@ -17,6 +18,7 @@ import {
 } from '../../packages/core/src/portal.js';
 import { registerMailRoutes } from '../../packages/core/src/mail.js';
 import { registerLibraryFileRoutes } from '../../packages/core/src/library-files.js';
+import { registerLayoutDraftRoutes } from '../../packages/core/src/print-layout-drafts.js';
 import { deliverPortals } from '../../packages/core/src/portal-delivery.js';
 import {
   collectPortalUploads,
@@ -177,6 +179,7 @@ beforeAll(async () => {
   registerPortalRoutes(app, pool, tenantId, { gatewayOrigin });
   registerPortalUploadRoutes(app, pool, tenantId, store);
   registerLibraryFileRoutes(app, pool, tenantId, store);
+  registerLayoutDraftRoutes(app, pool, tenantId, { store, gatewayOrigin });
   registerMailRoutes(app, pool, tenantId, { store, gatewayOrigin });
   const logged = await app.inject({
     method: 'POST',
@@ -851,4 +854,181 @@ test('a mail carries the link, the page shows the order and the agreement', asyn
       await send({ requestId: randomUUID(), to: 'friend@example.invalid' })
     ).json(),
   ).toEqual({ error: 'already_confirmed' });
+});
+
+// PORTAL-11: the customer approves the print layout or says what to change.
+test('a print layout draft is approved or sent back in the portal', async () => {
+  viaGateway();
+  const event = randomUUID();
+  await insertEvent(tenantId, event);
+  await pool.query(
+    `INSERT INTO event_contacts (tenant_id,event_id,contact_id,role) VALUES ($1,$2,$3,'primary')`,
+    [tenantId, event, contactId],
+  );
+  const path = `/api/v1/events/${event}/print-layout-drafts`;
+  const picture = await sharp({
+    create: { width: 2400, height: 3600, channels: 3, background: '#1d5191' },
+  })
+    .png()
+    .toBuffer();
+  const upload = (contentBase64: string, notify: boolean) =>
+    app.inject({
+      method: 'POST',
+      url: path,
+      headers,
+      payload: {
+        fileName: 'fiktiv.png',
+        contentBase64,
+        note: 'Fiktiver Hinweis',
+        notify,
+      },
+    });
+  expect(
+    (await upload(Buffer.from('kein Bild').toString('base64'), false)).json(),
+  ).toEqual({ error: 'file_unreadable' });
+  const first = await upload(picture.toString('base64'), true);
+  expect(first.statusCode).toBe(200);
+  expect(first.json()).toMatchObject([
+    { version: 1, width: 1067, height: 1600, decision: null },
+  ]);
+  const draftId = first.json()[0].id as string;
+  // The link was missing; the draft created it and the mail names it.
+  const token = tokenOf(await viewOf(event));
+  expect(
+    (
+      await pool.query(
+        `SELECT subject, body_text FROM mail_messages WHERE event_id = $1`,
+        [event],
+      )
+    ).rows,
+  ).toEqual([
+    {
+      subject: 'Ihr Drucklayout ist fertig zur Freigabe',
+      body_text: expect.stringContaining('/kundenportal/' + token),
+    },
+  ]);
+  for (const [kind, bytes] of [
+    ['file', picture.byteLength],
+    ['preview', null],
+  ] as const) {
+    const file = await app.inject({
+      url: `${path}/${draftId}/${kind}`,
+      headers,
+    });
+    expect(file.statusCode).toBe(200);
+    if (bytes) expect(file.rawPayload.byteLength).toBe(bytes);
+  }
+  await deliver();
+  const page = () => gatewayApp.inject({ url: `/kundenportal/${token}` });
+  expect((await page()).body).toContain('Drucklayout freigeben');
+  expect((await page()).body).toContain('Fiktiver Hinweis');
+  const shown = await gatewayApp.inject({
+    url: `/kundenportal/${token}/entwurf/${draftId}`,
+  });
+  expect(shown.headers['content-type']).toBe('image/jpeg');
+  expect((await sharp(shown.rawPayload).metadata()).height).toBe(1600);
+  const decide = (fields: [string, string][]) =>
+    gatewayApp.inject({
+      method: 'POST',
+      url: `/kundenportal/${token}/drucklayout`,
+      ...form(fields),
+    });
+  expect(
+    (
+      await decide([
+        ['draft', draftId],
+        ['decision', 'changes'],
+        ['text', ' '],
+      ])
+    ).headers.location,
+  ).toContain('fehler=drucklayout');
+  expect(
+    (
+      await decide([
+        ['draft', draftId],
+        ['decision', 'changes'],
+        ['text', 'Fiktiv: Name kleiner'],
+      ])
+    ).headers.location,
+  ).toContain('drucklayout=1');
+  expect((await page()).body).toContain('Fiktiv: Name kleiner');
+  expect(await collect()).toBe(1);
+  const list = async () => (await app.inject({ url: path, headers })).json();
+  expect(await list()).toMatchObject([
+    {
+      decision: 'changes',
+      decisionText: 'Fiktiv: Name kleiner',
+      inPortal: true,
+    },
+  ]);
+  // The second version starts without an answer and gets its own.
+  const second = (await upload(picture.toString('base64'), false)).json();
+  expect(second.map((entry: { version: number }) => entry.version)).toEqual([
+    2, 1,
+  ]);
+  await deliver();
+  expect(
+    (
+      await decide([
+        ['draft', draftId],
+        ['decision', 'approved'],
+        ['name', 'Fictional Customer'],
+      ])
+    ).headers.location,
+  ).toContain('fehler=fehler');
+  await decide([
+    ['draft', second[0].id],
+    ['decision', 'approved'],
+    ['name', 'Fictional Customer'],
+  ]);
+  expect(await collect()).toBe(1);
+  expect(await list()).toMatchObject([
+    { version: 2, decision: 'approved', decidedBy: 'Fictional Customer' },
+    { version: 1, decision: 'changes' },
+  ]);
+  await deliver();
+  expect((await page()).body).toContain('Freigegeben von Fictional Customer');
+  expect(
+    (
+      await pool.query(
+        `SELECT kind, detail FROM portal_notices WHERE event_id = $1 ORDER BY created_at`,
+        [event],
+      )
+    ).rows,
+  ).toEqual([
+    { kind: 'layout_changes', detail: 'Fiktiv: Name kleiner' },
+    { kind: 'layout_approved', detail: 'Entwurf 2, Fictional Customer' },
+  ]);
+  const change = (id: string, action: string) =>
+    app.inject({
+      method: 'PUT',
+      url: `${path}/${id}`,
+      headers,
+      payload: { action },
+    });
+  expect((await change(second[0].id, 'approve')).statusCode).toBe(404);
+  expect(
+    (await change(second[0].id, 'check')).json()[0].deviceCheckedAt,
+  ).toBeTruthy();
+  expect(
+    (await change(second[0].id, 'uncheck')).json()[0].deviceCheckedAt,
+  ).toBeNull();
+  // Withdrawn, the draft before it is the newest again.
+  expect((await change(second[0].id, 'withdraw')).json()).toHaveLength(1);
+  // An approval by phone names the operator, but not to the customer.
+  expect((await change(draftId, 'approve')).json()[0]).toMatchObject({
+    decision: 'approved',
+    decidedBy: email,
+    inPortal: false,
+  });
+  await deliver();
+  expect((await page()).body).not.toContain(email);
+  expect(
+    (
+      await app.inject({
+        url: `/api/v1/events/${randomUUID()}/print-layout-drafts`,
+        headers,
+      })
+    ).statusCode,
+  ).toBe(404);
 });
