@@ -1,7 +1,7 @@
 # Öffentlicher Verfügbarkeitskalender
 
-Der Kalender zeigt auf der Website nur Tage, Anzahl freier Fotoboxen und eine
-Anzeigestufe. Namen, Orte und Buchungsdetails verlassen den lokalen Kern nie.
+Der Kalender zeigt auf der Website nur Tage und eine Anzeigestufe: keine, eine
+oder mehrere Fotoboxen frei. Die öffentliche Antwort nennt höchstens „2“. Namen, Orte und Buchungsdetails verlassen den lokalen Kern nie.
 
 ## Auslieferung (AVAIL-01)
 
@@ -85,8 +85,8 @@ Ein Widerruf wirkt mit dem nächsten Push, in der Regel nach 30 Sekunden.
 
 ## Vom Tag zur Anfrage (AVAIL-06, AVAIL-08)
 
-Ein gewählter Tag nennt Datum, Stufe und freie Fotoboxen im Klartext. Der Link
-darunter sucht sein Ziel in dieser Reihenfolge:
+Ein gewählter Tag nennt Datum mit Wochentag, Stufe und den nächsten Schritt.
+Der Anfrage-Knopf daneben sucht sein Ziel in dieser Reihenfolge:
 
 1. **Formular auf derselben Seite.** Jedes Anfrageformular der App markiert sein
    Element beim Einbinden mit `data-ak-inquiry-form`. Der Kalender springt
@@ -101,7 +101,32 @@ Ein `inquiry-url`-Attribut an einer einzelnen Einbindung geht beidem vor. Ohne
 Ziel zeigt der Tag nur die Auskunft. Auch ausgebuchte Tage bieten eine Rückfrage
 an.
 
+## Führung zur Anfrage (WIDGET-02)
+
+- **Mehrere Monate:** Je nach Breite stehen ein bis drei ganze Monate
+  nebeneinander. Vergangene Tage bleiben als ruhige Zahlen stehen. Auf einer
+  Spalte dient der Monatsname als Auswahl, und ein Monat mit weniger als sieben
+  verbleibenden Tagen wird beim Öffnen übersprungen.
+- **Tooltip:** Maus und Tastatur zeigen Datum und Stufe vor dem Klick. Am Handy
+  steht die Antwort direkt unter dem Kalender.
+- **Legende:** nur Stufen, die in den sichtbaren Monaten vorkommen.
+- **Belegte Tage** bieten eine Anfrage für eine Sonderlösung und bis zu drei freie
+  Termine am selben Wochentag im Umkreis von fünf Wochen an.
+- **Fotobox konfigurieren:** Ziel aus den Einstellungen, Vorgabe `#konfigurator`.
+  Ein Anker zählt nur, wenn es ihn auf der Seite gibt. Eine Adresse wie
+  `https://website.example.invalid/#konfigurator` springt auf Seiten mit diesem
+  Anker direkt dorthin und führt sonst zur Adresse. Der gewählte Tag steht dann
+  schon im Formular derselben Seite.
+- **Messung:** Der Kalender meldet `verfuegbarkeit_tag_gewaehlt`,
+  `verfuegbarkeit_anfrage` und `verfuegbarkeit_konfigurator` an
+  `window.dataLayer`, mit der Stufe in `verfuegbarkeit` und dem Seitenpfad. Der
+  Tag selbst geht nicht hinaus.
+
 ## Aussehen (DESIGN-104)
+
+Der Farbmodus steht auf „Immer hell“; „Immer dunkel“ und „Wie das Gerät des
+Besuchers“ sind wählbar. Ein `theme`-Attribut geht vor. „Knöpfe“ färbt den
+Anfrage-Knopf; die Schrift darauf wird passend hell oder dunkel.
 
 Die Tage gibt es als Kacheln mit Rahmen, als farbige Flächen oder schlicht mit
 Farbpunkt. Die Pfeile zum Blättern sind immer da; wählbar sind Form (Winkel,

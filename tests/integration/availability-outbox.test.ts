@@ -93,7 +93,7 @@ afterEach(async () => {
 
 const snapshot = (
   generatedAt = '2026-12-22T10:00:00.000Z',
-  freeUnits = 3,
+  freeUnits = 2,
 ): AvailabilitySnapshot => ({
   generatedAt,
   timeZone: 'Europe/Berlin',
@@ -193,7 +193,7 @@ test('the first snapshot becomes one push; identical content is not queued twice
     await enqueueAvailabilityPush(
       pool,
       tenantId,
-      snapshot('2026-12-22T12:00:00.000Z', 2),
+      snapshot('2026-12-22T12:00:00.000Z', 1),
     ),
   ).toBe(2);
   // While that push is pending, further changes wait for the delivery.
@@ -298,7 +298,10 @@ test('a full year with settings fits into one signed push', async () => {
     delivered: 1,
     failed: 0,
   });
-  expect((await serve()).json()).toMatchObject(year);
+  expect((await serve()).json()).toMatchObject({
+    ...year,
+    days: year.days.map((day) => ({ ...day, freeUnits: 2 })),
+  });
 });
 
 test('finished pushes are pruned while the newest stay for diagnosis', async () => {

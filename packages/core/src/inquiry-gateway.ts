@@ -741,6 +741,11 @@ export async function createInquiryGateway(options: Options) {
         reply.header('access-control-allow-origin', origin);
       return {
         ...row.snapshot,
+        // WIDGET-02: the public learns „keine, eine, mehrere“, not the number.
+        days: row.snapshot.days.map((day) => ({
+          ...day,
+          freeUnits: Math.min(2, day.freeUnits),
+        })),
         ageSeconds: Math.max(
           0,
           Math.floor((now().getTime() - row.received_at.getTime()) / 1000),

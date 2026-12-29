@@ -150,22 +150,29 @@ test('widget settings are edited, saved and keyed in Chromium', async ({
     await expect(panel.getByLabel('Darstellungsart')).toBeHidden();
     await panel.getByText('Aussehen', { exact: true }).click();
     await expect(panel.getByLabel('Darstellungsart')).toHaveValue('month');
-    await expect(panel.getByLabel('Text: verfügbar')).toHaveValue('Verfügbar');
-    await expect(panel.locator('.akw-month-title')).toHaveText('Dezember 2026');
-    await expect(panel.locator('.akw-day')).toHaveCount(31);
-    await expect(panel.locator('.akw-legend')).toContainText('Verfügbar');
+    await expect(panel.getByLabel('Text: verfügbar')).toHaveValue(
+      'Mehrere Fotoboxen verfügbar',
+    );
+    await expect(panel.locator('.ak-month-block').first()).toHaveAttribute(
+      'aria-label',
+      'Januar 2027',
+    );
+    await expect(
+      panel.locator('.ak-month-block').first().locator('.ak-day'),
+    ).toHaveCount(31);
+    await expect(panel.locator('.ak-legend')).toContainText('Mehrere');
     // No widget key exists yet.
     await expect(panel.getByText('Noch keine Kennung erzeugt.')).toBeVisible();
 
     // A restyled level label follows into the preview before saving (WK-05).
     await panel.getByLabel('Text: verfügbar').fill('Frei');
-    await expect(panel.locator('.akw-legend')).toContainText('Frei');
+    await expect(panel.locator('.ak-legend')).toContainText('Frei');
     // The presentation variant swaps the preview between grid and date field.
     await panel.getByLabel('Darstellungsart').selectOption('compact');
-    await expect(panel.locator('.akw-date')).toBeVisible();
-    await expect(panel.locator('.akw-month')).toHaveCount(0);
+    await expect(panel.locator('.ak-date')).toBeVisible();
+    await expect(panel.locator('.ak-month')).toHaveCount(0);
     await panel.getByLabel('Darstellungsart').selectOption('month');
-    await expect(panel.locator('.akw-month')).toBeVisible();
+    await expect(panel.locator('.ak-month')).toBeVisible();
 
     // Saving persists the label and lifts the version.
     await panel.getByRole('button', { name: 'Speichern' }).click();

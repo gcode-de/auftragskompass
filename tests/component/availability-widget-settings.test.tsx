@@ -13,6 +13,7 @@ afterEach(() => {
 
 const defaults = {
   mode: 'month',
+  theme: 'light',
   design: 'tiles',
   arrows: { shape: 'chevron', frame: 'none' },
   levels: {
@@ -27,12 +28,14 @@ const defaults = {
     ink: '',
     surface: '',
     border: '',
+    accent: '',
     fontFamily: '',
     fontSize: 15,
     radius: 10,
     padding: 14,
   },
   inquiryUrl: '',
+  configuratorUrl: '#konfigurator',
   allowedDomains: [],
   embedKey: '',
   embedKeyRevokedAt: null,
@@ -100,6 +103,11 @@ function putBody(fetcher: ReturnType<typeof stubFetcher>) {
   >;
 }
 
+/** WIDGET-02: the preview is the calendar itself, in its shadow root. */
+function preview(): ShadowRoot {
+  return document.querySelector('ak-availability-calendar')!.shadowRoot!;
+}
+
 test('the widget panel loads the settings and previews the calendar', async () => {
   stubFetcher();
   render(<AvailabilityWidgetPanel csrfToken="csrf-1" />);
@@ -111,9 +119,18 @@ test('the widget panel loads the settings and previews the calendar', async () =
     (screen.getByLabelText('Text: verfügbar') as HTMLInputElement).value,
   ).toBe('Verfügbar');
   // The live preview shows the synthetic sample month with its legend.
-  expect(screen.getByText('Dezember 2026')).toBeTruthy();
-  expect(document.querySelector('.akw-legend')).toBeTruthy();
-  expect(document.querySelectorAll('.akw-day')).toHaveLength(31);
+  expect(
+    preview().querySelector<HTMLSelectElement>('.ak-month-select')!
+      .selectedOptions[0]!.textContent,
+  ).toBe('Januar 2027');
+  expect(preview().querySelector('.ak-legend')).toBeTruthy();
+  expect(preview().querySelectorAll('.ak-day')).toHaveLength(31);
+  // Both ways on show in the sample, and neither leaves the settings.
+  for (const name of ['.ak-inquiry', '.ak-configure']) {
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    preview().querySelector(name)!.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+  }
 });
 
 test('saving sends the edited label with the version and updates the preview', async () => {
@@ -123,7 +140,7 @@ test('saving sends the edited label with the version and updates the preview', a
     target: { value: 'Frei' },
   });
   // The preview picks the new label up immediately (WK-05).
-  expect(screen.getByText('Frei')).toBeTruthy();
+  expect(preview().querySelector('.ak-legend')!.textContent).toContain('Frei');
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
   expect(
     await screen.findByText('Widget-Einstellungen gespeichert.'),
@@ -143,8 +160,8 @@ test('the preview follows the presentation, design and legend settings', async (
   fireEvent.change(screen.getByLabelText('Darstellungsart'), {
     target: { value: 'compact' },
   });
-  expect(document.querySelector('.akw-date')).toBeTruthy();
-  expect(document.querySelector('.akw-month')).toBeNull();
+  expect(preview().querySelector('.ak-date')).toBeTruthy();
+  expect(preview().querySelector('.ak-month')).toBeNull();
   // DESIGN-104: the date check has neither days nor arrows to style.
   expect(screen.queryByLabelText('Design der Tage')).toBeNull();
   fireEvent.change(screen.getByLabelText('Darstellungsart'), {
@@ -159,12 +176,43 @@ test('the preview follows the presentation, design and legend settings', async (
   fireEvent.change(screen.getByLabelText('Hintergrund der Pfeile'), {
     target: { value: 'circle' },
   });
-  const widget = document.querySelector<HTMLElement>('.akw-widget')!;
+  const widget = preview().querySelector<HTMLElement>('.ak-widget')!;
   expect(widget.dataset).toMatchObject({ design: 'dots', arrows: 'circle' });
   expect(widget.querySelectorAll('svg[data-shape="triangle"]')).toHaveLength(2);
   // Hiding the legend removes it from the preview.
   fireEvent.click(screen.getByRole('checkbox', { name: 'Legende anzeigen' }));
-  expect(document.querySelector('.akw-legend')).toBeNull();
+  expect(preview().querySelector('.ak-legend')).toBeNull();
+});
+
+test('WIDGET-02: colour mode, buttons and configurator are settings', async () => {
+  const fetcher = stubFetcher();
+  render(<AvailabilityWidgetPanel csrfToken="csrf-1" />);
+  fireEvent.change(await screen.findByLabelText('Farbmodus'), {
+    target: { value: 'auto' },
+  });
+  fireEvent.change(screen.getByLabelText('Knöpfe'), {
+    target: { value: '#dc1200' },
+  });
+  const widget = preview().querySelector<HTMLElement>('.ak-widget')!;
+  expect(widget.dataset.theme).toBe('auto');
+  expect(widget.style.getPropertyValue('--ak-accent')).toBe('#dc1200');
+  const address = screen.getByLabelText('Fotobox-Konfigurator (optional)');
+  fireEvent.change(address, { target: { value: 'konfigurator' } });
+  expect(screen.getByRole('alert').textContent).toContain('#konfigurator');
+  const save = screen.getByRole('button', {
+    name: 'Speichern',
+  }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  fireEvent.change(address, {
+    target: { value: 'https://website.example.invalid/#konfigurator' },
+  });
+  fireEvent.click(save);
+  await screen.findByText('Widget-Einstellungen gespeichert.');
+  expect(putBody(fetcher)).toMatchObject({
+    theme: 'auto',
+    configuratorUrl: 'https://website.example.invalid/#konfigurator',
+    style: { accent: '#dc1200' },
+  });
 });
 
 test('an empty level label blocks saving and shows a hint', async () => {

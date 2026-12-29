@@ -23,10 +23,10 @@ export type AvailabilitySnapshot = {
 
 /** Default display labels per level (WK-05); C032.1 makes them configurable. */
 export const LEVEL_LABELS: Record<AvailabilityLevel, string> = {
-  available: 'Verfügbar',
+  available: 'Mehrere Fotoboxen verfügbar',
   one_left: 'Nur noch eine Fotobox verfügbar',
   on_request: 'Auf Anfrage',
-  booked: 'Ausgebucht',
+  booked: 'Keine Fotobox verfügbar',
 };
 
 export const LEVELS: readonly AvailabilityLevel[] = [
@@ -87,6 +87,52 @@ export function formatDayDate(date: string): string {
     year: 'numeric',
     timeZone: 'UTC',
   }).format(new Date(`${date}T00:00:00Z`));
+}
+
+/** "Samstag, 20. Februar 2027": people plan by the day of the week. */
+export function formatLongDate(date: string): string {
+  return new Intl.DateTimeFormat('de-DE', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T00:00:00Z`));
+}
+
+/** "Sa., 20. Feb." for the tooltip and the short suggestions. */
+export function formatShortDate(date: string): string {
+  return new Intl.DateTimeFormat('de-DE', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T00:00:00Z`));
+}
+
+/** The number of days of a YYYY-MM month key. */
+export function daysInMonth(monthKey: string): number {
+  const [year, month] = monthKey.split('-').map(Number);
+  return new Date(Date.UTC(year ?? 1970, month ?? 1, 0)).getUTCDate();
+}
+
+/** WIDGET-02: a taken day points at free ones, the same weekday first. */
+export function alternatives(
+  days: readonly AvailabilityDay[],
+  date: string,
+  limit = 3,
+): AvailabilityDay[] {
+  const chosen = Date.parse(`${date}T00:00:00Z`);
+  const distance = (day: AvailabilityDay) =>
+    Math.round((Date.parse(`${day.date}T00:00:00Z`) - chosen) / 86_400_000);
+  return days
+    .filter((day) => {
+      const away = distance(day);
+      return day.freeUnits > 0 && away % 7 === 0 && Math.abs(away) <= 35;
+    })
+    .sort((a, b) => Math.abs(distance(a)) - Math.abs(distance(b)))
+    .slice(0, limit)
+    .sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /** "Dezember 2026" from a YYYY-MM month key. */
