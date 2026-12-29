@@ -13,6 +13,8 @@ import './styles/08-event-mail-resources-mailbox.css';
 import './styles/09-compose-portal-logistics.css';
 import './styles/10-workspaces.css';
 import { App } from './App.js';
+import { trackInputModality } from './input-modality.js';
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing application root');
+trackInputModality();
 createRoot(root).render(<App />);

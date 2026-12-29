@@ -261,7 +261,7 @@
 .mail-preview-text {
   white-space: pre-line;
 }
-.mail-confirm-online {
+label.mail-confirm-online:has(> input) {
   display: flex;
   align-items: flex-start;
   gap: 0.6rem;
@@ -270,7 +270,7 @@
   flex: none;
   width: 1.15rem;
   height: 1.15rem;
-  margin-top: 0.15rem;
+  margin-top: 0.05rem;
 }
 .mail-confirm-online small {
   display: block;
@@ -364,7 +364,7 @@
   border-color: var(--focus);
   background: var(--selection);
 }
-.event-file-drop:focus-within {
+[data-keyboard] .event-file-drop:has(:focus-visible) {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
@@ -571,7 +571,7 @@
   margin: 0;
 }
 .workflow-step-toggle:hover:not(:disabled),
-.workflow-step-toggle:focus-visible {
+[data-keyboard] .workflow-step-toggle:focus-visible {
   color: var(--ink);
   background: var(--hover-surface);
 }

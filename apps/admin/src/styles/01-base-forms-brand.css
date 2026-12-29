@@ -316,6 +316,11 @@ label:has(input[type='radio']) {
   min-height: 44px;
 }
 
+/* ALIGN-01: the box always stands before its text; only switches trail. */
+label > :is(input[type='checkbox'], input[type='radio']):not(.switch) {
+  order: -1;
+}
+
 input,
 select,
 textarea,
@@ -352,6 +357,7 @@ input[type='checkbox'],
 input[type='radio'] {
   display: inline-block;
   width: 1.25rem;
+  margin: 0;
   min-height: 1.25rem;
   height: 1.25rem;
   flex-shrink: 0;
@@ -406,6 +412,26 @@ textarea:disabled {
 :where(input, select, textarea, [contenteditable='true']):focus {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
+}
+
+/* FOCUS-01: rings belong to the keyboard. After a tap or click a control that
+   receives focus from the app stays quiet; text fields keep their ring, the
+   caret alone is easy to miss. See input-modality.ts. */
+:root:not([data-keyboard])
+  :focus:not(
+    textarea,
+    select,
+    [contenteditable='true'],
+    input:not([type='checkbox'], [type='radio'], [type='file'])
+  ),
+:root:not([data-keyboard])
+  label:has(:is([type='checkbox'], [type='radio']):focus) {
+  outline: none !important;
+}
+/* Panels, headings and rows only take focus as a starting point for the next
+   Tab. They cannot be operated, so they never draw a ring. */
+[tabindex='-1']:focus:not(a, button, input, select, textarea, summary) {
+  outline: none !important;
 }
 
 [role='status']:empty {
@@ -529,7 +555,8 @@ textarea {
   position: fixed;
   inset: 0 auto 0 0;
   width: 15rem;
-  padding: 2rem 1rem;
+  /* ALIGN-01: mark, column title and page tools share one line (46px). */
+  padding: 1.5rem 1rem 2rem;
   background: var(--sidebar);
   color: var(--sidebar-ink);
   display: flex;
@@ -593,6 +620,7 @@ textarea {
   min-width: 0;
 }
 .sidebar-brand-row a.menu-brand {
+  align-self: center;
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
@@ -726,7 +754,7 @@ nav svg {
   display: flex;
   align-items: center;
   gap: 1rem;
-  padding: 1rem 0;
+  padding: 1.5rem 0 0.5rem;
   margin-bottom: 1.25rem;
 }
 /* IMAP-04: the bell sits before the theme switch; a small accent count
@@ -814,6 +842,8 @@ nav svg {
   overflow-wrap: break-word;
 }
 .workspace-heading {
+  /* A flex box, so no line box pushes the title below its neighbours. */
+  display: flex;
   margin: 0;
   min-width: 0;
 }

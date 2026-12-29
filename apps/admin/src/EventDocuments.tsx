@@ -2591,33 +2591,37 @@ export function EventDocuments({
                 Für ein Angebot zuerst einen Hauptkontakt zuordnen.
               </p>
             )}
-            <button
-              ref={createSummary}
-              type="button"
-              className="secondary-action"
-              aria-haspopup="dialog"
-              disabled={busy !== '' || createUncertain || recordRemoving}
-              onClick={() => {
-                setMessage('');
-                setCreateKind(pendingBlankInvoice ? 'blank_invoice' : 'offer');
-                setConfirmationSourceId('');
-                createDialogTrigger.current = createSummary.current;
-                setCreateDialogOpen(true);
-              }}
-            >
-              {pendingBlankInvoice ? 'Anlage fortsetzen' : 'Dokument anlegen'}
-            </button>
-            {/* MAIL-EVENT-01: a free mail from the event - the same dialog
+            <div className="document-actions">
+              <button
+                ref={createSummary}
+                type="button"
+                className="secondary-action"
+                aria-haspopup="dialog"
+                disabled={busy !== '' || createUncertain || recordRemoving}
+                onClick={() => {
+                  setMessage('');
+                  setCreateKind(
+                    pendingBlankInvoice ? 'blank_invoice' : 'offer',
+                  );
+                  setConfirmationSourceId('');
+                  createDialogTrigger.current = createSummary.current;
+                  setCreateDialogOpen(true);
+                }}
+              >
+                {pendingBlankInvoice ? 'Anlage fortsetzen' : 'Dokument anlegen'}
+              </button>
+              {/* MAIL-EVENT-01: a free mail from the event - the same dialog
             mechanics as the document mail, without document and placeholders. */}
-            <button
-              type="button"
-              className="secondary-action"
-              aria-haspopup="dialog"
-              disabled={busy !== ''}
-              onClick={(event) => openCompose(event.currentTarget)}
-            >
-              Neue Mail schreiben
-            </button>
+              <button
+                type="button"
+                className="secondary-action"
+                aria-haspopup="dialog"
+                disabled={busy !== ''}
+                onClick={(event) => openCompose(event.currentTarget)}
+              >
+                Neue Mail schreiben
+              </button>
+            </div>
             {createDialogOpen && (
               <DocumentCreateDialog
                 createDialog={createDialog}

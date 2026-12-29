@@ -1267,6 +1267,46 @@ test('a status change on the phone can be taken back', async ({ page }) => {
   await expect(undo).toHaveCount(0);
 });
 
+// FOCUS-01: opening an area by pointer moves the focus without outlining it.
+test('a work area opened by pointer draws no ring around itself', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openRecord(page);
+  const outline = () =>
+    page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
+  const areas = page.getByRole('navigation', { name: 'Bereiche des Events' });
+  // Escape alone made Chromium show rings for every scripted focus after it.
+  await page.keyboard.press('Escape');
+  await areas.getByRole('button', { name: 'Aufgaben' }).click();
+  await page.keyboard.press('Escape');
+  await areas.getByRole('button', { name: 'E-Mails' }).click();
+  await expect(page.locator('.event-record-panel:focus')).toHaveCount(1);
+  expect(await outline()).toBe('none');
+  // The keyboard still sees where it is.
+  await page.keyboard.press('Tab');
+  expect(await outline()).toBe('solid');
+});
+
+// ALIGN-01: mark, page title and page tools stand on one line.
+test('the page title stands on one line with the tools beside it', async ({
+  page,
+}) => {
+  await openRecord(page);
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const middle = async (selector: string) => {
+      const box = (await page.locator(selector).first().boundingBox())!;
+      return box.y + box.height / 2;
+    };
+    const title = await middle('.workspace-toolbar .workspace-title');
+    for (const tool of ['.search-shortcut', '.theme-toggle'])
+      expect(
+        Math.abs((await middle('.workspace-toolbar ' + tool)) - title),
+      ).toBeLessThanOrEqual(1);
+  }
+});
+
 // SET-LIST-01: every settings area is one press away on the phone.
 test('the settings start with a list of all areas on the phone', async ({
   page,
@@ -1279,7 +1319,7 @@ test('the settings start with a list of all areas on the phone', async ({
     .getByRole('link', { name: 'Einstellungen' })
     .click();
   const list = page.locator('.settings-overview');
-  await expect(list.getByRole('link')).toHaveCount(19);
+  await expect(list.getByRole('link')).toHaveCount(21);
   for (const link of await list.getByRole('link').all())
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(

@@ -234,6 +234,10 @@ Ein eigener Anwendungskopf mit Marken-Hero existiert nicht mehr; die Seitenleist
 
 **Kopf der Eventakte am Handy (RECORD-MOBILE-01)** Unter 64 rem stehen Datum, Uhrzeit und Status in einer Zeile über dem Namen, das Aktionsmenü rechts daneben. Darunter folgen in jedem Bereich drei gleich große Knöpfe: „Anrufen“ (Hauptkontakt, Mobilnummer zuerst; ohne Nummer der nächste Kontakt), „Navigation“ und „Mail“. „Mail“ öffnet den eigenen Maileditor, damit die Nachricht im Mailverlauf steht. Fehlt eine Angabe, fehlt der Knopf. In der Kontaktkarte stehen Nummern und Adresse als ruhige Zeilen.
 
+**Fokusrahmen (FOCUS-01)** Rahmen gehören zur Tastatur. `input-modality.ts` setzt `data-keyboard` am Wurzelelement bei Tab, Pfeiltasten und Aktivierung per Taste und nimmt es beim nächsten Zeigerdruck weg; nur dann zeigen Knöpfe, Links und Häkchen einen Rahmen. Textfelder zeigen ihn immer. Ziele mit `tabindex="-1"` (Bereiche, Überschriften, Zeilen) sind nur Startpunkte für das nächste Tab und bekommen nie einen Rahmen.
+
+**Ausrichtung (ALIGN-01)** Marke, Spaltentitel, Seitentitel und Seitenwerkzeuge stehen am Desktop auf einer Linie. Kästchen stehen vor ihrem Text, nur Schalter dahinter; mit Hinweis darunter sitzt das Kästchen an der ersten Zeile. Knöpfe ohne Rahmen gleichen ihren unsichtbaren Innenabstand mit negativem Außenabstand aus, damit ihr Text bündig zum Inhalt darüber beginnt.
+
 **Stammdaten einmal (COMPANY-01)** Alles, was den Betrieb beschreibt, steht genau einmal unter Einstellungen → Stammdaten. Andere Einstellungsseiten zeigen es nicht noch einmal als Feld, sondern verlinken dorthin. Formulare in den Einstellungen nutzen `.company-form`: Gruppen mit Überschrift, Felder bündig zur Überschrift, ein Knopf am Ende.
 
 **Drucklayout-Entwürfe (PORTAL-11)** In der Karte „Drucklayout“ steht der neueste Entwurf als Bild mit Stand und nächstem Schritt, frühere Versionen unter „Frühere Entwürfe“. Hinweis, Mail-Häkchen und Knopf erscheinen erst, wenn eine Datei gewählt ist.

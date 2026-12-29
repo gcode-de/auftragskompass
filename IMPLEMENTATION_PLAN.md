@@ -8,6 +8,8 @@
 
 ## Nutzertrag 26.12.2026 (Dokumente und Wischen)
 
+- [x] **ALIGN-01 — `fix: line up titles, boxes and quiet actions`** Seitentitel, Marke und Werkzeuge auf einer Linie; Häkchen vor dem Text und an der ersten Zeile; ruhige Knöpfe bündig zum Text darüber.
+- [x] **FOCUS-01 — `fix: draw focus rings for the keyboard only`** Nach Maus oder Finger umrandet die App keine Bereiche, Überschriften oder Knöpfe mehr; Textfelder und Tastaturbedienung behalten den Rahmen.
 - [x] **COMPANY-01 — `feat: enter the business once and give the portal its own settings`** Name, Anschrift, Telefon, E-Mail, Webseite, Google-Bewertung, Steuernummer und Bankverbindung stehen nur noch in den Stammdaten; Events und Kundenportal sind eigene Einstellungsbereiche. Migration 0152.
 - [x] **PORTAL-13 — `feat: put the customer's next step on top of the portal`** Offene Aufgaben zuerst, Erledigtes unten, Hochladen zugeklappt; Rechnungen zeigen bezahlt oder offen, dazu Bankverbindung und Verwendungszweck.
 - [x] **PORTAL-12 — `feat: choose, share and hide photos in the gallery`** Einzelne oder mehrere Fotos sichern, teilen oder als ZIP laden, Gast-Link mit QR-Code über den Fotos, Fotos vor Gästen ausblenden, Bitte um Bewertung und Hinweis auf den Betrieb. Migration 0151.
