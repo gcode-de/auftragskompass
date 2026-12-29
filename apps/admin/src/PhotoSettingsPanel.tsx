@@ -71,7 +71,7 @@ export function PhotoSettingsPanel({ csrfToken }: { csrfToken: string }) {
   }
   const select = (key: TemplateKey, label: string) =>
     draft && (
-      <div>
+      <div className="company-field">
         <label htmlFor={id + key}>{label}</label>
         <select
           id={id + key}
@@ -91,7 +91,7 @@ export function PhotoSettingsPanel({ csrfToken }: { csrfToken: string }) {
     );
   return (
     <section aria-labelledby={id + 'heading'}>
-      <h2 id={id + 'heading'}>Fotos verfügbar</h2>
+      <h2 id={id + 'heading'}>Foto-Mails und Löschfrist</h2>
       <p>
         Beim ersten Freigeben der Fotos erhält der Hauptkontakt einmal diese
         Mail, je nach Anrede die Sie- oder die Du-Vorlage. Der Platzhalter
@@ -105,7 +105,7 @@ export function PhotoSettingsPanel({ csrfToken }: { csrfToken: string }) {
       </p>
       {draft && (
         <form
-          className="salutation-settings"
+          className="company-form"
           onSubmit={(event) => {
             event.preventDefault();
             void save();
@@ -115,7 +115,11 @@ export function PhotoSettingsPanel({ csrfToken }: { csrfToken: string }) {
             <legend className="sr-only">Vorlagen für die Foto-Mail</legend>
             {select('mailTemplateFormal', 'Vorlage für Sie')}
             {select('mailTemplateInformal', 'Vorlage für Du')}
-            <div>
+            {select('warningTemplateFormal', 'Lösch-Warnung für Sie')}
+            {select('warningTemplateInformal', 'Lösch-Warnung für Du')}
+            {select('finalTemplateFormal', 'Letzte Warnung für Sie')}
+            {select('finalTemplateInformal', 'Letzte Warnung für Du')}
+            <div className="company-field">
               <label htmlFor={id + 'days'}>
                 Fotos im Portal (Tage ab Freigabe)
               </label>
@@ -135,12 +139,10 @@ export function PhotoSettingsPanel({ csrfToken }: { csrfToken: string }) {
                 }
               />
             </div>
-            {select('warningTemplateFormal', 'Lösch-Warnung für Sie')}
-            {select('warningTemplateInformal', 'Lösch-Warnung für Du')}
-            {select('finalTemplateFormal', 'Letzte Warnung für Sie')}
-            {select('finalTemplateInformal', 'Letzte Warnung für Du')}
-            <button className="secondary-action">Vorlagen speichern</button>
           </fieldset>
+          <button className="secondary-action" disabled={busy}>
+            Vorlagen speichern
+          </button>
         </form>
       )}
       <p role={alert ? 'alert' : 'status'}>{message}</p>

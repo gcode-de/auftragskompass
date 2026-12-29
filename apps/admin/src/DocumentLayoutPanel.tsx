@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { companySavedEvent } from './CompanyPanel.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
 import { StatusLine } from './StatusLine.js';
 
@@ -330,6 +331,19 @@ export function DocumentLayoutPanel({
     initialLoadStarted.current = true;
     void reload();
   }, [active]);
+
+  // COMPANY-01: the Stammdaten changed the sender and with it the version.
+  // An open entry stays; saving it then names the conflict.
+  useEffect(() => {
+    const changed = () => {
+      if (dirtyRef.current) return;
+      initialLoadStarted.current = false;
+      setLoaded(false);
+      setRow(null);
+    };
+    window.addEventListener(companySavedEvent, changed);
+    return () => window.removeEventListener(companySavedEvent, changed);
+  }, []);
 
   function update(patch: Partial<LayoutInput>) {
     const next = { ...draft, ...patch };
@@ -840,70 +854,79 @@ export function DocumentLayoutPanel({
               void save();
             }}
           >
-            <fieldset disabled={disabled}>
-              <legend>Absender</legend>
-              <div className="document-layout-fields document-layout-sender">
-                <label>
-                  Absendername
-                  <input
-                    maxLength={120}
-                    required
-                    value={draft.senderName}
-                    onChange={(event) =>
-                      update({ senderName: event.target.value })
-                    }
-                  />
-                </label>
-                <label>
-                  Straße
-                  <input
-                    maxLength={120}
-                    value={draft.senderStreet}
-                    onChange={(event) =>
-                      update({ senderStreet: event.target.value })
-                    }
-                  />
-                </label>
-                <label>
-                  Postleitzahl
-                  <input
-                    maxLength={20}
-                    value={draft.senderPostalCode}
-                    onChange={(event) =>
-                      update({ senderPostalCode: event.target.value })
-                    }
-                  />
-                </label>
-                <label>
-                  Ort
-                  <input
-                    maxLength={80}
-                    value={draft.senderCity}
-                    onChange={(event) =>
-                      update({ senderCity: event.target.value })
-                    }
-                  />
-                </label>
-              </div>
-              {/* DOC-RG04-01: § 14 Abs. 4 Nr. 2 UStG asks for either the tax
-                  number or the VAT ID, so this is one optional field. */}
-              <div className="document-layout-fields">
-                <label>
-                  Steuernummer / USt-IdNr
-                  <input
-                    maxLength={taxNumberMaxLength}
-                    aria-describedby="document-tax-number-help"
-                    value={draft.taxNumber ?? ''}
-                    onChange={(event) =>
-                      update({ taxNumber: event.target.value })
-                    }
-                  />
-                </label>
-              </div>
-              <p id="document-tax-number-help">
-                Optional. Wird auf Belegen gedruckt, wenn gesetzt.
+            {/* COMPANY-01: an existing sender is edited in the Stammdaten
+                only; the first setup still asks for it right here. */}
+            {row ? (
+              <p>
+                Absender, Steuernummer und Bankverbindung kommen aus den{' '}
+                <a href="#settings">Stammdaten</a>.
               </p>
-            </fieldset>
+            ) : (
+              <fieldset disabled={disabled}>
+                <legend>Absender</legend>
+                <div className="document-layout-fields document-layout-sender">
+                  <label>
+                    Absendername
+                    <input
+                      maxLength={120}
+                      required
+                      value={draft.senderName}
+                      onChange={(event) =>
+                        update({ senderName: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Straße
+                    <input
+                      maxLength={120}
+                      value={draft.senderStreet}
+                      onChange={(event) =>
+                        update({ senderStreet: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Postleitzahl
+                    <input
+                      maxLength={20}
+                      value={draft.senderPostalCode}
+                      onChange={(event) =>
+                        update({ senderPostalCode: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Ort
+                    <input
+                      maxLength={80}
+                      value={draft.senderCity}
+                      onChange={(event) =>
+                        update({ senderCity: event.target.value })
+                      }
+                    />
+                  </label>
+                </div>
+                {/* DOC-RG04-01: § 14 Abs. 4 Nr. 2 UStG asks for either the tax
+                  number or the VAT ID, so this is one optional field. */}
+                <div className="document-layout-fields">
+                  <label>
+                    Steuernummer / USt-IdNr
+                    <input
+                      maxLength={taxNumberMaxLength}
+                      aria-describedby="document-tax-number-help"
+                      value={draft.taxNumber ?? ''}
+                      onChange={(event) =>
+                        update({ taxNumber: event.target.value })
+                      }
+                    />
+                  </label>
+                </div>
+                <p id="document-tax-number-help">
+                  Optional. Wird auf Belegen gedruckt, wenn gesetzt.
+                </p>
+              </fieldset>
+            )}
             <details className="document-layout-display">
               <summary>Darstellung</summary>
               <fieldset disabled={disabled}>
@@ -976,7 +999,10 @@ export function DocumentLayoutPanel({
                   als vierte Spalte.
                 </p>
                 <div className="document-layout-fields document-layout-footer">
-                  {footerFields.map((field) => (
+                  {(row
+                    ? footerFields.filter((field) => field !== 'bankAccount')
+                    : footerFields
+                  ).map((field) => (
                     <label key={field}>
                       {footerColumns[field]}
                       <textarea

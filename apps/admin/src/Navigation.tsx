@@ -103,7 +103,10 @@ const settingsGroups: readonly (
 )[] = [
   // DESIGN-89: the module switches live here; this link is never hidden.
   { label: null, links: [['settings-features', 'Funktionen']] },
+  // COMPANY-01: the business itself; event types and states moved to "Events".
   { label: null, links: [['settings', 'Stammdaten']] },
+  { label: null, links: [['settings-events', 'Events']] },
+  { label: null, links: [['settings-portal', 'Kundenportal']] },
   { label: null, links: [['settings-workflows', 'Abläufe']] },
   {
     label: 'Integrationen',
@@ -146,7 +149,9 @@ const settingsGroups: readonly (
 // SET-LIST-01: what each area holds, for the list on narrow screens.
 const settingsNotes: Record<string, string> = {
   'settings-features': 'Module, Telefonnummern, App',
-  settings: 'Eventarten, Status, eigene Felder',
+  settings: 'Dein Betrieb, Kontakt, Bank',
+  'settings-events': 'Eventarten, Status, eigene Felder',
+  'settings-portal': 'Online-Buchung, Widerruf, Fotos',
   'settings-workflows': 'Automatische Aufgaben, Tagesübersicht',
   'settings-calendar': 'Events in deinem Kalender',
   'settings-telegram': 'Meldungen über Telegram und E-Mail',
@@ -155,7 +160,7 @@ const settingsNotes: Record<string, string> = {
   'settings-availability': 'Freie Tage auf deiner Website',
   'settings-resources': 'Kategorien und Reservierung',
   'settings-mail': 'Postfächer, Signaturen, Vorlagen',
-  'settings-templates': 'Texte, Fristen, Kundenportal',
+  'settings-templates': 'Texte und Fristen',
   'settings-products': 'Leistungen und Preise',
   'settings-document-layout': 'Logo und Briefpapier',
   'settings-vat': 'Steuersatz und Kleinunternehmer',
@@ -168,7 +173,12 @@ const settingsNotes: Record<string, string> = {
 const settingsSearchTerms: Record<string, string> = {
   'settings-features':
     'funktionen module schalter logistik drucklayout galerie website anfragen',
-  settings: 'firma betrieb adresse name steuer',
+  settings:
+    'firma betrieb adresse name steuernummer telefon kontakt webseite google bewertung bank iban konto absender',
+  'settings-events':
+    'eventarten status paketwerte absagegründe erinnerungen felder stammdaten',
+  'settings-portal':
+    'kunden portal online buchung agb widerruf vereinbarung fotos galerie löschung',
   'settings-workflows': 'status automatisierung prozess workflow',
   'settings-calendar': 'ics kalender abo feed abonnieren',
   'settings-telegram': 'benachrichtigung meldung telegram',
@@ -266,7 +276,9 @@ export type WorkspaceRoute =
   | 'website'
   | 'workflows'
   | 'features'
-  | 'availability';
+  | 'availability'
+  | 'event-settings'
+  | 'portal';
 export const settingsRoutes: ReadonlySet<WorkspaceRoute> = new Set([
   'settings',
   'settings-overview',
@@ -289,6 +301,8 @@ export const settingsRoutes: ReadonlySet<WorkspaceRoute> = new Set([
   'workflows',
   'features',
   'availability',
+  'event-settings',
+  'portal',
 ]);
 export function isSettingsRoute(route: WorkspaceRoute) {
   return settingsRoutes.has(route);
@@ -313,6 +327,8 @@ const settingsHashes = {
   workflows: 'settings-workflows',
   features: 'settings-features',
   availability: 'settings-availability',
+  'event-settings': 'settings-events',
+  portal: 'settings-portal',
 } satisfies Partial<Record<WorkspaceRoute, string>>;
 function readRoute(): WorkspaceRoute {
   // DESIGN-67 (Nr. 32): a settings hash may carry a `?ziel=` goal target;
@@ -352,6 +368,8 @@ function readRoute(): WorkspaceRoute {
   if (hash === 'settings-numbers') return 'numbers';
   if (hash === 'settings-workflows') return 'workflows';
   if (hash === 'settings-features') return 'features';
+  if (hash === 'settings-events') return 'event-settings';
+  if (hash === 'settings-portal') return 'portal';
   if (hash.startsWith('event-')) return 'events';
   if (hash.startsWith('contact-')) return 'contacts';
   if (hash.startsWith('resource-')) return 'resources';

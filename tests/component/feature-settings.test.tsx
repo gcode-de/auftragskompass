@@ -122,7 +122,7 @@ test('DESIGN-89: switched-off website inquiries leave navigation and search', as
   fireEvent.click(screen.getByRole('button', { name: 'Einstellungen suchen' }));
   const dialog = screen.getByRole('dialog', { name: 'Einstellungen suchen' });
   fireEvent.change(within(dialog).getByRole('searchbox'), {
-    target: { value: 'kontakt' },
+    target: { value: 'formular' },
   });
   expect(
     within(dialog).queryByRole('link', { name: /Kontaktformulare/ }),

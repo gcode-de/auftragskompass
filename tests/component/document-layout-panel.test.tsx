@@ -7,6 +7,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { companySavedEvent } from '../../apps/admin/src/CompanyPanel.js';
 import { DocumentLayoutPanel } from '../../apps/admin/src/DocumentLayoutPanel.js';
 import {
   SettingsNavigation,
@@ -102,6 +103,7 @@ test('a 404 shows explicit unsaved setup defaults and creates only after Save', 
 });
 
 test('the footer draft validates each column and can be previewed and saved', async () => {
+  const bankAccount = 'Synthetic Bank\nIBAN DE00 0000';
   const calls = api((_url, options) => {
     if (options?.method === 'POST')
       return new Response('%PDF-1.4 fictional preview', {
@@ -113,7 +115,11 @@ test('the footer draft validates each column and can be previewed and saved', as
         ...JSON.parse(String(options.body)),
         version: 4,
       });
-    return Response.json({ ...saved, footerRight: 'Fictional account' });
+    return Response.json({
+      ...saved,
+      footerRight: 'Fictional account',
+      bankAccount,
+    });
   });
   vi.stubGlobal('URL', {
     createObjectURL: vi.fn(() => 'blob:footer'),
@@ -143,10 +149,8 @@ test('the footer draft validates each column and can be previewed and saved', as
   fireEvent.change(screen.getByLabelText('Rechte Spalte'), {
     target: { value: '' },
   });
-  const bankAccount = 'Synthetic Bank\nIBAN DE00 0000';
-  fireEvent.change(screen.getByLabelText('Bankverbindung'), {
-    target: { value: bankAccount },
-  });
+  // COMPANY-01: the bank details come from the Stammdaten and travel along.
+  expect(screen.queryByLabelText('Bankverbindung')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Vorschau erstellen' }));
   await screen.findByText('PDF-Vorschau erstellt.');
   fireEvent.click(
@@ -184,15 +188,11 @@ test('a saved layout is summarized, then updated with its server version and no 
   fireEvent.click(
     screen.getByRole('button', { name: 'Dokumentlayout bearbeiten' }),
   );
-  fireEvent.change(screen.getByLabelText('Straße'), {
-    target: { value: 'Synthetic Avenue 2' },
-  });
-  fireEvent.change(screen.getByLabelText('Postleitzahl'), {
-    target: { value: '54321' },
-  });
-  fireEvent.change(screen.getByLabelText('Ort'), {
-    target: { value: 'Example City' },
-  });
+  // COMPANY-01: the sender of an existing layout belongs to the Stammdaten.
+  expect(screen.queryByLabelText('Absendername')).toBeNull();
+  expect(
+    screen.getByRole('link', { name: 'Stammdaten' }).getAttribute('href'),
+  ).toBe('#settings');
   fireEvent.change(screen.getByLabelText('Primärfarbe'), {
     target: { value: '#123456' },
   });
@@ -212,9 +212,9 @@ test('a saved layout is summarized, then updated with its server version and no 
   expect(update.url).toBe('/api/v1/document-layout');
   expect(JSON.parse(String(update.options?.body))).toEqual({
     senderName: saved.senderName,
-    senderStreet: 'Synthetic Avenue 2',
-    senderPostalCode: '54321',
-    senderCity: 'Example City',
+    senderStreet: saved.senderStreet,
+    senderPostalCode: saved.senderPostalCode,
+    senderCity: saved.senderCity,
     primaryColor: '#123456',
     textColor: '#abcdef',
     fontFamily: 'sans',
@@ -225,7 +225,6 @@ test('a saved layout is summarized, then updated with its server version and no 
   expect(
     calls.filter((call) => call.url === '/api/v1/document-layout'),
   ).toHaveLength(2);
-  expect(await screen.findByText(/Example City/)).toBeTruthy();
 });
 
 test('a selected logo is uploaded only after explicit confirmation and updates the saved version', async () => {
@@ -317,7 +316,7 @@ test('a selected logo is uploaded only after explicit confirmation and updates t
   fireEvent.click(
     screen.getByRole('button', { name: 'Dokumentlayout bearbeiten' }),
   );
-  fireEvent.change(screen.getByLabelText('Ort'), {
+  fireEvent.change(screen.getByLabelText('Linke Spalte'), {
     target: { value: 'Updated after logo' },
   });
   fireEvent.click(
@@ -331,7 +330,7 @@ test('a selected logo is uploaded only after explicit confirmation and updates t
   )!;
   expect(JSON.parse(String(layoutSave.options?.body))).toMatchObject({
     version: 4,
-    senderCity: 'Updated after logo',
+    footerLeft: 'Updated after logo',
   });
   expect(
     calls.filter((call) => call.url === '/api/v1/document-layout'),
@@ -956,16 +955,16 @@ test('a conflict preserves entered values and requires explicit reload before an
   fireEvent.click(
     screen.getByRole('button', { name: 'Dokumentlayout bearbeiten' }),
   );
-  fireEvent.change(screen.getByLabelText('Ort'), {
+  fireEvent.change(screen.getByLabelText('Linke Spalte'), {
     target: { value: 'Local edit' },
   });
   fireEvent.click(
     screen.getByRole('button', { name: 'Dokumentlayout speichern' }),
   );
   expect(await screen.findByRole('alert')).toBeTruthy();
-  expect((screen.getByLabelText('Ort') as HTMLInputElement).value).toBe(
-    'Local edit',
-  );
+  expect(
+    (screen.getByLabelText('Linke Spalte') as HTMLTextAreaElement).value,
+  ).toBe('Local edit');
   const save = screen.getByRole('button', {
     name: 'Dokumentlayout speichern',
   }) as HTMLButtonElement;
@@ -998,7 +997,7 @@ test('a missing versioned row blocks stale writes and preserves edits until relo
   fireEvent.click(
     screen.getByRole('button', { name: 'Dokumentlayout bearbeiten' }),
   );
-  fireEvent.change(screen.getByLabelText('Ort'), {
+  fireEvent.change(screen.getByLabelText('Linke Spalte'), {
     target: { value: 'Local edit' },
   });
   fireEvent.click(
@@ -1009,9 +1008,9 @@ test('a missing versioned row blocks stale writes and preserves edits until relo
       /nicht mehr verfügbar.*Deine Eingaben bleiben erhalten/,
     ),
   ).toBeTruthy();
-  expect((screen.getByLabelText('Ort') as HTMLInputElement).value).toBe(
-    'Local edit',
-  );
+  expect(
+    (screen.getByLabelText('Linke Spalte') as HTMLTextAreaElement).value,
+  ).toBe('Local edit');
   expect(
     (
       screen.getByRole('button', {
@@ -1101,16 +1100,16 @@ test.each(['network', 'malformed', 'wrong version'] as const)(
     fireEvent.click(
       screen.getByRole('button', { name: 'Dokumentlayout bearbeiten' }),
     );
-    fireEvent.change(screen.getByLabelText('Ort'), {
+    fireEvent.change(screen.getByLabelText('Linke Spalte'), {
       target: { value: 'Local edit' },
     });
     fireEvent.click(
       screen.getByRole('button', { name: 'Dokumentlayout speichern' }),
     );
     expect(await screen.findByText(/Speicherstand ist unklar/)).toBeTruthy();
-    expect((screen.getByLabelText('Ort') as HTMLInputElement).value).toBe(
-      'Local edit',
-    );
+    expect(
+      (screen.getByLabelText('Linke Spalte') as HTMLTextAreaElement).value,
+    ).toBe('Local edit');
     expect(
       (
         screen.getByRole('button', {
@@ -1281,16 +1280,16 @@ test('a 5xx save stays uncertain until an explicit reload discards local edits',
   fireEvent.click(
     screen.getByRole('button', { name: 'Dokumentlayout bearbeiten' }),
   );
-  fireEvent.change(screen.getByLabelText('Ort'), {
+  fireEvent.change(screen.getByLabelText('Linke Spalte'), {
     target: { value: 'Local edit' },
   });
   fireEvent.click(
     screen.getByRole('button', { name: 'Dokumentlayout speichern' }),
   );
   expect(await screen.findByText(/Speicherstand ist unklar/)).toBeTruthy();
-  expect((screen.getByLabelText('Ort') as HTMLInputElement).value).toBe(
-    'Local edit',
-  );
+  expect(
+    (screen.getByLabelText('Linke Spalte') as HTMLTextAreaElement).value,
+  ).toBe('Local edit');
   expect(
     (
       screen.getByRole('button', {
@@ -1319,7 +1318,7 @@ test('all presentation controls stay disabled during a pending save', async () =
     screen.getByRole('button', { name: 'Dokumentlayout bearbeiten' }),
   );
   fireEvent.click(screen.getByText('Darstellung'));
-  fireEvent.change(screen.getByLabelText('Ort'), {
+  fireEvent.change(screen.getByLabelText('Linke Spalte'), {
     target: { value: 'Changed' },
   });
   fireEvent.click(
@@ -1327,7 +1326,9 @@ test('all presentation controls stay disabled during a pending save', async () =
   );
   await waitFor(() => {
     expect(
-      (screen.getByLabelText('Ort') as HTMLInputElement).matches(':disabled'),
+      (screen.getByLabelText('Linke Spalte') as HTMLTextAreaElement).matches(
+        ':disabled',
+      ),
     ).toBe(true);
     expect(
       (screen.getByLabelText('Primärfarbe') as HTMLInputElement).matches(
@@ -1340,7 +1341,7 @@ test('all presentation controls stay disabled during a pending save', async () =
       ),
     ).toBe(true);
   });
-  finish(Response.json({ ...saved, version: 4, senderCity: 'Changed' }));
+  finish(Response.json({ ...saved, version: 4, footerLeft: 'Changed' }));
   expect(await screen.findByText('Gespeichert.')).toBeTruthy();
 });
 
@@ -1355,87 +1356,51 @@ test('document layout has a dedicated active settings route', () => {
   ).toBe('page');
 });
 
-test('the tax number loads, saves and can be cleared again', async () => {
-  const withTax = { ...saved, taxNumber: 'DE123456789' };
+test('saved Stammdaten reload an untouched layout and never over an entry', async () => {
   let version = saved.version;
-  const calls = api((_url, options) => {
-    if (options?.method === 'PUT') {
-      const body = JSON.parse(String(options.body)) as {
-        taxNumber?: string;
-      };
-      version += 1;
-      return Response.json({
-        ...withTax,
-        ...body,
-        // The server clears with NULL, never with a blank string.
-        taxNumber: body.taxNumber ? body.taxNumber : null,
-        version,
-      });
-    }
-    return Response.json(withTax);
-  });
+  const calls = api(() =>
+    Response.json({ ...saved, senderName: 'Fiktiv ' + version, version }),
+  );
   render(<DocumentLayoutPanel csrfToken="fictional-csrf" active />);
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Dokumentlayout bearbeiten' }),
+  await screen.findByText(/Fiktiv 3/);
+  version = 4;
+  act(() => void window.dispatchEvent(new Event(companySavedEvent)));
+  // The page stays as it is until it is opened again.
+  cleanup();
+  const { rerender } = render(
+    <DocumentLayoutPanel csrfToken="fictional-csrf" active />,
   );
-  expect(
-    screen.getByLabelText<HTMLInputElement>('Steuernummer / USt-IdNr').value,
-  ).toBe('DE123456789');
-  expect(
-    screen.getByText('Optional. Wird auf Belegen gedruckt, wenn gesetzt.'),
-  ).toBeTruthy();
-
-  fireEvent.change(screen.getByLabelText('Ort'), {
-    target: { value: 'Example City' },
-  });
-  fireEvent.change(screen.getByLabelText('Steuernummer / USt-IdNr'), {
-    target: { value: 'DE999999999' },
-  });
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Dokumentlayout speichern' }),
-  );
-  expect(await screen.findByText('Gespeichert.')).toBeTruthy();
-  expect(
-    calls
-      .filter((call) => call.options?.method)
-      .map((call) => JSON.parse(String(call.options?.body))),
-  ).toEqual([
-    expect.objectContaining({ taxNumber: 'DE999999999', version: 3 }),
-  ]);
-  expect(hasUnsavedChanges()).toBe(false);
-
+  await screen.findByText(/Fiktiv 4/);
+  version = 5;
+  rerender(<DocumentLayoutPanel csrfToken="fictional-csrf" active={false} />);
+  act(() => void window.dispatchEvent(new Event(companySavedEvent)));
+  rerender(<DocumentLayoutPanel csrfToken="fictional-csrf" active />);
+  await screen.findByText(/Fiktiv 5/);
   fireEvent.click(
     screen.getByRole('button', { name: 'Dokumentlayout bearbeiten' }),
   );
-  fireEvent.change(screen.getByLabelText('Steuernummer / USt-IdNr'), {
-    target: { value: '' },
+  fireEvent.change(screen.getByLabelText('Linke Spalte'), {
+    target: { value: 'Fiktive Eingabe' },
   });
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Dokumentlayout speichern' }),
-  );
-  await waitFor(() =>
-    expect(calls.filter((call) => call.options?.method)).toHaveLength(2),
-  );
+  const loads = calls.length;
+  act(() => void window.dispatchEvent(new Event(companySavedEvent)));
   expect(
-    JSON.parse(
-      String(calls.filter((call) => call.options?.method)[1]!.options?.body),
-    ),
-  ).toMatchObject({ taxNumber: '', version: 4 });
-  expect(hasUnsavedChanges()).toBe(false);
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Dokumentlayout bearbeiten' }),
-  );
-  expect(
-    screen.getByLabelText<HTMLInputElement>('Steuernummer / USt-IdNr').value,
-  ).toBe('');
+    (screen.getByLabelText('Linke Spalte') as HTMLTextAreaElement).value,
+  ).toBe('Fiktive Eingabe');
+  expect(calls).toHaveLength(loads);
 });
 
 test('the tax number refuses an overlong or control-character value before saving', async () => {
-  const calls = api(() => Response.json({ ...saved, taxNumber: null }));
+  const calls = api(() =>
+    Response.json({ error: 'not_found' }, { status: 404 }),
+  );
   render(<DocumentLayoutPanel csrfToken="fictional-csrf" active />);
   fireEvent.click(
-    await screen.findByRole('button', { name: 'Dokumentlayout bearbeiten' }),
+    await screen.findByRole('button', { name: 'Dokumentlayout einrichten' }),
   );
+  fireEvent.change(screen.getByLabelText('Absendername'), {
+    target: { value: 'Fictional Studio' },
+  });
   fireEvent.change(screen.getByLabelText('Steuernummer / USt-IdNr'), {
     target: { value: 'x'.repeat(101) },
   });

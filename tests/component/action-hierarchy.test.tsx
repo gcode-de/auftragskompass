@@ -1417,7 +1417,9 @@ test('each mounted workspace route shows at most one primary action in the real 
     ['/#settings-files', 'Einstellungen – zur Eventübersicht'],
     ['/#documents', 'Dokumente – zur Eventübersicht'],
     ['/#calendar', 'Kalender – zur Eventübersicht'],
-    ['/#settings', 'Einstellungen – zur Eventübersicht', 'Eventarten'],
+    ['/#settings', 'Einstellungen – zur Eventübersicht', 'Stammdaten'],
+    ['/#settings-events', 'Einstellungen – zur Eventübersicht', 'Eventarten'],
+    ['/#settings-portal', 'Einstellungen – zur Eventübersicht', 'Kundenportal'],
     ['/#resources', 'Ressourcen – zur Eventübersicht', 'Ressourcen'],
     [
       '/#settings-resources',

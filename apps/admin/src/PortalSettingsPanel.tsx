@@ -10,17 +10,11 @@ type Texts = {
   termsUrl: string;
   consentText: string;
   withdrawalUrl: string;
-  // PORTAL-07: how customers reach the business from their page.
-  contactEmail: string;
-  contactPhone: string;
   // PORTAL-09: whether the customer agrees to a start before the withdrawal
   // period ends, and the operator's own agreement for it.
   consentMode: 'required' | 'optional' | 'off';
   // PORTAL-10: "Vertrag widerrufen" after an online booking.
   withdrawalForm: boolean;
-  // PORTAL-12: below the photos.
-  reviewUrl: string;
-  websiteUrl: string;
 };
 type Agreement = {
   title: string;
@@ -37,12 +31,8 @@ const draftOf = (value: Settings): Draft => ({
   termsUrl: value.termsUrl,
   consentText: value.consentText,
   withdrawalUrl: value.withdrawalUrl,
-  contactEmail: value.contactEmail,
-  contactPhone: value.contactPhone,
   consentMode: value.consentMode,
   withdrawalForm: value.withdrawalForm,
-  reviewUrl: value.reviewUrl,
-  websiteUrl: value.websiteUrl,
   agreement: value.agreement ?? { title: defaultTitle, body: '', file: null },
 });
 const urlPattern = /^(|https:\/\/\S+)$/;
@@ -123,28 +113,13 @@ export function PortalSettingsPanel({ csrfToken }: { csrfToken: string }) {
       return;
     }
     if (
-      ![
-        draft.termsUrl,
-        draft.withdrawalUrl,
-        draft.reviewUrl,
-        draft.websiteUrl,
-      ].every((value) => urlPattern.test(value))
+      ![draft.termsUrl, draft.withdrawalUrl].every((value) =>
+        urlPattern.test(value),
+      )
     ) {
       setAlert(true);
       setMessage(
         'Links bitte vollständig mit https:// angeben oder leer lassen.',
-      );
-      return;
-    }
-    if (!/^(|[^\s@]+@[^\s@]+\.[^\s@]+)$/.test(draft.contactEmail)) {
-      setAlert(true);
-      setMessage('Bitte eine gültige E-Mail-Adresse angeben.');
-      return;
-    }
-    if (!/^(|[+0-9][0-9 ()/-]*)$/.test(draft.contactPhone)) {
-      setAlert(true);
-      setMessage(
-        'Die Telefonnummer darf nur Ziffern, +, Klammern, / und - enthalten.',
       );
       return;
     }
@@ -195,7 +170,7 @@ export function PortalSettingsPanel({ csrfToken }: { csrfToken: string }) {
     rows: number,
   ) =>
     draft && (
-      <div>
+      <div className="company-field">
         <label htmlFor={id + key}>{label}</label>
         <textarea
           id={id + key}
@@ -207,12 +182,9 @@ export function PortalSettingsPanel({ csrfToken }: { csrfToken: string }) {
         />
       </div>
     );
-  const url = (
-    key: 'termsUrl' | 'withdrawalUrl' | 'reviewUrl' | 'websiteUrl',
-    label: string,
-  ) =>
+  const url = (key: 'termsUrl' | 'withdrawalUrl', label: string) =>
     draft && (
-      <div>
+      <div className="company-field">
         <label htmlFor={id + key}>{label}</label>
         <input
           id={id + key}
@@ -225,53 +197,23 @@ export function PortalSettingsPanel({ csrfToken }: { csrfToken: string }) {
         />
       </div>
     );
-  const contact = (
-    key: 'contactEmail' | 'contactPhone',
-    label: string,
-    type: 'email' | 'tel',
-    placeholder: string,
-  ) =>
-    draft && (
-      <div>
-        <label htmlFor={id + key}>{label}</label>
-        <input
-          id={id + key}
-          type={type}
-          maxLength={key === 'contactEmail' ? 254 : 40}
-          placeholder={placeholder}
-          value={draft[key]}
-          onChange={(event) => change({ [key]: event.target.value })}
-        />
-      </div>
-    );
   return (
     <section aria-labelledby={id + 'heading'}>
       <h2 id={id + 'heading'}>Kundenportal</h2>
+      <p>
+        Telefon, E-Mail, Webseite und Google-Bewertung kommen aus den{' '}
+        <a href="#settings">Stammdaten</a>.
+      </p>
       {draft && (
         <form
-          className="salutation-settings"
+          className="company-form portal-form"
           onSubmit={(event) => {
             event.preventDefault();
             void save();
           }}
         >
           <fieldset disabled={busy}>
-            <legend className="sr-only">Online-Buchung im Kundenportal</legend>
-            <h3>Kontakt für Rückfragen</h3>
-            <p>
-              Steht unten auf jeder Portalseite. Ohne E-Mail-Adresse gilt die
-              deines Mail-Kontos.
-            </p>
-            {contact('contactPhone', 'Telefon', 'tel', '')}
-            {contact('contactEmail', 'E-Mail', 'email', 'Wie Mail-Konto')}
-            <h3>Unter den Fotos</h3>
-            <p>
-              Der Kunde sieht die Bitte um eine Bewertung, seine Gäste einen
-              kleinen Hinweis auf dich. Ohne Link erscheint nichts.
-            </p>
-            {url('reviewUrl', 'Link zur Google-Bewertung')}
-            {url('websiteUrl', 'Deine Webseite')}
-            <h3>Online-Buchung</h3>
+            <legend>Online-Buchung</legend>
             <p>
               Diese Texte sieht der Kunde, wenn er ein angebotenes Dokument im
               Kundenportal verbindlich bestätigt. Der Nachweis hält genau die
@@ -285,13 +227,15 @@ export function PortalSettingsPanel({ csrfToken }: { csrfToken: string }) {
             {text('termsLabel', 'Häkchen AGB', 500, 2)}
             {url('termsUrl', 'Link zu den AGB')}
             {url('withdrawalUrl', 'Link zur Widerrufsbelehrung')}
-            <h3>Sofortiger Beginn</h3>
+          </fieldset>
+          <fieldset disabled={busy}>
+            <legend>Sofortiger Beginn</legend>
             <p>
               Hier stimmt der Kunde zu, dass du vor Ablauf der Widerrufsfrist
               beginnst. Den Text formulierst du am besten ohne „Sie“ oder „du“:
               Die Seite spricht jeden Kunden so an, wie es beim Kontakt steht.
             </p>
-            <div>
+            <div className="company-field">
               <label htmlFor={id + 'mode'}>Zustimmung</label>
               <select
                 id={id + 'mode'}
@@ -317,7 +261,7 @@ export function PortalSettingsPanel({ csrfToken }: { csrfToken: string }) {
                     ein PDF hinterlegen oder beides. Der Kunde bekommt sie mit
                     der Buchungsbestätigung per E-Mail.
                   </p>
-                  <div>
+                  <div className="company-field">
                     <label htmlFor={id + 'agreementTitle'}>Überschrift</label>
                     <input
                       id={id + 'agreementTitle'}
@@ -328,7 +272,7 @@ export function PortalSettingsPanel({ csrfToken }: { csrfToken: string }) {
                       }
                     />
                   </div>
-                  <div>
+                  <div className="company-field">
                     <label htmlFor={id + 'agreementBody'}>
                       Text der Vereinbarung
                     </label>
@@ -364,7 +308,7 @@ export function PortalSettingsPanel({ csrfToken }: { csrfToken: string }) {
                       </button>
                     </p>
                   ) : (
-                    <div>
+                    <div className="company-field">
                       <label htmlFor={id + 'agreementFile'}>
                         PDF hinterlegen
                       </label>
@@ -383,7 +327,9 @@ export function PortalSettingsPanel({ csrfToken }: { csrfToken: string }) {
                 </fieldset>
               </>
             )}
-            <h3>Widerruf im Portal</h3>
+          </fieldset>
+          <fieldset disabled={busy}>
+            <legend>Widerruf im Portal</legend>
             <label className="mail-confirm-online">
               <input
                 type="checkbox"
@@ -401,8 +347,10 @@ export function PortalSettingsPanel({ csrfToken }: { csrfToken: string }) {
                 </small>
               </span>
             </label>
-            <button className="secondary-action">Texte speichern</button>
           </fieldset>
+          <button className="primary-action" disabled={busy}>
+            Texte speichern
+          </button>
         </form>
       )}
       <p role={alert ? 'alert' : 'status'}>{message}</p>

@@ -8,6 +8,7 @@ import { appendAudit } from './audit.js';
 import { encryptTelegramToken, decryptTelegramToken } from './telegram.js';
 import { readDocumentPdf } from './document-artifacts.js';
 import { mailboxStatuses, requestMailboxSync } from './mail-inbox.js';
+import { companyDetails } from './company.js';
 import { eventRepository } from './events.js';
 import {
   PortalBookingError,
@@ -31,6 +32,8 @@ import {
   mailHtmlValue,
   mailBodyTextFromHtml,
   escapeMailHtmlText,
+  companyPlaceholderValues,
+  companyPlaceholders,
   mailPlaceholderValues,
   resolveMailPlaceholders,
   resolveMailSubject,
@@ -1039,6 +1042,7 @@ export async function loadMailValueSources(
     contact,
     event,
     timezone: tenant.rows[0]?.timezone ?? 'UTC',
+    company: await companyDetails(connection, tenantId),
     salutation: await salutationSettingsOf(reviewed(connection), tenantId),
   };
 }
@@ -1407,7 +1411,17 @@ export function mailRepository(
       if (row.logo_link)
         image = `<a href="${escapeMailHtmlText(row.logo_link)}">${image}</a>`;
     }
-    return { html: row.body_html.split('{{logo}}').join(image), inline };
+    // COMPANY-01: phone, address and links from the Stammdaten. What is not
+    // entered there leaves nothing behind.
+    const company = row.body_html.includes('{{')
+        ? companyPlaceholderValues(await companyDetails(connection, tenantId))
+        : {},
+      text = companyPlaceholders.reduce(
+        (html, name) =>
+          html.split(`{{${name}}}`).join(mailHtmlValue(company[name] ?? '')),
+        row.body_html,
+      );
+    return { html: text.split('{{logo}}').join(image), inline };
   }
   // A plain cover text becomes paragraphs, so the signature can follow it.
   function withSignature(

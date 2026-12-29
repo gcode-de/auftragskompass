@@ -159,7 +159,7 @@ test('a mail that was kept back names its reason', async () => {
   render(<EventPhotoRelease eventId="event-1" csrfToken="csrf-1" />);
   expect(
     await screen.findByText(
-      '1 Foto (5 MB) im Kundenportal. Keine Info-Mail: Unter Einstellungen → Vorlagen ist keine Vorlage „Fotos verfügbar“ gewählt.',
+      '1 Foto (5 MB) im Kundenportal. Keine Info-Mail: Unter Einstellungen → Kundenportal ist keine Vorlage „Fotos verfügbar“ gewählt.',
     ),
   ).toBeTruthy();
 });

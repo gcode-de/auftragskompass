@@ -402,8 +402,8 @@ test('document layout setup, preview, conflict recovery, and persistence work in
     await layout
       .getByRole('button', { name: 'Dokumentlayout bearbeiten', exact: true })
       .click();
-    await layout.getByText('Darstellung', { exact: true }).click();
-    await layout.getByLabel('Ort').fill('Logo-persisted City');
+    await layout.getByText('Geschäftsfußzeile', { exact: true }).click();
+    await layout.getByLabel('Rechte Spalte').fill('Logo-persisted text');
     await layout
       .getByRole('button', { name: 'Dokumentlayout speichern', exact: true })
       .click();
@@ -416,7 +416,7 @@ test('document layout setup, preview, conflict recovery, and persistence work in
       store,
     ).get();
     expect(savedWithLogo).toMatchObject({
-      senderCity: 'Logo-persisted City',
+      footerRight: 'Logo-persisted text',
       version: 3,
       logoKey: pngRow!.logoKey,
       logoMediaType: 'image/png',
@@ -424,7 +424,6 @@ test('document layout setup, preview, conflict recovery, and persistence work in
     expect(storage.get(pngRow!.logoKey!)).toEqual(png);
     await page.reload();
     await expect(layout.getByText('Ein Logo ist eingerichtet.')).toBeVisible();
-    await expect(layout.getByText(/Logo-persisted City/)).toBeVisible();
 
     // A staged replacement must leave the current version and bytes unchanged.
     const logoButtonAfterReload = layout.getByRole('button', {
@@ -529,7 +528,12 @@ test('document layout setup, preview, conflict recovery, and persistence work in
     await layout.getByText('Darstellung', { exact: true }).click();
     await layout.getByText('Geschäftsfußzeile', { exact: true }).click();
     await expect(layout.getByLabel('Linke Spalte')).toHaveValue(footerLeft);
-    await expect(layout.getByLabel('Bankverbindung')).toHaveValue(bankAccount);
+    // COMPANY-01: the sender is edited in the Stammdaten from now on.
+    await expect(layout.getByLabel('Absendername')).toHaveCount(0);
+    await expect(layout.getByLabel('Bankverbindung')).toHaveCount(0);
+    await expect(
+      layout.getByRole('link', { name: 'Stammdaten' }),
+    ).toHaveAttribute('href', '#settings');
     const widths = [320, 390, 768, 1280];
     for (const theme of ['light', 'dark'] as const) {
       const currentTheme = await page
@@ -545,44 +549,20 @@ test('document layout setup, preview, conflict recovery, and persistence work in
         await page.setViewportSize({ width, height: 844 });
         await expect(layout.getByLabel('Mittlere Spalte')).toBeVisible();
         await expect(layout.getByLabel('Rechte Spalte')).toBeVisible();
-        const [sender, street, postal, city, left, middle, right, bank] =
-          await Promise.all(
-            [
-              'Absendername',
-              'Straße',
-              'Postleitzahl',
-              'Ort',
-              'Linke Spalte',
-              'Mittlere Spalte',
-              'Rechte Spalte',
-              'Bankverbindung',
-            ].map(async (name) => {
+        const [left, middle, right] = await Promise.all(
+          ['Linke Spalte', 'Mittlere Spalte', 'Rechte Spalte'].map(
+            async (name) => {
               const box = (await layout.getByLabel(name).boundingBox())!;
               expect(box.height).toBeGreaterThanOrEqual(44);
               return box;
-            }),
-          );
-        const taxLabel = await layout
-          .getByText('Steuernummer / USt-IdNr', { exact: true })
-          .boundingBox();
-        expect(taxLabel!.y - (city!.y + city!.height)).toBeGreaterThanOrEqual(
-          10,
+            },
+          ),
         );
-        expect(postal!.y).toBeCloseTo(city!.y, 0);
-        expect(postal!.x + postal!.width).toBeLessThan(city!.x);
         if (width === 1280) {
-          expect(sender!.y).toBeCloseTo(street!.y, 0);
           expect(left!.y).toBeCloseTo(middle!.y, 0);
-          expect(right!.y).toBeCloseTo(bank!.y, 0);
           expect(left!.y).toBeLessThan(right!.y);
         } else if (width <= 390) {
-          expect(city!.width).toBeGreaterThan(postal!.width);
-          expect(sender!.y).toBeLessThan(street!.y);
           expect(left!.y).toBeLessThan(middle!.y);
-          await layout.getByLabel('Postleitzahl').press('Tab');
-          await expect(layout.getByLabel('Ort')).toBeFocused();
-          await layout.getByLabel('Ort').blur();
-          await page.evaluate(() => window.scrollTo(0, 0));
         }
         if (width <= 900) {
           await expect(settingsBack).toBeVisible();
@@ -598,18 +578,13 @@ test('document layout setup, preview, conflict recovery, and persistence work in
             const headingBox = await layout
               .getByRole('heading', { name: 'Dokumentlayout', exact: true })
               .boundingBox();
-            const senderBox = await layout
-              .getByLabel('Absendername')
-              .boundingBox();
             expect(backBox).not.toBeNull();
             expect(navBox).not.toBeNull();
             expect(headingBox).not.toBeNull();
-            expect(senderBox).not.toBeNull();
             expect(backBox!.height).toBeGreaterThanOrEqual(44);
             expect(navBox!.height).toBeLessThan(110);
             expect(headingBox!.y).toBeLessThan(350);
             expect(backBox!.y + backBox!.height).toBeLessThanOrEqual(844);
-            expect(senderBox!.y + senderBox!.height).toBeLessThanOrEqual(844);
             await testInfo.attach(`settings-navigation-${theme}-320-geometry`, {
               body: JSON.stringify(
                 {
@@ -618,7 +593,6 @@ test('document layout setup, preview, conflict recovery, and persistence work in
                   navigationHeight: navBox!.height,
                   backHeight: backBox!.height,
                   headingY: headingBox!.y,
-                  senderFieldBottom: senderBox!.y + senderBox!.height,
                 },
                 null,
                 2,
@@ -671,11 +645,11 @@ test('document layout setup, preview, conflict recovery, and persistence work in
         settingsNavigation.locator('a[aria-current="page"]'),
       ).toBeInViewport({ ratio: 1, timeout: 1400 });
       const links = settingsNavigation.getByRole('link');
-      await expect(links).toHaveCount(19);
+      await expect(links).toHaveCount(21);
       await first.focus();
       // C029.1: the availability area sits between the other integrations and
       // the resources, so the walk to the last link gains one Tab.
-      for (let i = 1; i < 18; i++) await page.keyboard.press('Tab');
+      for (let i = 1; i < 20; i++) await page.keyboard.press('Tab');
       await expect(last).toBeFocused();
       await expect(last).toBeInViewport({ ratio: 1 });
       await last.press('Enter');
@@ -685,9 +659,7 @@ test('document layout setup, preview, conflict recovery, and persistence work in
         page.getByRole('heading', { name: 'Einstellungen', level: 1 }),
       ).toBeInViewport();
       await page.goBack();
-      await expect(layout.getByLabel('Absendername')).toHaveValue(
-        'Fictional Layout Studio',
-      );
+      await expect(layout.getByLabel('Linke Spalte')).toHaveValue(footerLeft);
       // UI-PARITY-01: the grouped link column needs 1100px; below it the
       // way back to the list takes its place.
       await page.setViewportSize({ width: 1099, height: 844 });
@@ -714,7 +686,9 @@ test('document layout setup, preview, conflict recovery, and persistence work in
     // route is removed after setup and does not intercept its dedicated route.
     await page.unroute('**/api/v1/document-layout');
     await page.setViewportSize({ width: 390, height: 844 });
-    await layout.getByLabel('Absendername').fill('Unsaved Fictional Preview');
+    await layout
+      .getByLabel('Mittlere Spalte')
+      .fill('Unsaved Fictional Preview');
     const area = async (name: RegExp) => {
       await settingsBack.click();
       await page
@@ -727,7 +701,7 @@ test('document layout setup, preview, conflict recovery, and persistence work in
     await expect(page.getByRole('region', { name: 'Produkte' })).toBeVisible();
     await area(/^Dokument-Layout/);
     await expect(page).toHaveURL(/#settings-document-layout$/);
-    await expect(layout.getByLabel('Absendername')).toHaveValue(
+    await expect(layout.getByLabel('Mittlere Spalte')).toHaveValue(
       'Unsaved Fictional Preview',
     );
     const navigationDialog = page.waitForEvent('dialog');
@@ -740,7 +714,7 @@ test('document layout setup, preview, conflict recovery, and persistence work in
     expect(dialog.type()).toBe('confirm');
     expect(dialog.message()).toMatch(/Ungespeicherte Eingaben verwerfen/);
     await expect(page).toHaveURL(/#settings-document-layout$/);
-    await expect(layout.getByLabel('Absendername')).toHaveValue(
+    await expect(layout.getByLabel('Mittlere Spalte')).toHaveValue(
       'Unsaved Fictional Preview',
     );
     const beforePreview = await documentLayoutRepository(
@@ -770,7 +744,7 @@ test('document layout setup, preview, conflict recovery, and persistence work in
       `data:image/jpeg;base64,${jpeg.toString('base64')}`,
     );
     expect(renderedHtml).toContain(
-      '<div>Fictional Studio<br>Example City</div><div></div><div></div><div>Fictional Bank<br>IBAN DE00 0000</div>',
+      '<div>Fictional Studio<br>Example City</div><div>Unsaved Fictional Preview</div><div>Logo-persisted text</div><div>Fictional Bank<br>IBAN DE00 0000</div>',
     );
     expect(Number(response.headers()['content-length'])).toBe(
       renderedPdfLength,
@@ -858,7 +832,7 @@ test('document layout setup, preview, conflict recovery, and persistence work in
     await expect(layout.getByRole('alert')).toContainText(
       /Speicherstand ist unklar/,
     );
-    await expect(layout.getByLabel('Absendername')).toHaveValue(
+    await expect(layout.getByLabel('Mittlere Spalte')).toHaveValue(
       'Unsaved Fictional Preview',
     );
     await layout
@@ -874,12 +848,15 @@ test('document layout setup, preview, conflict recovery, and persistence work in
     await layout
       .getByRole('button', { name: 'Dokumentlayout bearbeiten', exact: true })
       .click();
-    await layout.getByLabel('Absendername').fill('Unsaved Fictional Preview');
+    await layout.getByText('Geschäftsfußzeile', { exact: true }).click();
+    await layout
+      .getByLabel('Mittlere Spalte')
+      .fill('Unsaved Fictional Preview');
 
     await layout
       .getByRole('button', { name: 'Dokumentlayout speichern', exact: true })
       .click();
-    await expect(page.getByText('Unsaved Fictional Preview')).toBeVisible();
+    await expect(layout.getByText('Gespeichert.')).toBeVisible();
     await page.reload();
     await expect(page).toHaveURL(/#settings-document-layout$/);
     await expect(
@@ -888,14 +865,15 @@ test('document layout setup, preview, conflict recovery, and persistence work in
     await layout
       .getByRole('button', { name: 'Dokumentlayout bearbeiten', exact: true })
       .click();
-    await expect(layout.getByLabel('Absendername')).toHaveValue(
+    await expect(layout.getByLabel('Mittlere Spalte')).toHaveValue(
       'Unsaved Fictional Preview',
     );
 
+    await layout.getByText('Geschäftsfußzeile', { exact: true }).click();
     // Simulate a second administrator saving the same synthetic tenant while
     // the browser has a dirty version-2 edit. The stale save must keep input.
     await page
-      .getByLabel('Absendername')
+      .getByLabel('Mittlere Spalte')
       .fill('Browser edit kept after conflict');
     const current = await documentLayoutRepository(pool, tenantId, store).get();
     if (!current) throw new Error('synthetic layout unexpectedly missing');
@@ -906,7 +884,8 @@ test('document layout setup, preview, conflict recovery, and persistence work in
     )
       throw new Error('synthetic layout has an invalid font family');
     const concurrentLayout: DocumentLayoutInput = {
-      senderName: 'Concurrent synthetic edit',
+      senderName: current.senderName,
+      footerCenter: 'Concurrent synthetic edit',
       senderStreet: current.senderStreet,
       senderPostalCode: current.senderPostalCode,
       senderCity: current.senderCity,
@@ -929,7 +908,7 @@ test('document layout setup, preview, conflict recovery, and persistence work in
         name: 'Änderungen verwerfen und neu laden',
       }),
     ).toBeVisible();
-    await expect(layout.getByLabel('Absendername')).toHaveValue(
+    await expect(layout.getByLabel('Mittlere Spalte')).toHaveValue(
       'Browser edit kept after conflict',
     );
     await layout
@@ -940,7 +919,7 @@ test('document layout setup, preview, conflict recovery, and persistence work in
     await layout
       .getByRole('button', { name: 'Dokumentlayout bearbeiten', exact: true })
       .click();
-    await expect(layout.getByLabel('Absendername')).toHaveValue(
+    await expect(layout.getByLabel('Mittlere Spalte')).toHaveValue(
       'Concurrent synthetic edit',
     );
     const finalRow = await documentLayoutRepository(

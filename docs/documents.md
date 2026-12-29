@@ -377,8 +377,9 @@ dass sämtliche historischen Navigationswege der gesamten App bereits schützen.
 
 Die Vorschau verwendet die aktuellen, auch ungespeicherten Layoutfelder.
 Unter **Einstellungen → Dokument-Layout → Geschäftsfußzeile** lassen sich
-drei Klartextspalten und eine optionale **Bankverbindung** pflegen. Jede
-Spalte erlaubt bis zu vier Zeilen mit je 48 Zeichen. Ist eine Bankverbindung
+drei Klartextspalten pflegen; Absender, Steuernummer und **Bankverbindung**
+kommen aus **Einstellungen → Stammdaten**. Jede Spalte erlaubt bis zu vier
+Zeilen mit je 48 Zeichen. Ist eine Bankverbindung
 hinterlegt, erscheint sie in der vierten Spalte auf allen neu erzeugten
 Geschäftsbelegen. Drei und vier Spalten sind jeweils gleich breit und
 linksbündig innerhalb der Seitenränder. Die PDF-Fußzeile erscheint auf jeder

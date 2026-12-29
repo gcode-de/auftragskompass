@@ -27,6 +27,7 @@ import { ProductPanel } from './ProductPanel.js';
 import { DocumentTemplatesPanel } from './DocumentTemplatesPanel.js';
 import { DocumentDeadlinesForm } from './DocumentDeadlinesForm.js';
 import { DocumentNumbersPanel } from './DocumentNumbersPanel.js';
+import { CompanyPanel } from './CompanyPanel.js';
 import { DocumentLayoutPanel } from './DocumentLayoutPanel.js';
 import { VatSettingsPanel } from './VatSettingsPanel.js';
 import { ResourcePanel } from './ResourcePanel.js';
@@ -296,7 +297,17 @@ export function AuthPanel() {
                   </div>
                 )}
                 <div hidden={route !== 'settings'}>
+                  <CompanyPanel
+                    csrfToken={user.csrfToken}
+                    active={route === 'settings'}
+                  />
+                </div>
+                <div hidden={route !== 'event-settings'}>
                   <MasterDataSettings csrfToken={user.csrfToken} />
+                </div>
+                <div hidden={route !== 'portal'}>
+                  <PortalSettingsPanel csrfToken={user.csrfToken} />
+                  <PhotoSettingsPanel csrfToken={user.csrfToken} />
                 </div>
                 {route === 'workflows' && (
                   <div>
@@ -346,8 +357,6 @@ export function AuthPanel() {
                 <div hidden={route !== 'templates'}>
                   <DocumentTemplatesPanel csrfToken={user.csrfToken} />
                   <DocumentDeadlinesForm csrfToken={user.csrfToken} />
-                  <PortalSettingsPanel csrfToken={user.csrfToken} />
-                  <PhotoSettingsPanel csrfToken={user.csrfToken} />
                 </div>
                 <div hidden={route !== 'numbers'}>
                   <DocumentNumbersPanel csrfToken={user.csrfToken} />

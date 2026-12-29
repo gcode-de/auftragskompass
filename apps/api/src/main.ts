@@ -53,6 +53,7 @@ import {
   registerDocumentTemplateRoutes,
   registerDocumentDeadlineRoutes,
   registerDocumentNumberRoutes,
+  registerCompanyRoutes,
   registerDocumentLayoutRoutes,
   registerDocumentRoutes,
   registerDocumentPaymentRoutes,
@@ -220,6 +221,7 @@ try {
     registerDocumentTemplateRoutes(app, pool, auth.tenantId);
     registerDocumentDeadlineRoutes(app, pool, auth.tenantId);
     registerDocumentNumberRoutes(app, pool, auth.tenantId);
+    registerCompanyRoutes(app, pool, auth.tenantId);
     registerDocumentLayoutRoutes(
       app,
       pool,

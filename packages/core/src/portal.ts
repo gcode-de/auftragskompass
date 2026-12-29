@@ -16,6 +16,7 @@ import {
   renewGalleryLink,
   revokeGalleryLink,
 } from './gallery-links.js';
+import { companyDetails } from './company.js';
 import { paymentBalance } from './document-payments.js';
 import { printLayoutState } from './print-layout.js';
 import {
@@ -153,13 +154,7 @@ export async function portalContent(
     ends_at: Date | null;
     time_zone: string;
     place: string | null;
-    business: string | null;
     logo_version: string | null;
-    bank_account: string | null;
-    contact_email: string | null;
-    contact_phone: string | null;
-    review_url: string | null;
-    website_url: string | null;
   }>(
     connection,
     sql`
@@ -169,19 +164,6 @@ export async function portalContent(
                        nullif(l.street, ''),
                        nullif(btrim(concat_ws(' ', l.postal_code, l.city)), '')), '')
            END AS place,
-           (SELECT sender_name FROM document_layouts WHERE tenant_id = e.tenant_id) AS business,
-           (SELECT bank_account FROM document_layouts WHERE tenant_id = e.tenant_id) AS bank_account,
-           coalesce((SELECT nullif(contact_email, '') FROM portal_settings
-                      WHERE tenant_id = e.tenant_id),
-                    (SELECT username FROM mail_accounts
-                      WHERE tenant_id = e.tenant_id AND enabled = true
-                      ORDER BY name, id LIMIT 1)) AS contact_email,
-           (SELECT contact_phone FROM portal_settings
-             WHERE tenant_id = e.tenant_id) AS contact_phone,
-           (SELECT review_url FROM portal_settings
-             WHERE tenant_id = e.tenant_id) AS review_url,
-           (SELECT website_url FROM portal_settings
-             WHERE tenant_id = e.tenant_id) AS website_url,
            (SELECT logo_key || ':' || version FROM document_layouts
              WHERE tenant_id = e.tenant_id AND logo_key IS NOT NULL) AS logo_version
       FROM events e
@@ -189,6 +171,7 @@ export async function portalContent(
      WHERE e.tenant_id = ${tenantId} AND e.id = ${eventId} AND e.deleted_at IS NULL`,
   );
   if (!event) return null;
+  const company = await companyDetails(connection, tenantId);
   const photos = await portalPhotos(connection, tenantId, eventId);
   const [gallery] = photos
     ? await query<{ token: string }>(
@@ -252,12 +235,12 @@ export async function portalContent(
         payments.set(row.id, { openMinor, paid: openMinor === 0 });
     }
   const bank = [...payments.values()].some((entry) => !entry.paid)
-    ? event.bank_account?.trim()
+    ? company.bankAccount.trim()
     : '';
   const layoutDraft = await portalLayoutDraft(connection, tenantId, eventId);
   return {
     version: 1,
-    business: event.business?.trim() ?? '',
+    business: company.name.trim(),
     event: {
       date: event.event_date,
       startsAt: iso(event.starts_at),
@@ -288,15 +271,14 @@ export async function portalContent(
     uploadedBytes: Number(total?.bytes ?? 0),
     booking,
     contact: {
-      // A login name is only an address when it looks like one.
-      email: event.contact_email?.includes('@') ? event.contact_email : '',
-      phone: event.contact_phone ?? '',
+      email: company.email || company.mailAddress,
+      phone: company.phone,
     },
-    ...(photos && (event.review_url || event.website_url)
+    ...(photos && (company.reviewUrl || company.websiteUrl)
       ? {
           links: {
-            review: event.review_url ?? '',
-            website: event.website_url ?? '',
+            review: company.reviewUrl,
+            website: company.websiteUrl,
           },
         }
       : {}),

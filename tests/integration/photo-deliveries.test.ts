@@ -577,8 +577,8 @@ test('the customer hides a photo from the guests and shows it again', async () =
   // The links below the photos: the review for the customer, the website for
   // the guests. The guest link's QR code names the host of the page.
   await pool.query(
-    `INSERT INTO portal_settings(tenant_id,intro_text,terms_label,terms_url,consent_text,withdrawal_url,review_url,website_url)
-     VALUES($1,'','Fiktive AGB','','Fiktive Zustimmung','','https://example.invalid/bewerten','https://example.invalid')`,
+    `INSERT INTO company_details(tenant_id,review_url,website_url)
+     VALUES($1,'https://example.invalid/bewerten','https://example.invalid')`,
     [tenantId],
   );
   await publish();
