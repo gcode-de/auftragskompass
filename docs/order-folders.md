@@ -149,3 +149,22 @@ der Durchlauf. Die Event-Akte zeigt die Karte „Auftragsordner“.
   und auf „Heute“. Am Event ändert sich nichts von selbst. Die Antwort geht
   auch dann nicht verloren, wenn der Link inzwischen gesperrt wurde.
 - Alle Texte sind Entwürfe und ersetzen keine rechtliche Prüfung.
+
+## Galerie für Kunden und Gäste (PORTAL-12)
+
+- **Sichern oder teilen:** Ein einzelnes Foto oder bis zu 30 ausgewählte
+  gehen an das Teilen-Menü des Telefons; dort steht auch das Sichern in der
+  Fotomediathek. Dauert das Laden länger, bittet die Seite um einen zweiten
+  Tipp, weil Browser das Teilen nur direkt nach einem Tipp erlauben. Browser
+  ohne diese Funktion zeigen nur den Download. Eine Auswahl lässt sich
+  überall als ZIP laden (`fotos.zip?fotos=…`, höchstens 500 Fotos).
+- **Mit Gästen teilen** steht über den Fotos, mit Link und QR-Code. Der Code
+  entsteht im Gateway und enthält nur die Adresse der Gästegalerie.
+- **Ausblenden:** Der Kunde nimmt Fotos aus der Gästegalerie und holt sie
+  wieder zurück (`photo_delivery_files.hidden_at`, Migration 0151). Seine
+  eigene Seite behält sie. Für die Gäste gilt es, sobald der Kern die Wahl
+  abgeholt und die Galerie neu veröffentlicht hat, also nach etwa einer
+  Minute. Schon geladene Fotos bleiben auf den Geräten der Gäste.
+- **Unter den Fotos:** Mit einem Link unter Einstellungen → Vorlagen →
+  Kundenportal sieht der Kunde die Bitte um eine Bewertung und der Gast einen
+  kleinen Hinweis auf den Betrieb. Ohne Link erscheint nichts.

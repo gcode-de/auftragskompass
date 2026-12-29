@@ -77,6 +77,8 @@ export type PortalPhoto = {
   sizeBytes: number;
   width: number;
   height: number;
+  /** PORTAL-12: the customer keeps it from the guests. */
+  hidden?: true;
 };
 export type PortalPhotos = {
   key: string;
@@ -251,9 +253,10 @@ export async function portalPhotos(
     size_bytes: string | number;
     width: number;
     height: number;
+    hidden_at: Date | null;
   }>(
     connection,
-    sql`SELECT id, name, media_type, size_bytes, width, height
+    sql`SELECT id, name, media_type, size_bytes, width, height, hidden_at
           FROM photo_delivery_files
          WHERE tenant_id = ${tenantId} AND event_id = ${eventId}
          ORDER BY name COLLATE "C", id`,
@@ -269,8 +272,37 @@ export async function portalPhotos(
       sizeBytes: Number(file.size_bytes),
       width: file.width,
       height: file.height,
+      ...(file.hidden_at ? { hidden: true as const } : {}),
     })),
   };
+}
+
+/** What a customer chose for the guests; ids as the page names them. */
+export type PhotoVisibility = { photos: string[]; hidden: boolean };
+export const photoChoice = /^[0-9a-f]{8}(,[0-9a-f]{8}){0,499}$/;
+
+/** PORTAL-12: hides photos from the guest gallery or shows them again. */
+export async function receivePhotoVisibility(
+  pool: Pool,
+  tenantId: string,
+  eventId: string,
+  value: unknown,
+): Promise<void> {
+  const input = value as PhotoVisibility | null;
+  if (
+    !Array.isArray(input?.photos) ||
+    typeof input.hidden !== 'boolean' ||
+    !photoChoice.test(input.photos.join(','))
+  )
+    return;
+  await query(
+    pool,
+    sql`UPDATE photo_delivery_files
+           SET hidden_at = ${input.hidden ? sql`coalesce(hidden_at, now())` : sql`NULL`}
+         WHERE tenant_id = ${tenantId} AND event_id = ${eventId}
+           AND left(id::text, 8) IN
+               (SELECT jsonb_array_elements_text(${JSON.stringify(input.photos)}::jsonb))`,
+  );
 }
 
 /** Starts (or repeats) reading the "Fotos" folder; the worker does the rest. */

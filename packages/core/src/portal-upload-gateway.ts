@@ -32,6 +32,7 @@ import {
 import { perLink } from './portal-limits.js';
 import { withdrawalEmail } from './portal-withdrawal.js';
 import type { PortalAnswerKind } from './portal-answers.js';
+import { photoChoice, type PhotoVisibility } from './photo-deliveries.js';
 import {
   portalEventLimit,
   portalFileLimit,
@@ -292,17 +293,36 @@ export async function pendingPortalAnswer<T>(
   linkId: string,
   kind: PortalAnswerKind,
 ): Promise<T | null> {
+  const [first] = await pendingPortalAnswers<T>(
+    pool,
+    tenantId,
+    token,
+    linkId,
+    kind,
+  );
+  return first ?? null;
+}
+export async function pendingPortalAnswers<T>(
+  pool: Pool,
+  tenantId: string,
+  token: string,
+  linkId: string,
+  kind: PortalAnswerKind,
+): Promise<T[]> {
   const { rows } = await pool.query<{ iv: Buffer; tag: Buffer; data: Buffer }>(
     `SELECT iv, tag, data FROM ak_gateway_portal_answers
-      WHERE tenant_id = $1 AND link_id = $2 AND kind = $3 LIMIT 1`,
+      WHERE tenant_id = $1 AND link_id = $2 AND kind = $3
+      ORDER BY received_at, answer_id`,
     [tenantId, linkId, kind],
   );
-  const plain = rows[0] ? openPortalData(token, linkId, rows[0]) : null;
-  try {
-    return plain ? (JSON.parse(plain.toString('utf8')) as T) : null;
-  } catch {
-    return null;
-  }
+  return rows.flatMap((row) => {
+    const plain = openPortalData(token, linkId, row);
+    try {
+      return plain ? [JSON.parse(plain.toString('utf8')) as T] : [];
+    } catch {
+      return [];
+    }
+  });
 }
 
 export function registerPortalUploadGateway(
@@ -615,14 +635,42 @@ export function registerPortalUploadGateway(
         return back('drucklayout=1');
       },
     );
+
+    // PORTAL-12: photos the customer keeps from the guests, or shows again.
+    scope.post<{ Params: { token: string } }>(
+      '/kundenportal/:token/fotos/sichtbarkeit',
+      { config: { rateLimit: perLink(60) }, schema: { params: tokenParams } },
+      async (request, reply) => {
+        const token = request.params.token;
+        const portal = await open(token);
+        if (!portal || !request.isMultipart())
+          return reply.code(404).send({ error: 'not_found' });
+        const fields = await readFields(request),
+          chosen = fields?.fotos ?? '';
+        if (portal.content.photos && photoChoice.test(chosen))
+          await storeAnswer(
+            token,
+            portal.linkId,
+            'photos',
+            {
+              photos: chosen.split(','),
+              hidden: fields?.sichtbar !== 'ja',
+            } satisfies PhotoVisibility,
+            true,
+          );
+        return reply.code(303).redirect(`/kundenportal/${token}#fotos-bereich`);
+      },
+    );
   });
 
-  /** One waiting answer per link and kind; the first one stands. */
+  /** One waiting answer per link and kind, the first one stands; choices
+   *  about photos follow each other. */
   async function storeAnswer(
     token: string,
     linkId: string,
     kind: PortalAnswerKind,
     answer: Record<string, unknown>,
+    several = false,
   ) {
     const value = sealed(
       token,
@@ -633,7 +681,7 @@ export function registerPortalUploadGateway(
       `INSERT INTO ak_gateway_portal_answers
          (tenant_id, answer_id, link_id, kind, received_at, iv, tag, data)
        SELECT $1, $2, $3, $4, $5, $6, $7, $8
-        WHERE NOT EXISTS (SELECT 1 FROM ak_gateway_portal_answers
+        WHERE $9 OR NOT EXISTS (SELECT 1 FROM ak_gateway_portal_answers
                            WHERE tenant_id = $1 AND link_id = $3 AND kind = $4)`,
       [
         tenantId,
@@ -644,6 +692,7 @@ export function registerPortalUploadGateway(
         value.iv,
         value.tag,
         value.data,
+        several,
       ],
     );
   }

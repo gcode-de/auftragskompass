@@ -78,6 +78,8 @@ export type PortalContent = {
   layoutDraft?: PortalLayoutDraft;
   /** PORTAL-07: how the customer reaches the business. */
   contact?: { email: string; phone: string };
+  /** PORTAL-12: shown below the photos. */
+  links?: { review: string; website: string };
   /** PORTAL-04a: released photos and the key to their sealed copies. */
   photos?: PortalPhotos | null;
   /** PORTAL-04b: which stored logo the portal shows; part of the hash. */
@@ -150,6 +152,8 @@ export async function portalContent(
     logo_version: string | null;
     contact_email: string | null;
     contact_phone: string | null;
+    review_url: string | null;
+    website_url: string | null;
   }>(
     connection,
     sql`
@@ -167,6 +171,10 @@ export async function portalContent(
                       ORDER BY name, id LIMIT 1)) AS contact_email,
            (SELECT contact_phone FROM portal_settings
              WHERE tenant_id = e.tenant_id) AS contact_phone,
+           (SELECT review_url FROM portal_settings
+             WHERE tenant_id = e.tenant_id) AS review_url,
+           (SELECT website_url FROM portal_settings
+             WHERE tenant_id = e.tenant_id) AS website_url,
            (SELECT logo_key || ':' || version FROM document_layouts
              WHERE tenant_id = e.tenant_id AND logo_key IS NOT NULL) AS logo_version
       FROM events e
@@ -251,6 +259,14 @@ export async function portalContent(
       email: event.contact_email?.includes('@') ? event.contact_email : '',
       phone: event.contact_phone ?? '',
     },
+    ...(photos && (event.review_url || event.website_url)
+      ? {
+          links: {
+            review: event.review_url ?? '',
+            website: event.website_url ?? '',
+          },
+        }
+      : {}),
     photos,
     logoVersion: event.logo_version,
     ...(gallery ? { galleryToken: gallery.token } : {}),
@@ -288,13 +304,16 @@ export async function galleryContent(
     photos: full.photos
       ? {
           key: full.photos.key,
-          files: full.photos.files,
+          files: full.photos.files.filter((file) => !file.hidden),
           ...(full.photos.deletesAt
             ? { deletesAt: full.photos.deletesAt }
             : {}),
         }
       : null,
     logoVersion: full.logoVersion ?? null,
+    ...(full.links?.website
+      ? { links: { review: '', website: full.links.website } }
+      : {}),
   };
 }
 

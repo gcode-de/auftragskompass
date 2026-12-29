@@ -287,3 +287,30 @@ test('the mails name what was agreed, in the customer’s form of address', () =
     /^Dein /,
   );
 });
+
+// PORTAL-12: guests see who the photo booth came from, if the operator wants.
+test('the guest gallery names the business only with a website', () => {
+  const photos = {
+    key: '',
+    files: [
+      {
+        id: '00000000-0000-4000-8000-000000000009',
+        name: 'fiktiv.jpg',
+        mediaType: 'image/jpeg' as const,
+        sizeBytes: 1,
+        width: 1,
+        height: 1,
+      },
+    ],
+  };
+  const gallery = { ...content, gallery: true as const, photos };
+  expect(renderGalleryPage(token, gallery)).not.toContain('Fotobox von');
+  const links = { review: '', website: 'https://example.invalid' };
+  expect(renderGalleryPage(token, { ...gallery, links })).toContain(
+    '>Fiktive Fotobox</a>',
+  );
+  expect(
+    renderGalleryPage(token, { ...gallery, business: '', links }),
+  ).toContain('>example.invalid</a>');
+  expect(renderGalleryPage(token, gallery)).not.toContain('sichtbarkeit');
+});

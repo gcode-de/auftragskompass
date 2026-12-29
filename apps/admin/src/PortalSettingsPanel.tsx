@@ -18,6 +18,9 @@ type Texts = {
   consentMode: 'required' | 'optional' | 'off';
   // PORTAL-10: "Vertrag widerrufen" after an online booking.
   withdrawalForm: boolean;
+  // PORTAL-12: below the photos.
+  reviewUrl: string;
+  websiteUrl: string;
 };
 type Agreement = {
   title: string;
@@ -38,6 +41,8 @@ const draftOf = (value: Settings): Draft => ({
   contactPhone: value.contactPhone,
   consentMode: value.consentMode,
   withdrawalForm: value.withdrawalForm,
+  reviewUrl: value.reviewUrl,
+  websiteUrl: value.websiteUrl,
   agreement: value.agreement ?? { title: defaultTitle, body: '', file: null },
 });
 const urlPattern = /^(|https:\/\/\S+)$/;
@@ -118,8 +123,12 @@ export function PortalSettingsPanel({ csrfToken }: { csrfToken: string }) {
       return;
     }
     if (
-      !urlPattern.test(draft.termsUrl) ||
-      !urlPattern.test(draft.withdrawalUrl)
+      ![
+        draft.termsUrl,
+        draft.withdrawalUrl,
+        draft.reviewUrl,
+        draft.websiteUrl,
+      ].every((value) => urlPattern.test(value))
     ) {
       setAlert(true);
       setMessage(
@@ -198,7 +207,10 @@ export function PortalSettingsPanel({ csrfToken }: { csrfToken: string }) {
         />
       </div>
     );
-  const url = (key: 'termsUrl' | 'withdrawalUrl', label: string) =>
+  const url = (
+    key: 'termsUrl' | 'withdrawalUrl' | 'reviewUrl' | 'websiteUrl',
+    label: string,
+  ) =>
     draft && (
       <div>
         <label htmlFor={id + key}>{label}</label>
@@ -252,6 +264,13 @@ export function PortalSettingsPanel({ csrfToken }: { csrfToken: string }) {
             </p>
             {contact('contactPhone', 'Telefon', 'tel', '')}
             {contact('contactEmail', 'E-Mail', 'email', 'Wie Mail-Konto')}
+            <h3>Unter den Fotos</h3>
+            <p>
+              Der Kunde sieht die Bitte um eine Bewertung, seine Gäste einen
+              kleinen Hinweis auf dich. Ohne Link erscheint nichts.
+            </p>
+            {url('reviewUrl', 'Link zur Google-Bewertung')}
+            {url('websiteUrl', 'Deine Webseite')}
             <h3>Online-Buchung</h3>
             <p>
               Diese Texte sieht der Kunde, wenn er ein angebotenes Dokument im

@@ -10,10 +10,12 @@ import AjvCompiler from '@fastify/ajv-compiler';
 import {
   photoHead,
   photoPrefix,
+  photoRef,
   photoSection,
   photoStyle,
   registerPhotoGateway,
 } from './photo-gateway.js';
+import type { PhotoVisibility } from './photo-deliveries.js';
 import { perLink } from './portal-limits.js';
 import type { StorageAdapter } from './storage.js';
 import {
@@ -40,6 +42,7 @@ import {
   galleryOnline,
   pendingPhotoExtension,
   pendingPortalAnswer,
+  pendingPortalAnswers,
   pendingPortalConfirmation,
   pendingPortalUploads,
   registerPortalUploadGateway,
@@ -217,7 +220,7 @@ ${photoStyle}`;
 const styleHash =
   'sha256-' + createHash('sha256').update(style).digest('base64');
 // PORTAL-04a: the gallery loads its own images, script and stylesheet.
-const securityPolicy = `default-src 'none'; style-src '${styleHash}' 'self'; img-src 'self'; script-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
+const securityPolicy = `default-src 'none'; style-src '${styleHash}' 'self'; img-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
 
 function page(title: string, body: string, head = ''): string {
   return `<!doctype html>
@@ -278,6 +281,10 @@ const uploadMessages: Record<
 export const portalUploadErrors = Object.keys(
   uploadMessages,
 ) as PortalUploadError[];
+
+/** The public address; only a local test runs without HTTPS. */
+const pageOrigin = (host = '') =>
+  (/^(localhost|127\.0\.0\.1)(:|$)/.test(host) ? 'http://' : 'https://') + host;
 
 const size = (bytes: number) => {
   const megabytes = bytes / 1024 / 1024,
@@ -565,6 +572,8 @@ export function renderPortalPage(
     layout?: LayoutAnswer | null;
     extensionPending?: boolean;
     galleryOnline?: boolean;
+    /** The host the page was opened on; names the guest link's address. */
+    origin?: string;
   } = {},
 ): string {
   const { event } = content;
@@ -620,6 +629,7 @@ ${photoSection(
   content,
   extras.extensionPending ?? false,
   extras.galleryOnline ?? false,
+  extras.origin,
 )}
 <section aria-labelledby="event-heading"><h2 id="event-heading">Veranstaltung</h2>${
       rows.length
@@ -919,6 +929,20 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
     async (request, reply) => {
       const portal = await openPortal(request.params.token);
       if (!portal) return html(reply, 404, unavailablePage());
+      // PORTAL-12: choices the core has not fetched yet already show.
+      if (portal.content.photos)
+        for (const choice of await pendingPortalAnswers<PhotoVisibility>(
+          pool,
+          tenantId,
+          request.params.token,
+          portal.linkId,
+          'photos',
+        ))
+          for (const file of portal.content.photos.files)
+            if (choice.photos.includes(photoRef(file))) {
+              if (choice.hidden) file.hidden = true;
+              else delete file.hidden;
+            }
       const error = portalUploadErrors.find(
         (code) => code === request.query.fehler,
       );
@@ -967,6 +991,7 @@ export function registerPortalGateway(app: FastifyInstance, options: Options) {
               portal.content.galleryToken,
               now(),
             ),
+            origin: pageOrigin(request.headers.host),
             sent: Number(request.query.gesendet) || 0,
             ...(error ? { error } : {}),
           },

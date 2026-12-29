@@ -3,9 +3,11 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
+import qrcode from 'qrcode-generator';
 import { ZipFile } from 'yazl';
 import {
   openPhoto,
+  photoChoice,
   photoKey,
   type PhotoVariant,
   type PortalPhoto,
@@ -54,6 +56,102 @@ if (share && target && (navigator.share || navigator.clipboard)) {
     share.textContent = 'Link kopiert';
   });
 }
+// PORTAL-12: photos go to the phone's share sheet, where they can also be
+// saved. Loading may take longer than the browser remembers the tap; then the
+// photos wait and the next tap opens the sheet at once.
+const probe = new File([''], 'foto.jpg', { type: 'image/jpeg' });
+const canShareFiles = Boolean(navigator.canShare && navigator.canShare({ files: [probe] }));
+const mostShared = 30;
+let ready = { key: '', files: [] };
+async function shareLinks(links, say) {
+  const key = links.map((link) => link.dataset.ref).join();
+  if (ready.key !== key) {
+    const files = [];
+    for (const link of links) {
+      say(links.length > 1 ? 'Lädt ' + (files.length + 1) + ' von ' + links.length : 'Lädt …');
+      const reply = await fetch(link.dataset.original);
+      if (!reply.ok) throw new Error('load');
+      const blob = await reply.blob();
+      files.push(new File([blob], link.dataset.name, { type: blob.type }));
+    }
+    ready = { key, files };
+  }
+  try {
+    await navigator.share({ files: ready.files });
+    say('');
+  } catch (error) {
+    say(error.name === 'NotAllowedError' ? 'Bereit: noch einmal tippen' : '');
+  }
+}
+if (canShareFiles) lightbox.on('uiRegister', () => {
+  lightbox.pswp.ui.registerElement({
+    name: 'share', order: 7, isButton: true, title: 'Sichern oder teilen',
+    html: '<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" class="pswp__icn"><path d="M16 6l5 5-1.5 1.500L17.100 10V20h-2.200V10l-2.400 2.500L11 11zM8 15h4v2h-2v7h12v-7h-2v-2h4v11H8z"/></svg>',
+    onClick: (event, element, pswp) => {
+      const hint = (text) => { element.title = text || 'Sichern oder teilen'; status.textContent = text; };
+      shareLinks([pswp.currSlide.data.element], hint).catch(() => hint('Das Foto konnte nicht geladen werden.'));
+    },
+  });
+  lightbox.pswp.ui.registerElement({
+    name: 'hinweis', order: 9, isButton: false, appendTo: 'root', html: '',
+    onInit: (element) => { element.className = 'viewer-status'; element.setAttribute('role', 'status'); status = element; },
+  });
+});
+let status = { textContent: '' };
+// Select several photos: share, download or keep them from the guests.
+const grid = document.querySelector('#fotos');
+const bar = document.querySelector('[data-select-bar]');
+const start = document.querySelector('[data-select-start]');
+if (grid && bar && start) {
+  const links = [...grid.querySelectorAll('a')];
+  const part = (name) => bar.querySelector('[data-select-' + name + ']');
+  const chosen = () => links.filter((link) => link.getAttribute('aria-checked') === 'true');
+  const count = part('count'), sharing = part('share'), download = part('download');
+  const update = () => {
+    const picked = chosen(), refs = picked.map((link) => link.dataset.ref).join();
+    count.textContent = picked.length === 1 ? '1 Foto ausgewählt' : picked.length + ' Fotos ausgewählt';
+    if (sharing) sharing.disabled = !picked.length || picked.length > mostShared;
+    download.hidden = !picked.length || picked.length > 500;
+    download.href = download.dataset.base + '?fotos=' + refs;
+    for (const form of bar.querySelectorAll('form')) {
+      const match = picked.filter((link) => ('hidden' in link.dataset) === (form.dataset.for === 'hidden'));
+      form.elements.fotos.value = match.map((link) => link.dataset.ref).join();
+      form.hidden = !match.length || match.length > 500;
+    }
+  };
+  const mode = (on) => {
+    grid.toggleAttribute('data-selecting', on);
+    bar.hidden = !on;
+    start.hidden = on;
+    for (const link of links) {
+      if (on) { link.setAttribute('role', 'checkbox'); link.setAttribute('aria-checked', 'false'); }
+      else { link.removeAttribute('role'); link.removeAttribute('aria-checked'); }
+    }
+    update();
+    (on ? part('done') : start).focus({ preventScroll: true });
+  };
+  start.hidden = false;
+  start.addEventListener('click', () => mode(true));
+  part('done').addEventListener('click', () => mode(false));
+  const toggle = (event) => {
+    if (!grid.hasAttribute('data-selecting')) return;
+    const link = event.target.closest('a');
+    if (!link) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    link.setAttribute('aria-checked', String(link.getAttribute('aria-checked') !== 'true'));
+    update();
+  };
+  grid.addEventListener('click', toggle, true);
+  grid.addEventListener('keydown', (event) => { if (event.key === ' ') toggle(event); }, true);
+  if (sharing) {
+    sharing.hidden = !canShareFiles;
+    sharing.addEventListener('click', () => {
+      const label = 'Sichern oder teilen';
+      shareLinks(chosen(), (text) => { sharing.textContent = text || label; }).catch(() => { sharing.textContent = 'Nicht geladen. Noch einmal?'; });
+    });
+  }
+}
 `;
 const assets: Record<string, { type: string; body: Buffer }> = {
   'galerie.js': { type: 'text/javascript', body: Buffer.from(gallery) },
@@ -76,11 +174,41 @@ export const photoStyle = `
 #fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(6.5rem,1fr));gap:.35rem}
 #fotos a{display:block;aspect-ratio:1;overflow:hidden;border-radius:6px;background:var(--canvas)}
 #fotos a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#fotos a{position:relative}#fotos[data-selecting] a::after{content:'';position:absolute;right:.35rem;top:.35rem;width:1.5rem;height:1.5rem;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.35)}
+#fotos a[aria-checked=true] img{transform:scale(.86);border-radius:6px}#fotos a[aria-checked=true]::after{content:'✓';display:grid;place-items:center;background:var(--accent);color:var(--accent-ink);font-weight:700}
+#fotos a[data-hidden] img{opacity:.35}#fotos a[data-hidden]::before{content:'Ausgeblendet';position:absolute;inset:auto 0 0;z-index:1;padding:.15rem;background:rgba(0,0,0,.65);color:#fff;font-size:.75rem;text-align:center}
+.select-bar{position:sticky;bottom:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.75rem -1.1rem 0;padding:.75rem 1.1rem;background:var(--surface);border-top:1px solid var(--border)}.select-bar[hidden],.select-bar [hidden]{display:none}
+.select-bar p{flex-basis:100%;margin:0;font-weight:600}.select-bar form{display:contents}
+.qr{display:block;width:12rem;height:12rem;padding:.75rem;border-radius:8px;background:#fff}
+.viewer-status{position:absolute;left:50%;bottom:1.5rem;transform:translateX(-50%);color:#fff;font:600 1rem system-ui,sans-serif;text-align:center}
+.after-photos{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem}.after-photos p{margin:0}
 #fotos img{display:block;width:100%;height:100%;object-fit:cover}
 .extend{display:grid;gap:.6rem;margin-bottom:1rem}.extend p{margin:0}
-.share{display:grid;gap:.6rem;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--border)}.share p{margin:0;text-wrap:pretty}.share h3{font-size:1rem;margin:0}
-.share .renew{margin-top:.4rem;gap:.5rem}.share button.quiet{background:transparent;color:var(--accent);border:1px solid var(--border)}
+.share{display:grid;gap:.6rem;margin-bottom:1rem;padding-bottom:1rem;border-bottom:1px solid var(--border)}.share p{margin:0;text-wrap:pretty}.share h3{font-size:1rem;margin:0}
+.share .renew{margin-top:.4rem;gap:.5rem}main button.quiet{background:transparent;color:var(--accent);border:1px solid var(--border)}
 `;
+
+const escapeAttribute = (value: string) =>
+  value.replace(
+    /[&<>"]/g,
+    (character) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[character]!,
+  );
+/** Short enough for an address with hundreds of photos in it. */
+export const photoRef = (file: { id: string }) => file.id.slice(0, 8);
+
+/** The guest link as a QR code, drawn as one path. */
+function qrCode(address: string): string {
+  const code = qrcode(0, 'M');
+  code.addData(address);
+  code.make();
+  const size = code.getModuleCount();
+  let path = '';
+  for (let row = 0; row < size; row += 1)
+    for (let column = 0; column < size; column += 1)
+      if (code.isDark(row, column)) path += `M${column} ${row}h1v1h-1z`;
+  return `<svg class="qr" viewBox="0 0 ${size} ${size}" role="img" aria-label="QR-Code zur Galerie für Gäste" shape-rendering="crispEdges"><path d="${path}"/></svg>`;
+}
 
 const megabytes = (bytes: number) =>
   bytes >= 1024 ** 3
@@ -105,6 +233,7 @@ export function photoSection(
   content: PortalContent,
   extensionPending = false,
   galleryOnline = false,
+  origin?: string,
 ): string {
   const files = content.photos?.files ?? [];
   if (!files.length) return '';
@@ -120,7 +249,7 @@ export function photoSection(
   const items = files
     .map(
       (file, index) =>
-        `<a href="${base}/${file.id}/gross" data-pswp-width="${file.width}" data-pswp-height="${file.height}" data-original="${base}/${file.id}/original"><img src="${base}/${file.id}/klein" alt="Foto ${index + 1} von ${files.length}" loading="lazy" decoding="async"></a>`,
+        `<a href="${base}/${file.id}/gross" data-pswp-width="${file.width}" data-pswp-height="${file.height}" data-original="${base}/${file.id}/original" data-ref="${photoRef(file)}" data-name="${escapeAttribute(file.name)}"${file.hidden ? ' data-hidden' : ''}><img src="${base}/${file.id}/klein" alt="Foto ${index + 1} von ${files.length}" loading="lazy" decoding="async"></a>`,
     )
     .join('');
   // PORTAL-05b: after the first warning one click keeps them 30 days longer.
@@ -137,11 +266,23 @@ export function photoSection(
   const share = !gallery
     ? ''
     : galleryOnline
-      ? `<div class="share"><h3>Mit Gästen teilen</h3><p>Über diesen Link sehen ${content.informal ? 'deine Gäste nur die Fotos, keine Dokumente und keine Angaben zu deiner' : 'Ihre Gäste nur die Fotos, keine Dokumente und keine Angaben zu Ihrer'} Buchung.</p><p><a href="/galerie/${gallery}" data-share-link>Galerie für Gäste öffnen</a></p><button type="button" data-share-button hidden>Link teilen</button><form class="renew" method="post" action="/kundenportal/${token}/galerie/erneuern" enctype="multipart/form-data"><p class="hint">Ist der Link bei den falschen Personen gelandet? ${content.informal ? 'Dann sperre ihn. Du bekommst hier einen neuen Link.' : 'Dann sperren Sie ihn. Sie erhalten hier einen neuen Link.'}</p><button type="submit" class="quiet">Gast-Link sperren und neu erzeugen</button></form></div>`
+      ? `<div class="share"><h3>Mit Gästen teilen</h3><p>Über diesen Link sehen ${content.informal ? 'deine Gäste nur die Fotos, keine Dokumente und keine Angaben zu deiner' : 'Ihre Gäste nur die Fotos, keine Dokumente und keine Angaben zu Ihrer'} Buchung.</p><p><a href="/galerie/${gallery}" data-share-link>Galerie für Gäste öffnen</a></p><button type="button" data-share-button hidden>Link teilen</button>${origin ? `<details><summary>QR-Code zeigen</summary>${qrCode(`${origin}/galerie/${gallery}`)}<p class="hint">Zum Abfotografieren oder Ausdrucken, zum Beispiel für die Dankeskarte.</p></details>` : ''}<details><summary>Link sperren</summary><form class="renew" method="post" action="/kundenportal/${token}/galerie/erneuern" enctype="multipart/form-data"><p class="hint">Ist der Link bei den falschen Personen gelandet? ${content.informal ? 'Dann sperre ihn. Du bekommst hier einen neuen Link.' : 'Dann sperren Sie ihn. Sie erhalten hier einen neuen Link.'}</p><button type="submit" class="quiet">Gast-Link sperren und neu erzeugen</button></form></details></div>`
       : `<div class="share"><h3>Mit Gästen teilen</h3><p role="status">Der Gast-Link wird gerade erstellt. ${content.informal ? 'Bitte lade' : 'Bitte laden Sie'} die Seite in einigen Minuten neu.</p></div>`;
-  return `<section id="fotos-bereich" aria-labelledby="photos-heading"><h2 id="photos-heading">${content.gallery ? 'Alle Fotos' : 'Fotos'}</h2>${extend}
-<div class="photos-actions"><a class="download" href="${base}.zip" download>Alle Fotos herunterladen (ZIP)</a><span class="meta">${files.length} ${files.length === 1 ? 'Foto' : 'Fotos'} · ${megabytes(bytes)}${deletes ? ` · verfügbar bis ${deletes}` : ''}</span></div>
-<div id="fotos">${items}</div>${share}</section>`;
+  // PORTAL-12: the script shows this bar; without it the page stays a list.
+  const visibility = (hidden: boolean) =>
+    `<form method="post" action="${base}/sichtbarkeit" enctype="multipart/form-data" data-for="${hidden ? 'visible' : 'hidden'}" hidden><input type="hidden" name="fotos"><input type="hidden" name="sichtbar" value="${hidden ? 'nein' : 'ja'}"><button type="submit" class="quiet">${hidden ? 'Für Gäste ausblenden' : 'Gästen wieder zeigen'}</button></form>`;
+  const bar = `<div class="select-bar" data-select-bar hidden><p role="status" data-select-count></p><button type="button" data-select-share hidden>Sichern oder teilen</button><a class="download" data-select-download data-base="${base}.zip" href="${base}.zip" download hidden>Herunterladen (ZIP)</a>${gallery ? visibility(true) + visibility(false) : ''}<button type="button" class="quiet" data-select-done>Fertig</button></div>`;
+  const review = content.links?.review,
+    website = content.links?.website;
+  const after =
+    !content.gallery && review
+      ? `<section class="after-photos"><p>${content.informal ? 'Zufrieden mit uns? Dann freuen wir uns über deine Bewertung.' : 'Zufrieden mit uns? Dann freuen wir uns über Ihre Bewertung.'}</p><a class="download" href="${escapeAttribute(review)}" target="_blank" rel="noopener noreferrer">Bei Google bewerten</a></section>`
+      : content.gallery && website
+        ? `<p class="meta after-photos">Fotobox von <a href="${escapeAttribute(website)}" target="_blank" rel="noopener">${escapeAttribute(content.business || new URL(website).hostname)}</a></p>`
+        : '';
+  return `<section id="fotos-bereich" aria-labelledby="photos-heading"><h2 id="photos-heading">${content.gallery ? 'Alle Fotos' : 'Fotos'}</h2>${extend}${share}
+<div class="photos-actions"><a class="download" href="${base}.zip" download>Alle Fotos herunterladen (ZIP)</a><span class="meta">${files.length} ${files.length === 1 ? 'Foto' : 'Fotos'} · ${megabytes(bytes)}${deletes ? ` · verfügbar bis ${deletes}` : ''}</span><button type="button" class="quiet" data-select-start hidden>Auswählen</button></div>
+<div id="fotos">${items}</div>${bar}</section>${after}`;
 }
 
 const variants: Record<string, PhotoVariant> = {
@@ -282,7 +423,7 @@ function registerPhotoRoutes(
     },
   );
 
-  app.get<{ Params: { token: string } }>(
+  app.get<{ Params: { token: string }; Querystring: { fotos?: string } }>(
     `${prefix}/:token/fotos.zip`,
     {
       config: { rateLimit: perLink(60) },
@@ -298,11 +439,22 @@ function registerPhotoRoutes(
     async (request, reply) => {
       const delivery = await photos(request.params.token);
       if (!delivery) return reply.code(404).send(missing);
+      // PORTAL-12: only the chosen photos.
+      const chosen =
+          request.query.fotos === undefined
+            ? null
+            : photoChoice.test(request.query.fotos)
+              ? new Set(request.query.fotos.split(','))
+              : new Set<string>(),
+        files = chosen
+          ? delivery.files.filter((file) => chosen.has(photoRef(file)))
+          : delivery.files;
+      if (!files.length) return reply.code(404).send(missing);
       // Stored, not compressed: photos do not shrink, and the size is known
       // up front, so the browser shows real progress. Each photo is read and
       // opened only when the archive reaches it.
       const zip = new ZipFile();
-      for (const file of delivery.files)
+      for (const file of files)
         zip.addReadStream(
           Readable.from(
             (async function* () {

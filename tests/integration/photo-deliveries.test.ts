@@ -515,6 +515,69 @@ test('the operator copies, renews and blocks the gallery link', async () => {
   await publish();
 });
 
+// PORTAL-12: a photo the customer hides stays with them and leaves the guests.
+test('the customer hides a photo from the guests and shows it again', async () => {
+  const gallery = await galleryToken(),
+    [first] = await files();
+  const choose = (photos: string, visible: 'ja' | 'nein') => {
+    const boundary = '----fictional' + randomUUID().replace(/-/g, '');
+    return gatewayApp.inject({
+      method: 'POST',
+      url: `/kundenportal/${token}/fotos/sichtbarkeit`,
+      payload: Buffer.from(
+        [
+          ['fotos', photos],
+          ['sichtbar', visible],
+        ]
+          .map(
+            ([name, value]) =>
+              `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
+          )
+          .join('') + `--${boundary}--\r\n`,
+      ),
+      headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+    });
+  };
+  const fetched = () =>
+    collectPortalUploads(
+      pool,
+      tenantId,
+      null,
+      { origin: gatewayOrigin, requestKey: core, responseKeys: [gateway] },
+      photoStore,
+    );
+  const body = async (url: string) => (await gatewayApp.inject({ url })).body;
+  const ref = first!.id.slice(0, 8);
+  await publish();
+  // Nonsense is dropped at the gateway.
+  expect((await choose("x' OR 1", 'nein')).statusCode).toBe(303);
+  expect(await fetched()).toBe(0);
+  await choose(ref, 'nein');
+  // The customer sees it at once, also before the core has fetched it.
+  expect(await body(`/kundenportal/${token}`)).toContain('data-hidden><img');
+  expect(await fetched()).toBe(1);
+  await publish();
+  expect(await body(`/galerie/${gallery}`)).not.toContain(first!.id);
+  expect(
+    (
+      await gatewayApp.inject({
+        url: `/galerie/${gallery}/fotos/${first!.id}/original`,
+      })
+    ).statusCode,
+  ).toBe(404);
+  expect(await body(`/kundenportal/${token}`)).toContain(first!.id);
+  // Two choices in a row both arrive.
+  await choose(ref, 'ja');
+  await choose(ref, 'nein');
+  await choose(ref, 'ja');
+  while (await fetched());
+  await publish();
+  expect(await body(`/galerie/${gallery}`)).toContain(first!.id);
+  expect(await body(`/kundenportal/${token}`)).not.toContain(
+    'data-hidden><img',
+  );
+});
+
 test('the customer blocks the guest link and gets a new one', async () => {
   const renew = (portalToken: string, origin?: string) => {
     const boundary = '----fictional' + randomUUID().replace(/-/g, '');

@@ -22,6 +22,7 @@
     "pg": "8.23.0",
     "photoswipe": "5.4.4",
     "puppeteer-core": "25.14.0",
+    "qrcode-generator": "2.0.4",
     "sanitize-html": "2.18.1",
     "sharp": "0.35.6",
     "yazl": "3.3.1"

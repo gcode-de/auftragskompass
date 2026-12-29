@@ -24,6 +24,8 @@ const drafts = {
   consentMode: 'required',
   agreement: null,
   withdrawalForm: false,
+  reviewUrl: '',
+  websiteUrl: '',
   version: 0,
 };
 
@@ -211,4 +213,22 @@ test('the agreement on starting at once takes a text and a PDF', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Texte speichern' }));
   await waitFor(() => expect(sent).toHaveLength(3));
   expect(sent[2]).toMatchObject({ withdrawalForm: true });
+  await waitFor(() =>
+    expect(screen.getByRole('status').textContent).toMatch(/^Gespeichert/),
+  );
+  // PORTAL-12: the links below the photos.
+  const review = screen.getByLabelText('Link zur Google-Bewertung');
+  fireEvent.change(review, {
+    target: { value: 'http://example.invalid/bewerten' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Texte speichern' }));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/https:/);
+  fireEvent.change(review, {
+    target: { value: 'https://example.invalid/bewerten' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Texte speichern' }));
+  await waitFor(() => expect(sent).toHaveLength(4));
+  expect(sent[3]).toMatchObject({
+    reviewUrl: 'https://example.invalid/bewerten',
+  });
 });
