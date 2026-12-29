@@ -313,6 +313,32 @@ test('the guest gallery names the business only with a website', () => {
     renderGalleryPage(token, { ...gallery, business: '', links }),
   ).toContain('>example.invalid</a>');
   expect(renderGalleryPage(token, gallery)).not.toContain('sichtbarkeit');
+  // The customer's page: review and guest link, with and without its host.
+  const own = {
+    ...content,
+    photos: {
+      ...photos,
+      files: photos.files.map((file) => ({
+        ...file,
+        name: '"fiktiv" & <co>.jpg',
+      })),
+    },
+    galleryToken: token,
+    links: { review: 'https://example.invalid/r', website: '' },
+  };
+  const formal = renderPortalPage(token, own, until, { galleryOnline: true });
+  expect(formal).toContain('über Ihre Bewertung');
+  expect(formal).toContain(
+    'data-name="&quot;fiktiv&quot; &amp; &lt;co&gt;.jpg"',
+  );
+  expect(formal).not.toContain('QR-Code zeigen');
+  const informal = renderPortalPage(token, { ...own, informal: true }, until, {
+    galleryOnline: true,
+    origin: 'https://example.invalid',
+  });
+  expect(informal).toContain('über deine Bewertung');
+  expect(informal).toContain('QR-Code zeigen');
+  expect(informal).toContain('Du bekommst hier einen neuen Link');
 });
 
 // PORTAL-13: open tasks first, settled things below, forms out of the way.

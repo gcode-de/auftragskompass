@@ -180,7 +180,7 @@ der Durchlauf. Die Event-Akte zeigt die Karte „Auftragsordner“.
   bezahlte Rechnungen als offen. Vollständig gutgeschriebene Rechnungen und
   solche, die noch zur Bestellung angeboten sind, tragen keinen Stand.
 - Solange etwas offen ist, stehen Bankverbindung (Einstellungen →
-  Dokumentlayout) und Verwendungszweck darunter.
+  Dokument-Layout) und Verwendungszweck darunter.
 - Die Formulare zum Hochladen sind zugeklappt. Offen ist das Drucklayout-
   Material, solange ein Layout gebucht ist und noch nichts kam, und beide
   Formulare direkt nach einer Sendung oder einem Fehler.

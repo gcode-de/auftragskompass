@@ -566,6 +566,31 @@ test('the customer hides a photo from the guests and shows it again', async () =
     ).statusCode,
   ).toBe(404);
   expect(await body(`/kundenportal/${token}`)).toContain(first!.id);
+  // A chosen photo comes alone; a choice without photos is no archive.
+  const zip = (choice: string) =>
+    gatewayApp.inject({
+      url: `/kundenportal/${token}/fotos.zip?fotos=${choice}`,
+    });
+  expect((await zip(ref)).statusCode).toBe(200);
+  for (const nothing of ['00000000', 'alle', ''])
+    expect((await zip(nothing)).statusCode).toBe(404);
+  // The links below the photos: the review for the customer, the website for
+  // the guests. The guest link's QR code names the host of the page.
+  await pool.query(
+    `INSERT INTO portal_settings(tenant_id,intro_text,terms_label,terms_url,consent_text,withdrawal_url,review_url,website_url)
+     VALUES($1,'','Fiktive AGB','','Fiktive Zustimmung','','https://example.invalid/bewerten','https://example.invalid')`,
+    [tenantId],
+  );
+  await publish();
+  const customer = await gatewayApp.inject({
+    url: `/kundenportal/${token}`,
+    headers: { host: 'localhost:3000' },
+  });
+  expect(customer.body).toContain('href="https://example.invalid/bewerten"');
+  expect(customer.body).toContain('QR-Code zur Galerie für Gäste');
+  const guests = await body(`/galerie/${gallery}`);
+  expect(guests).toContain('Fotobox von');
+  expect(guests).not.toContain('bewerten');
   // Two choices in a row both arrive.
   await choose(ref, 'ja');
   await choose(ref, 'nein');
