@@ -16,6 +16,7 @@ import {
   renewGalleryLink,
   revokeGalleryLink,
 } from './gallery-links.js';
+import { paymentBalance } from './document-payments.js';
 import { printLayoutState } from './print-layout.js';
 import {
   portalLayoutDraft,
@@ -59,7 +60,11 @@ export type PortalContent = {
     issuedAt: string;
     grossMinor: number;
     pdfHash: string;
+    /** PORTAL-13: what is still to pay; only on invoices with a claim. */
+    payment?: { openMinor: number; paid: boolean; dueDate: string | null };
   }[];
+  /** PORTAL-13: the operator's bank details, while something is open. */
+  bank?: string;
   /** PORTAL-02: the print layout area shows only when one is booked. */
   printLayout: boolean;
   /** What already arrived, newest first (at most 50), and its total size. */
@@ -150,6 +155,7 @@ export async function portalContent(
     place: string | null;
     business: string | null;
     logo_version: string | null;
+    bank_account: string | null;
     contact_email: string | null;
     contact_phone: string | null;
     review_url: string | null;
@@ -164,6 +170,7 @@ export async function portalContent(
                        nullif(btrim(concat_ws(' ', l.postal_code, l.city)), '')), '')
            END AS place,
            (SELECT sender_name FROM document_layouts WHERE tenant_id = e.tenant_id) AS business,
+           (SELECT bank_account FROM document_layouts WHERE tenant_id = e.tenant_id) AS bank_account,
            coalesce((SELECT nullif(contact_email, '') FROM portal_settings
                       WHERE tenant_id = e.tenant_id),
                     (SELECT username FROM mail_accounts
@@ -198,10 +205,12 @@ export async function portalContent(
     issued_at: Date;
     gross_minor: string | number;
     pdf_hash: string;
+    due_date: string | null;
   }>(
     connection,
     sql`
-    SELECT d.id, d.kind, d.number, d.issued_at, d.gross_minor, d.pdf_hash
+    SELECT d.id, d.kind, d.number, d.issued_at, d.gross_minor, d.pdf_hash,
+           d.due_date::text AS due_date
       FROM portal_documents p
       JOIN documents d ON d.tenant_id = p.tenant_id AND d.id = p.document_id
      WHERE p.tenant_id = ${tenantId} AND p.event_id = ${eventId}
@@ -225,6 +234,26 @@ export async function portalContent(
     sql`SELECT coalesce(sum(size_bytes), 0) AS bytes FROM portal_uploads
          WHERE tenant_id = ${tenantId} AND event_id = ${eventId}`,
   );
+  const booking = await portalBookingContent(connection, tenantId, eventId);
+  // An invoice that still waits to be ordered is no debt yet.
+  const waiting = booking?.state === 'open' ? booking.documentId : null;
+  const payments = new Map<string, { openMinor: number; paid: boolean }>();
+  for (const row of documents)
+    if (
+      (row.kind === 'invoice' || row.kind === 'deposit_invoice') &&
+      row.id !== waiting
+    ) {
+      const { claimMinor, openMinor } = await paymentBalance(
+        connection,
+        tenantId,
+        row.id,
+      );
+      if (claimMinor > 0)
+        payments.set(row.id, { openMinor, paid: openMinor === 0 });
+    }
+  const bank = [...payments.values()].some((entry) => !entry.paid)
+    ? event.bank_account?.trim()
+    : '';
   const layoutDraft = await portalLayoutDraft(connection, tenantId, eventId);
   return {
     version: 1,
@@ -243,7 +272,11 @@ export async function portalContent(
       issuedAt: new Date(row.issued_at).toISOString(),
       grossMinor: Number(row.gross_minor),
       pdfHash: row.pdf_hash,
+      ...(payments.has(row.id)
+        ? { payment: { ...payments.get(row.id)!, dueDate: row.due_date } }
+        : {}),
     })),
+    ...(bank ? { bank } : {}),
     printLayout: (await printLayoutState(connection, tenantId, eventId))
       .included,
     uploads: uploads.map((row) => ({
@@ -253,7 +286,7 @@ export async function portalContent(
       receivedAt: new Date(row.received_at).toISOString(),
     })),
     uploadedBytes: Number(total?.bytes ?? 0),
-    booking: await portalBookingContent(connection, tenantId, eventId),
+    booking,
     contact: {
       // A login name is only an address when it looks like one.
       email: event.contact_email?.includes('@') ? event.contact_email : '',

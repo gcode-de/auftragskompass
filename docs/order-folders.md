@@ -168,3 +168,19 @@ der Durchlauf. Die Event-Akte zeigt die Karte „Auftragsordner“.
 - **Unter den Fotos:** Mit einem Link unter Einstellungen → Vorlagen →
   Kundenportal sieht der Kunde die Bitte um eine Bewertung und der Gast einen
   kleinen Hinweis auf den Betrieb. Ohne Link erscheint nichts.
+
+## Aufbau der Kundenseite (PORTAL-13)
+
+- Oben steht, was der Kunde zu tun hat: bestellen, Drucklayout freigeben,
+  Rechnung bezahlen. Bei mehreren Aufgaben führt „Das steht an“ dorthin.
+  Erledigtes rückt nach unten.
+- Rechnungen und Anzahlungsrechnungen zeigen „Bezahlt“ oder den offenen
+  Betrag mit Fälligkeit. Grundlage sind die in der Verwaltung erfassten
+  Zahlungen (`paymentBalance`); wer sie nicht erfasst, zeigt dem Kunden
+  bezahlte Rechnungen als offen. Vollständig gutgeschriebene Rechnungen und
+  solche, die noch zur Bestellung angeboten sind, tragen keinen Stand.
+- Solange etwas offen ist, stehen Bankverbindung (Einstellungen →
+  Dokumentlayout) und Verwendungszweck darunter.
+- Die Formulare zum Hochladen sind zugeklappt. Offen ist das Drucklayout-
+  Material, solange ein Layout gebucht ist und noch nichts kam, und beide
+  Formulare direkt nach einer Sendung oder einem Fehler.

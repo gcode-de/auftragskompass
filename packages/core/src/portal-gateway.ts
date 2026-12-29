@@ -215,6 +215,10 @@ main button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px
 .hint{margin:0;color:var(--muted);font-size:.875rem;font-weight:400}
 .notice{border-radius:12px;padding:.8rem 1rem;margin-bottom:1rem;border:1px solid var(--border);background:var(--surface)}.notice.error{border-color:light-dark(#b3261e,#f2b8b5)}
 main li.upload{display:block}
+details.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:.35rem 1.1rem;margin-bottom:1rem}details.card[open]{padding-bottom:1rem}details.card>summary{font-weight:600}details.card>p{margin:.25rem 0 .75rem}
+.steps ol{margin:0;padding:0;list-style:none}.steps li{display:block;padding:0;border:0}.steps a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+.open{color:light-dark(#8a4b00,#f0b35e);font-weight:600}
+.bank{border-top:1px solid var(--border);margin-top:1rem;padding-top:1rem}.bank p{margin:0 0 .5rem}.bank address{font-style:normal;white-space:pre-line;overflow-wrap:anywhere}
 .brand{display:block;max-width:12rem;max-height:3.5rem;width:auto;height:auto;margin-bottom:.75rem;padding:.4rem .6rem;border-radius:8px;background:#fff}
 ${photoStyle}`;
 const styleHash =
@@ -278,6 +282,12 @@ const uploadMessages: Record<
     'Bitte gib deinen vollständigen Namen und eine gültige E-Mail-Adresse an.',
   ],
 };
+const uploadFailures = new Set<PortalUploadError>([
+  'fehler',
+  'zu-gross',
+  'voll',
+  'leer',
+]);
 export const portalUploadErrors = Object.keys(
   uploadMessages,
 ) as PortalUploadError[];
@@ -298,12 +308,21 @@ const size = (bytes: number) => {
     : `${number(megabytes / 1024)} GB`;
 };
 
+/** PORTAL-13: a booked print layout needs the customer's material first. */
+const wantsMaterial = (content: PortalContent, pending: PendingUpload[]) =>
+  content.printLayout &&
+  !content.layoutDraft &&
+  content.booking?.state !== 'open' &&
+  ![...content.uploads, ...pending].some((upload) => upload.area === 'layout');
+
 // PORTAL-02: one form per area; plain HTML, no script. The note field only
 // exists for the print layout.
 function uploadSections(
   token: string,
   content: PortalContent,
   pending: PendingUpload[],
+  /** Something went wrong or arrived just now: the forms stay open. */
+  busy = false,
 ): string {
   const used =
     content.uploadedBytes +
@@ -316,13 +335,13 @@ function uploadSections(
 <p class="hint">Jede Datei bis 50 MB, insgesamt bis 1 GB (noch frei: ${escapeHtml(size(free))}). Große Mengen bitte in mehreren Sendungen. ${say(content, 'Lassen Sie die Seite während der Übertragung geöffnet.', 'Lass die Seite während der Übertragung geöffnet.')}</p>
 <button type="submit">${button}</button></form>`;
   const layout = content.printLayout
-    ? `<section aria-labelledby="layout-heading"><h2 id="layout-heading">Material für ${say(content, 'Ihr', 'dein')} Drucklayout</h2>
+    ? `<details class="card"${busy || wantsMaterial(content, pending) ? ' open' : ''}><summary>Material für ${say(content, 'Ihr', 'dein')} Drucklayout</summary>
 <p>${say(content, 'Senden Sie uns Logos, Fotos oder Schriften und beschreiben Sie Ihre Wünsche zu Text, Farben und Stil.', 'Sende uns Logos, Fotos oder Schriften und beschreibe deine Wünsche zu Text, Farben und Stil.')}</p>${form(
         'layout',
         `
 <label>${say(content, 'Ihre', 'Deine')} Wünsche (optional)<textarea name="note" maxlength="2000"></textarea></label>`,
         'Senden',
-      )}</section>`
+      )}</details>`
     : '';
   const sent = [
     ...pending,
@@ -345,10 +364,10 @@ function uploadSections(
         )
         .join('')}</ul></section>`
     : '';
-  return `<div id="dateien">${layout}<section aria-labelledby="files-heading"><h2 id="files-heading">${
-    content.printLayout ? 'Weitere Dateien' : 'Dateien senden'
-  }</h2>
-<p>Unterlagen für ${say(content, 'Ihre', 'deine')} Veranstaltung, zum Beispiel einen Ablaufplan.</p>${form('other', '', 'Hochladen')}</section>${list}</div>`;
+  return `<div id="dateien">${layout}<details class="card"${busy ? ' open' : ''}><summary>${
+    content.printLayout ? 'Weitere Dateien senden' : 'Dateien senden'
+  }</summary>
+<p>Unterlagen für ${say(content, 'Ihre', 'deine')} Veranstaltung, zum Beispiel einen Ablaufplan.</p>${form('other', '', 'Hochladen')}</details>${list}</div>`;
 }
 
 // PORTAL-10: "Vertrag widerrufen" opens the declaration, "Widerruf
@@ -602,12 +621,26 @@ export function renderPortalPage(
     ['Uhrzeit', hours],
     ['Ort', event.place],
   ].filter((row): row is [string, string] => Boolean(row[1]));
+  const dayOf = (date: string) =>
+    new Intl.DateTimeFormat('de-DE', {
+      dateStyle: 'medium',
+      timeZone: 'UTC',
+    }).format(new Date(date + 'T12:00:00Z'));
+  const owed = content.documents.filter(
+    (document) => document.payment && !document.payment.paid,
+  );
+  const payment = (document: PortalContent['documents'][number]) =>
+    !document.payment
+      ? ''
+      : document.payment.paid
+        ? '<span class="meta">Bezahlt</span>'
+        : `<span class="open">Offen: ${escapeHtml(money(document.payment.openMinor))}${document.payment.dueDate ? `, fällig am ${dayOf(document.payment.dueDate)}` : ''}</span>`;
   const documents = content.documents
     .map(
       (
         document,
       ) => `<li><span><strong>${escapeHtml(kindLabels[document.kind])} ${escapeHtml(document.number)}</strong>
-<span class="meta">vom ${new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeZone: event.timeZone }).format(new Date(document.issuedAt))} · ${escapeHtml(money(document.grossMinor))}</span></span>
+<span class="meta">vom ${new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeZone: event.timeZone }).format(new Date(document.issuedAt))} · ${escapeHtml(money(document.grossMinor))}</span>${payment(document)}</span>
 <a class="download" href="/kundenportal/${token}/files/${document.id}" download>PDF herunterladen</a></li>`,
     )
     .join('');
@@ -619,31 +652,76 @@ export function renderPortalPage(
     : extras.sent
       ? `<p class="notice" role="status">Vielen Dank, ${say(content, 'Ihre', 'deine')} Sendung ist angekommen.</p>`
       : '';
+  const confirmation = extras.confirmation ?? null,
+    pending = extras.pending ?? [],
+    booking = bookingSection(token, content, confirmation),
+    layout = layoutSection(token, content, extras.layout ?? null),
+    // PORTAL-13: what the customer has to do stands on top, what is settled
+    // moves down. A list of steps only appears when there is more than one.
+    toBook = content.booking?.state === 'open' && !confirmation,
+    toApprove =
+      content.layoutDraft?.state === 'open' &&
+      extras.layout?.draftId !== content.layoutDraft.id,
+    steps = [
+      toBook ? ['buchung', 'Buchung bestätigen'] : null,
+      toApprove ? ['drucklayout', 'Drucklayout freigeben'] : null,
+      owed.length
+        ? [
+            'dokumente',
+            owed.length === 1 ? 'Rechnung bezahlen' : 'Rechnungen bezahlen',
+          ]
+        : null,
+      wantsMaterial(content, pending)
+        ? ['dateien', 'Material für das Drucklayout senden']
+        : null,
+    ].filter((step) => step !== null);
+  const documentSection = `<section id="dokumente" aria-labelledby="documents-heading"><h2 id="documents-heading">Dokumente</h2>${
+    documents
+      ? `<ul>${documents}</ul>`
+      : '<p class="empty">Noch keine Dokumente freigegeben.</p>'
+  }${
+    owed.length && content.bank
+      ? `<div class="bank"><p><strong>Bankverbindung</strong></p><address>${escapeHtml(content.bank)}</address><p class="meta">Verwendungszweck: ${owed.map((document) => escapeHtml(document.number)).join(', ')}</p><p class="hint">Schon überwiesen? Es kann einige Tage dauern, bis die Zahlung hier erscheint.</p></div>`
+      : ''
+  }</section>`;
+  const eventSection = `<section aria-labelledby="event-heading"><h2 id="event-heading">Veranstaltung</h2>${
+    rows.length
+      ? `<dl>${rows.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join('')}</dl>`
+      : '<p class="empty">Die Details werden noch abgestimmt.</p>'
+  }</section>`;
+  const photos = photoSection(
+    token,
+    content,
+    extras.extensionPending ?? false,
+    extras.galleryOnline ?? false,
+    extras.origin,
+  );
+  const sections = [
+    steps.length > 1
+      ? `<nav class="steps" aria-labelledby="steps-heading"><section><h2 id="steps-heading">Das steht an</h2><ol>${steps.map(([target, label]) => `<li><a href="#${target}">${label}</a></li>`).join('')}</ol></section></nav>`
+      : '',
+    toBook ? booking : '',
+    toApprove ? layout : '',
+    owed.length ? documentSection : '',
+    photos,
+    eventSection,
+    owed.length ? '' : documentSection,
+    toBook ? '' : booking,
+    toApprove ? '' : layout,
+    uploadSections(
+      token,
+      content,
+      pending,
+      Boolean(extras.sent) ||
+        (extras.error !== undefined && uploadFailures.has(extras.error)),
+    ),
+    withdrawalSection(token, content, confirmation, extras.withdrawal ?? null),
+    contactSection(content),
+  ].filter(Boolean);
   return page(
     title,
     `<header>${brand(token, content)}<h1>${say(content, 'Ihre', 'Deine')} Veranstaltung</h1></header>${notice}
-${bookingSection(token, content, extras.confirmation ?? null)}
-${layoutSection(token, content, extras.layout ?? null)}
-${photoSection(
-  token,
-  content,
-  extras.extensionPending ?? false,
-  extras.galleryOnline ?? false,
-  extras.origin,
-)}
-<section aria-labelledby="event-heading"><h2 id="event-heading">Veranstaltung</h2>${
-      rows.length
-        ? `<dl>${rows.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join('')}</dl>`
-        : '<p class="empty">Die Details werden noch abgestimmt.</p>'
-    }</section>
-<section aria-labelledby="documents-heading"><h2 id="documents-heading">Dokumente</h2>${
-      documents
-        ? `<ul>${documents}</ul>`
-        : '<p class="empty">Noch keine Dokumente freigegeben.</p>'
-    }</section>
-${uploadSections(token, content, extras.pending ?? [])}
-${withdrawalSection(token, content, extras.confirmation ?? null, extras.withdrawal ?? null)}
-${contactSection(content)}
+${sections.join('\n')}
 <footer>Dieser Link ist persönlich und gültig bis ${new Intl.DateTimeFormat('de-DE', { dateStyle: 'long', timeZone: event.timeZone }).format(expiresAt)}.</footer>`,
     photoHead(content),
   );

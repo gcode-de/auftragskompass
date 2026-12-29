@@ -8,6 +8,7 @@
 
 ## Nutzertrag 26.12.2026 (Dokumente und Wischen)
 
+- [x] **PORTAL-13 — `feat: put the customer's next step on top of the portal`** Offene Aufgaben zuerst, Erledigtes unten, Hochladen zugeklappt; Rechnungen zeigen bezahlt oder offen, dazu Bankverbindung und Verwendungszweck.
 - [x] **PORTAL-12 — `feat: choose, share and hide photos in the gallery`** Einzelne oder mehrere Fotos sichern, teilen oder als ZIP laden, Gast-Link mit QR-Code über den Fotos, Fotos vor Gästen ausblenden, Bitte um Bewertung und Hinweis auf den Betrieb. Migration 0151.
 - [x] **PORTAL-11 — `feat: let customers approve the print layout in the portal`** Entwurf hochladen, der Kunde gibt ihn im Portal frei oder beschreibt Änderungen; jede Version behält ihre Antwort. Migration 0150. Dabei behoben: Der Webserver ließ Uploads über 1 MB nicht zur API durch.
 - [x] **PORTAL-10 — `feat: let customers withdraw a contract in the portal`** Abschaltbar, ab Werk aus: „Vertrag widerrufen“ nach einer Online-Buchung, Eingangsbestätigung per Mail, Meldung an den Betrieb. Migration 0149, Gateway-Migration 0012 (allgemeiner Weg für Antworten aus dem Portal).
