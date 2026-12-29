@@ -258,6 +258,8 @@ test('choosing a day says what it means and leads to its inquiry', async () => {
   expect(root.querySelector('.ak-card-hint')!.textContent).toContain(
     'Sonderlösung',
   );
+  // An event has its date: other free days would not help.
+  expect(root.querySelectorAll('.ak-card button')).toHaveLength(0);
   expect(link.textContent).toBe('Sonderlösung anfragen');
   expect(root.querySelectorAll('[aria-pressed="true"]')).toHaveLength(1);
   // Paging on keeps the answer and its way to the inquiry.
@@ -268,36 +270,6 @@ test('choosing a day says what it means and leads to its inquiry', async () => {
   expect(root.querySelector('.ak-inquiry')!.textContent).toBe(
     'Sonderlösung anfragen',
   );
-});
-
-test('WIDGET-02: a taken day points at free ones on the same weekday', async () => {
-  const base = snapshot();
-  stubFetch({
-    ...base,
-    days: base.days.map((day) =>
-      ['2026-12-26', '2027-01-02'].includes(day.date)
-        ? { ...day, freeUnits: 0, level: 'booked' }
-        : { ...day, freeUnits: 2, level: 'available' },
-    ),
-  });
-  const root = (await mount({ 'data-endpoint': ENDPOINT })).shadowRoot!;
-  root.querySelector<HTMLButtonElement>('[data-date="2026-12-26"]')!.click();
-  const near = root.querySelectorAll<HTMLButtonElement>('.ak-near');
-  expect(
-    Array.from(near, (button) => button.getAttribute('aria-label')),
-  ).toEqual([
-    'Sa., 12. Dez.: Mehrere Fotoboxen verfügbar',
-    'Sa., 19. Dez.: Mehrere Fotoboxen verfügbar',
-    'Sa., 9. Jan.: Mehrere Fotoboxen verfügbar',
-  ]);
-  // The suggestion turns to its month and answers there.
-  near[2]!.click();
-  expect(shownMonth(root)).toBe('Januar 2027');
-  expect(root.activeElement?.getAttribute('data-date')).toBe('2027-01-09');
-  expect(root.querySelector('.ak-card-date')!.textContent).toBe(
-    'Samstag, 9. Januar 2027',
-  );
-  expect(root.querySelectorAll('.ak-near')).toHaveLength(0);
 });
 
 test('WIDGET-02: the legend only explains what the shown month contains', async () => {

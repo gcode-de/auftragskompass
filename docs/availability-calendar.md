@@ -110,8 +110,8 @@ an.
 - **Tooltip:** Maus und Tastatur zeigen Datum und Stufe vor dem Klick. Am Handy
   steht die Antwort direkt unter dem Kalender.
 - **Legende:** nur Stufen, die in den sichtbaren Monaten vorkommen.
-- **Belegte Tage** bieten eine Anfrage für eine Sonderlösung und bis zu drei freie
-  Termine am selben Wochentag im Umkreis von fünf Wochen an.
+- **Belegte Tage** bieten eine Anfrage für eine Sonderlösung an. Andere freie
+  Termine nennt der Kalender nicht: Der Tag eines Events steht meist fest.
 - **Fotobox konfigurieren:** Ziel aus den Einstellungen, Vorgabe `#konfigurator`.
   Ein Anker zählt nur, wenn es ihn auf der Seite gibt. Eine Adresse wie
   `https://website.example.invalid/#konfigurator` springt auf Seiten mit diesem

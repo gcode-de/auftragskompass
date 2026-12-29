@@ -8,7 +8,7 @@
 
 ## Nutzertrag 26.12.2026 (Dokumente und Wischen)
 
-- [x] **WIDGET-02 — `feat: lead calendar visitors to the inquiry`** Bis zu drei Monate nebeneinander, Tooltips, „keine, eine, mehrere“ statt Zahl, Anfrage als Hauptknopf, Konfigurator, freie Alternativtermine, Farbmodus. Migration 0153.
+- [x] **WIDGET-02 — `feat: lead calendar visitors to the inquiry`** Bis zu drei Monate nebeneinander, Tooltips, „keine, eine, mehrere“ statt Zahl, Anfrage als Hauptknopf, Konfigurator, Farbmodus. Migration 0153.
 - [x] **ALIGN-01 — `fix: line up titles, boxes and quiet actions`** Seitentitel, Marke und Werkzeuge auf einer Linie; Häkchen vor dem Text und an der ersten Zeile; ruhige Knöpfe bündig zum Text darüber.
 - [x] **FOCUS-01 — `fix: draw focus rings for the keyboard only`** Nach Maus oder Finger umrandet die App keine Bereiche, Überschriften oder Knöpfe mehr; Textfelder und Tastaturbedienung behalten den Rahmen.
 - [x] **COMPANY-01 — `feat: enter the business once and give the portal its own settings`** Name, Anschrift, Telefon, E-Mail, Webseite, Google-Bewertung, Steuernummer und Bankverbindung stehen nur noch in den Stammdaten; Events und Kundenportal sind eigene Einstellungsbereiche. Migration 0152.

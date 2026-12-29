@@ -306,27 +306,6 @@ export const WIDGET_STYLES = `
 .ak-result { display: grid; gap: 0.15rem; }
 .ak-card-date { font-weight: 600; }
 .ak-card-level { color: var(--ak-level); font-size: 1.2em; font-weight: 700; line-height: 1.3; }
-.ak-nearby {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.5rem;
-  margin-top: 0.6rem;
-  font-size: 0.875rem;
-}
-.ak-nearby:empty { display: none; }
-.ak-near {
-  min-height: 40px;
-  padding: 0.25rem 0.75rem;
-  border: 1px solid var(--ak-available);
-  border-radius: 999px;
-  background: var(--ak-bg);
-  color: var(--ak-ink);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.ak-near:hover { background: var(--ak-available-bg); }
 .ak-actions { display: flex; flex-direction: column; gap: 0.6rem; }
 .ak-widget > .ak-actions { margin-top: 0.75rem; align-items: flex-start; }
 .ak-inquiry, .ak-configure {
@@ -361,7 +340,7 @@ export const WIDGET_STYLES = `
 .ak-card[data-chosen] .ak-inquiry:hover { background: color-mix(in srgb, var(--ak-accent) 88%, #000); }
 .ak-configure { background: var(--ak-bg); border-color: var(--ak-border); color: var(--ak-ink); }
 .ak-configure:hover { border-color: var(--ak-muted); }
-:is(.ak-inquiry, .ak-configure, .ak-near):focus-visible { outline: 3px solid var(--ak-ink); outline-offset: 2px; }
+:is(.ak-inquiry, .ak-configure):focus-visible { outline: 3px solid var(--ak-ink); outline-offset: 2px; }
 .ak-widget[data-wide] .ak-card { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 1.1rem 1.25rem; }
 .ak-tip {
   position: absolute;
