@@ -263,12 +263,14 @@ test('document layout setup, preview, conflict recovery, and persistence work in
       ['Primärfarbe', '#2f6f4f'],
       ['Textfarbe', '#202020'],
     ] as const) {
-      await layout.getByLabel(label).evaluate((element, value) => {
-        const input = element as HTMLInputElement;
-        input.value = value;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-      }, color);
+      await layout
+        .getByLabel(label, { exact: true })
+        .evaluate((element, value) => {
+          const input = element as HTMLInputElement;
+          input.value = value;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        }, color);
     }
     await layout.getByLabel('Schrift').selectOption('sans');
     await layout.getByLabel('Seitennummern anzeigen').check();
