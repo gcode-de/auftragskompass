@@ -67,6 +67,8 @@ export type PortalContent = {
   uploadedBytes: number;
   /** PORTAL-03: the document offered for online confirmation, if any. */
   booking?: PortalBookingContent;
+  /** PORTAL-07: how the customer reaches the business. */
+  contact?: { email: string; phone: string };
   /** PORTAL-04a: released photos and the key to their sealed copies. */
   photos?: PortalPhotos | null;
   /** PORTAL-04b: which stored logo the portal shows; part of the hash. */
@@ -137,6 +139,8 @@ export async function portalContent(
     place: string | null;
     business: string | null;
     logo_version: string | null;
+    contact_email: string | null;
+    contact_phone: string | null;
   }>(
     connection,
     sql`
@@ -147,6 +151,13 @@ export async function portalContent(
                        nullif(btrim(concat_ws(' ', l.postal_code, l.city)), '')), '')
            END AS place,
            (SELECT sender_name FROM document_layouts WHERE tenant_id = e.tenant_id) AS business,
+           coalesce((SELECT nullif(contact_email, '') FROM portal_settings
+                      WHERE tenant_id = e.tenant_id),
+                    (SELECT username FROM mail_accounts
+                      WHERE tenant_id = e.tenant_id AND enabled = true
+                      ORDER BY name, id LIMIT 1)) AS contact_email,
+           (SELECT contact_phone FROM portal_settings
+             WHERE tenant_id = e.tenant_id) AS contact_phone,
            (SELECT logo_key || ':' || version FROM document_layouts
              WHERE tenant_id = e.tenant_id AND logo_key IS NOT NULL) AS logo_version
       FROM events e
@@ -225,6 +236,11 @@ export async function portalContent(
     })),
     uploadedBytes: Number(total?.bytes ?? 0),
     booking: await portalBookingContent(connection, tenantId, eventId),
+    contact: {
+      // A login name is only an address when it looks like one.
+      email: event.contact_email?.includes('@') ? event.contact_email : '',
+      phone: event.contact_phone ?? '',
+    },
     photos,
     logoVersion: event.logo_version,
     ...(gallery ? { galleryToken: gallery.token } : {}),
