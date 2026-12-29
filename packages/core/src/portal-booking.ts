@@ -13,6 +13,7 @@ import { sql } from 'drizzle-orm';
 import { database, type Connection } from './database.js';
 import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
+import { addPortalNotice } from './portal-notices.js';
 import { bookEvent, EventError } from './events.js';
 import { ResourcePlanError } from './event-reservations.js';
 import { openPortalData } from './portal-crypto.js';
@@ -451,6 +452,15 @@ export async function receivePortalConfirmation(
       sql`DELETE FROM portal_booking_requests WHERE tenant_id = ${tenantId} AND event_id = ${eventId}`,
     );
     await appendAudit(tx, tenantId, 'portal.booking_confirmed', actorId, id);
+    await (state === 'needs_review'
+      ? addPortalNotice(tx, tenantId, eventId, 'booking_review', problem ?? '')
+      : addPortalNotice(
+          tx,
+          tenantId,
+          eventId,
+          'booking_confirmed',
+          `${kindLabels[input.kind]} ${input.number}, ${proof.signerName}`,
+        ));
     // The proof by mail to the event's main contact, through the mail
     // outbox like every other mail; no account or address means no mail.
     const mail = confirmationMail(proof, proofHash),

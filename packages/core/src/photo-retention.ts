@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { AccessError, lockTenant, requireAdministrator } from './access.js';
 import { appendAudit } from './audit.js';
+import { addPortalNotice } from './portal-notices.js';
 import { sql } from 'drizzle-orm';
 import { database } from './database.js';
 import {
@@ -147,6 +148,7 @@ export async function receivePhotoExtension(
     const [row] = updated.rows as { event_id: string }[];
     if (!row) return false;
     await appendAudit(tx, tenantId, 'photo.extended', actorId, row.event_id);
+    await addPortalNotice(tx, tenantId, row.event_id, 'photos_extended');
     return true;
   });
 }

@@ -402,6 +402,7 @@ export {
   type PortalView,
   type PortalContent,
 } from './portal.js';
+export { registerPortalNoticeRoutes } from './portal-notices.js';
 export { deliverPortals } from './portal-delivery.js';
 export {
   collectPortalUploads,

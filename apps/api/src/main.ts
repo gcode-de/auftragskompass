@@ -20,6 +20,7 @@ import {
   registerPhotoDeliveryRoutes,
   registerPhotoRetentionRoutes,
   registerPortalUploadRoutes,
+  registerPortalNoticeRoutes,
   registerCancellationReportRoutes,
   registerReminderRoutes,
   registerTaskRoutes,
@@ -188,6 +189,8 @@ try {
     });
     // PORTAL-02: what customers sent, as downloads only.
     registerPortalUploadRoutes(app, pool, auth.tenantId, documentStore);
+    // PORTAL-08: what customers did in the portal, for the start page.
+    registerPortalNoticeRoutes(app, pool, auth.tenantId);
     registerCancellationReportRoutes(app, pool, auth.tenantId);
     registerReminderRoutes(app, pool, auth.tenantId);
     registerTaskRoutes(app, pool, auth.tenantId);
