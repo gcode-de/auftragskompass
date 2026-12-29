@@ -234,6 +234,8 @@ Ein eigener Anwendungskopf mit Marken-Hero existiert nicht mehr; die Seitenleist
 
 **Kopf der Eventakte am Handy (RECORD-MOBILE-01)** Unter 64 rem stehen Datum, Uhrzeit und Status in einer Zeile über dem Namen, das Aktionsmenü rechts daneben. Darunter folgen in jedem Bereich drei gleich große Knöpfe: „Anrufen“ (Hauptkontakt, Mobilnummer zuerst; ohne Nummer der nächste Kontakt), „Navigation“ und „Mail“. „Mail“ öffnet den eigenen Maileditor, damit die Nachricht im Mailverlauf steht. Fehlt eine Angabe, fehlt der Knopf. In der Kontaktkarte stehen Nummern und Adresse als ruhige Zeilen.
 
+**Farbfelder (COLOR-01)** Neben jeder Farbauswahl steht der Hex-Wert zum Eintippen (`HexInput`), mit oder ohne `#`, drei- oder sechsstellig. Eine halbe Eingabe ändert nichts.
+
 **Website-Kalender (WIDGET-02)** Die Vorschau in den Einstellungen ist der echte Kalender mit Beispieldaten, keine Nachzeichnung. Ein gewählter Tag färbt den Antwortblock in seiner Stufe, erst dann wird der Anfrage-Knopf zur vollen Fläche. Texte vermeiden „Sie“ und „du“, damit sie auf jede Website passen.
 
 **Fokusrahmen (FOCUS-01)** Rahmen gehören zur Tastatur. `input-modality.ts` setzt `data-keyboard` am Wurzelelement bei Tab, Pfeiltasten und Aktivierung per Taste und nimmt es beim nächsten Zeigerdruck weg; nur dann zeigen Knöpfe, Links und Häkchen einen Rahmen. Textfelder zeigen ihn immer. Ziele mit `tabindex="-1"` (Bereiche, Überschriften, Zeilen) sind nur Startpunkte für das nächste Tab und bekommen nie einen Rahmen.

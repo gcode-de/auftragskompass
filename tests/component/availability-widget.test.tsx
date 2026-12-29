@@ -468,6 +468,17 @@ test('WIDGET-02: the button text stays readable on any button colour', async () 
   expect(await ink('#dc1200')).toBe('#ffffff');
   expect(await ink('#ffe066')).toBe('#111318');
   expect(await ink('')).toBe('');
+  // A gradient has to read at both ends.
+  const gradient = await mount({
+    'data-endpoint': ENDPOINT,
+    'data-settings': JSON.stringify({
+      style: { accent: '#dc1200', accentTo: '#75539e', secondary: '#ffe066' },
+    }),
+  });
+  const style =
+    gradient.shadowRoot!.querySelector<HTMLElement>('.ak-widget')!.style;
+  expect(style.getPropertyValue('--ak-on-accent')).toBe('#ffffff');
+  expect(style.getPropertyValue('--ak-on-secondary')).toBe('#111318');
 });
 
 // AVAIL-08: one embed code for every page that also has an inquiry form.

@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
+import { HexInput } from './HexInput.js';
 import { StatusLine } from './StatusLine.js';
 import { AvailabilityWidgetPreview } from './AvailabilityWidgetPreview.js';
 import {
@@ -393,11 +394,16 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
                   value={draft.style.border}
                   onChange={(border) => updateStyle({ border })}
                 />
-                <ColorField
-                  label="Knöpfe"
-                  value={draft.style.accent}
-                  onChange={(accent) => updateStyle({ accent })}
-                />
+                <label className="field widget-check">
+                  <input
+                    type="checkbox"
+                    checked={draft.style.frame}
+                    onChange={(event) =>
+                      updateStyle({ frame: event.currentTarget.checked })
+                    }
+                  />
+                  <span>Rahmen um den Kalender</span>
+                </label>
                 <TextField
                   label="Schriftart"
                   value={draft.style.fontFamily}
@@ -425,6 +431,34 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
                   min={0}
                   max={64}
                   onChange={(padding) => updateStyle({ padding })}
+                />
+
+                <h3 className="widget-section">Knöpfe</h3>
+                <ColorField
+                  label="Anfrage-Knopf"
+                  value={draft.style.accent}
+                  onChange={(accent) => updateStyle({ accent })}
+                />
+                <ColorField
+                  label="Verlauf zu (optional)"
+                  value={draft.style.accentTo}
+                  onChange={(accentTo) => updateStyle({ accentTo })}
+                />
+                <p className="field-hint">
+                  Mit einer zweiten Farbe läuft der Anfrage-Knopf schräg von
+                  oben rechts nach unten links in sie über.
+                </p>
+                <ColorField
+                  label="Konfigurator-Knopf"
+                  value={draft.style.secondary}
+                  onChange={(secondary) => updateStyle({ secondary })}
+                />
+                <Pixels
+                  label="Rundung der Knöpfe"
+                  value={draft.style.buttonRadius}
+                  min={0}
+                  max={40}
+                  onChange={(buttonRadius) => updateStyle({ buttonRadius })}
                 />
               </details>
 
@@ -686,6 +720,7 @@ function ColorField({
           value={value || '#ffffff'}
           onChange={(event) => onChange(event.target.value)}
         />
+        <HexInput label={label} value={value} onChange={onChange} />
         <button
           type="button"
           className="tertiary-action"

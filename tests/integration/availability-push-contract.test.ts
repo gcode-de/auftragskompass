@@ -193,7 +193,14 @@ test('WIDGET-02: a core from before the new settings still gets through', async 
   const { theme, configuratorUrl, ...before } = settings;
   expect([theme, configuratorUrl]).toEqual(['light', '#konfigurator']);
   const style: Record<string, unknown> = { ...before.style };
-  delete style.accent;
+  for (const added of [
+    'accent',
+    'accentTo',
+    'secondary',
+    'buttonRadius',
+    'frame',
+  ])
+    delete style[added];
   const answer = await signedPush({
     sequence: 1,
     snapshot: snapshot(),

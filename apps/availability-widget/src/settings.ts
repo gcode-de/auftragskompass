@@ -31,6 +31,13 @@ export type WidgetSettings = {
     border: string;
     /** Buttons that lead to the inquiry; empty = the built-in blue. */
     accent: string;
+    /** Second colour of the inquiry button: a slanted gradient. */
+    accentTo: string;
+    /** The configurator button; empty = the calendar's background. */
+    secondary: string;
+    buttonRadius: number;
+    /** The line around the whole calendar. */
+    frame: boolean;
     fontFamily: string;
     fontSize: number;
     radius: number;
@@ -63,6 +70,10 @@ export const DEFAULT_WIDGET_SETTINGS: WidgetSettings = {
     surface: '',
     border: '',
     accent: '',
+    accentTo: '',
+    secondary: '',
+    buttonRadius: 10,
+    frame: true,
     fontFamily: '',
     fontSize: 15,
     radius: 10,
@@ -160,6 +171,10 @@ export function parseWidgetSettings(value: unknown): WidgetSettings {
       surface: color(style.surface),
       border: color(style.border),
       accent: color(style.accent),
+      accentTo: color(style.accentTo),
+      secondary: color(style.secondary),
+      buttonRadius: pixels(style.buttonRadius, 0, 40, 10),
+      frame: flag(style.frame, true),
       fontFamily: font(style.fontFamily),
       fontSize: pixels(style.fontSize, 12, 24, 15),
       radius: pixels(style.radius, 0, 40, 10),
@@ -181,16 +196,21 @@ export function parseWidgetSettings(value: unknown): WidgetSettings {
   };
 }
 
-/** Black or white, whichever reads better on the configured button colour. */
-export function readableOn(hex: string): '#ffffff' | '#111318' {
+/** Relative luminance of a hex colour (WCAG 2). */
+function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((at) => {
     const part = parseInt(hex.slice(at, at + 2), 16) / 255;
     return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
   }) as [number, number, number];
-  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return 1.05 / (light + 0.05) >= (light + 0.05) / 0.0565
-    ? '#ffffff'
-    : '#111318';
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Light or dark text, whichever reads better on every given colour. */
+export function readableOn(...colors: string[]): '#ffffff' | '#111318' {
+  const levels = colors.map(luminance);
+  const onWhite = Math.min(...levels.map((level) => 1.05 / (level + 0.05)));
+  const onDark = Math.min(...levels.map((level) => (level + 0.05) / 0.0565));
+  return onWhite >= onDark ? '#ffffff' : '#111318';
 }
 
 /** The custom properties a settings blob contributes to the widget. */
@@ -200,6 +220,7 @@ export function styleProperties(
   const vars: Record<string, string> = {
     '--ak-radius': settings.style.radius + 'px',
     '--ak-padding': settings.style.padding + 'px',
+    '--ak-button-radius': settings.style.buttonRadius + 'px',
     '--ak-font-size': settings.style.fontSize + 'px',
   };
   // Empty values keep the theme tokens from the stylesheet.
@@ -209,7 +230,18 @@ export function styleProperties(
   if (settings.style.border) vars['--ak-border'] = settings.style.border;
   if (settings.style.accent) {
     vars['--ak-accent'] = settings.style.accent;
-    vars['--ak-on-accent'] = readableOn(settings.style.accent);
+    const to = settings.style.accentTo;
+    vars['--ak-on-accent'] = readableOn(
+      settings.style.accent,
+      to || settings.style.accent,
+    );
+    if (to)
+      vars['--ak-accent-fill'] =
+        `linear-gradient(200deg, ${settings.style.accent}, ${to})`;
+  }
+  if (settings.style.secondary) {
+    vars['--ak-secondary'] = settings.style.secondary;
+    vars['--ak-on-secondary'] = readableOn(settings.style.secondary);
   }
   if (settings.style.fontFamily)
     vars['--ak-font-family'] = settings.style.fontFamily;

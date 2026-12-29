@@ -25,6 +25,10 @@ export type WidgetSettings = {
     surface: string;
     border: string;
     accent: string;
+    accentTo: string;
+    secondary: string;
+    buttonRadius: number;
+    frame: boolean;
     fontFamily: string;
     fontSize: number;
     radius: number;

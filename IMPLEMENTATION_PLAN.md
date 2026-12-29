@@ -8,6 +8,7 @@
 
 ## Nutzertrag 26.12.2026 (Dokumente und Wischen)
 
+- [x] **COLOR-01 — `feat: match the calendar's buttons to the website and type colours`** Hex-Werte neben jeder Farbauswahl; Verlauf, Rundung und zweiter Knopf im Website-Kalender, Rahmen abschaltbar.
 - [x] **WIDGET-02 — `feat: lead calendar visitors to the inquiry`** Bis zu drei Monate nebeneinander, Tooltips, „keine, eine, mehrere“ statt Zahl, Anfrage als Hauptknopf, Konfigurator, Farbmodus. Migration 0153.
 - [x] **ALIGN-01 — `fix: line up titles, boxes and quiet actions`** Seitentitel, Marke und Werkzeuge auf einer Linie; Häkchen vor dem Text und an der ersten Zeile; ruhige Knöpfe bündig zum Text darüber.
 - [x] **FOCUS-01 — `fix: draw focus rings for the keyboard only`** Nach Maus oder Finger umrandet die App keine Bereiche, Überschriften oder Knöpfe mehr; Textfelder und Tastaturbedienung behalten den Rahmen.

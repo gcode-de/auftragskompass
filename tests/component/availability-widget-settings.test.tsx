@@ -29,6 +29,10 @@ const defaults = {
     surface: '',
     border: '',
     accent: '',
+    accentTo: '',
+    secondary: '',
+    buttonRadius: 10,
+    frame: true,
     fontFamily: '',
     fontSize: 15,
     radius: 10,
@@ -190,12 +194,31 @@ test('WIDGET-02: colour mode, buttons and configurator are settings', async () =
   fireEvent.change(await screen.findByLabelText('Farbmodus'), {
     target: { value: 'auto' },
   });
-  fireEvent.change(screen.getByLabelText('Knöpfe'), {
-    target: { value: '#dc1200' },
+  // COLOR-01: the exact value of the website, typed as it stands there.
+  const typed = (label: string, value: string) => {
+    const field = screen.getByLabelText(label + ': Hex-Wert');
+    fireEvent.change(field, { target: { value } });
+    fireEvent.blur(field);
+    return field as HTMLInputElement;
+  };
+  typed('Anfrage-Knopf', '#DC1200');
+  typed('Verlauf zu (optional)', '75539E');
+  expect(typed('Konfigurator-Knopf', '444').value).toBe('#444444');
+  // A half-typed colour changes nothing.
+  expect(typed('Konfigurator-Knopf', '#12').value).toBe('#444444');
+  fireEvent.change(screen.getByLabelText('Rundung der Knöpfe'), {
+    target: { value: '3' },
   });
+  fireEvent.click(
+    screen.getByRole('checkbox', { name: 'Rahmen um den Kalender' }),
+  );
   const widget = preview().querySelector<HTMLElement>('.ak-widget')!;
   expect(widget.dataset.theme).toBe('auto');
-  expect(widget.style.getPropertyValue('--ak-accent')).toBe('#dc1200');
+  expect(widget.style.getPropertyValue('--ak-accent-fill')).toBe(
+    'linear-gradient(200deg, #dc1200, #75539e)',
+  );
+  expect(widget.style.getPropertyValue('--ak-button-radius')).toBe('3px');
+  expect(widget.hasAttribute('data-frame')).toBe(false);
   const address = screen.getByLabelText('Fotobox-Konfigurator (optional)');
   fireEvent.change(address, { target: { value: 'konfigurator' } });
   expect(screen.getByRole('alert').textContent).toContain('#konfigurator');
@@ -211,7 +234,13 @@ test('WIDGET-02: colour mode, buttons and configurator are settings', async () =
   expect(putBody(fetcher)).toMatchObject({
     theme: 'auto',
     configuratorUrl: 'https://website.example.invalid/#konfigurator',
-    style: { accent: '#dc1200' },
+    style: {
+      accent: '#dc1200',
+      accentTo: '#75539e',
+      secondary: '#444444',
+      buttonRadius: 3,
+      frame: false,
+    },
   });
 });
 

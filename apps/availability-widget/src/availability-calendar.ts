@@ -467,6 +467,7 @@ export class AvailabilityCalendar extends HTMLElement {
     widget.dataset.theme =
       forced === 'dark' || forced === 'light' ? forced : this.#settings.theme;
     widget.toggleAttribute('data-wide', this.#columns > 1);
+    widget.toggleAttribute('data-frame', this.#settings.style.frame);
     widget.dataset.design = this.#settings.design;
     widget.dataset.arrows = this.#settings.arrows.frame;
     for (const [name, value] of Object.entries(styleProperties(this.#settings)))

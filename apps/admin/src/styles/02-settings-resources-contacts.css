@@ -839,6 +839,11 @@ time {
 .widget-color-field[data-empty] .widget-color-input > input[type='color'] {
   opacity: 0.45;
 }
+/* COLOR-01: the typed colour beside its picker. */
+input.hex-input {
+  inline-size: 7rem;
+  font-variant-numeric: tabular-nums;
+}
 .widget-pixels {
   display: inline-flex;
   align-items: center;

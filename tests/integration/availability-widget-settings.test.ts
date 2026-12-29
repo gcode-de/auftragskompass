@@ -89,6 +89,10 @@ const defaults = {
     surface: '',
     border: '',
     accent: '',
+    accentTo: '',
+    secondary: '',
+    buttonRadius: 10,
+    frame: true,
     fontFamily: '',
     fontSize: 15,
     radius: 10,
@@ -208,6 +212,8 @@ test('unsafe CSS, HTML and domain values are refused before anything is stored',
     { ...base, configuratorUrl: '#"><script>' },
     { ...base, theme: 'neon' },
     { ...base, style: { ...base.style, accent: 'red' } },
+    { ...base, style: { ...base.style, accentTo: '#fff' } },
+    { ...base, style: { ...base.style, buttonRadius: 99 } },
     // Colours must be hex or empty - no CSS fragments.
     { ...base, style: { ...base.style, background: 'red; } body {' } },
     {
@@ -489,7 +495,14 @@ test('the embed addresses answer from the deployment configuration', async () =>
 test('WIDGET-02: a document from before keeps its own words and gains the defaults', async () => {
   const { headers } = await signedIn();
   const style: Record<string, unknown> = { ...defaults.style, radius: 4 };
-  delete style.accent;
+  for (const added of [
+    'accent',
+    'accentTo',
+    'secondary',
+    'buttonRadius',
+    'frame',
+  ])
+    delete style[added];
   const old = {
     ...defaults,
     theme: undefined,
@@ -521,7 +534,7 @@ test('WIDGET-02: a document from before keeps its own words and gains the defaul
   ).toMatchObject({
     theme: 'light',
     configuratorUrl: '#konfigurator',
-    style: { radius: 4, accent: '' },
+    style: { radius: 4, accent: '', buttonRadius: 10, frame: true },
     levels: {
       available: { label: 'Mehrere Fotoboxen verfügbar', color: '#166534' },
       booked: { label: 'Leider voll' },
