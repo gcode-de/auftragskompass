@@ -49,6 +49,13 @@ export type AvailabilityWidgetSettings = {
     border: string;
     /** Colour of the buttons that lead to the inquiry; empty = theme. */
     accent: string;
+    /** Second colour of that button, as a slanted gradient. */
+    accentTo: string;
+    /** The configurator button. */
+    secondary: string;
+    buttonRadius: number;
+    /** The line around the calendar. */
+    frame: boolean;
     fontFamily: string;
     fontSize: number;
     radius: number;
@@ -82,6 +89,10 @@ export const availabilityWidgetSettingsDrafts: AvailabilityWidgetSettings = {
     surface: '',
     border: '',
     accent: '',
+    accentTo: '',
+    secondary: '',
+    buttonRadius: 10,
+    frame: true,
     fontFamily: '',
     fontSize: 15,
     radius: 10,
@@ -113,7 +124,7 @@ const levelSchema = {
   properties: { label, color },
 } as const;
 
-// WIDGET-02: `theme`, `configuratorUrl` and `style.accent` are optional, so a
+// WIDGET-02: `theme`, `configuratorUrl` and the button look are optional, so a
 // core or an open settings page from before them keeps working.
 const settingsSchema = {
   type: 'object',
@@ -180,6 +191,10 @@ const settingsSchema = {
         surface: color,
         border: color,
         accent: color,
+        accentTo: color,
+        secondary: color,
+        buttonRadius: { type: 'integer', minimum: 0, maximum: 40 },
+        frame: { type: 'boolean' },
         // A font stack without CSS syntax: no braces, semicolons or url().
         fontFamily: {
           type: 'string',

@@ -100,7 +100,7 @@ export function formatLongDate(date: string): string {
   }).format(new Date(`${date}T00:00:00Z`));
 }
 
-/** "Sa., 20. Feb." for the tooltip and the short suggestions. */
+/** "Sa., 20. Feb." for the tooltip. */
 export function formatShortDate(date: string): string {
   return new Intl.DateTimeFormat('de-DE', {
     weekday: 'short',
@@ -114,25 +114,6 @@ export function formatShortDate(date: string): string {
 export function daysInMonth(monthKey: string): number {
   const [year, month] = monthKey.split('-').map(Number);
   return new Date(Date.UTC(year ?? 1970, month ?? 1, 0)).getUTCDate();
-}
-
-/** WIDGET-02: a taken day points at free ones, the same weekday first. */
-export function alternatives(
-  days: readonly AvailabilityDay[],
-  date: string,
-  limit = 3,
-): AvailabilityDay[] {
-  const chosen = Date.parse(`${date}T00:00:00Z`);
-  const distance = (day: AvailabilityDay) =>
-    Math.round((Date.parse(`${day.date}T00:00:00Z`) - chosen) / 86_400_000);
-  return days
-    .filter((day) => {
-      const away = distance(day);
-      return day.freeUnits > 0 && away % 7 === 0 && Math.abs(away) <= 35;
-    })
-    .sort((a, b) => Math.abs(distance(a)) - Math.abs(distance(b)))
-    .slice(0, limit)
-    .sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /** "Dezember 2026" from a YYYY-MM month key. */

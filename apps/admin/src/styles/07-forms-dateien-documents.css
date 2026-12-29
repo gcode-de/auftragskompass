@@ -226,7 +226,7 @@ fieldset.inquiry-style-group > legend {
 }
 .color-field {
   display: grid;
-  grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 0.5rem;
   min-height: 44px;

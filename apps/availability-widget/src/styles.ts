@@ -43,6 +43,7 @@ export const WIDGET_STYLES = `
   border-radius: var(--ak-radius, 10px);
   padding: var(--ak-padding, 0.875rem);
 }
+.ak-widget:not([data-frame]) { border-color: transparent; }
 /* WIDGET-02: light unless the operator or the embed says otherwise. */
 .ak-widget[data-theme='light'] { color-scheme: light; }
 .ak-widget[data-theme='dark'] { color-scheme: dark; }
@@ -306,27 +307,6 @@ export const WIDGET_STYLES = `
 .ak-result { display: grid; gap: 0.15rem; }
 .ak-card-date { font-weight: 600; }
 .ak-card-level { color: var(--ak-level); font-size: 1.2em; font-weight: 700; line-height: 1.3; }
-.ak-nearby {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.5rem;
-  margin-top: 0.6rem;
-  font-size: 0.875rem;
-}
-.ak-nearby:empty { display: none; }
-.ak-near {
-  min-height: 40px;
-  padding: 0.25rem 0.75rem;
-  border: 1px solid var(--ak-available);
-  border-radius: 999px;
-  background: var(--ak-bg);
-  color: var(--ak-ink);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.ak-near:hover { background: var(--ak-available-bg); }
 .ak-actions { display: flex; flex-direction: column; gap: 0.6rem; }
 .ak-widget > .ak-actions { margin-top: 0.75rem; align-items: flex-start; }
 .ak-inquiry, .ak-configure {
@@ -335,21 +315,20 @@ export const WIDGET_STYLES = `
   justify-content: center;
   min-height: 48px;
   padding: 0.5rem 1.4rem;
-  border: 2px solid var(--ak-accent);
-  border-radius: var(--ak-radius, 10px);
+  border-radius: var(--ak-button-radius, 10px);
   font-weight: 700;
   text-align: center;
   text-decoration: none;
   cursor: pointer;
 }
-.ak-inquiry { background: var(--ak-bg); color: var(--ak-ink); }
-.ak-card[data-chosen] .ak-inquiry { background: var(--ak-accent); color: var(--ak-on-accent); }
+/* The page's own button look: filled, optionally a gradient, no border. */
+.ak-inquiry { background: var(--ak-accent-fill, var(--ak-accent)); color: var(--ak-on-accent); }
 .ak-card[data-chosen] .ak-inquiry {
   min-height: 56px;
   font-size: 1.125em;
   box-shadow: 0 4px 14px color-mix(in srgb, var(--ak-accent) 35%, transparent);
 }
-.ak-inquiry:hover { background: var(--ak-surface); }
+.ak-inquiry:hover, .ak-configure:hover { filter: brightness(0.92); }
 @media (prefers-reduced-motion: no-preference) {
   .ak-card[data-chosen] .ak-inquiry { animation: ak-call 0.45s ease-out; }
 }
@@ -358,10 +337,8 @@ export const WIDGET_STYLES = `
   55% { transform: scale(1.03); }
   100% { transform: none; }
 }
-.ak-card[data-chosen] .ak-inquiry:hover { background: color-mix(in srgb, var(--ak-accent) 88%, #000); }
-.ak-configure { background: var(--ak-bg); border-color: var(--ak-border); color: var(--ak-ink); }
-.ak-configure:hover { border-color: var(--ak-muted); }
-:is(.ak-inquiry, .ak-configure, .ak-near):focus-visible { outline: 3px solid var(--ak-ink); outline-offset: 2px; }
+.ak-configure { background: var(--ak-secondary, var(--ak-bg)); color: var(--ak-on-secondary, var(--ak-ink)); }
+:is(.ak-inquiry, .ak-configure):focus-visible { outline: 3px solid var(--ak-ink); outline-offset: 2px; }
 .ak-widget[data-wide] .ak-card { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 1.1rem 1.25rem; }
 .ak-tip {
   position: absolute;

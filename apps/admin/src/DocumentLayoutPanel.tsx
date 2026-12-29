@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { companySavedEvent } from './CompanyPanel.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
+import { HexInput } from './HexInput.js';
 import { StatusLine } from './StatusLine.js';
 
 async function resizeLogo(file: File): Promise<Blob> {
@@ -933,23 +934,37 @@ export function DocumentLayoutPanel({
                 <div className="document-layout-fields">
                   <label>
                     Primärfarbe
-                    <input
-                      type="color"
-                      value={draft.primaryColor}
-                      onChange={(event) =>
-                        update({ primaryColor: event.target.value })
-                      }
-                    />
+                    <span className="widget-color-input">
+                      <input
+                        type="color"
+                        value={draft.primaryColor}
+                        onChange={(event) =>
+                          update({ primaryColor: event.target.value })
+                        }
+                      />
+                      <HexInput
+                        label="Primärfarbe"
+                        value={draft.primaryColor}
+                        onChange={(primaryColor) => update({ primaryColor })}
+                      />
+                    </span>
                   </label>
                   <label>
                     Textfarbe
-                    <input
-                      type="color"
-                      value={draft.textColor}
-                      onChange={(event) =>
-                        update({ textColor: event.target.value })
-                      }
-                    />
+                    <span className="widget-color-input">
+                      <input
+                        type="color"
+                        value={draft.textColor}
+                        onChange={(event) =>
+                          update({ textColor: event.target.value })
+                        }
+                      />
+                      <HexInput
+                        label="Textfarbe"
+                        value={draft.textColor}
+                        onChange={(textColor) => update({ textColor })}
+                      />
+                    </span>
                   </label>
                   <label>
                     Schrift

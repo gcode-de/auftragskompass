@@ -110,8 +110,8 @@ an.
 - **Tooltip:** Maus und Tastatur zeigen Datum und Stufe vor dem Klick. Am Handy
   steht die Antwort direkt unter dem Kalender.
 - **Legende:** nur Stufen, die in den sichtbaren Monaten vorkommen.
-- **Belegte Tage** bieten eine Anfrage für eine Sonderlösung und bis zu drei freie
-  Termine am selben Wochentag im Umkreis von fünf Wochen an.
+- **Belegte Tage** bieten eine Anfrage für eine Sonderlösung an. Andere freie
+  Termine nennt der Kalender nicht: Der Tag eines Events steht meist fest.
 - **Fotobox konfigurieren:** Ziel aus den Einstellungen, Vorgabe `#konfigurator`.
   Ein Anker zählt nur, wenn es ihn auf der Seite gibt. Eine Adresse wie
   `https://website.example.invalid/#konfigurator` springt auf Seiten mit diesem
@@ -125,8 +125,10 @@ an.
 ## Aussehen (DESIGN-104)
 
 Der Farbmodus steht auf „Immer hell“; „Immer dunkel“ und „Wie das Gerät des
-Besuchers“ sind wählbar. Ein `theme`-Attribut geht vor. „Knöpfe“ färbt den
-Anfrage-Knopf; die Schrift darauf wird passend hell oder dunkel.
+Besuchers“ sind wählbar. Ein `theme`-Attribut geht vor. Unter „Knöpfe“
+stehen Farbe, optionaler Verlauf (200°), Farbe des Konfigurator-Knopfs und die
+Rundung; die Schrift darauf wird passend hell oder dunkel. Der Rahmen um den
+Kalender ist abschaltbar. Farben lassen sich wählen oder als Hex-Wert eintippen.
 
 Die Tage gibt es als Kacheln mit Rahmen, als farbige Flächen oder schlicht mit
 Farbpunkt. Die Pfeile zum Blättern sind immer da; wählbar sind Form (Winkel,

@@ -5,7 +5,6 @@
 // (WK-05). It never publishes personal data (WK-06) and links to the existing
 // inquiry without creating a new inquiry path.
 import {
-  alternatives,
   dayOfWeekMondayFirst,
   daysInMonth,
   formatDayDate,
@@ -108,7 +107,6 @@ export class AvailabilityCalendar extends HTMLElement {
   #chosen = '';
   #detail: HTMLDivElement | null = null;
   #card: HTMLDivElement | null = null;
-  #nearby: HTMLDivElement | null = null;
   #inquiry: HTMLAnchorElement | null = null;
   #widget: HTMLDivElement | null = null;
   #dateId = `ak-date-${(instances += 1)}`;
@@ -416,7 +414,6 @@ export class AvailabilityCalendar extends HTMLElement {
     this.#showTip(null);
     this.#detail = null;
     this.#card = null;
-    this.#nearby = null;
     this.#inquiry = null;
     if (this.#status === 'loading') {
       widget.append(this.#statusLine('Verfügbarkeit wird geladen …'));
@@ -470,6 +467,7 @@ export class AvailabilityCalendar extends HTMLElement {
     widget.dataset.theme =
       forced === 'dark' || forced === 'light' ? forced : this.#settings.theme;
     widget.toggleAttribute('data-wide', this.#columns > 1);
+    widget.toggleAttribute('data-frame', this.#settings.style.frame);
     widget.dataset.design = this.#settings.design;
     widget.dataset.arrows = this.#settings.arrows.frame;
     for (const [name, value] of Object.entries(styleProperties(this.#settings)))
@@ -679,45 +677,6 @@ export class AvailabilityCalendar extends HTMLElement {
             ),
           ]),
     );
-    const free =
-      day && day.freeUnits === 0
-        ? alternatives(this.#snapshot?.days ?? [], day.date)
-        : [];
-    this.#nearby?.replaceChildren();
-    if (!this.#nearby || !free.length) return;
-    const label = document.createElement('span');
-    label.textContent = 'Noch frei:';
-    this.#nearby.append(
-      label,
-      ...free.map((item) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'ak-near';
-        button.textContent = formatShortDate(item.date);
-        button.setAttribute(
-          'aria-label',
-          `${button.textContent}: ${this.#levelLabel(item.level)}`,
-        );
-        button.addEventListener('click', () => {
-          this.#show(item.date);
-          this.#pick(item.date);
-          this.shadowRoot
-            ?.querySelector<HTMLElement>(`.ak-day[data-date="${item.date}"]`)
-            ?.focus({ preventScroll: true });
-        });
-        return button;
-      }),
-    );
-  }
-
-  /** Pages to the month of a day unless it already shows. */
-  #show(date: string): void {
-    const shown = this.#widget?.querySelector(`[data-date="${date}"]`);
-    if (shown || this.#mode() === 'compact') return;
-    const index = this.#monthKeys().indexOf(date.slice(0, 7));
-    if (index < 0) return;
-    this.#monthIndex = index;
-    this.#render();
   }
 
   #sentence(day: AvailabilityDay): string {
@@ -731,14 +690,9 @@ export class AvailabilityCalendar extends HTMLElement {
     const detail = document.createElement('div');
     detail.className = 'ak-result';
     detail.setAttribute('role', 'status');
-    const nearby = document.createElement('div');
-    nearby.className = 'ak-nearby';
     this.#card = card;
     this.#detail = detail;
-    this.#nearby = nearby;
-    const text = document.createElement('div');
-    text.append(detail, nearby);
-    card.append(text);
+    card.append(detail);
     const actions = this.#actions();
     if (actions) card.append(actions);
     this.#describe(undefined);
