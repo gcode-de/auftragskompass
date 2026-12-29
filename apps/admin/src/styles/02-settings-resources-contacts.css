@@ -138,6 +138,9 @@ button:focus-visible {
     order: 5;
     margin-left: 0;
   }
+  .workspace-toolbar:has(.global-search-shell.open) .workspace-heading {
+    margin-inline-end: auto;
+  }
   .global-search {
     width: 100%;
   }
@@ -485,6 +488,7 @@ time {
 /* The label stays the field's accessible name; like Bookitup only the
    filled field with its placeholder shows. */
 .contacts-context form > label {
+  gap: 0;
   font-size: 0;
 }
 .contacts-context form input {
@@ -668,9 +672,13 @@ time {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
-/* DESIGN-58: the note's own actions stay centered like the rest of the card. */
+/* ALIGN-01: quiet actions line up with the text above them, not with their
+   invisible padding. */
 .event-note-row-actions {
-  justify-content: center;
+  margin-inline-start: -0.6rem;
+}
+.event-note-row-actions > button {
+  padding-inline: 0.6rem;
 }
 .event-note-list {
   list-style: none;
@@ -689,13 +697,13 @@ time {
 }
 .event-note-meta {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 0.25rem 0.5rem;
   margin: 0;
   color: var(--muted);
   font-size: 0.875rem;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 .event-note-meta time {
@@ -704,6 +712,7 @@ time {
 }
 .event-note-meta .icon-action {
   margin-inline-start: auto;
+  flex: none;
 }
 .event-note-body {
   padding: 0.75rem 1rem;

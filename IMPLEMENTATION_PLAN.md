@@ -8,13 +8,16 @@
 
 ## Nutzertrag 26.12.2026 (Dokumente und Wischen)
 
+- [x] **ALIGN-01 — `fix: line up titles, boxes and quiet actions`** Seitentitel, Marke und Werkzeuge auf einer Linie; Häkchen vor dem Text und an der ersten Zeile; ruhige Knöpfe bündig zum Text darüber.
+- [x] **FOCUS-01 — `fix: draw focus rings for the keyboard only`** Nach Maus oder Finger umrandet die App keine Bereiche, Überschriften oder Knöpfe mehr; Textfelder und Tastaturbedienung behalten den Rahmen.
+- [x] **COMPANY-01 — `feat: enter the business once and give the portal its own settings`** Name, Anschrift, Telefon, E-Mail, Webseite, Google-Bewertung, Steuernummer und Bankverbindung stehen nur noch in den Stammdaten; Events und Kundenportal sind eigene Einstellungsbereiche. Migration 0152.
 - [x] **PORTAL-13 — `feat: put the customer's next step on top of the portal`** Offene Aufgaben zuerst, Erledigtes unten, Hochladen zugeklappt; Rechnungen zeigen bezahlt oder offen, dazu Bankverbindung und Verwendungszweck.
 - [x] **PORTAL-12 — `feat: choose, share and hide photos in the gallery`** Einzelne oder mehrere Fotos sichern, teilen oder als ZIP laden, Gast-Link mit QR-Code über den Fotos, Fotos vor Gästen ausblenden, Bitte um Bewertung und Hinweis auf den Betrieb. Migration 0151.
 - [x] **PORTAL-11 — `feat: let customers approve the print layout in the portal`** Entwurf hochladen, der Kunde gibt ihn im Portal frei oder beschreibt Änderungen; jede Version behält ihre Antwort. Migration 0150. Dabei behoben: Der Webserver ließ Uploads über 1 MB nicht zur API durch.
 - [x] **PORTAL-10 — `feat: let customers withdraw a contract in the portal`** Abschaltbar, ab Werk aus: „Vertrag widerrufen“ nach einer Online-Buchung, Eingangsbestätigung per Mail, Meldung an den Betrieb. Migration 0149, Gateway-Migration 0012 (allgemeiner Weg für Antworten aus dem Portal).
 - [x] **PORTAL-09 — `feat: order from the offer mail in one step`** „Online bestellen lassen“ beim Dokumentversand ersetzt Link anlegen, freigeben, anbieten und verschicken. Bestellübersicht direkt über „Zahlungspflichtig bestellen“, Du/Sie je Kontakt, gesonderte Vereinbarung zum sofortigen Beginn als Text oder PDF, Pflicht, freiwillig oder aus. Migration 0148.
 - [x] **PORTAL-08 — `feat: tell the operator what customers do in the portal`** Bestätigte Buchungen (auch solche, die geprüft werden müssen), neue Dateien und Foto-Verlängerungen kommen über Telegram und stehen auf „Heute“ unter „Aus dem Kundenportal“, bis sie abgehakt sind. Dateien einer Sendung werden zu einer Meldung. Migration 0147, API `GET /api/v1/portal-notices`, `PUT /api/v1/portal-notices/:id`.
-- [x] **PORTAL-07 — `fix: make the customer portal hold up for many guests`** Geöffnete Fotos stehen wieder auf Schwarz (Elementregeln nur noch innerhalb der Seite), Abrufgrenzen zählen je Link statt je Adresse (hinter dem Tunnel haben alle dieselbe), „das Angebot“/„die Rechnung“, Kontaktdaten auf jeder Portalseite (Migration 0146, Einstellungen → Vorlagen → Kundenportal).
+- [x] **PORTAL-07 — `fix: make the customer portal hold up for many guests`** Geöffnete Fotos stehen wieder auf Schwarz (Elementregeln nur noch innerhalb der Seite), Abrufgrenzen zählen je Link statt je Adresse (hinter dem Tunnel haben alle dieselbe), „das Angebot“/„die Rechnung“, Kontaktdaten auf jeder Portalseite (Migration 0146, Einstellungen → Kundenportal).
 - [x] **CONTACT-ADDR-01 — `feat: find addresses in every contact form`** Firmen finden ihre Anschrift über den Namen, alle Kontakte über die Straße, beim Anlegen und beim Bearbeiten. Eine vorhandene Anschrift ersetzt erst „Anschrift übernehmen“; „Vorschläge ignorieren“ und „Nur den Namen übernehmen“ lassen sie stehen. Namen von Privatpersonen gehen nicht an den Dienst.
 - [x] **EDIT-PLACE-01 — `feat: edit date, place, package and type where they stand`** Die Eventakte öffnet für Termin, Ort, Paket und Eventart nur noch das eine Feld. Für den Termin genügt das Datum. Ein Feld für den Ort findet gespeicherte Orte und Adressvorschläge oder nimmt einen bloßen Namen; die Suche fragt gezielt nach Orten mit Namen rund um die eigene Anschrift und nennt den Grund, wenn nichts kommt.
 - [x] **EVENT-ROW-01 — `feat: calm the event list`** Jede Zeile nennt Tag, Name, Uhrzeit, Kunde, Ort, Status und Eventart; Hinweise erscheinen nur, wenn etwas zu tun ist (gebucht und höchstens 14 Tage entfernt, Ressourcenproblem oder überfällige Aufgabe).
@@ -865,7 +868,7 @@ danach; alle Mails als Du- und Sie-Vorlage. Siehe
       Komponente (Einstellungen, Kartenstatus). Commit
       `feat: tell customers when their photos are ready`.
 - [x] **PORTAL-05a — Löschfrist der Fotos.** Frist in Tagen ab Freigabe
-      am Event (Karte), Vorgabe 30 in Einstellungen → Vorlagen → „Fotos
+      am Event (Karte), Vorgabe 30 in Einstellungen → Kundenportal → „Foto-
       verfügbar“. Nach Ablauf geht die Lösch-Warnung, 7 Tage später die
       letzte Warnung (bei Verlängerung 30 Tage nach Fristende), weitere 7
       Tage später löscht der Worker die Portal-Kopien; der NAS-Ordner bleibt.

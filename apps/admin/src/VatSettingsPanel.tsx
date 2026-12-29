@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatHundredths, parseHundredths } from './decimal.js';
+import { companySavedEvent } from './CompanyPanel.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
 import { useSmallBusiness, vatSettingsOf } from './small-business.js';
 import { StatusLine } from './StatusLine.js';
@@ -109,9 +110,20 @@ export function VatSettingsPanel({
     }
   }
   useEffect(() => {
-    if (active && !row && state === 'idle') void load();
+    if (active && !row && (state === 'idle' || state === 'missing'))
+      void load();
     // Loading once per activation is enough; saves keep the row current.
   }, [active]);
+  useEffect(() => {
+    // COMPANY-01: the Stammdaten share the version of these settings.
+    const changed = () => {
+      if (dirty.current) return;
+      setRow(null);
+      setState('idle');
+    };
+    window.addEventListener(companySavedEvent, changed);
+    return () => window.removeEventListener(companySavedEvent, changed);
+  }, []);
 
   async function save(change: Partial<Omit<VatRow, 'version'>>, done: string) {
     if (!row || busy || stale) return;

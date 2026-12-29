@@ -742,7 +742,7 @@ ${hasFooter ? `    <footer class="document-footer" data-page-numbers="${layout.s
 `;
 }
 
-const footerText = {
+export const footerText = {
   type: 'string',
   maxLength: 198,
   pattern:
@@ -911,6 +911,50 @@ export function vatSettingsOf(row: typeof documentLayouts.$inferSelect) {
     smallBusinessNote: row.smallBusinessNote,
     version: row.version,
   };
+}
+
+/** COMPANY-01: the part of the layout the operator edits as Stammdaten. */
+export type LayoutSender = {
+  name: string;
+  street: string;
+  postalCode: string;
+  city: string;
+  taxNumber: string;
+  bankAccount: string;
+};
+
+// Writes only the sender; the caller holds the tenant lock and checked the
+// administrator. Without a layout the neutral start values are created.
+export async function saveLayoutSender(
+  tx: Transaction,
+  tenantId: string,
+  actorId: string,
+  input: LayoutSender,
+  version: number,
+) {
+  const scope = eq(documentLayouts.tenantId, tenantId);
+  const [old] = await tx.select().from(documentLayouts).where(scope);
+  if ((old?.version ?? 0) !== version)
+    throw new DocumentLayoutError('conflict');
+  const values = {
+    senderName: input.name.trim(),
+    senderStreet: input.street.trim(),
+    senderPostalCode: input.postalCode.trim(),
+    senderCity: input.city.trim(),
+    taxNumber: taxNumberOf(input.taxNumber),
+    bankAccount: bankAccountOfLayout(input.bankAccount),
+    version: version + 1,
+  };
+  if (old) await tx.update(documentLayouts).set(values).where(scope);
+  else
+    await tx.insert(documentLayouts).values({
+      ...values,
+      tenantId,
+      primaryColor: '#2f6f4f',
+      textColor: '#1b1b1b',
+      fontFamily: 'system',
+    });
+  await appendAudit(tx, tenantId, 'document_layout.updated', actorId);
 }
 
 export function documentLayoutRepository(

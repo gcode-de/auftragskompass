@@ -81,8 +81,8 @@ der Durchlauf. Die Event-Akte zeigt die Karte „Auftragsordner“.
   versiegelte Portalinhalt; das Gateway liest den Speicher nur. Der
   Speicher ist eine reproduzierbare Kopie der NAS-Fotos und braucht kein
   eigenes Backup.
-- **Info-Mail (PORTAL-04b):** Unter Einstellungen → Vorlagen → „Fotos
-  verfügbar“ je eine Mail-Vorlage für Sie und für Du wählen. Nach dem
+- **Info-Mail (PORTAL-04b):** Unter Einstellungen → Kundenportal →
+  „Foto-Mails und Löschfrist“ je eine Mail-Vorlage für Sie und für Du wählen. Nach dem
   ersten erfolgreichen Einlesen geht die passende Vorlage einmal an den
   Hauptkontakt (erstes aktives Mail-Konto, Postausgang). Der Platzhalter
   `{{portalLink}}` (Kundenportal-Link) hat in jeder Mail einen Wert, deren
@@ -136,7 +136,7 @@ der Durchlauf. Die Event-Akte zeigt die Karte „Auftragsordner“.
 - **Bestellseite:** Leistung, Termin, Ort und Gesamtpreis stehen direkt über
   „Zahlungspflichtig bestellen“. Seite und Bestätigungsmail sprechen den
   Hauptkontakt so an, wie es bei ihm eingestellt ist (Sie oder Du).
-- **Sofortiger Beginn:** Einstellungen → Vorlagen → Kundenportal. Die Zustimmung ist
+- **Sofortiger Beginn:** Einstellungen → Kundenportal. Die Zustimmung ist
   Pflicht, freiwillig oder aus. Dazu kann eine gesonderte Vereinbarung als
   Text, als PDF (bis 5 MB) oder beides stehen. Jede gespeicherte Fassung
   bleibt unverändert in `portal_agreements` (SHA-256 über Titel, Text und
@@ -165,8 +165,8 @@ der Durchlauf. Die Event-Akte zeigt die Karte „Auftragsordner“.
   eigene Seite behält sie. Für die Gäste gilt es, sobald der Kern die Wahl
   abgeholt und die Galerie neu veröffentlicht hat, also nach etwa einer
   Minute. Schon geladene Fotos bleiben auf den Geräten der Gäste.
-- **Unter den Fotos:** Mit einem Link unter Einstellungen → Vorlagen →
-  Kundenportal sieht der Kunde die Bitte um eine Bewertung und der Gast einen
+- **Unter den Fotos:** Mit einem Link zur Google-Bewertung unter
+  Einstellungen → Stammdaten sieht der Kunde die Bitte um eine Bewertung und der Gast einen
   kleinen Hinweis auf den Betrieb. Ohne Link erscheint nichts.
 
 ## Aufbau der Kundenseite (PORTAL-13)
@@ -180,7 +180,7 @@ der Durchlauf. Die Event-Akte zeigt die Karte „Auftragsordner“.
   bezahlte Rechnungen als offen. Vollständig gutgeschriebene Rechnungen und
   solche, die noch zur Bestellung angeboten sind, tragen keinen Stand.
 - Solange etwas offen ist, stehen Bankverbindung (Einstellungen →
-  Dokument-Layout) und Verwendungszweck darunter.
+  Stammdaten) und Verwendungszweck darunter.
 - Die Formulare zum Hochladen sind zugeklappt. Offen ist das Drucklayout-
   Material, solange ein Layout gebucht ist und noch nichts kam, und beide
   Formulare direkt nach einer Sendung oder einem Fehler.

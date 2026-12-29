@@ -2753,7 +2753,7 @@ test('the chosen signature and its inline logo travel with the mail', async () =
     `INSERT INTO mail_signatures
        (tenant_id,id,name,body_html,logo_key,logo_media_type,logo_size_bytes,
         logo_sha256,logo_link,is_default)
-     VALUES ($1,$2,'Fiktiv & Co','<p>Grüße</p><p>{{logo}}</p>',$3,'image/png',$4,$5,
+     VALUES ($1,$2,'Fiktiv & Co','<p>Grüße {{companyPhone}}{{companyWebsite}}</p><p>{{logo}}</p>',$3,'image/png',$4,$5,
              'https://example.invalid/?a=1&b=2',true)`,
     [
       tenantId,
@@ -2763,8 +2763,14 @@ test('the chosen signature and its inline logo travel with the mail', async () =
       createHash('sha256').update(png).digest('hex'),
     ],
   );
+  // COMPANY-01: the phone number comes from the Stammdaten, an empty website
+  // leaves nothing behind.
+  await pool.query(
+    `INSERT INTO company_details (tenant_id, phone) VALUES ($1, '+49 000 1234')`,
+    [tenantId],
+  );
   const signatureHtml =
-    '<p>Grüße</p><p><a href="https://example.invalid/?a=1&amp;b=2">' +
+    '<p>Grüße +49 000 1234</p><p><a href="https://example.invalid/?a=1&amp;b=2">' +
     '<img src="cid:signature-logo" alt="Fiktiv &amp; Co" ' +
     'style="max-width:240px;height:auto;border:0"></a></p>';
   const composed = await app.inject({
@@ -2787,7 +2793,7 @@ test('the chosen signature and its inline logo travel with the mail', async () =
     )
   ).rows[0]!;
   expect(stored.body_html).toBe('<p>Hallo</p>' + signatureHtml);
-  expect(stored.body_text).toBe('Hallo\n\nGrüße');
+  expect(stored.body_text).toBe('Hallo\n\nGrüße +49 000 1234');
   const { calls, createSender } = stubSender('sent');
   await runMailOutboxPass(pool, () => {}, {
     createSender,

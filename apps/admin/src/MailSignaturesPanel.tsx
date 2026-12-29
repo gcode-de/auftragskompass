@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { MailBodyEditor } from './MailBodyEditor.js';
+import { MailBodyEditor, companyPlaceholderOffers } from './MailBodyEditor.js';
 import { Snackbar } from './Snackbar.js';
 import { StatusLine } from './StatusLine.js';
 
@@ -37,6 +37,7 @@ const logoOffer = [
     description:
       'Steht an dieser Stelle als eingebettetes Bild in der Mail. Ohne hochgeladenes Logo entfällt die Stelle.',
   },
+  ...companyPlaceholderOffers,
 ] as const;
 const maxLogoBytes = 512 * 1024;
 

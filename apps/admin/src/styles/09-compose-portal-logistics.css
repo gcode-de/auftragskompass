@@ -261,7 +261,7 @@
 .mail-preview-text {
   white-space: pre-line;
 }
-.mail-confirm-online {
+label.mail-confirm-online:has(> input) {
   display: flex;
   align-items: flex-start;
   gap: 0.6rem;
@@ -270,7 +270,7 @@
   flex: none;
   width: 1.15rem;
   height: 1.15rem;
-  margin-top: 0.15rem;
+  margin-top: 0.05rem;
 }
 .mail-confirm-online small {
   display: block;
@@ -364,7 +364,7 @@
   border-color: var(--focus);
   background: var(--selection);
 }
-.event-file-drop:focus-within {
+[data-keyboard] .event-file-drop:has(:focus-visible) {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
@@ -571,7 +571,7 @@
   margin: 0;
 }
 .workflow-step-toggle:hover:not(:disabled),
-.workflow-step-toggle:focus-visible {
+[data-keyboard] .workflow-step-toggle:focus-visible {
   color: var(--ink);
   background: var(--hover-surface);
 }
@@ -1034,4 +1034,49 @@
   align-items: center;
   gap: 0.5rem;
   min-height: 2.75rem;
+}
+
+/* COMPANY-01: the Stammdaten of the business. */
+.company-form {
+  display: grid;
+  gap: 1.5rem;
+  max-width: 44rem;
+}
+.company-form fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: start;
+  gap: 0.9rem 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.company-form legend {
+  margin-bottom: 0.6rem;
+  padding: 0;
+  font-weight: 650;
+}
+.company-field {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.company-field input,
+.company-field textarea,
+.company-field select {
+  width: 100%;
+}
+.company-field p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.company-form > button {
+  justify-self: start;
+}
+.portal-form fieldset > p,
+.portal-form fieldset > label,
+.portal-form fieldset > fieldset {
+  grid-column: 1 / -1;
+  margin: 0;
 }

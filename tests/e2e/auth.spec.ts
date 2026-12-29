@@ -3573,7 +3573,7 @@ async function signInScenario(
        WHERE tenant_id=$1 AND id=$2`,
       [config.tenantId, remindedEvent],
     );
-    await navigate('Einstellungen', 'Stammdaten');
+    await navigate('Einstellungen', 'Events');
     const packages = page.getByRole('region', { name: 'Paketwerte' });
     await packages.getByText('Eintrag hinzufügen', { exact: true }).click();
     await packages

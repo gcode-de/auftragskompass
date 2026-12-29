@@ -38,7 +38,7 @@ const holds: Record<NonNullable<Delivery['mail']>, string> = {
   queued: '',
   no_address: 'der Hauptkontakt hat keine E-Mail-Adresse',
   no_link: 'es gibt keinen gültigen Kundenportal-Link',
-  no_template: 'unter Einstellungen → Vorlagen fehlt die Vorlage',
+  no_template: 'unter Einstellungen → Kundenportal fehlt die Vorlage',
   no_account: 'es ist kein Mail-Konto eingerichtet',
   incomplete: 'der Vorlage fehlen Werte für Platzhalter',
 };
@@ -67,7 +67,7 @@ const mails: Record<NonNullable<Delivery['mail']>, string> = {
   no_address: 'Keine Info-Mail: Der Hauptkontakt hat keine E-Mail-Adresse.',
   no_link: 'Keine Info-Mail: Es gibt keinen gültigen Kundenportal-Link.',
   no_template:
-    'Keine Info-Mail: Unter Einstellungen → Vorlagen ist keine Vorlage „Fotos verfügbar“ gewählt.',
+    'Keine Info-Mail: Unter Einstellungen → Kundenportal ist keine Vorlage „Fotos verfügbar“ gewählt.',
   no_account: 'Keine Info-Mail: Es ist kein Mail-Konto eingerichtet.',
   incomplete: 'Keine Info-Mail: Der Vorlage fehlen Werte für Platzhalter.',
 };

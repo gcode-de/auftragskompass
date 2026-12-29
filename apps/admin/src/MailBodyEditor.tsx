@@ -22,6 +22,42 @@ import History from '@tiptap/extension-history';
 // values come from structured fields only, and a known placeholder without a
 // value stays visible instead of being silently emptied. Exported so a test
 // can prove the offer matches `mailPlaceholders` of the core package.
+// COMPANY-01: the business from Einstellungen → Stammdaten.
+export const companyPlaceholderOffers = [
+  {
+    name: 'companyName',
+    label: 'Mein Betrieb',
+    meaning: 'Name deines Betriebs',
+    description: 'Ersetzt durch den Namen deines Betriebs aus den Stammdaten.',
+  },
+  {
+    name: 'companyPhone',
+    label: 'Meine Telefonnummer',
+    meaning: 'Telefonnummer deines Betriebs',
+    description:
+      'Ersetzt durch deine Telefonnummer aus den Stammdaten, zum Beispiel +49 000 1234.',
+  },
+  {
+    name: 'companyEmail',
+    label: 'Meine E-Mail-Adresse',
+    meaning: 'E-Mail-Adresse deines Betriebs',
+    description:
+      'Ersetzt durch deine E-Mail-Adresse aus den Stammdaten, ersatzweise die des Mail-Kontos.',
+  },
+  {
+    name: 'companyWebsite',
+    label: 'Meine Webseite',
+    meaning: 'Adresse deiner Webseite',
+    description: 'Ersetzt durch die Webseite aus den Stammdaten.',
+  },
+  {
+    name: 'reviewLink',
+    label: 'Bewertungslink',
+    meaning: 'Link zu deiner Google-Bewertung',
+    description:
+      'Ersetzt durch den Link zur Google-Bewertung aus den Stammdaten.',
+  },
+] as const;
 export const mailPlaceholderOffers = [
   {
     name: 'contact',
@@ -134,6 +170,7 @@ export const mailPlaceholderOffers = [
     description:
       'Ersetzt durch einen Verweis auf das Dokument in der Verwaltung.',
   },
+  ...companyPlaceholderOffers,
 ] as const;
 
 // The editor produces exactly the mail allowlist (docs/mail-editor.md):

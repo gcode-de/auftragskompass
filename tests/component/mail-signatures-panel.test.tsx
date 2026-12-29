@@ -83,13 +83,18 @@ test('a new signature with logo, link and standard is saved and uploaded', async
   expect(
     screen.getByLabelText('Als Standardsignatur verwenden'),
   ).toHaveProperty('checked', true);
-  // The editor offers exactly the logo building block.
+  // The logo and, COMPANY-01, the business from the Stammdaten.
   fireEvent.click(screen.getByRole('button', { name: 'Platzhalter einfügen' }));
   const options = within(
     screen.getByRole('menu', { name: 'Platzhalter für den Begleittext' }),
   ).getAllByRole('menuitem');
   expect(options.map((option) => option.textContent)).toEqual([
     'Logo Logo dieser Signatur',
+    'Mein Betrieb Name deines Betriebs',
+    'Meine Telefonnummer Telefonnummer deines Betriebs',
+    'Meine E-Mail-Adresse E-Mail-Adresse deines Betriebs',
+    'Meine Webseite Adresse deiner Webseite',
+    'Bewertungslink Link zu deiner Google-Bewertung',
   ]);
   fireEvent.keyDown(options[0]!, { key: 'Escape' });
   fireEvent.change(screen.getByLabelText('Bezeichnung'), {

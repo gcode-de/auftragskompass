@@ -14,6 +14,15 @@ import {
 // The placeholder syntax is the existing one of the document templates; the
 // mail adds placeholders for the contact's personal name.
 
+// COMPANY-01: the business from the Stammdaten; these also work in
+// signatures.
+export const companyPlaceholders = [
+  'companyName',
+  'companyPhone',
+  'companyEmail',
+  'companyWebsite',
+  'reviewLink',
+] as const;
 export const mailPlaceholders = [
   ...templatePlaceholders,
   'contactFirstName',
@@ -28,6 +37,7 @@ export const mailPlaceholders = [
   'galleryLink',
   // PORTAL-05a: when the portal photos are deleted; only photo warnings.
   'photoDeadline',
+  ...companyPlaceholders,
 ] as const;
 export type MailPlaceholder = (typeof mailPlaceholders)[number];
 
@@ -173,6 +183,27 @@ export function resolveMailSubject(
  * The structured sources one document mail may name. Every value below comes
  * from stored fields. A surname requires a matching stored first name.
  */
+export type CompanyValues = {
+  name: string;
+  phone: string;
+  email: string;
+  mailAddress: string;
+  websiteUrl: string;
+  reviewUrl: string;
+};
+export function companyPlaceholderValues(
+  company: CompanyValues,
+): Partial<Record<MailPlaceholder, string>> {
+  return Object.fromEntries(
+    [
+      ['companyName', company.name],
+      ['companyPhone', company.phone],
+      ['companyEmail', company.email || company.mailAddress],
+      ['companyWebsite', company.websiteUrl],
+      ['reviewLink', company.reviewUrl],
+    ].filter(([, value]) => value),
+  );
+}
 export type MailValueSources = {
   /** Admin origin for {{documentLink}}; empty means the link has no value. */
   origin: string;
@@ -185,6 +216,8 @@ export type MailValueSources = {
     | null;
   /** SAL-01: the tenant's greeting words and closings. */
   salutation?: SalutationWords;
+  /** COMPANY-01: the business itself; an empty field has no value. */
+  company?: CompanyValues;
   event?: {
     name: string;
     eventDate: string | null;
@@ -201,7 +234,9 @@ export type MailValueSources = {
 export function mailPlaceholderValues(
   sources: MailValueSources,
 ): Partial<Record<MailPlaceholder, string>> {
-  const values: Partial<Record<MailPlaceholder, string>> = {};
+  const values: Partial<Record<MailPlaceholder, string>> = sources.company
+    ? companyPlaceholderValues(sources.company)
+    : {};
   if (sources.document) {
     values.total = formatMinorUnits(sources.document.grossMinor) + ' €';
     if (sources.origin)

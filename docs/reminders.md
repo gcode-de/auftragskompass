@@ -27,7 +27,7 @@ Zusammenfassung der Aufgaben ([Aufgaben](tasks.md#tägliche-zusammenfassung-task
 
 ## Fristen
 
-Einstellungen → Stammdaten → „Erinnerungen“: Anfrage unbeantwortet nach
+Einstellungen → Events → „Erinnerungen“: Anfrage unbeantwortet nach
 1–60 Tagen (Standard 2), Angebot ohne Reaktion nach 1–90 Tagen (Standard 7).
 Speichern braucht Administratorrechte und die gelesene Version.
 
@@ -35,7 +35,7 @@ Speichern braucht Administratorrechte und die gelesene Version.
 
 - GET `/api/v1/reminders?state=open|done|dismissed` (Standard `open`) liefert
   `{ kind, subjectId, eventId, eventName, eventDate, documentNumber, since,
-  dueAt, state }` nach Fälligkeit sortiert.
+dueAt, state }` nach Fälligkeit sortiert.
 - PUT `/api/v1/reminders/:kind/:subjectId` mit `{ state }`; `open` löscht die
   Entscheidung. 204 bei Erfolg, 404 für ein unbekanntes oder fremdes Event
   oder Angebot.

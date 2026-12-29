@@ -64,6 +64,11 @@ unterstützt dieselben acht Namen und ergänzt Vor- und Nachname des Kontakts:
 | `{{total}}`             | Bruttosumme des Dokuments             | exakte Positionsensumme, `formatMinorUnits`                                  |
 | `{{documentLink}}`      | Dokumentlink                          | Admin-Origin + `/#document-<id>`                                             |
 
+Dazu kommen die Angaben des Betriebs aus Einstellungen → Stammdaten
+(COMPANY-01): `{{companyName}}`, `{{companyPhone}}`, `{{companyEmail}}`,
+`{{companyWebsite}}` und `{{reviewLink}}`. Sie gelten auch in Signaturen; eine
+leere Angabe ergibt dort nichts.
+
 `{{contactFirstName}}` löst **nie** aus dem vollständigen Namen auf: fehlt das
 eigene Feld, bleibt der Platzhalter stehen. Das Feld ist in Kontakt anlegen/
 bearbeiten als „Vorname“ eingebbar (optional, ≤200 Zeichen). Für `{{contactLastName}}`

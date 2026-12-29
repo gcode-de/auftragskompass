@@ -119,6 +119,8 @@ test('resolves deep links, settings and browser history without losing search', 
     ['#settings-calendar', 'subscriptions'],
     ['#settings-telegram', 'telegram'],
     ['#settings', 'settings'],
+    ['#settings-events', 'event-settings'],
+    ['#settings-portal', 'portal'],
     ['#settings-overview', 'settings-overview'],
     ['#search', 'search'],
     ['#products', 'products'],
@@ -172,6 +174,8 @@ test('settings navigation groups its areas like Bookitup', async () => {
   ).toEqual([
     ['', 'Funktionen', '#settings-features'],
     ['', 'Stammdaten', '#settings'],
+    ['', 'Events', '#settings-events'],
+    ['', 'Kundenportal', '#settings-portal'],
     ['', 'Abläufe', '#settings-workflows'],
     ['Integrationen', 'Kalender-Abos', '#settings-calendar'],
     ['Integrationen', 'Telegram', '#settings-telegram'],
@@ -1207,10 +1211,12 @@ test('the settings list names each area once and gives way on wide screens', asy
     (name) =>
       within(within(list).getByRole('group', { name })).getAllByRole('link'),
   );
-  expect(areas.map((links) => links.length)).toEqual([6, 5, 6, 2]);
+  expect(areas.map((links) => links.length)).toEqual([8, 5, 6, 2]);
   expect(areas[0]!.map((link) => link.getAttribute('href'))).toEqual([
     '#settings-features',
     '#settings',
+    '#settings-events',
+    '#settings-portal',
     '#settings-workflows',
     '#settings-resources',
     '#settings-mail',

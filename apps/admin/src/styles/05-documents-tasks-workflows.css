@@ -87,6 +87,8 @@
    wall of framed buttons; each keeps its 44px target. */
 .document-list .document-actions {
   gap: 0.5rem;
+  /* Quiet actions start where the text above them starts. */
+  margin-inline-start: -0.6rem;
 }
 .document-list .document-actions > .secondary-action {
   padding-inline: 0.6rem;
@@ -123,7 +125,10 @@ carries the alert colour and its cause, never colour alone. */
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin: 0.25rem 0 0.5rem;
+  margin: 0.25rem 0 0.5rem -0.75rem;
+}
+.event-mail-folders > button {
+  padding-inline: 0.75rem;
 }
 .event-mail-folders [aria-pressed='true'] {
   font-weight: 700;

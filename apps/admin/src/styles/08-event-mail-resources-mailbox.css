@@ -46,7 +46,7 @@
   .desktop-sidebar.collapsed {
     width: var(--rail-width);
     /* Leaves the 44px targets their full width inside the 60px rail. */
-    padding: 1rem 0.4rem;
+    padding: 1.5rem 0.4rem 1rem;
     border-right: 1px solid var(--border);
   }
   .desktop-sidebar.collapsed nav a {
@@ -182,6 +182,9 @@
 /* POLISH-02: in the event's mail pane the chosen mail is one marked row -
    subject, recipient and send state together, not a box around the subject
    with the state hanging below it. */
+.event-mail-panes .event-mail-list .document-row {
+  margin-inline: -0.5rem;
+}
 .event-mail-panes .event-mail-list .event-mail-open {
   flex: 1 1 100%;
 }
@@ -472,7 +475,8 @@ input[type='checkbox'].switch:disabled {
   margin-bottom: 0.25rem;
   font-weight: 600;
 }
-.radio-row {
+/* The label:has() rule of the base sheet would centre the box otherwise. */
+label.radio-row:has(> input) {
   display: flex;
   gap: 0.75rem;
   align-items: flex-start;
@@ -480,9 +484,9 @@ input[type='checkbox'].switch:disabled {
   padding-block: 0.35rem;
   cursor: pointer;
 }
-.radio-row > input {
+label.radio-row > input {
   flex: none;
-  margin-top: 0.2rem;
+  margin-top: 0;
 }
 .radio-row > span {
   display: grid;
@@ -687,7 +691,7 @@ input[type='checkbox'].switch:disabled {
   text-decoration: none;
 }
 .resource-name-link:hover,
-.resource-name-link:focus-visible {
+[data-keyboard] .resource-name-link:focus-visible {
   text-decoration: underline;
 }
 
@@ -784,15 +788,16 @@ input[type='checkbox'].switch:disabled {
     scroll-margin-block-start: 0.75rem;
   }
 }
-.event-record:focus {
-  outline: none;
-}
 .back-action {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
   line-height: 18px;
   white-space: nowrap;
+}
+.event-record-top-actions > .back-action {
+  margin-inline-start: -0.5rem;
+  padding-inline: 0.5rem;
 }
 .back-action > svg {
   flex: none;

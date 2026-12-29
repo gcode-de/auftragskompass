@@ -383,6 +383,8 @@ test('contact rows keep names and actions readable on narrow screens', async ({
       });
     }
   }
+  // FOCUS-01: rings are drawn while the keyboard is in use.
+  await page.keyboard.press('Tab');
   await page.locator('.contact-name-link').focus();
   await expect(page.locator('.contact-name-link')).toHaveCSS(
     'outline-style',
@@ -457,6 +459,8 @@ test('event months and cards keep their hierarchy across themes and widths', asy
       });
     }
   }
+  // FOCUS-01: rings are drawn while the keyboard is in use.
+  await page.keyboard.press('Tab');
   await page.locator('.event-summary').focus();
   await expect(page.locator('.event-summary')).toBeFocused();
   await expect(page.locator('.event-summary')).toHaveCSS(

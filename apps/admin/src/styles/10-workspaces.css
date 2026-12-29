@@ -396,7 +396,13 @@ input.task-check:checked::before {
   color: var(--alert-ink);
 }
 .task-date-trigger:hover:not(:disabled) {
+  background: var(--hover-surface);
+  color: var(--ink);
   text-decoration: underline;
+}
+.task-date-trigger.task-overdue:hover:not(:disabled) {
+  background: var(--alert-surface);
+  color: var(--alert-ink);
 }
 .task-actions {
   display: contents;
@@ -434,7 +440,11 @@ span.task-due {
   gap: 0.5rem;
 }
 .task-date-options > p {
-  align-self: center;
+  /* As high as the field beside it, so the weekday reads on its line. */
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
 }
 .task-date-options label {
   display: grid;
@@ -1529,6 +1539,7 @@ span.task-due {
   order: -1;
 }
 .resource-search > label {
+  gap: 0;
   font-size: 0;
 }
 .resource-search input {
@@ -1653,7 +1664,7 @@ span.task-due {
 .resource-name-link:focus-visible {
   outline: none;
 }
-.resource-name-link:focus-visible::after {
+[data-keyboard] .resource-name-link:focus-visible::after {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
@@ -2104,9 +2115,6 @@ span.task-due {
   background: var(--surface);
   overflow-wrap: anywhere;
 }
-.mail-workspace-reader:focus {
-  outline: none;
-}
 .mail-workspace-reader > :not(.mail-reader-top, .mail-reader-actions) {
   margin-inline: 1.25rem;
 }
@@ -2439,7 +2447,7 @@ html {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
 }
-.phone-tap-choice {
+label.phone-tap-choice:has(> input) {
   display: flex;
   align-items: flex-start;
   justify-content: flex-start;

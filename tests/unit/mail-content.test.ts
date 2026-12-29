@@ -131,6 +131,11 @@ test('the placeholder set is the document set plus the contact’s names, greeti
       'galleryLink',
       'photoDeadline',
       'total',
+      'companyName',
+      'companyPhone',
+      'companyEmail',
+      'companyWebsite',
+      'reviewLink',
     ].sort(),
   );
 });
