@@ -53,10 +53,15 @@ test('authenticated logout carries CSRF protection and supports retry', async ()
   expect(await screen.findByText(/Abmelden fehlgeschlagen/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Abmelden' }));
   expect(await screen.findByText('Abgemeldet')).toBeTruthy();
-  expect(fetcher).toHaveBeenLastCalledWith('/auth/logout', {
-    method: 'POST',
-    headers: { 'x-csrf-token': 'synthetic-csrf' },
-  });
+  // A list may still ask once more while signing out, so only these calls count.
+  const calls = (fetcher.mock.calls as unknown[][]).filter(
+    ([url]) => url === '/auth/logout',
+  );
+  expect(calls).toHaveLength(2);
+  expect(calls[1]).toEqual([
+    '/auth/logout',
+    { method: 'POST', headers: { 'x-csrf-token': 'synthetic-csrf' } },
+  ]);
 });
 
 test('collapsed sidebar keeps a failed logout status visible and announced', async () => {
