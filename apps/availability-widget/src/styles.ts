@@ -112,7 +112,7 @@ export const WIDGET_STYLES = `
   transform: rotate(45deg);
   pointer-events: none;
 }
-.ak-month-select:hover { background-color: var(--ak-surface); }
+@media (hover: hover) { .ak-month-select:hover { background-color: var(--ak-surface); } }
 .ak-month-select:focus-visible { outline: 2px solid var(--ak-on-request); outline-offset: 1px; }
 .ak-month-select option { background: var(--ak-bg); color: var(--ak-ink); }
 .ak-month-head {
@@ -159,7 +159,7 @@ export const WIDGET_STYLES = `
   background: var(--ak-surface);
 }
 .ak-widget[data-arrows='circle'] .ak-nav { border-radius: 50%; }
-.ak-nav:hover:not(:disabled) { background: var(--ak-surface); }
+@media (hover: hover) { .ak-nav:hover:not(:disabled) { background: var(--ak-surface); } }
 .ak-nav:focus-visible { outline: 2px solid var(--ak-on-request); outline-offset: 1px; }
 .ak-nav:disabled { opacity: 0.4; cursor: default; }
 .ak-weekdays {
@@ -203,7 +203,7 @@ export const WIDGET_STYLES = `
   font: inherit;
   cursor: pointer;
 }
-.ak-day:hover { border-width: 2px; }
+@media (hover: hover) { .ak-day:hover { border-width: 2px; } }
 .ak-day[aria-pressed='true'] {
   border: 2px solid var(--ak-ink);
   font-weight: 700;
@@ -244,7 +244,7 @@ export const WIDGET_STYLES = `
 .ak-widget[data-design='dots'] .ak-day[data-level='one_left']::after { background: var(--ak-one-left); }
 .ak-widget[data-design='dots'] .ak-day[data-level='on_request']::after { background: var(--ak-on-request); }
 .ak-widget[data-design='dots'] .ak-day[data-level='booked']::after { background: var(--ak-booked); }
-.ak-widget[data-design] .ak-day:hover { border-color: var(--ak-muted); }
+@media (hover: hover) { .ak-widget[data-design] .ak-day:hover { border-color: var(--ak-muted); } }
 .ak-widget[data-design] .ak-day[aria-pressed='true'] { border-color: var(--ak-ink); }
 .ak-day:focus-visible { outline: 2px solid var(--ak-on-request); outline-offset: 1px; }
 .ak-legend {
@@ -328,7 +328,7 @@ export const WIDGET_STYLES = `
   font-size: 1.125em;
   box-shadow: 0 4px 14px color-mix(in srgb, var(--ak-accent) 35%, transparent);
 }
-.ak-inquiry:hover, .ak-configure:hover { filter: brightness(0.92); }
+@media (hover: hover) { .ak-inquiry:hover, .ak-configure:hover { filter: brightness(0.92); } }
 @media (prefers-reduced-motion: no-preference) {
   .ak-card[data-chosen] .ak-inquiry { animation: ak-call 0.45s ease-out; }
 }

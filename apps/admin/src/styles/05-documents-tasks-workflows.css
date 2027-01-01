@@ -96,8 +96,10 @@
   background: transparent;
   color: var(--accent);
 }
-.document-list .document-actions > .secondary-action:hover:not(:disabled) {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .document-list .document-actions > .secondary-action:hover:not(:disabled) {
+    background: var(--hover-surface);
+  }
 }
 .document-list {
   list-style: none;
@@ -304,8 +306,10 @@ carries the alert colour and its cause, never colour alone. */
   border-radius: 0.4rem;
   text-decoration: none;
 }
-.task-actions a.secondary-action:hover {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .task-actions a.secondary-action:hover {
+    background: var(--hover-surface);
+  }
 }
 .task-action-missing {
   align-self: center;
@@ -609,8 +613,10 @@ label:focus-within + .hint-focus {
   width: 22px;
   height: 22px;
 }
-.mail-editor-tool:hover:not(:disabled) {
-  background: var(--surface);
+@media (hover: hover) {
+  .mail-editor-tool:hover:not(:disabled) {
+    background: var(--surface);
+  }
 }
 .mail-editor-tool[aria-pressed='true'] {
   border-color: var(--action);

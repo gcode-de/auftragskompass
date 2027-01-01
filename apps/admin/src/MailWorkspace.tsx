@@ -1,3 +1,5 @@
+import { keepLastState, readLastState } from './last-state.js';
+import { LoadingNote } from './LoadingNote.js';
 import { BackButton } from './BackButton.js';
 import {
   EventAssignDialog,
@@ -241,7 +243,12 @@ export function MailWorkspace({
     | { id: string; kind: 'assign'; before: MailEvent | null }
     | null
   >(null);
-  const [rows, setRows] = useState<Mail[]>([]);
+  // LASTSTATE-01: each folder opens with its last first page on this device.
+  const lastFolder = (value: Folder) =>
+    readLastState<Mail[]>('mail:' + value, Array.isArray);
+  const [last] = useState(() => lastFolder(folder));
+  const [since, setSince] = useState(last?.at ?? null);
+  const [rows, setRows] = useState<Mail[]>(last?.value ?? []);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Mail | null>(null);
@@ -574,6 +581,8 @@ export function MailWorkspace({
       if (!response.ok) throw Error('list');
       const next = (await response.json()) as Mail[];
       if (current === loadSequence.current) {
+        if (!offset && !search) keepLastState('mail:' + target, next);
+        setSince(null);
         const keep = pinned.current;
         if (keep && !next.some((row) => row.id === keep.row.id))
           next.splice(Math.min(keep.index, next.length), 0, keep.row);
@@ -633,7 +642,10 @@ export function MailWorkspace({
   }
   function switchFolder(value: Folder) {
     if (value === folder || !closeReader(false)) return;
-    setRows([]);
+    // „Anfragen“ is a list of its own.
+    const before = value === 'Anfragen' || search ? null : lastFolder(value);
+    setRows(before?.value ?? []);
+    setSince(before?.at ?? null);
     setOffset(0);
     setFolder(value);
   }
@@ -1285,7 +1297,9 @@ export function MailWorkspace({
             onImported={onInquiryImported}
           />
         )}
-        {loading && !rows.length && <p role="status">Mails werden geladen …</p>}
+        <LoadingNote loading={loading} empty={!rows.length} since={since}>
+          Mails werden geladen …
+        </LoadingNote>
         {!loading && !rows.length && !error && folder !== 'Anfragen' && (
           <div className="empty-state">
             <p>

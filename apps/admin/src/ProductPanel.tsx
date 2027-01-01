@@ -1,3 +1,4 @@
+import { exactMinorUnits } from './FilesPanel.js';
 import { useEffect, useRef, useState } from 'react';
 import { parseHundredths, formatHundredths } from './decimal.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
@@ -145,8 +146,7 @@ function hundredths(
   }
 }
 function priceText(row: Product) {
-  const amount = formatHundredths(row.priceMinor).replace('.', ',');
-  return `${amount} € ${row.priceBasis === 'gross' ? 'Brutto' : 'Netto'}`;
+  return `${exactMinorUnits(row.priceMinor)} € ${row.priceBasis === 'gross' ? 'Brutto' : 'Netto'}`;
 }
 function taxText(basisPoints: number) {
   const percent = formatHundredths(basisPoints)
@@ -160,7 +160,7 @@ function label(state: string) {
 function summary(row: Product, smallBusiness = false) {
   // KU-02: without VAT the basis and a 0 % rate say nothing.
   if (smallBusiness && row.taxBasisPoints === 0)
-    return `${formatHundredths(row.priceMinor).replace('.', ',')} € – ${row.unit} – ${label(row.state)}`;
+    return `${exactMinorUnits(row.priceMinor)} € – ${row.unit} – ${label(row.state)}`;
   return `${priceText(row)} – ${taxText(row.taxBasisPoints)} – ${row.unit} – ${label(row.state)}`;
 }
 

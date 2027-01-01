@@ -1,3 +1,5 @@
+import { keepLastState, readLastState } from './last-state.js';
+import { LoadingNote } from './LoadingNote.js';
 import { Snackbar } from './Snackbar.js';
 import { useEffect, useRef, useState } from 'react';
 import { rememberHit, returnToHit, type OpenedHit } from './return-to-hit.js';
@@ -92,7 +94,13 @@ export function ContactPanel({
   const openedHit = useRef<OpenedHit | null>(null);
   const query = new URLSearchParams(window.location.search).get('q') ?? '';
   const appliedSearch = useRef(query);
-  const [rows, setRows] = useState<Contact[]>([]),
+  // LASTSTATE-01: only the whole list is kept, never a search.
+  const [last] = useState(() =>
+    query ? null : readLastState<Contact[]>('contacts', Array.isArray),
+  );
+  const [rows, setRows] = useState<Contact[]>(last?.value ?? []),
+    [since, setSince] = useState(last?.at ?? null),
+    [answered, setAnswered] = useState(false),
     [editing, setEditing] = useState<Contact | null>(null),
     [open, setOpen] = useState(false),
     [search, setSearch] = useState(query),
@@ -108,6 +116,9 @@ export function ContactPanel({
     [view, setView] = useState<View>('all'),
     [confirming, setConfirming] = useState<Contact | null>(null),
     [deleteUnconfirmed, setDeleteUnconfirmed] = useState(false);
+  useEffect(() => {
+    if (answered && !appliedSearch.current) keepLastState('contacts', rows);
+  }, [answered, rows]);
   async function refresh(query = '') {
     const current = ++sequence.current;
     setLoading(true);
@@ -122,6 +133,8 @@ export function ContactPanel({
         if (inlineDirty.current) return;
         setRows(rows);
         appliedSearch.current = query;
+        setSince(null);
+        setAnswered(true);
         editedSearchId.current = null;
         setEditedSearchRecord(false);
         setEditorEpoch((value) => value + 1);
@@ -536,9 +549,9 @@ export function ContactPanel({
           )}
         </aside>
         <div className="contacts-results">
-          {loading && !rows.length && (
-            <p role="status">Kontakte werden geladen …</p>
-          )}
+          <LoadingNote loading={loading} empty={!rows.length} since={since}>
+            Kontakte werden geladen …
+          </LoadingNote>
           {!loading && !loadFailed && !visible.length && (
             <div className="empty-state">
               <p>Keine Kontakte gefunden.</p>

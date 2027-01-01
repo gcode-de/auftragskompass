@@ -1,3 +1,4 @@
+import { SaveButton } from './SaveButton.js';
 import { useEffect, useState, type FormEvent } from 'react';
 import { PositionRemoveDialog } from './PositionRemoveDialog.js';
 import { StatusLine } from './StatusLine.js';
@@ -253,11 +254,16 @@ export function TelegramSettingsPanel({ csrfToken }: { csrfToken: string }) {
                 />
               </label>
               <p>Leer lassen für den allgemeinen Chat.</p>
-              <button className="primary-action" type="submit">
+              <SaveButton
+                busy={busy}
+                saved={message === 'Telegram-Einstellungen gespeichert.'}
+                className="primary-action"
+                type="submit"
+              >
                 {settings.configured
                   ? 'Einstellungen aktualisieren'
                   : 'Speichern'}
-              </button>
+              </SaveButton>
             </fieldset>
           </form>
           {error && (

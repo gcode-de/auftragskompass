@@ -1,3 +1,5 @@
+import { keepLastState, readLastState } from './last-state.js';
+import { LoadingNote } from './LoadingNote.js';
 import { eventOpenPoints, type DueTask } from './event-open-points.js';
 import { todayInZone } from './event-phase.js';
 import type { Task } from './Tasks.js';
@@ -196,6 +198,17 @@ function validResources(value: unknown): value is EventResources {
     )
   );
 }
+/** LASTSTATE-01: what the event list needs to stand before the server answers. */
+type LastEvents = {
+  rows: EventRow[];
+  counts: FilterCounts;
+  timeZone: string;
+  statuses: Status[];
+  types: Choice[];
+  packages: Choice[];
+  locations: Choice[];
+  contacts: Choice[];
+};
 export function EventPanel({
   csrfToken,
   revision = 0,
@@ -232,7 +245,17 @@ export function EventPanel({
   // BKP007.3: the sheet's own filter copy. `null` means "no sheet open"; it is
   // taken from the applied URL on open and thrown away on close.
   const [filterDraft, setFilterDraft] = useState<FilterValues | null>(null);
-  const [rows, setRows] = useState<EventRow[]>([]),
+  const [last] = useState(() =>
+    readLastState<LastEvents>(
+      'events' + eventQuery(urlSearch),
+      (value) => Array.isArray(value?.rows) && Array.isArray(value.contacts),
+    ),
+  );
+  const [rows, setRows] = useState<EventRow[]>(last?.value.rows ?? []),
+    // LASTSTATE-01: the time of the shown list while it is this device's, and
+    // the query the server answered last.
+    [since, setSince] = useState(last?.at ?? null),
+    [answered, setAnswered] = useState<string | null>(null),
     [removedRows, setRemovedRows] = useState<RemovedEvent[]>([]),
     // UNDO-01: the event removed last, offered beside its own message.
     [removedLast, setRemovedLast] = useState<{
@@ -243,19 +266,21 @@ export function EventPanel({
     [removedBusy, setRemovedBusy] = useState(false),
     // BKP007.2: the two filter counters are the server's tenant-wide aggregate of
     // this answer, not a count of the loaded rows.
-    [counts, setCounts] = useState<FilterCounts>(emptyFilterCounts),
+    [counts, setCounts] = useState<FilterCounts>(
+      last?.value.counts ?? emptyFilterCounts,
+    ),
     [draft, setDraft] = useState<EventRow | null>(null),
     [editing, setEditing] = useState(false),
     [detailId, setDetailId] = useState<string | null>(null),
-    [timeZone, setTimeZone] = useState(''),
+    [timeZone, setTimeZone] = useState(last?.value.timeZone ?? ''),
     [overdue, setOverdue] = useState(new Map<string, DueTask[]>()),
-    [types, setTypes] = useState<Choice[]>([]),
-    [packages, setPackages] = useState<Choice[]>([]),
-    [locations, setLocations] = useState<Choice[]>([]),
+    [types, setTypes] = useState<Choice[]>(last?.value.types ?? []),
+    [packages, setPackages] = useState<Choice[]>(last?.value.packages ?? []),
+    [locations, setLocations] = useState<Choice[]>(last?.value.locations ?? []),
     [venue, setVenue] = useState(''),
     [venueEdited, setVenueEdited] = useState(false),
-    [contacts, setContacts] = useState<Choice[]>([]),
-    [statuses, setStatuses] = useState<Status[]>([]),
+    [contacts, setContacts] = useState<Choice[]>(last?.value.contacts ?? []),
+    [statuses, setStatuses] = useState<Status[]>(last?.value.statuses ?? []),
     // STATUS-01: optional; without it every label falls back to the base.
     [states, setStates] = useState<EventState[]>([]),
     [message, setMessage] = useState(''),
@@ -312,7 +337,22 @@ export function EventPanel({
     [pickerFocus, setPickerFocus] = useState(0),
     // Rows the operator created here are not in the panel's list yet.
     [createdContacts, setCreatedContacts] = useState<ContactHit[]>([]);
+  // Every confirmed change of the list reaches this device too.
+  useEffect(() => {
+    if (answered === null || new URLSearchParams(answered).has('q')) return;
+    keepLastState('events' + answered, {
+      rows,
+      counts,
+      timeZone,
+      statuses,
+      types,
+      packages,
+      locations,
+      contacts,
+    } satisfies LastEvents);
+  }, [answered, rows, counts]);
   async function refresh() {
+    const query = eventQuery(currentSearch.current);
     const current = ++sequence.current;
     const projectionRevision = resourceProjectionSequence.current;
     const projectionWasActive = resourceProjectionActive.current !== null;
@@ -328,11 +368,7 @@ export function EventPanel({
           '/locations',
           '/contacts',
         ].map((path) =>
-          fetch(
-            '/api/v1' +
-              path +
-              (path === '/events' ? eventQuery(currentSearch.current) : ''),
-          ),
+          fetch('/api/v1' + path + (path === '/events' ? query : '')),
         ),
       );
       if (responses.some((response) => !response.ok)) throw Error('load');
@@ -373,7 +409,9 @@ export function EventPanel({
         const openRow = currentRows.find((row) => row.id === openId);
         if (!openId || !openRow) return events.events;
         const latest = events.events.find((row) => row.id === openId);
-        if (!latest) return [...events.events, openRow];
+        // A record that only this device still knew is gone.
+        if (!latest)
+          return since === null ? [...events.events, openRow] : events.events;
         if (
           !Number.isSafeInteger(latest.version) ||
           latest.version < openRow.version
@@ -400,6 +438,8 @@ export function EventPanel({
       setLocations(locations);
       setContacts(contacts);
       setReloadWarning(false);
+      setAnswered(query);
+      setSince(null);
     } catch (error) {
       if (current === sequence.current) {
         setLoadFailed(true);
@@ -2050,7 +2090,9 @@ export function EventPanel({
               </button>
             </div>
           )}
-          {loading && <p role="status">Events werden geladen …</p>}
+          <LoadingNote loading={loading} empty={!rows.length} since={since}>
+            Events werden geladen …
+          </LoadingNote>
           {viewingRemoved && (
             <section aria-label="Entfernte Events" className="removed-events">
               <h3>Entfernte Events</h3>
@@ -2157,7 +2199,9 @@ export function EventPanel({
             </ModalDialog>
           )}
           {!viewingRemoved && !loading && !loadFailed && !shown.length && (
-            <p>Keine Events gefunden.</p>
+            <div className="empty-state">
+              <p>Keine Events gefunden.</p>
+            </div>
           )}
           {visibleGroups.map(({ month, entries }) => {
             const label = month

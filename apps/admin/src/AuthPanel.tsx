@@ -56,6 +56,7 @@ import { AppInstallSettings } from './AppInstallSettings.js';
 import { PhoneTapSettings } from './PhoneTapSettings.js';
 import { FeatureSettingsPanel } from './FeatureSettingsPanel.js';
 import { useEffect, useState } from 'react';
+import { forgetLastState, openLastState } from './last-state.js';
 export type CurrentUser = { email: string; csrfToken: string };
 export function AuthPanel() {
   const route = useWorkspaceRoute();
@@ -78,10 +79,13 @@ export function AuthPanel() {
         if (response.ok) {
           const current = (await response.json()) as CurrentUser;
           if (active) {
+            openLastState(current.email);
             setUser(current);
             setStatus('Angemeldet');
           }
         } else if (active) {
+          // An ended session leaves nothing readable on this device.
+          if (response.status === 401) forgetLastState();
           setReady(response.status === 401);
           setStatus(
             response.status === 401
@@ -119,7 +123,9 @@ export function AuthPanel() {
       }
       const current = await fetch('/auth/me');
       if (!current.ok) throw new Error('session');
-      setUser((await current.json()) as CurrentUser);
+      const signedIn = (await current.json()) as CurrentUser;
+      openLastState(signedIn.email);
+      setUser(signedIn);
       setStatus('Angemeldet');
     } catch {
       setPassword('');
@@ -135,6 +141,7 @@ export function AuthPanel() {
         headers: { 'x-csrf-token': user!.csrfToken },
       });
       if (!response.ok) throw new Error('Logout failed');
+      forgetLastState();
       setUser(null);
       setReady(true);
       setStatus('Abgemeldet');

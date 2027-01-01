@@ -1,3 +1,4 @@
+import { SaveButton } from './SaveButton.js';
 import {
   useCallback,
   useEffect,
@@ -2088,7 +2089,9 @@ export function OfferDraftEditor({
                   )}
                 </>
               )}
-              <button
+              <SaveButton
+                busy={busy}
+                saved={message === savedMessage}
                 type="submit"
                 className="primary-action"
                 disabled={saveDisabled}
@@ -2100,7 +2103,7 @@ export function OfferDraftEditor({
                   : compactFields
                     ? 'Speichern'
                     : 'Änderungen speichern'}
-              </button>
+              </SaveButton>
               {needsSave ? (
                 <button
                   type="submit"

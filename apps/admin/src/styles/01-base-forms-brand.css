@@ -217,8 +217,10 @@ nav a {
   text-decoration: none;
   border-radius: 0.4rem;
 }
-nav a:hover {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  nav a:hover {
+    background: var(--hover-surface);
+  }
 }
 
 form {
@@ -382,8 +384,10 @@ button {
   align-self: end;
   overflow-wrap: anywhere;
 }
-button:hover:not(:disabled) {
-  background: var(--action-hover);
+@media (hover: hover) {
+  button:hover:not(:disabled) {
+    background: var(--action-hover);
+  }
 }
 button:disabled,
 input:disabled,
@@ -584,10 +588,12 @@ textarea {
   letter-spacing: -0.025em;
   text-decoration: none;
 }
-.desktop-sidebar a.menu-brand:hover,
-.mobile-menu a.menu-brand:hover {
-  background: transparent;
-  color: var(--sidebar-selected-ink);
+@media (hover: hover) {
+  .desktop-sidebar a.menu-brand:hover,
+  .mobile-menu a.menu-brand:hover {
+    background: transparent;
+    color: var(--sidebar-selected-ink);
+  }
 }
 /* BRAND-02: the drawn mark leads the wordmark; collapsed it stands alone. */
 .menu-brand,
@@ -648,8 +654,10 @@ textarea {
   border: 1px solid var(--menu-close-border);
   border-radius: 0.4rem;
 }
-.sidebar-toggle:hover:not(:disabled) {
-  background: var(--sidebar-hover);
+@media (hover: hover) {
+  .sidebar-toggle:hover:not(:disabled) {
+    background: var(--sidebar-hover);
+  }
 }
 .sidebar-toggle svg {
   width: 1.1rem;
@@ -741,10 +749,12 @@ nav svg {
   background: var(--sidebar-active);
   font-weight: 650;
 }
-.desktop-sidebar a:hover,
-.mobile-menu nav a:hover {
-  color: var(--sidebar-ink);
-  background: var(--sidebar-hover);
+@media (hover: hover) {
+  .desktop-sidebar a:hover,
+  .mobile-menu nav a:hover {
+    color: var(--sidebar-ink);
+    background: var(--sidebar-hover);
+  }
 }
 .desktop-sidebar a:focus-visible,
 .mobile-menu a:focus-visible {
@@ -803,8 +813,10 @@ nav svg {
   color: var(--ink);
   text-decoration: none;
 }
-[popover].mail-bell-menu > a:hover {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  [popover].mail-bell-menu > a:hover {
+    background: var(--hover-surface);
+  }
 }
 [popover].mail-bell-menu > a strong {
   overflow-wrap: anywhere;
@@ -861,9 +873,11 @@ a.workspace-title {
   color: inherit;
   text-decoration: none;
 }
-a.workspace-title:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
+@media (hover: hover) {
+  a.workspace-title:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
 }
 .global-search-shell {
   display: flex;
@@ -971,9 +985,11 @@ a.workspace-title:hover {
   stroke-width: 1.8;
   stroke-linecap: round;
 }
-.settings-search-trigger:hover,
-.settings-search-results a:hover {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .settings-search-trigger:hover,
+  .settings-search-results a:hover {
+    background: var(--hover-surface);
+  }
 }
 .settings-search-dialog {
   width: min(34rem, calc(100vw - 2rem));
@@ -1121,8 +1137,10 @@ a.workspace-title:hover {
   font-weight: 600;
   text-decoration: none;
 }
-.settings-overview a:hover {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .settings-overview a:hover {
+    background: var(--hover-surface);
+  }
 }
 .settings-overview a:focus-visible {
   outline: 3px solid var(--focus);
@@ -1340,4 +1358,84 @@ a.workspace-title:hover {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   min-height: 2.75rem;
+}
+/* SAVED-01: both labels share one cell, so neither the button nor anything
+   beside it moves when „Gespeichert“ takes over. */
+.save-label {
+  display: inline-grid;
+  place-items: center;
+}
+.save-label > span,
+.save-label::after {
+  grid-area: 1 / 1;
+}
+.save-label::after {
+  content: 'Gespeichert';
+  height: 0;
+  padding-inline-start: 1.35em;
+  overflow: hidden;
+  visibility: hidden;
+}
+.save-label > span[aria-hidden] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+}
+button[data-saved] .save-label > span:first-child {
+  opacity: 0;
+}
+.save-label svg {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+button[data-saved]:disabled {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .save-label svg path {
+    stroke-dasharray: 24;
+    animation: save-check 0.25s ease-out;
+  }
+}
+@keyframes save-check {
+  from {
+    stroke-dashoffset: 24;
+  }
+}
+/* LASTSTATE-01: names the state of this device above the page, out of the
+   flow, until the server answered. */
+.stand-note[role='status'] {
+  position: fixed;
+  z-index: var(--layer-sticky);
+  inset-block-end: max(1rem, env(safe-area-inset-bottom));
+  inset-inline: 0;
+  width: fit-content;
+  max-width: calc(100vw - 2rem);
+  margin: 0 auto;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-aside);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+@media (max-width: 600px) {
+  :root:has(.event-record .record-navigation) .stand-note {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* A quick answer never flashes the note. */
+  .stand-note[role='status'] {
+    animation: stand-note 0.15s 0.4s backwards;
+  }
+}
+@keyframes stand-note {
+  from {
+    opacity: 0;
+  }
 }

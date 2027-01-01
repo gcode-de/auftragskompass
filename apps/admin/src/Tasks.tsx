@@ -1,3 +1,5 @@
+import { keepLastState, readLastState } from './last-state.js';
+import { LoadingNote } from './LoadingNote.js';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useAutoRefresh } from './auto-refresh.js';
 import { telHref } from './contact-links.js';
@@ -338,8 +340,23 @@ export function TaskBoard({
     null,
   );
   // The last read open tasks: they count the views, whichever is shown.
-  const [openItems, setOpenItems] = useState<TaskItem[]>([]);
-  const [items, setItems] = useState<TaskItem[] | null>(null),
+  // LASTSTATE-01: the open tasks of the whole business, not those of one event.
+  const [last] = useState(() =>
+    eventId
+      ? null
+      : readLastState<{ items: TaskItem[]; timeZone: string | null }>(
+          'tasks',
+          (value) => Array.isArray(value?.items),
+        ),
+  );
+  const [since, setSince] = useState(last?.at ?? null),
+    [loading, setLoading] = useState(false);
+  const [openItems, setOpenItems] = useState<TaskItem[]>(
+    last?.value.items ?? [],
+  );
+  const [items, setItems] = useState<TaskItem[] | null>(
+      last?.value.items ?? null,
+    ),
     [status, setStatus] = useState<StatusFilter>('open'),
     [q, setQ] = useState(''),
     [filtersExpanded, setFiltersExpanded] = useState(false),
@@ -425,6 +442,7 @@ export function TaskBoard({
 
   async function load(nextStatus = status) {
     const current = ++sequence.current;
+    setLoading(true);
     const states: Status[] =
       nextStatus === 'all' ? ['open', 'done', 'dismissed'] : [nextStatus];
     const query = new URLSearchParams({ status: nextStatus });
@@ -449,11 +467,16 @@ export function TaskBoard({
           .map(fromReminder),
       ];
       setItems(next);
+      setSince(null);
+      if (!eventId && nextStatus === 'open')
+        keepLastState('tasks', { items: next, timeZone: zone ?? timeZone });
       if (states.includes('open'))
         setOpenItems(next.filter((item) => item.status === 'open'));
       setLoadError(false);
     } catch {
       if (current === sequence.current) setLoadError(true);
+    } finally {
+      if (current === sequence.current) setLoading(false);
     }
   }
   useEffect(() => {
@@ -1140,6 +1163,9 @@ export function TaskBoard({
               : null
           }
         />
+        <LoadingNote loading={loading} empty={!items} since={since}>
+          Aufgaben werden geladen …
+        </LoadingNote>
         {loadError && (
           <p className="task-load-error" role="alert">
             Aufgaben konnten nicht geladen werden.{' '}

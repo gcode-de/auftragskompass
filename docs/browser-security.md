@@ -31,6 +31,24 @@ Vor neuen externen Diensten, Uploadvorschauen oder eingebetteten Modulen die
 benötigten Quellen einzeln prüfen; keine pauschale Inline-/Eval-Freigabe ergänzen.
 TLS bleibt Aufgabe der bestehenden Infrastruktur.
 
+## Letzter Stand auf dem Gerät (LASTSTATE-01)
+
+Heute, Events, Kalender, Aufgaben, Mails, Dokumente, Kontakte und Ressourcen
+öffnen mit dem letzten Stand dieses Geräts und ersetzen ihn, sobald der Server
+geantwortet hat. Dafür liegen Listendaten, auch Kundendaten, im `localStorage`
+des Browsers (Betreiberentscheidung vom 01.01.2027).
+
+- Gelesen und geschrieben wird erst nach bestätigter Anmeldung; Sitzung,
+  CSRF-Token und Passwort werden nie abgelegt.
+- Abmelden und eine beendete Sitzung löschen alles; eine andere Person bekommt
+  die Einträge nicht zu sehen.
+- Einträge gelten höchstens 14 Tage und nur für dieselbe App-Version.
+  Suchergebnisse werden nicht abgelegt.
+- Bis zur Antwort nennt ein Hinweis den Stand; bleibt sie aus, steht dort
+  „nicht aktualisiert“.
+- Wer ein Gerät verliert, sollte die Sitzung beenden; die Bildschirmsperre des
+  Geräts schützt die Einträge bis dahin.
+
 ## Abnahme
 
 Der Workspace-Test prüft den Nginx-Vertrag. Der echte Compose-Probelauf prüft die

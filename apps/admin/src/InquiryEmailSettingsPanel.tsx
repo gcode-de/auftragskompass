@@ -1,3 +1,4 @@
+import { SaveButton } from './SaveButton.js';
 import { useEffect, useState, type FormEvent } from 'react';
 import { StatusLine } from './StatusLine.js';
 
@@ -154,9 +155,14 @@ export function InquiryEmailSettingsPanel({
                 />
               </label>
               <p>Mehrere Adressen durch Komma trennen.</p>
-              <button className="primary-action" type="submit">
+              <SaveButton
+                busy={busy}
+                saved={message === 'E-Mail-Benachrichtigung gespeichert.'}
+                className="primary-action"
+                type="submit"
+              >
                 Speichern
-              </button>
+              </SaveButton>
             </fieldset>
           </form>
           {error && (

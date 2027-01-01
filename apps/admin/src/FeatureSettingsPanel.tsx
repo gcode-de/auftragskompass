@@ -1,3 +1,4 @@
+import { SaveButton } from './SaveButton.js';
 import { useEffect, useState, type FormEvent } from 'react';
 import { StatusLine } from './StatusLine.js';
 import { useFeatureSettings, type FeatureFlags } from './feature-settings.js';
@@ -89,9 +90,14 @@ export function FeatureSettingsPanel() {
                 />
               </label>
             ))}
-            <button className="primary-action" type="submit">
+            <SaveButton
+              busy={busy}
+              saved={message === 'Funktionen gespeichert.'}
+              className="primary-action"
+              type="submit"
+            >
               Speichern
-            </button>
+            </SaveButton>
           </fieldset>
         </form>
       ) : null}

@@ -1,3 +1,4 @@
+import { SaveButton } from './SaveButton.js';
 import { useEffect, useRef, useState } from 'react';
 import { formatHundredths, parseHundredths } from './decimal.js';
 import { companySavedEvent } from './CompanyPanel.js';
@@ -268,12 +269,14 @@ export function VatSettingsPanel({
               </p>
               {!row.smallBusiness && (
                 <div className="document-layout-actions">
-                  <button
+                  <SaveButton
+                    busy={busy}
+                    saved={message.startsWith('MwSt.-Satz')}
                     className="primary-action"
                     disabled={rateOf(rate) === row.vatBasisPoints}
                   >
                     Satz speichern
-                  </button>
+                  </SaveButton>
                 </div>
               )}
             </fieldset>
@@ -322,12 +325,14 @@ export function VatSettingsPanel({
                   </label>
                 </div>
                 <div className="document-layout-actions">
-                  <button
+                  <SaveButton
+                    busy={busy}
+                    saved={message === 'Zusatzerklärung gespeichert.'}
                     className="primary-action"
                     disabled={note === row.smallBusinessNote}
                   >
                     Erklärung speichern
-                  </button>
+                  </SaveButton>
                   <button
                     type="button"
                     className="secondary-action"
