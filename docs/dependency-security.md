@@ -31,6 +31,15 @@ pnpm audit --prod
 Neue Befunde und fehlgeschlagene Registry-Abfragen sind zu prüfen; diese Notiz
 führt keine Ignore-Liste und schwächt keine vorhandenen Prüfungen ab.
 
+## E005.8 – ws
+
+Am 01.01.2027 meldete das Audit vier hohe Befunde für `ws@8.23.0`, unter anderem
+GHSA-8862-65x6-997w und GHSA-25qv-j4h4-x525 (Dienst lahmlegen über präparierte
+WebSocket-Daten). Der Laufzeitpfad ist Core → puppeteer-core → ws; die
+Verbindung besteht nur zum eigenen Chromium für die PDF-Erzeugung. Der
+bestehende pnpm-Override steht jetzt auf 8.23.4. Er darf entfallen, sobald
+puppeteer-core selbst eine behobene Version verlangt.
+
 ## E005.7 – Veröffentlichungsschranke
 
 Der GitHub-Qualitätsjob führt nach `pnpm install --frozen-lockfile` und vor
