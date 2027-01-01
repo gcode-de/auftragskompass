@@ -166,8 +166,10 @@ button:focus-visible {
     margin-top: 2rem;
   }
 }
-.account-bar button:hover:not(:disabled) {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .account-bar button:hover:not(:disabled) {
+    background: var(--hover-surface);
+  }
 }
 .search-shortcut {
   min-height: 44px;
@@ -193,11 +195,17 @@ button:focus-visible {
   width: 1.1rem;
   height: 1.1rem;
 }
-.theme-toggle:hover:not(:disabled),
 .theme-toggle[aria-pressed='true'] {
   background: var(--selected-surface);
   color: var(--selected-ink);
   border-color: var(--selected-ink);
+}
+@media (hover: hover) {
+  .theme-toggle:hover:not(:disabled) {
+    background: var(--selected-surface);
+    color: var(--selected-ink);
+    border-color: var(--selected-ink);
+  }
 }
 .theme-toggle[aria-pressed='true'] {
   border-width: 2px;
@@ -212,8 +220,10 @@ time {
   color: var(--sidebar-ink);
 }
 
-.menu-close:hover:not(:disabled) {
-  background: var(--sidebar-hover);
+@media (hover: hover) {
+  .menu-close:hover:not(:disabled) {
+    background: var(--sidebar-hover);
+  }
 }
 
 .section-actions {
@@ -474,8 +484,10 @@ time {
   font-size: 0.8125rem;
   cursor: pointer;
 }
-.contacts-search-reset:hover:not(:disabled) {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .contacts-search-reset:hover:not(:disabled) {
+    background: var(--hover-surface);
+  }
 }
 .contacts-search-reset:focus-visible {
   outline: 2px solid var(--focus);
@@ -510,9 +522,13 @@ time {
   font-size: 0.8125rem;
   text-decoration: none;
 }
-.contacts-export:hover,
 .contacts-export:focus-visible {
   text-decoration: underline;
+}
+@media (hover: hover) {
+  .contacts-export:hover {
+    text-decoration: underline;
+  }
 }
 /* Without the column (narrow screens, global search) it is a toolbar. */
 .contacts-context {
@@ -775,8 +791,10 @@ time {
   font-size: 0.8125rem;
   font-weight: 400;
 }
-.availability-category:not([aria-pressed='true']):hover:not(:disabled) {
-  background: var(--filled-field);
+@media (hover: hover) {
+  .availability-category:not([aria-pressed='true']):hover:not(:disabled) {
+    background: var(--filled-field);
+  }
 }
 .availability-category[aria-pressed='true'] {
   border-color: var(--action);

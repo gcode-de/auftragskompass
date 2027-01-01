@@ -1,3 +1,4 @@
+import { SaveButton } from './SaveButton.js';
 import {
   useEffect,
   useId,
@@ -497,9 +498,14 @@ function InquiryFormRecord({
   const actions = (
     <>
       <div className="inquiry-form-actions">
-        <button type="submit" disabled={busy || !dirty}>
+        <SaveButton
+          busy={busy}
+          saved={message === 'Gespeichert.'}
+          type="submit"
+          disabled={busy || !dirty}
+        >
           {busy ? 'Wird gespeichert …' : 'Speichern'}
-        </button>
+        </SaveButton>
         {dirty && (
           <button
             type="button"

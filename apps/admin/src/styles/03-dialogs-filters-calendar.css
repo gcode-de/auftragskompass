@@ -125,8 +125,10 @@
   border-radius: 0.4rem;
   text-decoration: none;
 }
-.document-deliver-actions a.secondary-action:hover {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .document-deliver-actions a.secondary-action:hover {
+    background: var(--hover-surface);
+  }
 }
 .event-create-header,
 .form-dialog-header {
@@ -160,8 +162,10 @@
   align-self: flex-start;
   margin: -0.5rem -0.5rem 0 0.25rem;
 }
-.event-create-header .event-create-close:hover:not(:disabled) {
-  text-decoration: none;
+@media (hover: hover) {
+  .event-create-header .event-create-close:hover:not(:disabled) {
+    text-decoration: none;
+  }
 }
 .event-create-dialog form,
 .form-dialog form {
@@ -225,8 +229,10 @@
   border-radius: 0.45rem;
   font-weight: 600;
 }
-.contact-picker-hit:hover:not(:disabled) {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .contact-picker-hit:hover:not(:disabled) {
+    background: var(--hover-surface);
+  }
 }
 .contact-picker-hit[aria-pressed='true'] {
   border-color: var(--accent);
@@ -365,8 +371,10 @@
   text-align: left;
   cursor: pointer;
 }
-.event-assign-choice:hover {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .event-assign-choice:hover {
+    background: var(--hover-surface);
+  }
 }
 .event-assign-choice strong {
   overflow-wrap: anywhere;
@@ -482,8 +490,10 @@
   border-radius: 0.45rem;
   cursor: pointer;
 }
-.product-picker-option:hover {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .product-picker-option:hover {
+    background: var(--hover-surface);
+  }
 }
 .product-picker-option input {
   flex: none;
@@ -613,8 +623,10 @@
   text-align: left;
   white-space: normal;
 }
-.event-active-filters > button:hover:not(:disabled) {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .event-active-filters > button:hover:not(:disabled) {
+    background: var(--hover-surface);
+  }
 }
 .event-active-filters > button:focus-visible {
   outline: 3px solid var(--focus);
@@ -654,8 +666,10 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.event-filter-access > button:hover {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .event-filter-access > button:hover {
+    background: var(--hover-surface);
+  }
 }
 .event-filter-access > button[aria-pressed='true'] {
   border-color: var(--action-border);
@@ -728,14 +742,16 @@
   text-align: left;
   align-self: stretch;
 }
-:is(
-  .event-view-choice a,
-  .event-sorting label,
-  .date-presets .date-preset,
-  .event-quick-filters .quick-filter,
-  .status-choice
-):hover {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  :is(
+    .event-view-choice a,
+    .event-sorting label,
+    .date-presets .date-preset,
+    .event-quick-filters .quick-filter,
+    .status-choice
+  ):hover {
+    background: var(--hover-surface);
+  }
 }
 :is(
   .event-view-choice a[aria-current='page'],
@@ -1270,10 +1286,15 @@ summary {
   font-weight: 600;
   white-space: nowrap;
 }
-.event-summary:hover .event-title,
 [data-keyboard] .event-summary:focus-visible .event-title {
   text-decoration: underline;
   text-underline-offset: 0.15em;
+}
+@media (hover: hover) {
+  .event-summary:hover .event-title {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
 }
 .event-summary:focus-visible {
   outline: 3px solid var(--focus);

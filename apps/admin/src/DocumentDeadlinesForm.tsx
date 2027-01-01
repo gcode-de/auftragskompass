@@ -1,3 +1,4 @@
+import { SaveButton } from './SaveButton.js';
 import { useEffect, useRef, useState } from 'react';
 import { registerUnsavedChanges } from './unsaved-changes.js';
 import { StatusLine } from './StatusLine.js';
@@ -206,9 +207,14 @@ export function DocumentDeadlinesForm({ csrfToken }: { csrfToken: string }) {
               Anzahlungsrechnungen; bestehende Belege bleiben unverändert.
             </small>
             <div className="document-layout-actions">
-              <button className="primary-action" disabled={!dirty.current}>
+              <SaveButton
+                busy={busy}
+                saved={message.startsWith('Fristen gespeichert.')}
+                className="primary-action"
+                disabled={!dirty.current}
+              >
                 Fristen speichern
-              </button>
+              </SaveButton>
             </div>
           </fieldset>
         </form>

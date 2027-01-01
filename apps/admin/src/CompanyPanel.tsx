@@ -1,3 +1,4 @@
+import { SaveButton } from './SaveButton.js';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { StatusLine } from './StatusLine.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
@@ -243,9 +244,14 @@ export function CompanyPanel({
               hint: 'Bis zu vier Zeilen mit je 48 Zeichen.',
             })}
           </fieldset>
-          <button className="primary-action" disabled={busy}>
+          <SaveButton
+            busy={busy}
+            saved={message === 'Gespeichert.'}
+            className="primary-action"
+            disabled={busy}
+          >
             Speichern
-          </button>
+          </SaveButton>
         </form>
       )}
       {error && <p role="alert">{error}</p>}

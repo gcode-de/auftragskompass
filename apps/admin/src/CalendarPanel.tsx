@@ -1,3 +1,6 @@
+import { keepLastState, readLastState } from './last-state.js';
+import { LoadingNote } from './LoadingNote.js';
+import { todayInZone } from './event-phase.js';
 import { useStatusNames } from './status-names.js';
 import { EventViewNavigation } from './EventViewNavigation.js';
 import { blockPrefillKey } from './ResourceBlocks.js';
@@ -162,12 +165,26 @@ function StatusMark({ status }: { status: string }) {
     </svg>
   );
 }
+/** The current month of this device, read for the day it is now. */
+function lastCalendar(view: string) {
+  const last = readLastState<Calendar>(
+    'calendar:' + view,
+    (value) => Array.isArray(value?.days) && Array.isArray(value.events),
+  );
+  if (!last) return null;
+  const date = todayInZone(last.value.timeZone);
+  return last.value.days.some((day) => day.date === date)
+    ? { at: last.at, value: { ...last.value, date } }
+    : null;
+}
 export function CalendarPanel() {
   const search = useUrlSearch();
   const statusName = useStatusNames();
   const [date, setDate] = useState(''),
     [view, setView] = useState<CalendarView>(() => calendarViewFromUrl(search)),
-    [data, setData] = useState<Calendar | null>(null),
+    [last] = useState(() => lastCalendar(view)),
+    [data, setData] = useState<Calendar | null>(last?.value ?? null),
+    [since, setSince] = useState(last?.at ?? null),
     [loading, setLoading] = useState(true),
     [loadFailed, setLoadFailed] = useState(false),
     [revision, setRevision] = useState(0),
@@ -192,6 +209,8 @@ export function CalendarPanel() {
         throw Error('load');
       if (current === sequence.current) {
         setData(result);
+        setSince(null);
+        if (!date) keepLastState('calendar:' + view, result);
         setLoadFailed(false);
       }
     } catch {
@@ -528,7 +547,9 @@ export function CalendarPanel() {
           </button>
         )}
       </div>
-      {loading && <p>Kalender wird geladen …</p>}
+      <LoadingNote loading={loading} empty={!data} since={since}>
+        Kalender wird geladen …
+      </LoadingNote>
       {data && (
         <>
           {data.pendingPromises > 0 && (

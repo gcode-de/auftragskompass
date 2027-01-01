@@ -1,3 +1,4 @@
+import { SaveButton } from './SaveButton.js';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { StatusLine } from './StatusLine.js';
 import { type ResourceCategory } from './ResourceSettingsPanel.js';
@@ -236,9 +237,14 @@ export function AvailabilitySettingsPanel({
                 </div>
               )}
             </div>
-            <button className="primary-action" type="submit">
+            <SaveButton
+              busy={busy}
+              saved={message === 'Verfügbarkeit gespeichert.'}
+              className="primary-action"
+              type="submit"
+            >
               Speichern
-            </button>
+            </SaveButton>
           </fieldset>
         </form>
       ) : null}

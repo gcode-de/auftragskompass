@@ -570,10 +570,15 @@ label.mail-confirm-online:has(> input) {
 .workflow-step-list > li > .workflow-step-toggle {
   margin: 0;
 }
-.workflow-step-toggle:hover:not(:disabled),
 [data-keyboard] .workflow-step-toggle:focus-visible {
   color: var(--ink);
   background: var(--hover-surface);
+}
+@media (hover: hover) {
+  .workflow-step-toggle:hover:not(:disabled) {
+    color: var(--ink);
+    background: var(--hover-surface);
+  }
 }
 
 .inquiry-review {
@@ -656,8 +661,10 @@ label.mail-confirm-online:has(> input) {
   padding-inline: 0.75rem;
   text-decoration: none;
 }
-.document-follow-up-link:hover {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .document-follow-up-link:hover {
+    background: var(--hover-surface);
+  }
 }
 .document-follow-up-links {
   display: flex;

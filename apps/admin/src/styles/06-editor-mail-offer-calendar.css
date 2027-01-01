@@ -792,9 +792,15 @@ section:has(.offer-draft-actions[data-bar]) {
   position: relative;
   overflow-wrap: anywhere;
 }
-.offer-draft-position-fold:is(:hover, :focus, :active):not(:disabled) {
+.offer-draft-position-fold:is(:focus, :active):not(:disabled) {
   background: transparent;
   color: var(--ink);
+}
+@media (hover: hover) {
+  .offer-draft-position-fold:hover:not(:disabled) {
+    background: transparent;
+    color: var(--ink);
+  }
 }
 .offer-draft-position-fold::before {
   content: '';
@@ -863,10 +869,15 @@ section:has(.offer-draft-actions[data-bar]) {
   border-color: transparent;
   font-weight: 500;
 }
-.record-navigation button[aria-current],
-.record-navigation button:hover:not(:disabled) {
+.record-navigation button[aria-current] {
   background: var(--selected-surface);
   color: var(--selected-ink);
+}
+@media (hover: hover) {
+  .record-navigation button:hover:not(:disabled) {
+    background: var(--selected-surface);
+    color: var(--selected-ink);
+  }
 }
 .record-navigation button[aria-current] {
   font-weight: 650;
@@ -954,8 +965,10 @@ section:has(.offer-draft-actions[data-bar]) {
   color: var(--sidebar-ink);
   border-color: var(--menu-close-border);
 }
-.menu-account .account-bar button:hover:not(:disabled) {
-  background: var(--sidebar-hover);
+@media (hover: hover) {
+  .menu-account .account-bar button:hover:not(:disabled) {
+    background: var(--sidebar-hover);
+  }
 }
 .menu-trigger {
   width: 44px;
@@ -965,8 +978,10 @@ section:has(.offer-draft-actions[data-bar]) {
   color: var(--accent);
   border-color: var(--border);
 }
-.menu-trigger:hover:not(:disabled) {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .menu-trigger:hover:not(:disabled) {
+    background: var(--hover-surface);
+  }
 }
 .calendar-state a {
   color: inherit;
@@ -1057,8 +1072,10 @@ section:has(.offer-draft-actions[data-bar]) {
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
-.calendar-day .calendar-day-button:hover {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .calendar-day .calendar-day-button:hover {
+    background: var(--hover-surface);
+  }
 }
 .calendar-day-button:focus-visible {
   outline: 3px solid var(--focus);
@@ -1166,6 +1183,11 @@ section:has(.offer-draft-actions[data-bar]) {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
+}
+/* STRESS-01: three lines fill the 44px target, so no half line shows. */
+.calendar-events[data-view='month'] .calendar-chip-link {
+  -webkit-line-clamp: 3;
+  padding-block-end: 0;
 }
 .calendar-chip p {
   margin: 0;

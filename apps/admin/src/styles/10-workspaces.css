@@ -34,8 +34,10 @@
   font-weight: 500;
   text-align: left;
 }
-.frame-view:hover:not(:disabled) {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .frame-view:hover:not(:disabled) {
+    background: var(--hover-surface);
+  }
 }
 .frame-view:is([aria-pressed='true'], [aria-current='page']) {
   background: var(--selected-surface);
@@ -71,8 +73,10 @@
   font-size: 0.8125rem;
   font-weight: 600;
 }
-.frame-chip:hover:not(:disabled) {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .frame-chip:hover:not(:disabled) {
+    background: var(--hover-surface);
+  }
 }
 .frame-chip[aria-pressed='true'] {
   border-color: transparent;
@@ -325,9 +329,11 @@ input.task-check::before {
   border-radius: 50%;
   background: center / 0.95rem no-repeat;
 }
-input.task-check:hover:not(:disabled)::before {
-  border-color: var(--accent);
-  background-color: var(--selected-surface);
+@media (hover: hover) {
+  input.task-check:hover:not(:disabled)::before {
+    border-color: var(--accent);
+    background-color: var(--selected-surface);
+  }
 }
 input.task-check:checked::before {
   border-color: var(--accent);
@@ -354,8 +360,10 @@ input.task-check:checked::before {
   text-align: left;
   cursor: pointer;
 }
-.task-title-trigger:hover:not(:disabled) {
-  text-decoration: underline;
+@media (hover: hover) {
+  .task-title-trigger:hover:not(:disabled) {
+    text-decoration: underline;
+  }
 }
 :is(.task-done, .task-dismissed) .task-title {
   color: var(--muted);
@@ -372,6 +380,8 @@ input.task-check:checked::before {
   align-items: center;
   justify-content: end;
   gap: 0.15rem 0.75rem;
+  /* STRESS-01: a long event name wraps instead of squeezing the task. */
+  max-width: 22rem;
   color: var(--muted);
   font-size: 0.8125rem;
   text-align: right;
@@ -395,14 +405,16 @@ input.task-check:checked::before {
   background: var(--alert-surface);
   color: var(--alert-ink);
 }
-.task-date-trigger:hover:not(:disabled) {
-  background: var(--hover-surface);
-  color: var(--ink);
-  text-decoration: underline;
-}
-.task-date-trigger.task-overdue:hover:not(:disabled) {
-  background: var(--alert-surface);
-  color: var(--alert-ink);
+@media (hover: hover) {
+  .task-date-trigger:hover:not(:disabled) {
+    background: var(--hover-surface);
+    color: var(--ink);
+    text-decoration: underline;
+  }
+  .task-date-trigger.task-overdue:hover:not(:disabled) {
+    background: var(--alert-surface);
+    color: var(--alert-ink);
+  }
 }
 .task-actions {
   display: contents;
@@ -523,6 +535,7 @@ span.task-due {
   .task-body .task-meta {
     grid-area: 2 / 2 / auto / -1;
     justify-content: start;
+    max-width: none;
     padding-bottom: 0.35rem;
     text-align: left;
   }
@@ -587,8 +600,10 @@ span.task-due {
   overflow-wrap: anywhere;
   text-decoration: none;
 }
-.contact-name-link:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .contact-name-link:hover {
+    text-decoration: underline;
+  }
 }
 /* The whole left part opens the record; links beside it stay their own. */
 .contact-row {
@@ -645,8 +660,10 @@ span.task-due {
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
-.contact-next-event:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .contact-next-event:hover {
+    text-decoration: underline;
+  }
 }
 .contact-quick {
   grid-area: reach;
@@ -705,8 +722,10 @@ span.task-due {
     font-size: 0.875rem;
     text-decoration: none;
   }
-  :is(.contact-cell-mail, .contact-phone-target) > a:hover {
-    text-decoration: underline;
+  @media (hover: hover) {
+    :is(.contact-cell-mail, .contact-phone-target) > a:hover {
+      text-decoration: underline;
+    }
   }
   .contact-phone-target {
     display: flex;
@@ -812,8 +831,10 @@ span.task-due {
   border-radius: 0.4rem;
   text-decoration: none;
 }
-.contact-record-reach > a:hover {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .contact-record-reach > a:hover {
+    background: var(--hover-surface);
+  }
 }
 .contact-record-columns {
   display: grid;
@@ -1035,8 +1056,10 @@ span.task-due {
 .files-claims[data-tone='late'] > strong {
   color: var(--alert-ink);
 }
-.files-claims:hover:not(:disabled) {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .files-claims:hover:not(:disabled) {
+    background: var(--hover-surface);
+  }
 }
 .files-claims[aria-pressed='true'] {
   border-color: var(--accent);
@@ -1136,16 +1159,23 @@ span.task-due {
   overflow-wrap: anywhere;
 }
 .files-subject > .files-event-pill {
+  align-items: start;
   max-width: 100%;
   min-height: 24px;
-  padding: 0;
+  padding: 0.15rem 0;
   border: 0;
   color: var(--muted);
 }
-.files-subject > .files-event-pill:hover {
-  background: transparent;
-  color: var(--ink);
-  text-decoration: underline;
+/* On the first line, also when a long name wraps. */
+.files-subject > .files-event-pill::before {
+  margin-top: calc((1lh - 0.55rem) / 2);
+}
+@media (hover: hover) {
+  .files-subject > .files-event-pill:hover {
+    background: transparent;
+    color: var(--ink);
+    text-decoration: underline;
+  }
 }
 .files-status {
   display: grid;
@@ -1341,8 +1371,10 @@ span.task-due {
   color: var(--alert-ink);
   font-weight: 600;
 }
-:is(.today-event, .today-text):hover strong {
-  text-decoration: underline;
+@media (hover: hover) {
+  :is(.today-event, .today-text):hover strong {
+    text-decoration: underline;
+  }
 }
 .today-day {
   display: grid;
@@ -1434,8 +1466,10 @@ span.task-due {
   color: var(--ink);
   text-decoration: none;
 }
-.document-hits li > a:hover > strong {
-  text-decoration: underline;
+@media (hover: hover) {
+  .document-hits li > a:hover > strong {
+    text-decoration: underline;
+  }
 }
 .document-hit-about {
   grid-column: 1;
@@ -1658,8 +1692,10 @@ span.task-due {
   position: absolute;
   inset: 0 -1.25rem;
 }
-.resource-row:hover .resource-name-link {
-  text-decoration: underline;
+@media (hover: hover) {
+  .resource-row:hover .resource-name-link {
+    text-decoration: underline;
+  }
 }
 .resource-name-link:focus-visible {
   outline: none;
@@ -1957,8 +1993,10 @@ span.task-due {
   display: grid;
   grid-template-columns: 2.75rem minmax(0, 1fr);
 }
-.mail-line:hover {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .mail-line:hover {
+    background: var(--hover-surface);
+  }
 }
 .mail-line[data-selected] {
   background: var(--selected-surface);
@@ -1973,8 +2011,13 @@ span.task-due {
   padding: 0.7rem 1rem 0.7rem 0.25rem;
   border-radius: 0;
 }
-.mail-line > .mail-row:is(:hover, [aria-pressed='true']) {
+.mail-line > .mail-row[aria-pressed='true'] {
   background: transparent;
+}
+@media (hover: hover) {
+  .mail-line > .mail-row:hover {
+    background: transparent;
+  }
 }
 .mail-line > .mail-row:focus-visible {
   outline-offset: -2px;
@@ -1999,9 +2042,11 @@ span.task-due {
   border: 2px solid var(--accent);
   border-radius: 50%;
 }
-.mail-tick:hover:not(:disabled) > svg {
-  background: var(--selected-surface);
-  color: var(--accent);
+@media (hover: hover) {
+  .mail-tick:hover:not(:disabled) > svg {
+    background: var(--selected-surface);
+    color: var(--accent);
+  }
 }
 .mail-tick[data-done] {
   color: var(--muted);
@@ -2009,8 +2054,10 @@ span.task-due {
 .mail-tick[data-done] > svg {
   border-color: transparent;
 }
-.mail-tick[data-done]:hover:not(:disabled) > svg {
-  border-color: var(--field-border);
+@media (hover: hover) {
+  .mail-tick[data-done]:hover:not(:disabled) > svg {
+    border-color: var(--field-border);
+  }
 }
 .mail-row-top {
   display: flex;
@@ -2094,9 +2141,11 @@ span.task-due {
 .mail-thread-toggle[aria-expanded='true']::before {
   transform: translateY(-2px) rotate(45deg);
 }
-.mail-thread-toggle:hover {
-  color: var(--ink);
-  text-decoration: underline;
+@media (hover: hover) {
+  .mail-thread-toggle:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
 }
 .mail-thread {
   margin-inline-start: 1.35rem;
@@ -2170,8 +2219,10 @@ span.task-due {
   font-weight: 650;
   text-decoration: none;
 }
-.mail-reader-event > a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .mail-reader-event > a:hover {
+    text-decoration: underline;
+  }
 }
 .mail-workspace-reader > .event-mail-body {
   max-width: 44rem;

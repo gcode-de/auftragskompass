@@ -1,3 +1,5 @@
+import { keepLastState, readLastState } from './last-state.js';
+import { LoadingNote } from './LoadingNote.js';
 import { ResourceBlocks } from './ResourceBlocks.js';
 import { useEffect, useRef, useState } from 'react';
 import { ModalDialog } from './ModalDialog.js';
@@ -91,7 +93,13 @@ export function ResourcePanel({ csrfToken }: { csrfToken: string }) {
       window.removeEventListener('popstate', changed);
     };
   }, []);
-  const [rows, setRows] = useState<Resource[]>([]),
+  // LASTSTATE-01
+  const [last] = useState(() =>
+    readLastState<Resource[]>('resources', Array.isArray),
+  );
+  const [rows, setRows] = useState<Resource[]>(last?.value ?? []),
+    [since, setSince] = useState(last?.at ?? null),
+    [answered, setAnswered] = useState(false),
     [open, setOpen] = useState(false),
     [values, setValues] = useState<Draft>(blankDraft),
     [baseline, setBaseline] = useState<Draft>(blankDraft),
@@ -136,6 +144,9 @@ export function ResourcePanel({ csrfToken }: { csrfToken: string }) {
     setRecordId(null);
   }
 
+  useEffect(() => {
+    if (answered) keepLastState('resources', rows);
+  }, [answered, rows]);
   async function refresh() {
     const current = ++sequence.current;
     setLoading(true);
@@ -146,6 +157,8 @@ export function ResourcePanel({ csrfToken }: { csrfToken: string }) {
       const next = (await response.json()) as Resource[];
       if (current === sequence.current) {
         setRows(next);
+        setSince(null);
+        setAnswered(true);
         setReloadFailed(false);
         setMessage((text) => (text === loadFailureMessage ? '' : text));
       }
@@ -518,7 +531,9 @@ export function ResourcePanel({ csrfToken }: { csrfToken: string }) {
             />
           )}
           <div className="resource-list-body" hidden={Boolean(record)}>
-            {loading && <p role="status">Ressourcen werden geladen …</p>}
+            <LoadingNote loading={loading} empty={!rows.length} since={since}>
+              Ressourcen werden geladen …
+            </LoadingNote>
             {!loading && !loadFailed && !rows.length && (
               <div className="empty-state">
                 <p>

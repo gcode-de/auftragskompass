@@ -33,9 +33,11 @@ nav.inquiry-form-areas {
   color: var(--muted);
   font-weight: 500;
 }
-.inquiry-form-areas > button:hover:not(:disabled) {
-  background: var(--hover-surface);
-  color: var(--ink);
+@media (hover: hover) {
+  .inquiry-form-areas > button:hover:not(:disabled) {
+    background: var(--hover-surface);
+    color: var(--ink);
+  }
 }
 .inquiry-form-areas > button[aria-current='page'] {
   border-bottom-color: var(--accent);
@@ -669,8 +671,10 @@ fieldset.inquiry-style-group > legend {
   font-weight: 600;
   cursor: pointer;
 }
-.calendar-resources > summary:hover {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .calendar-resources > summary:hover {
+    background: var(--hover-surface);
+  }
 }
 .calendar-resources > summary:focus-visible {
   outline: 3px solid var(--focus);
@@ -943,9 +947,11 @@ fieldset.inquiry-style-group > legend {
   color: var(--ink);
   text-decoration: none;
 }
-.files-document-link:hover {
-  color: var(--accent);
-  text-decoration: underline;
+@media (hover: hover) {
+  .files-document-link:hover {
+    color: var(--accent);
+    text-decoration: underline;
+  }
 }
 /* The document opened from the overview stays marked in its event. */
 .document-list > li[data-opened='true'] {
@@ -1008,8 +1014,10 @@ fieldset.inquiry-style-group > legend {
   font-size: 0.8125rem;
   text-decoration: none;
 }
-.files-event-pill:hover {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .files-event-pill:hover {
+    background: var(--hover-surface);
+  }
 }
 .files-event-pill::before {
   content: '';
@@ -1066,8 +1074,10 @@ fieldset.inquiry-style-group > legend {
   font: inherit;
   text-align: left;
 }
-.files-row-menu > :is(a, button):hover:not(:disabled) {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .files-row-menu > :is(a, button):hover:not(:disabled) {
+    background: var(--hover-surface);
+  }
 }
 .files-row-menu > span {
   color: var(--muted);

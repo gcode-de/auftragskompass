@@ -1,3 +1,4 @@
+import { SaveButton } from './SaveButton.js';
 import { useEffect, useId, useState } from 'react';
 
 // PORTAL-04b: which mail template tells the customer that the photos are in
@@ -140,9 +141,14 @@ export function PhotoSettingsPanel({ csrfToken }: { csrfToken: string }) {
               />
             </div>
           </fieldset>
-          <button className="secondary-action" disabled={busy}>
+          <SaveButton
+            busy={busy}
+            saved={message === 'Vorlagen für die Foto-Mail gespeichert.'}
+            className="secondary-action"
+            disabled={busy}
+          >
             Vorlagen speichern
-          </button>
+          </SaveButton>
         </form>
       )}
       <p role={alert ? 'alert' : 'status'}>{message}</p>

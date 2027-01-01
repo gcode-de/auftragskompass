@@ -1,3 +1,4 @@
+import { SaveButton } from './SaveButton.js';
 import { useEffect, useState, type FormEvent } from 'react';
 import { MailBodyEditor } from './MailBodyEditor.js';
 import { StatusLine } from './StatusLine.js';
@@ -476,13 +477,15 @@ export function MailTemplatesPanel({ csrfToken }: { csrfToken: string }) {
                 >
                   Vorschau anzeigen
                 </button>
-                <button
+                <SaveButton
+                  busy={busy}
+                  saved={message === 'E-Mail-Vorlage gespeichert.'}
                   className="primary-action"
                   type="submit"
                   disabled={busy}
                 >
                   Vorlage speichern
-                </button>
+                </SaveButton>
                 <button
                   type="button"
                   className="tertiary-action"

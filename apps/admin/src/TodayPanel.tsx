@@ -9,6 +9,8 @@ import { eventOpenPoints } from './event-next-action.js';
 import { todayInZone } from './event-phase.js';
 import { eventCardTime, type EventRow } from './EventPanel.js';
 import { exactMinorUnits, validRows, type FileRow } from './FilesPanel.js';
+import { keepLastState, readLastState } from './last-state.js';
+import { LoadingNote } from './LoadingNote.js';
 import { PaymentReminderDialog } from './PaymentReminderDialog.js';
 import { isOpenClaim } from './ReceivablesWork.js';
 import { Snackbar } from './Snackbar.js';
@@ -242,6 +244,25 @@ async function loadAll(): Promise<{ data: Partial<Data>; failed: Area[] }> {
   return { data, failed };
 }
 
+const storedName = 'today';
+/** The last state of this device, read for the day it is now. */
+function lastToday() {
+  const last = readLastState<Data>(
+    storedName,
+    (value) => Array.isArray(value?.events) && Array.isArray(value.tasks),
+  );
+  if (!last) return null;
+  const today = todayInZone(last.value.timeZone);
+  return {
+    at: last.at,
+    value: {
+      ...last.value,
+      today,
+      events: last.value.events.filter((row) => row.eventDate! >= today),
+    },
+  };
+}
+
 function Card({
   title,
   count,
@@ -274,7 +295,11 @@ function Card({
 export function TodayPanel({ csrfToken }: { csrfToken: string }) {
   const sequence = useRef(0),
     statusName = useStatusNames();
-  const [data, setData] = useState<Partial<Data> | null>(null),
+  const [last] = useState(lastToday);
+  const [data, setData] = useState<Partial<Data> | null>(last?.value ?? null),
+    // LASTSTATE-01: the time of the shown state while it is this device's.
+    [since, setSince] = useState(last?.at ?? null),
+    [loading, setLoading] = useState(true),
     [failed, setFailed] = useState<Area[]>([]),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(''),
@@ -283,9 +308,15 @@ export function TodayPanel({ csrfToken }: { csrfToken: string }) {
     [reminding, setReminding] = useState<FileRow | null>(null);
 
   async function load() {
-    const current = ++sequence.current,
-      next = await loadAll();
+    const current = ++sequence.current;
+    setLoading(true);
+    const next = await loadAll();
     if (current !== sequence.current) return;
+    setLoading(false);
+    if (!next.failed.length) {
+      setSince(null);
+      keepLastState(storedName, next.data);
+    }
     // The last good answer of a failed area stays visible.
     setData((before) => ({ ...before, ...next.data }));
     setFailed(next.failed);
@@ -397,6 +428,9 @@ export function TodayPanel({ csrfToken }: { csrfToken: string }) {
 
   return (
     <section className="today" aria-label="Heute" data-frame="">
+      <LoadingNote loading={loading} empty={false} since={since}>
+        Heute wird geladen …
+      </LoadingNote>
       <p className="today-date">{fullDay.format(at(today))}</p>
       {failed.length > 0 && (
         <p role="alert" className="today-failed">

@@ -1,3 +1,4 @@
+import { SaveButton } from './SaveButton.js';
 import { useEffect, useRef, useState } from 'react';
 import { companySavedEvent } from './CompanyPanel.js';
 import { registerUnsavedChanges } from './unsaved-changes.js';
@@ -1035,13 +1036,15 @@ export function DocumentLayoutPanel({
               </fieldset>
             </details>
             <div className="document-layout-actions">
-              <button
+              <SaveButton
+                busy={busy}
+                saved={message === 'Gespeichert.'}
                 type="submit"
                 className="primary-action"
                 disabled={disabled || previewBusy || !draft.senderName.trim()}
               >
                 Dokumentlayout speichern
-              </button>
+              </SaveButton>
               <button
                 type="button"
                 className="secondary-action"

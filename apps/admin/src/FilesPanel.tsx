@@ -1,3 +1,5 @@
+import { keepLastState, readLastState } from './last-state.js';
+import { LoadingNote } from './LoadingNote.js';
 import { useEffect, useRef, useState } from 'react';
 import { useAutoRefresh } from './auto-refresh.js';
 import { documentStanding } from './document-standing.js';
@@ -440,11 +442,23 @@ export function FilesPanel({
     marking = useRef(false);
   const [workRows, setWorkRows] = useState<FileRow[] | null>(null);
   const workFilters = useRef('');
+  const requestFor = (search: string) =>
+    listRequest(search, pageSize, documentsOnly && !showsAll(search));
   const sequence = useRef(0),
-    [rows, setRows] = useState<FileRow[]>([]),
+    // LASTSTATE-01: the list this page opened with last time on this device.
+    [last] = useState(() =>
+      readLastState<{ rows: FileRow[] }>(
+        'files:' + requestFor(window.location.search),
+        (value) => validRows(value?.rows) !== null,
+      ),
+    ),
+    [since, setSince] = useState(last?.at ?? null),
+    [rows, setRows] = useState<FileRow[]>(
+      last?.value.rows.slice(0, pageSize) ?? [],
+    ),
     [loading, setLoading] = useState(true),
     [failed, setFailed] = useState(false),
-    [hasNext, setHasNext] = useState(false),
+    [hasNext, setHasNext] = useState((last?.value.rows.length ?? 0) > pageSize),
     // QW4: the sum of what is still owed; `null` hides it (not loaded/failed).
     [receivables, setReceivables] = useState<Receivables | null>(null),
     [filters, setFilters] = useState<FileFilters>(() =>
@@ -482,18 +496,16 @@ export function FilesPanel({
       // One extra row only decides whether a next page exists; it is never
       // counted as a total and never displayed.
       void loadReceivables(current);
-      const reply = await fetch(
-        listRequest(
-          window.location.search,
-          pageSize,
-          documentsOnly && !showsAll(window.location.search),
-        ),
-      );
+      const request = requestFor(window.location.search);
+      const reply = await fetch(request);
       if (!reply.ok) throw Error('load');
       const parsed = validRows(await reply.json());
       if (!parsed) throw Error('shape');
       if (current !== sequence.current) return;
       setRows(parsed.slice(0, pageSize));
+      setSince(null);
+      if (!filesPage(window.location.search, pageSize).page)
+        keepLastState('files:' + request, { rows: parsed });
       setHasNext(parsed.length > pageSize);
       setFailed(false);
     } catch {
@@ -1231,13 +1243,12 @@ export function FilesPanel({
               </button>
             </div>
           )}
-          {loading && !rows.length ? (
-            <p role="status">
-              {documentsOnly
-                ? 'Dokumente werden geladen …'
-                : 'Dateien werden geladen …'}
-            </p>
-          ) : rows.length ? (
+          <LoadingNote loading={loading} empty={!rows.length} since={since}>
+            {documentsOnly
+              ? 'Dokumente werden geladen …'
+              : 'Dateien werden geladen …'}
+          </LoadingNote>
+          {loading && !rows.length ? null : rows.length ? (
             <div
               className="files-table-shell"
               role={documentsOnly ? 'region' : undefined}

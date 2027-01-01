@@ -17,8 +17,10 @@
   cursor: pointer;
   align-self: center;
 }
-.row-menu-toggle:hover:not(:disabled) {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .row-menu-toggle:hover:not(:disabled) {
+    background: var(--hover-surface);
+  }
 }
 /* UI-NATIVE-02: every ⋯ menu is a native popover in the top layer, anchored
    below its toggle and flipped above it near the bottom edge. Light dismiss,
@@ -85,8 +87,10 @@
   font-weight: 400;
   text-align: left;
 }
-[popover].popover-menu > button:hover:not(:disabled) {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  [popover].popover-menu > button:hover:not(:disabled) {
+    background: var(--hover-surface);
+  }
 }
 [popover].popover-menu > :is(button:disabled, [aria-disabled='true']) {
   color: var(--disabled-ink);
@@ -157,8 +161,10 @@
 .primary-action:focus-visible {
   outline-color: var(--action-ink);
 }
-.primary-action:hover:not(:disabled) {
-  background: var(--action-hover);
+@media (hover: hover) {
+  .primary-action:hover:not(:disabled) {
+    background: var(--action-hover);
+  }
 }
 .secondary-action {
   min-height: 44px;
@@ -174,13 +180,15 @@
   border-color: transparent;
   font-weight: 500;
 }
-.secondary-action:hover:not(:disabled) {
-  background: var(--hover-surface);
-}
-.tertiary-action:hover:not(:disabled) {
-  background: var(--hover-surface);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+@media (hover: hover) {
+  .secondary-action:hover:not(:disabled) {
+    background: var(--hover-surface);
+  }
+  .tertiary-action:hover:not(:disabled) {
+    background: var(--hover-surface);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
 }
 .primary-action:disabled,
 .secondary-action:disabled,
@@ -218,8 +226,10 @@
   width: 1.15rem;
   height: 1.15rem;
 }
-.icon-action:hover:not(:disabled) {
-  background: var(--hover-surface);
+@media (hover: hover) {
+  .icon-action:hover:not(:disabled) {
+    background: var(--hover-surface);
+  }
 }
 /* H036: the single creating action of a section keeps the accent fill while
    staying an icon-only 44px target; filter and search icons drop the border. */
@@ -228,17 +238,23 @@
   border-color: var(--action-border);
   color: var(--action-ink);
 }
-.icon-action.tier-primary-icon:hover:not(:disabled) {
-  background: var(--action-hover);
+@media (hover: hover) {
+  .icon-action.tier-primary-icon:hover:not(:disabled) {
+    background: var(--action-hover);
+  }
 }
 .icon-action.tier-quiet-icon {
   border-color: transparent;
   font-weight: 500;
   opacity: 0.85;
 }
-.icon-action.tier-quiet-icon:hover:not(:disabled),
 .icon-action.tier-quiet-icon:focus-visible {
   opacity: 1;
+}
+@media (hover: hover) {
+  .icon-action.tier-quiet-icon:hover:not(:disabled) {
+    opacity: 1;
+  }
 }
 /* BKP005: the palette states the disabled tier instead of veiling it. The
    former 0.6 opacity halved the label contrast (2.6:1 in the light theme); the
@@ -405,10 +421,12 @@
   text-align: start;
   cursor: pointer;
 }
-.event-status-toggle:hover:not(:disabled) {
-  text-decoration: underline;
-  text-decoration-color: var(--muted);
-  text-underline-offset: 0.2em;
+@media (hover: hover) {
+  .event-status-toggle:hover:not(:disabled) {
+    text-decoration: underline;
+    text-decoration-color: var(--muted);
+    text-underline-offset: 0.2em;
+  }
 }
 .event-status-toggle:disabled {
   opacity: 0.6;
@@ -554,9 +572,11 @@
   text-underline-offset: 0.2em;
   cursor: pointer;
 }
-.event-attention .event-attention-link:hover:not(:disabled) {
-  background: none;
-  text-decoration-thickness: 2px;
+@media (hover: hover) {
+  .event-attention .event-attention-link:hover:not(:disabled) {
+    background: none;
+    text-decoration-thickness: 2px;
+  }
 }
 .event-attention[data-wide='false'] {
   padding-block-start: 0.25rem;
@@ -640,8 +660,10 @@
   text-underline-offset: 0.2em;
   cursor: pointer;
 }
-.event-overview .overview-value:hover {
-  text-decoration-color: currentColor;
+@media (hover: hover) {
+  .event-overview .overview-value:hover {
+    text-decoration-color: currentColor;
+  }
 }
 .event-detail-primary > h4:first-child,
 .event-detail-overview > h4:first-child,
@@ -829,6 +851,8 @@
   }
   .event-record-head > .event-record-when {
     order: -2;
+    /* Keeps clear of the menu in the corner. */
+    padding-right: 2.75rem;
   }
   .event-record-head > .event-record-facts {
     order: -1;
@@ -970,9 +994,15 @@
 .event-aside-location .event-in-place-actions > button {
   flex-grow: 1;
 }
-.event-overview .event-status-toggle:is(:hover, [aria-expanded='true']) {
+.event-overview .event-status-toggle[aria-expanded='true'] {
   background: none;
   color: inherit;
+}
+@media (hover: hover) {
+  .event-overview .event-status-toggle:hover {
+    background: none;
+    color: inherit;
+  }
 }
 .event-aside-location > .card-head > h4 {
   margin-inline-end: auto;

@@ -1,3 +1,4 @@
+import { SaveButton } from './SaveButton.js';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { HexInput } from './HexInput.js';
 import { StatusLine } from './StatusLine.js';
@@ -537,7 +538,9 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
                 </span>
               </div>
 
-              <button
+              <SaveButton
+                busy={busy}
+                saved={message === 'Widget-Einstellungen gespeichert.'}
                 className="primary-action"
                 type="submit"
                 disabled={
@@ -545,7 +548,7 @@ export function AvailabilityWidgetPanel({ csrfToken }: { csrfToken: string }) {
                 }
               >
                 Speichern
-              </button>
+              </SaveButton>
 
               <h3 className="widget-section">Einbettcode</h3>
               <p>

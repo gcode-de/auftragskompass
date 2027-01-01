@@ -1,3 +1,4 @@
+import { SaveButton } from './SaveButton.js';
 import { useEffect, useId, useState } from 'react';
 import { readFileBase64 } from './LibraryFiles.js';
 
@@ -348,9 +349,14 @@ export function PortalSettingsPanel({ csrfToken }: { csrfToken: string }) {
               </span>
             </label>
           </fieldset>
-          <button className="primary-action" disabled={busy}>
+          <SaveButton
+            busy={busy}
+            saved={message.startsWith('Gespeichert.')}
+            className="primary-action"
+            disabled={busy}
+          >
             Texte speichern
-          </button>
+          </SaveButton>
         </form>
       )}
       <p role={alert ? 'alert' : 'status'}>{message}</p>

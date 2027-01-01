@@ -63,7 +63,7 @@
   },
   "pnpm": {
     "overrides": {
-      "puppeteer-core>ws": "8.23.0",
+      "puppeteer-core>ws": "8.23.4",
       "source-map-js": "1.2.2",
       "domutils": "^4.1.0"
     }

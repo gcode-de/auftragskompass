@@ -1782,12 +1782,14 @@ test('primary, secondary and tertiary text keep WCAG AA contrast in both themes'
 });
 
 test('quiet tiers keep a hover and stacking state that pairs colour with weight', () => {
-  expect(rule('.secondary-action:hover:not(:disabled)')).toContain(
-    'background: var(--hover-surface)',
-  );
-  expect(rule('.tertiary-action:hover:not(:disabled)')).toContain(
-    'background: var(--hover-surface)',
-  );
+  // TOUCH-01: hover rules stand inside `@media (hover: hover)`.
+  for (const tier of ['.secondary-action', '.tertiary-action'])
+    expect(
+      new RegExp(
+        `\\n {2}\\${tier}:hover:not\\(:disabled\\)\\s*\\{([^}]*)\\}`,
+      ).exec(css)?.[1],
+      tier,
+    ).toContain('background: var(--hover-surface)');
   // The 44px floor is declared once, on every tier rule and the icon rule.
   for (const selector of [
     '.primary-action',

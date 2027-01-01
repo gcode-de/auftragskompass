@@ -386,7 +386,7 @@ test('keeps the field contract, its defaults and the 0 and maximum amounts', asy
   submitSave(dialog);
   await screen.findByText(
     summaryText(
-      'Synthetic maximum – 90071992547409,91 € Brutto – 100 % – Stück – Aktiv',
+      'Synthetic maximum – 90.071.992.547.409,91 € Brutto – 100 % – Stück – Aktiv',
     ),
   );
   expect(posted[1]!.priceMinor).toBe(Number.MAX_SAFE_INTEGER);
